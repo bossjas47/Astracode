@@ -22,7 +22,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
   // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่
   const loaded = useRef('');
-  useEffect(() => { let live = true; void kyber.cache?.get(draft).then(v => { if (live && loaded.current !== draft) { loaded.current = draft; if (v) setText(t => t || v); } }).catch(() => {}); return () => { live = false; }; }, [draft]);
+  useEffect(() => { let live = true; void kyber.cache?.get(draft).then(v => { if (live && loaded.current !== draft) { loaded.current = draft; if (v) setText(t => t && t !== v ? v + '\n' + t : v); } }).catch(() => {}); return () => { live = false; }; }, [draft]);
   useEffect(() => { const t = setTimeout(() => { if (loaded.current === draft) void kyber.cache?.put(draft, text || null).catch(() => {}); }, 400); return () => clearTimeout(t); }, [text, draft]);
 
   const attach = async (work: () => Promise<Attachment[]>) => {

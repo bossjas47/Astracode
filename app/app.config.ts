@@ -42,7 +42,7 @@ const config: ExpoConfig = {
     ['expo-notifications', { icon: './assets/notification.png', color: '#c3441e' }],
     ['expo-local-authentication', { faceIDPermission: 'Unlock Kyber with Face ID.' }],
     ['expo-speech-recognition', { microphonePermission: 'Kyber uses the microphone when you dictate a message.', speechRecognitionPermission: 'Kyber turns your speech into text when you dictate a message.' }],
-    ['expo-share-intent', { androidIntentFilters: ['text/*', 'image/*', '*/*'], androidMultiIntentFilters: ['image/*', '*/*'], iosActivationRules: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1, NSExtensionActivationSupportsImageWithMaxCount: 4, NSExtensionActivationSupportsFileWithMaxCount: 4 } }],
+    ['expo-sharing', { android: { enabled: true, singleShareMimeTypes: ['text/*', 'image/*', 'application/*'], multipleShareMimeTypes: ['text/*', 'image/*', 'application/*'] }, ios: { enabled: true, activationRule: { supportsText: true, supportsWebUrlWithMaxCount: 1, supportsImageWithMaxCount: 4, supportsFileWithMaxCount: 5 } } }], // รับของที่แชร์จากแอปอื่น (src/ui/share.ts)
     ['expo-font', { fonts: ['Sans-Regular', 'Sans-Medium', 'Sans-SemiBold', 'Sans-Bold', 'Mono-Regular'].map(f => `./assets/fonts/Kyber${f}.ttf`) }],
     ['expo-image-picker', { cameraPermission: 'Kyber uses the camera when you take a picture to send.', photosPermission: false, microphonePermission: false }],
     'expo-web-browser',
