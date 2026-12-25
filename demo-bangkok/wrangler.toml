@@ -1,0 +1,10 @@
+# The 3D Bangkok rail site that an AI wrote through Kyber's API (used in the clip and in a blog article).
+# Static files only, on its own Worker and its own host name: it never touches Kyber's accounts.
+name = "kyber-bangkok"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "bangkok.hypatir.dev", custom_domain = true }]
+
+[assets]
+directory = "./dist"
