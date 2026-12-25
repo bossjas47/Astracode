@@ -68,7 +68,8 @@ export function startPaths(only, max = 12) {
 }
 export const otherLang = u => { try { const x = new URL(u), seg = x.pathname.toLowerCase().split('/').slice(1, 4), l = s => LANGS.has(s) || (/^[a-z]{2}[-_][a-z]{2,4}$/.test(s) && LANGS.has(s.slice(0, 2))); return l(seg[0] || '') || l(seg[1] || '') || l((x.searchParams.get('hl') || x.searchParams.get('lang') || x.searchParams.get('locale') || '').toLowerCase()) || l(x.hostname.split('.')[0]) && x.hostname.split('.').length > 2 && !/\.th$/.test(x.hostname); } catch { return true; } };
 const JUNK = /บาคาร่า|บาคารา|สล็อต|สลอต|คาสิโน|แทงบอล|พนันออนไลน์|เว็บพนัน|เว็บตรง|เครดิตฟรี|ฝากถอน|หวยออนไลน์|แทงหวย|เว็บหวย|ยิงปลา|ไพ่ป๊อก|เสือมังกร|หนังโป๊|คลิปโป๊|หนังเอ็กซ์|หนัง ?18\+|คลิปหลุด|รับงาน.{0,12}(?:สาว|เอ็น)|ไซด์ไลน์|\b(?:ufa(?:bet|\d+)|pg ?slot|slotxo|sbobet|baccarat|sa ?gaming|sexy ?gaming|casino|joker ?\d{3}|xxx|porn|jav|hentai|onlyfans leak|escort)\b/i;
-export const junk = (...s) => JUNK.test(s.join(' '));
+const PIRATE = /(?:ดู|เว็บ)(?:หนัง|ซีรี่ย์|ซีรีย์|ซีรีส์|ซีรี่ส์|อนิเมะ)(?:ใหม่|จีน|เกาหลี|ฝรั่ง)*\s?(?:ออนไลน์\s?ฟรี|ฟรี\s?ออนไลน์|ชนโรง|เต็มเรื่อง)|(?:อ่าน|แปล)(?:มังงะ|มังฮวา)[^|]{0,20}ฟรี/i; // เว็บแจกหนังและการ์ตูนละเมิดลิขสิทธิ์: ไม่เก็บ
+export const junk = (...s) => { const t = s.join(' '); return JUNK.test(t) || (PIRATE.test(t) && !/ลิขสิทธิ์/.test(t)); };
 const GONE = /^(?:404|403|error|page not found|not found|ไม่พบหน้า|ไม่พบข้อมูล|access denied|just a moment|attention required|forbidden|untitled|index of \/|under construction|coming soon|domain (?:for sale|parked))/i;
 // หน้าเว็บที่อ่านแล้ว → แถวในคลัง หรือเหตุผลที่ไม่เก็บ
 export function toDoc(url, html, { at = 0, now = Date.now(), kind = 'th', host = '', facts = null } = {}) {
@@ -119,7 +120,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (to && !mine(to)) S.away = to; if (from.length) await plan(job.id, from.map(u => [pageId(u), u, 0, 1]));
     if (r.status === 200 && r.text) {
       const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY });
-      if (job.kind !== 'code' && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
+      if (job.kind !== 'code' && job.kind !== 'en' && !js.en && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
       const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']([^"']+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
       if (mine(r.url)) { const d = toDoc(origin + '/', r.text.replace(/<link\b[^>]*rel=["']?canonical[^>]*>/i, ''), { now: now(), kind, host: job.name }); if (!d.no) out.docs.push({ ...d, at: 0, h: job.id, p: -1 }); } // หน้าแรก = หน้าแนะนำตัวของเว็บ (ชื่อหน่วยงาน เบอร์โทร)
       js.links0 = pageLinks(r.text, r.url).length; const rows = want(pageLinks(r.text, r.url).map(u => ({ url: u, p: 4 })), origin); if (rows.length) await plan(job.id, rows.slice(0, 200));
@@ -132,7 +133,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
       const r = await step(f, { accept: 'application/rss+xml,application/atom+xml,application/xml;q=0.9,*/*;q=0.5', timeout: 8000 }); if (r.status !== 200) { if (shut(r)) { js.feed = js.feed.filter(x => x !== f); } continue; }
       const items = parseFeed(r.text); fresh += items.filter(x => x.at > now() - 2 * DAY).length; const rows = want(items.map(x => ({ ...x, p: 0 })), f); if (rows.length) await plan(job.id, rows);
     }
-    if (kind === 'th' && fresh >= 10) kind = 'news'; // ลงเรื่องใหม่วันละหลายเรื่อง: ตามแบบเว็บข่าว
+    if (kind === 'en' && fresh >= 10) js.en = 1; if ((kind === 'th' || kind === 'en') && fresh >= 10) kind = 'news'; // ลงเรื่องใหม่วันละหลายเรื่อง: ตามแบบเว็บข่าว
   }
   // 4) เติมคิวจาก sitemap / llms.txt เมื่อคิวใกล้หมด
   if (js.llms !== 0 && kind === 'code' && now() - (js.llms || 1) > 7 * DAY && now() < until) {

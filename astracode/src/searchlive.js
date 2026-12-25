@@ -2,7 +2,7 @@
 // ตัวเลขที่เปลี่ยนทุกวัน (ทอง น้ำมัน เงินตรา หวย อากาศ รุ่นซอฟต์แวร์) อ่านจากเจ้าของข้อมูลโดยตรงตอนถาม ไม่รอคลัง
 // ทุกแหล่งเปิดให้อ่านฟรีไม่ต้องมี key · แหล่งไหนล่มหรือช้าเกินเวลาก็ข้ามไป คำตอบจากคลังยังอยู่
 import { grab } from './searchbot.js';
-import { normText, pageFacts } from './webtext.js';
+import { matcher, normText, pageFacts, words } from './webtext.js';
 
 const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -76,8 +76,11 @@ async function versions(Q, o) {
 }
 // ---------- วิกิพีเดีย: ย่อหน้าแรกของเรื่องที่ตรงที่สุด ----------
 async function wiki(Q, o) {
-  const lang = Q.thai ? 'th' : 'en', q = Q.key.join(' ').slice(0, 200), d = await J(`https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: Q.thai ? Q.text.replace(/(คืออะไร|คือใคร|ใครคือ|หมายถึงอะไร|\?)/g, ' ').trim().slice(0, 200) : q, gsrlimit: '3', prop: 'extracts|info', exintro: '1', explaintext: '1', exlimit: '3', inprop: 'url', format: 'json', formatversion: '2' })}`, o);
-  return (d.query?.pages || []).sort((a, b) => a.index - b.index).filter(p => p.extract?.length > 80).slice(0, 2).map(p => ({ title: `${p.title} (Wikipedia)`, url: p.fullurl, content: p.extract.slice(0, 1200), soft: 1 }));
+  const lang = Q.thai ? 'th' : 'en', ask = (p, timeout = o.timeout) => J(`https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', explaintext: '1', format: 'json', formatversion: '2', ...p })}`, { ...o, timeout }), q = Q.thai ? Q.text.replace(/(คืออะไร|คือใคร|ใครคือ|หมายถึงอะไร|\?)/g, ' ').trim().slice(0, 200) : Q.key.join(' ').slice(0, 200);
+  const d = await ask({ generator: 'search', gsrsearch: q, gsrlimit: '4', prop: 'extracts|info', exintro: '1', exlimit: '4', inprop: 'url' }), m = matcher(Q), hits = (d.query?.pages || []).filter(p => p.extract?.length > 80).map(p => { const x = m([...words(p.title, 200), '|', ...words(p.extract, 1500)]); return { ...p, on: x.on, s: m(words(p.title, 200)).rel + .6 * x.rel - .05 * p.index }; }).filter(p => p.on >= .5).sort((a, b) => b.s - a.s).slice(0, 2);
+  return Promise.all(hits.map(async p => { // คำตอบมักอยู่กลางบทความ: อ่านทั้งบทความแล้วให้ตัวคัดท่อนเลือก · อ่านไม่ทันใช้ย่อหน้าแรก
+    const left = (o.until || Date.now() + o.timeout) - Date.now() - 150, full = left < 350 ? '' : await ask({ prop: 'extracts', exsectionformat: 'wiki', titles: p.title }, left).then(x => x.query?.pages?.[0]?.extract || '', () => ''); return { title: `${p.title} (Wikipedia)`, url: p.fullurl, content: full.length > p.extract.length ? full.slice(0, 90000).replace(/^=+ *(.+?) *=+$/gm, '## $1') : p.extract, soft: 1 };
+  }));
 }
 
 export const LIVE = [
@@ -89,10 +92,10 @@ export const LIVE = [
   ['coin', Q => (Object.values(COIN).some(c => c[1].test(Q.text)) || /คริปโต|crypto/i.test(Q.text)) && /ราคา|เท่าไ|กี่บาท|วันนี้|ตอนนี้|price|worth/i.test(Q.text), coin],
   ['weather', Q => /อากาศ|ฝนตก|ฝนจะตก|พยากรณ์|อุณหภูมิ|กี่องศา|weather|forecast/i.test(Q.text) && (/วันนี้|พรุ่งนี้|ตอนนี้|สัปดาห์|today|tomorrow|now|week/i.test(Q.text) || placeIn(Q.text)) && !/สายการบิน|มลพิษ|เครื่องปรับ/.test(Q.text), weather],
   ['versions', Q => VERSION.test(Q.text), versions],
-  ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 7, wiki],
+  ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
-export async function liveFacts(Q, { timeout = 2200 } = {}) {
-  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } });
-  const got = await Promise.all(on.map(async ([id, , run]) => { try { const r = await run(Q, { timeout }); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
+export async function liveFacts(Q, { timeout = 2200 } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้
+  const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout;
+  const got = await Promise.all(on.map(async ([id, , run]) => { let t; try { const r = await Promise.race([run(Q, { timeout, until }), new Promise((_, no) => { t = setTimeout(no, timeout + 60, new Error('slow')); })]).finally(() => clearTimeout(t)); return (Array.isArray(r) ? r : r ? [r] : []).map(x => ({ ...x, live: id })); } catch (e) { console.log('live', id, e.message); return []; } }));
   return got.flat();
 }

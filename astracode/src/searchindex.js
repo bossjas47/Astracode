@@ -23,7 +23,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fxv USING fts5vocab(fx, 'row');`;
 export const dayTag = t => { const d = new Date(t + 7 * 36e5); return 'd' + d.toISOString().slice(0, 10).replace(/-/g, ''); }; // วันตามเวลาไทย
 export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '').replace(/[^a-z0-9]+/g, '_');
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
-const LANES = [['news', .2], ['code', .2], ['gov', .2], ['th', .4]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const LANES = [['news', .2], ['code', .2], ['gov', .15], ['th', .3], ['en', .15]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
 const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
 const MAX = 700000; // จำนวนหน้าสูงสุด: ยิ่งมากยิ่งค้นช้า ปรับได้โดยไม่ต้อง deploy (limit)
 export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.'); };
@@ -58,10 +58,10 @@ export class SearchIndex {
   seed({ hosts = [], ver = '', soft = false }) {
     this.tx(() => {
       for (const h of hosts) {
-        const was = this.one('SELECT id,n,st,js FROM host WHERE name=?', h.name), only = h.js?.only || '';
+        const was = this.one('SELECT id,n,st,js FROM host WHERE name=?', h.name), only = h.js?.only || '', en = h.js?.en ? 1 : 0;
         if (!was) { this.sql('INSERT INTO host(name,kind,w,cap,js) VALUES(?,?,?,?,?)', h.name, h.kind || 'th', h.w ?? .3, h.cap || 1000, JSON.stringify(h.js || {})); continue; }
         if (soft) continue; this.sql('UPDATE host SET kind=?,w=?,cap=? WHERE id=?', h.kind || 'th', h.w ?? .3, h.cap || 1000, was.id);
-        const js = only || (was.n < 3 && !was.st) ? JSON.parse(was.js || '{}') : null; if (js && ((only && js.only !== only) || (was.n < 3 && !was.st && js.home))) this.sql(`UPDATE host SET js=?, due=0, st=CASE WHEN st='moved' THEN '' ELSE st END WHERE id=?`, JSON.stringify(only ? { only } : {}), was.id); // เว็บที่เคยไปแล้วแต่ยังไม่ได้หน้าเลย ได้ลองใหม่ด้วยตัวเก็บรุ่นใหม่
+        const js = only || en || (was.n < 3 && !was.st) ? JSON.parse(was.js || '{}') : null; if (js && ((only && js.only !== only) || (en && !js.en) || (was.n < 3 && !was.st && js.home))) this.sql(`UPDATE host SET js=?, due=0, st=CASE WHEN st='moved' THEN '' ELSE st END WHERE id=?`, JSON.stringify({ ...(only && { only }), ...(en && { en }) }), was.id); // เว็บที่เคยไปแล้วแต่ยังไม่ได้หน้าเลย ได้ลองใหม่ด้วยตัวเก็บรุ่นใหม่
       }
       if (ver) this.put('seed', ver);
     });
