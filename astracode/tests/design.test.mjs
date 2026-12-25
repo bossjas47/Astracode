@@ -49,6 +49,17 @@ test('Kyber Design: three versions are read from the answer, scripts inside them
   assert.deepEqual(v.map(x => [x.n, x.name, x.html.trim(), x.css.trim()]), [[1, 'Wide', '<section>1</section>', '.a{b:c}'], [2, '', '<section>2</section>', '']]);
 });
 
+test('Kyber Design: pale text is made readable without the AI, and only what has to change changes', () => {
+  const css = `:root{--muted:#8a9a90;--accent:#c0702f;--line:#dddddd}p{color:var(--muted)}small{color:#aaa}.btn{background:var(--accent);color:#fff}hr{border-color:var(--line)}@media (prefers-color-scheme: dark){p{color:#aaa}}`, page = `<html><head><style>${css}</style></head><body><p>a</p><small>b</small><a class="btn">c</a><script>const x = '#aaa';</script></body></html>`;
+  const f = (fg, bg, v, need = 4.5) => ({ t: 'contrast', fg, bg, v, need, sel: fg }), list = [f('#8a9a90', '#ffffff', 2.9), f('#aaaaaa', '#ffffff', 2.3), f('#ffffff', '#c0702f', 3.7)], m = K.mend(page, list);
+  const muted = /--muted:(#\w{6})/.exec(m.html)[1], small = /small\{color:(#\w{6})/.exec(m.html)[1]; for (const c of [muted, small]) assert.ok(K.contrast(K.parse(c), K.parse('#ffffff')) >= 4.5, c); assert.ok(Math.abs(K.lch(K.parse(muted)).H - K.lch(K.parse('#8a9a90')).H) < 12);
+  assert.match(m.html, /dark\)\{p\{color:#aaa\}/); assert.match(m.html, /const x = '#aaa'/); assert.match(m.html, /--accent:#c0702f/); // โทนมืด สคริปต์ และสีปุ่ม คงเดิม
+  const g = K.mend(page, list, { ground: true }), ac = /--accent:(#\w{6})/.exec(g.html)[1]; assert.notEqual(ac, '#c0702f'); assert.ok(K.contrast(K.parse(ac), K.parse('#ffffff')) >= 4.5);
+  assert.match(K.mend(page, list, { ground: true, keep: 'use #C0702F for the buttons' }).html, /--accent:#c0702f/); // สีที่ผู้ใช้ระบุมาเอง
+  assert.equal(K.mend(page.replace('hr{border-color:var(--line)}', 'hr{border-color:var(--muted)}'), [list[0]]), null); // สีจางมากที่ใช้เป็นเส้นด้วย: ให้ AI ตัดสิน
+  const h = K.hint(list); assert.equal(h[0].use, muted); assert.equal(h[2].use, undefined); assert.ok(K.contrast(K.parse(h[2].ground), K.parse('#ffffff')) >= 4.5);
+});
+
 test('run panel: the line the browser reports becomes the real file and line of the project', () => {
   const files = { 'app.js': 'const a = 1;\nboom();\n', 'index.html': '<h1>x</h1>\n<script>\nlate();\n</script>', 'src/ผู้ใช้.js': 'x\ny' }, IDE = { logs: [], built: '' };
   const run = new Function('window', 'IDE', 'has', 'content', 'L4', 'esc', 'ic', '$', file('console.js') + ';return window.KRUN')({}, IDE, p => p in files, p => files[p], a => a, String, () => '', () => null);
@@ -69,6 +80,9 @@ test('Artifact edited by the user: saved as a new version, the same sitting over
   const made = await (await send('POST', '/api/artifacts', { html: '<h1>1</h1>', title: '  My   shop ', chat_id: 999 })).json(); assert.equal(made.id, 1); assert.equal(t.DB.raw.prepare('SELECT title, chat_id FROM artifacts WHERE id=1').get().title, 'My shop'); assert.equal(t.DB.raw.prepare('SELECT chat_id FROM artifacts WHERE id=1').get().chat_id, null);
   assert.equal((await (await send('PUT', '/api/artifacts/1', { html: '<h1>2</h1>' })).json()).ver, 2); assert.equal((await (await send('PUT', '/api/artifacts/1', { html: '<h1>2b</h1>', into: 2 })).json()).ver, 2); assert.equal((await (await send('PUT', '/api/artifacts/1', { html: '<h1>3</h1>', into: 1 })).json()).ver, 3);
   assert.deepEqual(vers(), [[1, '<h1>1</h1>'], [2, '<h1>2b</h1>'], [3, '<h1>3</h1>']]);
+  // ระบบปรับสีที่อ่านยาก: ทับเวอร์ชันล่าสุดที่เพิ่งทำ (รวมเวอร์ชัน 1) ไม่เพิ่มเวอร์ชัน · เวอร์ชันเก่าหรือทำไว้นานแล้วไม่แตะ
+  assert.equal((await send('POST', '/api/artifacts', { html: '<p>a</p>' })).status, 200); const m = await send('PUT', '/api/artifacts/2', { html: '<p>b</p>', into: 1, mend: 1 }); assert.equal((await m.json()).ver, 1); assert.deepEqual(t.DB.raw.prepare('SELECT ver, html FROM artifact_versions WHERE artifact_id=2').all().map(x => [x.ver, x.html]), [[1, '<p>b</p>']]);
+  assert.equal((await send('PUT', '/api/artifacts/1', { html: '<p>x</p>', into: 2, mend: 1 })).status, 409); t.DB.raw.prepare('UPDATE artifact_versions SET created_at=? WHERE artifact_id=2').run(Date.now() - 3600e3); assert.equal((await send('PUT', '/api/artifacts/2', { html: '<p>c</p>', into: 1, mend: 1 })).status, 409); assert.equal((await send('PUT', '/api/artifacts/2', { html: '<p>c</p>', into: 1, mend: 1 }, other)).status, 404);
   t.DB.raw.prepare('UPDATE artifact_versions SET created_at=? WHERE ver=3').run(Date.now() - 2 * 3600e3); assert.equal((await (await send('PUT', '/api/artifacts/1', { html: '<h1>4</h1>', into: 3 })).json()).ver, 4);
   assert.equal((await send('PUT', '/api/artifacts/1', { html: '<h1>x</h1>' }, other)).status, 404); assert.equal((await send('PUT', '/api/artifacts/1', { html: '  ' })).status, 400); assert.equal((await send('PUT', '/api/artifacts/1', { html: 'x'.repeat(2_000_001) })).status, 413); assert.equal(vers().length, 4);
   const f = await t.call('/api/artifacts/frame', { cookie: u.cookie }), csp = f.headers.get('content-security-policy'); assert.equal(f.status, 200); assert.match(csp, /sandbox/); assert.match(csp, /connect-src https:\/\/fonts\.googleapis\.com https:\/\/fonts\.gstatic\.com(;|$)/); assert.doesNotMatch(csp, /allow-same-origin/);
