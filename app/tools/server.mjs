@@ -30,16 +30,21 @@ const server = createServer({ cert: readFileSync(cert), key: readFileSync(key) }
 server.on('secureConnection', c => { if (off) return c.destroy(); sockets.add(c); c.on('close', () => sockets.delete(c)); });
 server.listen(+port, '0.0.0.0', () => console.log('ready'));
 
-// ช่องสั่งการสำหรับสคริปต์ทดสอบบนเครื่องเดียวกันเท่านั้น: ตัดสาย ต่อสาย และดูว่าฐานข้อมูลได้อะไรไป
-if (control) plain((q, s) => {
-  const u = new URL(q.url, 'http://x'), out = {};
+// ช่องสั่งการสำหรับสคริปต์ทดสอบบนเครื่องเดียวกันเท่านั้น: ตัดสาย ต่อสาย รับแจ้งเตือน ให้คอมขออนุญาต และดูว่าฐานข้อมูลได้อะไรไป
+let job = null;
+if (control) plain((q, s) => { orders(new URL(q.url, 'http://x')).then(o => { s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); }, e => { console.error(e); s.writeHead(500); s.end('{}'); }); }).listen(+control, '127.0.0.1');
+async function orders(u) {
+  const out = {};
   if (u.pathname === '/cut') { off = true; for (const c of sockets) c.destroy(); } else if (u.pathname === '/join') off = false;
   if (u.pathname === '/state') {
     const last = db.prepare('SELECT id,title FROM chats WHERE user_id=? ORDER BY id DESC LIMIT 1').get(user.id);
     out.chats = db.prepare('SELECT COUNT(*) n FROM chats WHERE user_id=?').get(user.id).n;
     out.messages = last ? db.prepare('SELECT role,content FROM messages WHERE chat_id=? ORDER BY id').all(last.id).map(m => ({ role: m.role, text: m.content, pictures: (m.content.match(/\]\(\/api\/img\//g) || []).length })) : [];
     out.approvals = db.prepare('SELECT status,COUNT(*) n FROM tool_approvals GROUP BY status').all();
+    out.phones = db.prepare('SELECT COUNT(*) n FROM fcm_tokens WHERE app=2').get().n;
     out.memories = db.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').get(user.id).n;
   }
-  s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(out));
-}).listen(+control, '127.0.0.1');
+  if (u.pathname === '/outbox') out.sent = w.outbox.splice(0).map(({ data }) => ({ data })); // ไม่มีโทเคนของเครื่อง
+  if (u.pathname === '/computer') { job ??= await w.computer(); Object.assign(out, job); }
+  return out;
+}

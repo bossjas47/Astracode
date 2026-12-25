@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { reversible, type Item } from '@/core/inbox';
@@ -19,7 +20,7 @@ const LIVE = ['queued', 'running', 'stopping', 'waiting'];
 
 /** งาน: รอคุณอยู่บนสุด แล้วกำลังทำ แล้วเสร็จ */
 export default function Jobs() {
-  const inbox = useInbox(), { c } = useTheme(), [jobs, set] = useState<Agent[] | null>(null), [pull, setPull] = useState(false);
+  const inbox = useInbox(), { chat } = useLocalSearchParams<{ chat?: string }>(), items = [...inbox.items].sort((a, b) => +(b.chat_id === +(chat ?? 0)) - +(a.chat_id === +(chat ?? 0))), { c } = useTheme(), [jobs, set] = useState<Agent[] | null>(null), [pull, setPull] = useState(false);
   useLang();
   const load = () => Promise.all([kyber.inbox?.refresh(), kyber.api<Agent[]>('/api/agent').then(v => set(Array.isArray(v) ? v : []), () => set(j => j ?? []))]);
   useEffect(() => { kyber.inbox?.watch(true); void load(); prefs.set('seenJobs', Date.now()); const t = setInterval(() => { void kyber.api<Agent[]>('/api/agent').then(v => { if (Array.isArray(v)) set(v); }, () => {}); }, 8000); return () => { clearInterval(t); kyber.inbox?.watch(false); }; }, []);
@@ -30,7 +31,7 @@ export default function Jobs() {
     <Page title={L('Jobs', 'งาน')} refresh={<RefreshControl refreshing={pull} tintColor={c.accent} colors={[c.accent]} onRefresh={() => { setPull(true); void load().finally(() => setPull(false)); }} />}>
       {inbox.offline && <Txt kind="small" tone="muted" style={{ marginBottom: 10 }}>{L('Offline. Requests show here when the connection is back.', 'ไม่มีเน็ต คำขอจะขึ้นเมื่อเน็ตกลับมา')}</Txt>}
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Waiting for you', 'รอคุณ')}</Txt>
-      {inbox.items.length ? <View style={{ gap: 12 }}>{inbox.items.map(i => <Ask key={i.id} item={i} />)}</View> : <Txt tone="muted">{inbox.loading ? L('Loading…', 'กำลังโหลด…') : L('Nothing needs your answer. When a job asks for permission, it shows here and you get a notice.', 'ไม่มีอะไรรอคุณ เมื่องานไหนขออนุญาตจะขึ้นที่นี่และมีแจ้งเตือน')}</Txt>}
+      {items.length ? <View style={{ gap: 12 }}>{items.map(i => <Ask key={i.id} item={i} />)}</View> : <Txt tone="muted">{inbox.loading ? L('Loading…', 'กำลังโหลด…') : L('Nothing needs your answer. When a job asks for permission, it shows here and you get a notice.', 'ไม่มีอะไรรอคุณ เมื่องานไหนขออนุญาตจะขึ้นที่นี่และมีแจ้งเตือน')}</Txt>}
       {live.length > 0 && <><Txt kind="name" accessibilityRole="header" style={s.head}>{L('Working', 'กำลังทำ')}</Txt>{live.map(j => job(j, true))}</>}
       {done.length > 0 && <><Txt kind="name" accessibilityRole="header" style={s.head}>{L('Finished', 'เสร็จแล้ว')}</Txt>{done.map(j => job(j, false))}</>}
       <Button quiet title={L('Open OpenDex', 'เปิด OpenDex')} icon="users" style={{ marginTop: 20, alignSelf: 'flex-start' }} onPress={() => openWeb('/dex', 'OpenDex')} />

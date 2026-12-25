@@ -1,14 +1,15 @@
-// ประตูเฟส 2 บน emulator: ล็อกอินจริงผ่าน Chrome แล้วรัน Maestro (app/maestro) กับเซิร์ฟเวอร์ทดสอบ · ไม่แตะ production ไม่เรียกโมเดลจริง
+// ประตูเฟส 2 และ 3 บน emulator: ล็อกอินจริงผ่าน Chrome แล้วรัน Maestro (app/maestro) กับเซิร์ฟเวอร์ทดสอบ · ไม่แตะ production ไม่เรียกโมเดลจริง
 // ใช้: node gate.mjs <แอป.apk> <โฟลเดอร์ผล> · ONLY=<regex ของชื่อไฟล์> รันเฉพาะบางข้อ
 import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { notices } from './notices.mjs';
 import { adb, dump, HOST, into, lab, launch, login, PKG, seen, sh, shot, sleep, until, world } from './device.mjs';
 
 const [apk, dir] = process.argv.slice(2), out = into(dir), FLOWS = fileURLToPath(new URL('../maestro/', import.meta.url)), CONTROL = 'http://127.0.0.1:8444', only = new RegExp(process.env.ONLY || '.');
 const rows = [], note = (name, ok, detail = '') => { rows.push({ name, ok, detail }); console.log(ok ? '✓' : '✗', name, detail); };
-const state = async () => (await fetch(CONTROL + '/state')).json();
+const call = async path => (await fetch(CONTROL + path)).json(), state = () => call('/state');
 await world({ via: 'host', control: '8444' });
 adb('install', apk); sh(`pm set-app-links --package ${PKG} 1 ${HOST}`); // บริการตรวจของ Google มองไม่เห็นเซิร์ฟเวอร์ทดสอบ · ตัวจริงตรวจใน upgrade.mjs
 sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
@@ -50,8 +51,9 @@ for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(
   try { adb('pull', `/sdcard/${name}.mp4`, join(out, name + '.mp4')); } catch { /* บางเครื่องอัดจอไม่ได้ */ }
   note(name, ok, why);
 }
+await notices({ note, call, out, only });
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
 const crash = adb('logcat', '-d', '-b', 'crash').split('\n').filter(l => l.includes(PKG)); note('แอปไม่ล้ม', !crash.length, crash[0] || '');
 writeFileSync(join(out, 'gate.json'), JSON.stringify({ device: sh('getprop ro.build.fingerprint').trim(), opens, rows }, null, 1));
-const md = ['### ประตูเฟส 2 บน emulator', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
+const md = ['### ประตูเฟส 2 และ 3 บน emulator', '', '| ข้อ | ผล | รายละเอียด |', '|---|---|---|', ...rows.map(r => `| ${r.name} | ${r.ok ? 'ผ่าน' : '**ไม่ผ่าน**'} | ${r.detail.replace(/\|/g, '/')} |`)].join('\n'); if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n', { flag: 'a' });
 process.exit(rows.every(r => r.ok) ? 0 : 1);

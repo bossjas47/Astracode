@@ -77,7 +77,14 @@ const SITES = {
 export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = true } = {}) {
   const fake = await fakeModel((q, s, b) => { act(q, s, b).catch(e => { console.error('fake model', e.message); s.destroy(); }); });
   const inner = globalThis.fetch, web = fakeWeb(SITES), outer = globalThis.fetch; // ที่อยู่ในเครื่อง (โมเดลปลอม) ต้องออกทางเดิม
-  globalThis.fetch = (u, i) => (/^https?:\/\/(localhost|127\.0\.0\.1)/.test(String(u?.url || u)) ? inner(u, i) : outer(u, i));
+  const outbox = []; // แจ้งเตือนที่เซิร์ฟเวอร์ส่งไป FCM: เก็บไว้ให้สคริปต์ส่งเข้า emulator แทนเครือข่ายของ Google
+  globalThis.fetch = (u, i) => {
+    const url = String(u?.url || u);
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)/.test(url)) return inner(u, i);
+    if (url === 'https://oauth2.googleapis.com/token') return Promise.resolve(Response.json({ access_token: 'test', expires_in: 3600 }));
+    if (url.startsWith('https://fcm.googleapis.com/')) { outbox.push(JSON.parse(i.body).message); return Promise.resolve(Response.json({ name: 'ok' })); }
+    return outer(u, i);
+  };
   const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1' }), db = t.DB.raw, runs = runner(t);
   t.env.ASSETS = { fetch: async r => { const p = new URL(r.url).pathname, f = join(WEB, 'public', extname(p) ? p : (p === '/' ? '/index' : p) + '.html'); return existsSync(f) ? new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'application/octet-stream' } }) : new Response('', { status: 404 }); } };
   await t.json('/api/version'); // ให้คอลัมน์ใหม่ครบก่อน
@@ -90,7 +97,8 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     M('River Large', 3, { tools: 'on', note: 'โจทย์ยากและคณิต', cats: 'math,code', effort: 'deepseek', multiplier: 1, ctx_k: 128 }),
     M('River Flash', 4, { tools: 'on', note: 'ตอบทันที', effort: 'none', multiplier: .2, ctx_k: 128 }),
   ];
-  for (const [k, v] of Object.entries({ image_enabled: '1', image_base_url: fake.url, image_model: 'paint-1', image_key_name: 'K', image_cost: '0' })) db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, v);
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']), pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----\n'; // กุญแจสุ่มใหม่ทุกครั้ง ใช้กับ FCM ปลอมเท่านั้น
+  for (const [k, v] of Object.entries({ fcm_service_account: JSON.stringify({ project_id: 'test', client_email: 'push@test.example', private_key: pem }), image_enabled: '1', image_base_url: fake.url, image_model: 'paint-1', image_key_name: 'K', image_cost: '0' })) db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, v);
   addPlan(t.DB, { name: 'Free', price: 0 });
   const plan = addPlan(t.DB, { name: 'Pro', price: 399, limit_4h: 1000, limit_week: 4000, models, sort: 3 });
   const user = await t.user({ email: 'test@kyber.test', balance: 120 });
@@ -106,9 +114,17 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     for (const [i, title] of ['แผนเที่ยวเชียงใหม่ 3 วัน', 'สรุปบทความเศรษฐกิจ', 'ตั้งชื่อร้านกาแฟ', 'โจทย์ความน่าจะเป็น', 'แปลสัญญาเช่า', 'เมนูอาหารหนึ่งสัปดาห์'].entries()) { const id = chat(title, (4 + i * 3) * DAY); msg(id, 'user', title); msg(id, 'assistant', PLAIN); }
   }
   if (seed) { // ของที่รอผู้ใช้ และความจำ: ให้หน้างานกับหน้าฉันมีของจริงให้ดู
-    await t.json('/api/connectors/approve/1', { cookie: user.cookie }); await t.json('/api/remote/1', { cookie: user.cookie }); // สร้างตาราง
+    await t.json('/api/connectors/approve/1', { cookie: user.cookie }); await t.json('/api/remote/1', { cookie: user.cookie }); await t.json('/api/push/key', { cookie: user.cookie }); // สร้างตาราง
     db.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,1,0,'Gmail','send_email',?,?)").run(user.id, JSON.stringify({ to: 'team@kyber.test', subject: 'เลื่อนประชุมเป็นวันพฤหัส', body: 'สวัสดีครับ ขอเลื่อนประชุมจากวันพุธเป็นวันพฤหัส เวลา 10:00 น. ที่ห้องเดิม' }), now - 6e4);
     for (const [text, kind] of [['ทำร้านเสื้อยืดสั่งทำ', 'work'], ['ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา', 'like']]) db.prepare("INSERT INTO memories (user_id,text,kind,src,created_at) VALUES (?,?,?,'chat',?)").run(user.id, text, kind, now - DAY);
   }
-  return { t, db, user, token, plan, models, fake, runs, web, close: () => { fake.close(); globalThis.fetch = inner; } };
+  /** แอปคอมที่กำลังทำงานและขออนุญาต (desktop/main.js remoteStart): ส่งคำถามซ้ำจนมีคนตอบ แล้วทำงานต่อ */
+  async function computer(detail = 'npm test') {
+    const key = 'sk-astra-' + 'cd'.repeat(24); db.prepare('INSERT OR IGNORE INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(user.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now());
+    const chat = Number(db.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?)').run(user.id, 'งานบนคอม', Date.now()).lastInsertRowid), job = { chat, asked: true, answer: null, continued: false };
+    const push = async o => (await t.json('/v1/remote/push', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: { chat_id: chat, running: true, ...o } })).data, q = { id: 1, title: 'รันคำสั่ง', detail };
+    void (async () => { for (let i = 0; i < 400 && !job.answer; i++) { const d = await push({ ask: q }).catch(() => ({})); if (d.answer) job.answer = d.answer.v; else await wait(500); } if (job.answer === 'yes') { await push({ events: [{ type: 'text', text: 'เทสต์ผ่าน 12 ข้อ ทำขั้นต่อไป', t: Date.now() }] }); job.continued = true; } })();
+    return job;
+  }
+  return { t, db, user, token, plan, models, fake, runs, web, outbox, computer, close: () => { fake.close(); globalThis.fetch = inner; } };
 }

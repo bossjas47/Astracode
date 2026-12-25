@@ -73,7 +73,8 @@ async function open(r: Notifications.NotificationResponse): Promise<void> {
     if (d.chat_id && mine.length === 1) { try { const x = await kyber.inbox!.answer(mine[0]!, false); toast(x.result === 'taken' ? L('Someone already answered this.', 'มีคนตอบเรื่องนี้ไปแล้ว') : L('Not allowed.', 'ไม่อนุญาตแล้ว')); return; } catch { /* เปิดหน้างานแทน */ } }
     return router.push('/jobs');
   }
-  if (to.screen === 'chat') { router.dismissTo('/'); kyber.open(to.id); } else if (to.screen === 'jobs' || (to.screen === 'home' && d.kind === 'needs_you')) router.push('/jobs'); else if (to.screen === 'web') openWeb(to.path);
+  if (d.kind === 'needs_you') { if (to.screen === 'chat') { router.dismissTo('/'); kyber.open(to.id); } void kyber.inbox?.refresh(); return router.navigate({ pathname: '/jobs', params: to.screen === 'chat' ? { chat: String(to.id) } : {} }); } // เห็นรายละเอียดและปุ่มทันที กดกลับแล้วอยู่ที่แชตนั้น
+  if (to.screen === 'chat') { router.dismissTo('/'); kyber.open(to.id); } else if (to.screen === 'jobs') router.navigate('/jobs'); else if (to.screen === 'web') openWeb(to.path);
 }
 /** เรียกครั้งเดียวที่รากของแอป */
 export function listen(): () => void {
