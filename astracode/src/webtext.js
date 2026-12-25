@@ -151,11 +151,12 @@ export function normText(s) {
     .replace(/(?:[ก-ฮ]{1,4}\.\s?){2,5}/g, m => ' ' + m.replace(/[.\s]/g, '') + ' ') // ก.พ. → กพ (ที่ไม่ใช่วันที่)
     .replace(/\bc\+\+/g, ' cpp ').replace(/\b([cf])#/g, ' $1sharp ').replace(/(^|[\s(])\.net\b/g, '$1dotnet').replace(/\b([a-z][a-z0-9]{1,14})\.(js|ts|io|py)\b/g, ' $1$2 $1 ');
 }
-export function words(s, max = 60000) {
-  const out = [];
+export function words(s, max = 60000, runs = null) { // runs = เลขก้อนของแต่ละคำ (คำไทยที่เขียนติดกันอยู่ก้อนเดียวกัน)
+  const out = []; let k = 0;
   for (const m of normText(String(s ?? '').slice(0, max)).matchAll(/[\u0E00-\u0E7F]+|\d+(?:[.,]\d+)+|[\p{L}\p{N}_]+/gu)) {
-    const w = m[0];
-    if (isThai(w)) { for (const x of SEG.segment(w)) if (x.isWordLike) out.push(x.segment); continue; }
+    const w = m[0]; k++;
+    if (isThai(w)) { for (const x of SEG.segment(w)) if (x.isWordLike) { out.push(x.segment); runs?.push(k); } continue; }
+    runs?.push(0);
     if (/^\d+(?:,\d{3})+(?:\.\d+)?$/.test(w)) out.push(w.replace(/,/g, '').replace('.', '_')); // 58,500 → 58500
     else if (/^\d+(?:[.,]\d+)+$/.test(w)) out.push(w.replace(/[.,]/g, '_')); // 16.5.3 → 16_5_3
     else out.push(w.slice(0, 40));
@@ -173,12 +174,13 @@ export function indexText(s, max = 6000) {
 }
 
 // ---------- คำค้น ----------
-const STOP = new Set(('คือ อะไร ยังไง อย่างไร ไง เท่าไหร่ เท่าไร กี่ มี ไหน บ้าง ครับ คับ ค่ะ คะ นะ ที่ ใน ของ และ การ ความ เป็น ได้ ไหม มั้ย หรือ กับ จาก ให้ ว่า ก็ จะ ไป มา อยู่ แล้ว ต้อง ควร ช่วย ขอ หน่อย ทำไม เมื่อไหร่ เมื่อไร ตอน นี้ นั้น นี่ โดย ถ้า แบบ ทั้ง ทุก ซึ่ง อัน ตัว สำหรับ เพื่อ ต่อ ผม ฉัน เรา คุณ มัน หา ค้นหา ค้น บอก อยาก รู้ ด้วย ใคร เพราะ ยัง หน่อย ข้อมูล เกี่ยว เกี่ยวกับ วัน ' +
+const STOP = new Set(('คือ อะไร ยังไง อย่างไร ไง เท่าไหร่ เท่าไร เท่า ไหร่ ไร เมื่อ พรุ่ง ละ กี่ มี ไหน บ้าง ครับ คับ ค่ะ คะ นะ ที่ ใน ของ และ การ ความ เป็น ได้ ไหม มั้ย หรือ กับ จาก ให้ ว่า ก็ จะ ไป มา อยู่ แล้ว ต้อง ควร ช่วย ขอ หน่อย ทำไม เมื่อไหร่ เมื่อไร ตอน นี้ นั้น นี่ โดย ถ้า แบบ ทั้ง ทุก ซึ่ง อัน ตัว สำหรับ เพื่อ ต่อ ผม ฉัน เรา คุณ มัน หา ค้นหา ค้น บอก อยาก รู้ ด้วย ใคร เพราะ ยัง หน่อย ข้อมูล เกี่ยว เกี่ยวกับ วัน ' +
   'the a an of to in on for and or is are was were be been do does did how what when where which who whom why can could should would will shall i you we they it its my your our their this that these those with from by at as about into vs please tell me find search show list give any some there if then than not no').split(' '));
+const HEAD = new Set('วัน การ ความ ตัว ต่อ ที่ แบบ'.split(' ')); // คำทั่วไปที่ขึ้นต้นคำประสมได้: วันหยุด การบ้าน ต่อใบขับขี่ ที่พัก
 const FRESH = /วันนี้|ตอนนี้|ล่าสุด|พรุ่งนี้|เมื่อวาน|เมื่อคืน|คืนนี้|ขณะนี้|ปัจจุบัน|อัปเดต|อัพเดท|สัปดาห์นี้|เดือนนี้|ปีนี้|ข่าว|\b(?:today|now|latest|current|currently|recent|newest|tonight|tomorrow|yesterday|breaking|news|this (?:week|month|year))\b/i;
 const FRESH_WORDS = new Set('วันนี้ ล่าสุด พรุ่งนี้ เมื่อวาน เมื่อคืน คืนนี้ ขณะนี้ ปัจจุบัน อัปเดต อัพเดท today now latest current currently recent newest tonight tomorrow yesterday new'.split(' '));
 export function parseQuery(q, now = Date.now()) {
-  const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), all = words(text, 400), seen = new Set(), terms = [];
+  const raw = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400), site = [...raw.matchAll(/\bsite:([a-z0-9.-]+)/gi)].map(m => bareHost(m[1])), text = raw.replace(/\bsite:\S+/gi, ' ').replace(/["“”]/g, ' '), runs = [], all = words(text, 400, runs), seen = new Set(), terms = [];
   const day = new Date(now + 7 * 36e5), be = day.getUTCFullYear() + 543;
   for (const w of all) {
     if (seen.has(w)) continue; seen.add(w);
@@ -187,8 +189,11 @@ export function parseQuery(q, now = Date.now()) {
     terms.push({ w, alt, soft });
   }
   if (!terms.some(t => !t.soft)) for (const t of terms) t.soft = false; // คำถามมีแต่คำทั่วไป: ใช้ทุกคำ
+  // คู่คำที่เขียนติดกัน ("ใบ ขับขี่", "dark mode"): หน้าที่มีทั้งคู่ติดกันตรงเรื่องกว่าหน้าที่มีคำกระจายกันอยู่
+  const soft = new Set(terms.filter(t => t.soft).map(t => t.w)), pairs = new Map();
+  for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; if (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b)) pairs.set(a + ' ' + b, [a, b]); }
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, terms, hard: terms.filter(t => !t.soft), fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
@@ -205,18 +210,27 @@ export function blocksOf(text, size = 520) { // แบ่งหน้าเป�
   push(); return out;
 }
 const hit = (set, t) => set.has(t.w) || t.alt.some(a => set.has(a));
+// คะแนนความตรงของข้อความหนึ่งก้อน 0-1: มีคำที่ถามครบแค่ไหน (62%) และคำอยู่ติดกันแบบที่ถามแค่ไหน (38%) · คำหายากมีน้ำหนักกว่า
+export function matcher(Q, idf = {}) {
+  const want = Q.hard.length ? Q.hard : Q.terms, w = x => idf[x] ?? (want.some(t => t.w === x) ? 1 : .5), sum = want.reduce((a, t) => a + w(t.w), 0) || 1, keys = new Map((Q.pairs || []).map(([a, b]) => [a + ' ' + b, (w(a) + w(b)) / 2])), psum = [...keys.values()].reduce((a, b) => a + b, 0), first = new Set((Q.pairs || []).map(p => p[0]));
+  return (ws, extra = null) => { // extra = คำของหัวข้อที่ก้อนนี้อยู่ใต้ (นับให้ 70%)
+    const set = new Set(ws), got = new Set(); let c = 0, p = 0;
+    for (const t of want) if (hit(set, t)) c += w(t.w); else if (extra && hit(extra.set, t)) c += w(t.w) * .7;
+    for (const l of extra ? [ws, extra.ws] : [ws]) for (let i = 0; i + 1 < l.length; i++) if (first.has(l[i])) { const k = l[i] + ' ' + l[i + 1]; if (keys.has(k) && !got.has(k)) { got.add(k); p += keys.get(k) * (l === ws ? 1 : .7); } }
+    const cov = c / sum; return { cov, rel: psum ? .62 * cov + .38 * Math.min(1, p / psum) : cov, set };
+  };
+}
 export function passages(text, Q, { max = 1600, idf = {}, size = 520 } = {}) {
-  const want = Q.hard.length ? Q.hard : Q.terms, w = t => idf[t.w] ?? 1, sum = want.reduce((a, t) => a + w(t), 0) || 1, bs = blocksOf(text, size);
-  const seen = new Set(), sc = bs.map((b, i) => {
-    const ws = words(b.t, 3000), set = new Set(ws), hs = b.head ? new Set(words(b.head, 200)) : seen; let c = 0, n = 0;
-    for (const t of want) { if (hit(set, t)) { c += w(t); n++; } else if (hit(hs, t)) c += w(t) * .7; }
-    let tf = 0; for (const x of ws) if (want.some(t => t.w === x)) tf++;
-    return { i, b, cov: c / sum, s: c / sum + Math.min(.15, tf / Math.max(30, ws.length)) + (n && Q.number && /\d/.test(b.t) ? .12 : 0) + (i < 3 ? .04 : 0) };
+  const want = Q.hard.length ? Q.hard : Q.terms, names = new Set(want.map(t => t.w)), score = matcher(Q, idf), bs = blocksOf(text, size), heads = new Map();
+  const sc = bs.map((b, i) => {
+    const ws = words(b.t, 3000); if (b.head && !heads.has(b.head)) { const hw = words(b.head, 200); heads.set(b.head, { ws: hw, set: new Set(hw) }); }
+    const m = score(ws, b.head ? heads.get(b.head) : null); let tf = 0; for (const x of ws) if (names.has(x)) tf++;
+    return { i, b, set: m.set, cov: m.cov, rel: m.rel, s: m.rel + Math.min(.15, tf / Math.max(30, ws.length)) + (m.cov > 0 && Q.number && /\d/.test(b.t) ? .1 : 0) + (i < 3 ? .04 : 0) };
   });
   const order = [...sc].sort((a, b) => b.s - a.s || a.i - b.i), take = new Set(); let n = 0;
   for (const x of order) { if (take.size && (x.cov <= 0 || x.s < order[0].s * .45)) break; if (n + x.b.t.length > max && take.size) continue; take.add(x.i); n += x.b.t.length; if (n >= max) break; }
   const pick = [...take].sort((a, b) => a - b); let out = '', last = -2, h = '';
   for (const i of pick) { const { b } = sc[i], own = b.head && b.head !== h && !b.t.startsWith('## ') ? `## ${b.head}\n` : ''; out += (out ? (i === last + 1 ? '\n' : '\n...\n') : '') + own + b.t; last = i; h = b.head; }
-  const got = new Set(); for (const i of pick) { const set = new Set(words(sc[i].b.t + ' ' + sc[i].b.head, 3200)); for (const t of want) if (hit(set, t)) got.add(t.w); }
-  return { text: out.slice(0, max + 400), cov: want.reduce((a, t) => a + (got.has(t.w) ? w(t) : 0), 0) / sum, best: order[0]?.s || 0 };
+  const all = []; for (const i of pick) all.push(...words(sc[i].b.t + ' ' + sc[i].b.head, 3200), '|');
+  return { text: out.slice(0, max + 400), cov: score(all).cov, best: order.reduce((a, x) => Math.max(a, x.rel), 0) };
 }

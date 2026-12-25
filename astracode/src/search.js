@@ -1,27 +1,29 @@
 // ---------- ตัวค้นเว็บของเราเอง: ตอบคำค้น ----------
 // คำค้น → คลังของเรา + แหล่งข้อมูลสด (พร้อมกัน) → เปิดหน้าที่ดีที่สุดจริง ๆ → คัดเฉพาะท่อนที่ตรงคำถาม → จัดลำดับ
 // ผลออกมาเป็น [{ title, url, content }] แบบเดียวกับที่ทุกที่ใช้อยู่ · ไม่เก็บคำค้นของลูกค้า (จำผลไว้ชั่วคราวด้วยแฮชของคำค้นเท่านั้น)
-import { grab, indexCall } from './searchbot.js';
+import { err, json } from './core.js';
+import { crawlTick, grab, indexCall } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
-import { bareHost, cleanUrl, hash53, hostOf, pageFacts, parseQuery, passages, slugText, words } from './webtext.js';
+import { bareHost, hash53, hostOf, matcher, pageFacts, pageId, parseQuery, passages, slugText, words } from './webtext.js';
 
+// รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
+const gather = (list, { min, grace, max }) => new Promise(done => { const out = list.map(() => null); let n = 0, ok = 0, t = null; const end = () => { clearTimeout(t); clearTimeout(cap); done(out); }, cap = setTimeout(end, max); if (!list.length) return end(); list.forEach((p, i) => Promise.resolve(p).then(v => { out[i] = v; if (v) ok++; }, () => {}).then(() => { if (++n === list.length) end(); else if (ok >= min && !t) t = setTimeout(end, grace); })); });
 const DAY = 864e5, soon = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), ms))]);
 // ช่วงวันที่คำถามอยากได้: วันนี้ = 3 วันล่าสุด, ล่าสุด/ข่าว = 2 สัปดาห์
 export const spanOf = Q => (/วันนี้|ตอนนี้|เมื่อคืน|คืนนี้|เมื่อวาน|พรุ่งนี้|ขณะนี้|\b(?:today|now|tonight|yesterday|tomorrow|breaking)\b/i.test(Q.text) ? 3 : /สัปดาห์นี้|this week/i.test(Q.text) ? 8 : /ล่าสุด|ข่าว|\b(?:latest|news|recent)\b/i.test(Q.text) ? 14 : /เดือนนี้|this month/i.test(Q.text) ? 31 : 0);
 const CODEY = /\b(?:api|sdk|npm|css|html|javascript|typescript|python|php|sql|docker|git|error|exception|code|function|install|deploy|config|react|next|node|vue|vite|tailwind|laravel|django|worker|webhook|regex|async|cors|json|http|linux|bash|cli)\w*\b|โค้ด|เขียนโปรแกรม|ติดตั้ง|ตั้งค่า/i;
 
-const share = (Q, idf, set) => { const T = Q.hard; let a = 0, n = 0; for (const t of T) { const v = idf[t.w] ?? 1; n += v; if (set.has(t.w) || t.alt.some(x => set.has(x))) a += v; } return n ? a / n : 0; };
 export function rank(hits, Q, idf, now = Date.now()) {
-  const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), seen = new Set(), out = [];
+  const span = spanOf(Q), code = CODEY.test(Q.text), max = Math.max(1e-6, ...hits.map(h => h.s)), m = matcher(Q, idf), seen = new Set(), out = [];
   for (const h of hits) {
     const key = h.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '').slice(0, 60); if (seen.has(key)) continue; seen.add(key);
-    const tc = share(Q, idf, new Set(words(h.title + ' ' + slugText(h.url), 600))), age = h.at ? Math.max(0, now - h.at) / DAY : 400;
-    let s = .42 * h.cov + .38 * tc + .2 * (h.s / max); s *= .72 + .28 * h.w;
+    const tw = words(h.title, 300), tr = m([...tw, '|', ...words(slugText(h.url), 300)]).rel, lr = m([...tw, '|', ...words(h.lead, 400)]).rel, age = h.at ? Math.max(0, now - h.at) / DAY : 400;
+    let s = .3 * h.cov + .34 * tr + .14 * lr + .22 * (h.s / max); s *= .72 + .28 * h.w;
     if (span) s += .3 * Math.exp(-age / span) - (age > span * 4 ? .22 : 0); else s += .06 / (1 + age / 365);
     if (code && h.kind === 'code') s += .1; else if (!code && h.kind === 'code' && Q.thai) s -= .1;
-    out.push({ ...h, tc, rel: s, age });
+    out.push({ ...h, tr, lr, pre: s, age });
   }
-  return out.sort((a, b) => b.rel - a.rel);
+  return out.sort((a, b) => b.pre - a.pre);
 }
 const spread = (list, n, per = 2) => { const c = new Map(), out = []; for (const x of list) { const h = bareHost(hostOf(x.url)), k = c.get(h) || 0; if (k >= per) continue; c.set(h, k + 1); out.push(x); if (out.length >= n) break; } return out; };
 
@@ -29,34 +31,53 @@ const spread = (list, n, per = 2) => { const c = new Map(), out = []; for (const
 const cache = () => globalThis.caches?.default, keyOf = (kind, s) => `https://search-cache.kyber.hypatir.dev/${kind}/${hash53(s)}`;
 async function remember(kind, key, ttl, make) {
   const c = cache(), u = keyOf(kind, key); if (c) try { const r = await c.match(u); if (r) return await r.json(); } catch { /* ไม่มีแคชก็ทำใหม่ */ }
-  const v = await make(); if (c && v) try { await c.put(u, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${typeof ttl === 'function' ? ttl(v) : ttl}` } })); } catch { /* เก็บไม่ได้ก็ไม่เป็นไร */ }
+  const v = await make(), age = typeof ttl === 'function' ? ttl(v) : ttl; if (c && v && age > 0) try { await c.put(u, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${age}` } })); } catch { /* เก็บไม่ได้ก็ไม่เป็นไร */ }
   return v;
 }
 export const openPage = (url, timeout = 2300) => remember('page', url, 1200, async () => {
-  const r = await grab(url, { timeout, max: 1200000 }); if (r.status !== 200 || !/html|text\/plain/i.test(r.type) || r.text.length < 200) return null;
+  const r = await grab(url, { timeout, max: 1200000 }); if (r.status === 404 || r.status === 410) return { gone: true }; if (r.status !== 200 || !/html|text\/plain/i.test(r.type) || r.text.length < 200) return null;
   const f = pageFacts(r.text, r.url); return f.text.length < 80 ? null : { title: f.title, text: f.text.slice(0, 90000), at: f.pub || f.mod || 0, mod: f.mod || 0 };
 });
 
 const iso = t => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
-export async function ownSearch(env, q, { draft = false, now = Date.now(), k = 8, call = indexCall(env), trace = null } = {}) {
+export async function ownSearch(env, q, { draft = false, now = Date.now(), k = 8, call = indexCall(env), fresh = false, trace = null } = {}) {
   const Q = parseQuery(q, now); if (!Q.terms.length) return { results: [], weak: true };
   const span = spanOf(Q);
-  return remember('q', `${draft ? 'd' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.weak ? 60 : span ? 180 : 1800), async () => {
+  let why = ''; const make = async () => {
     const t0 = Date.now(), T = Q.hard.map(t => ({ w: t.w, alt: t.alt })), wait = draft ? 1600 : 2400;
-    const [ix, live] = await Promise.all([soon(call('find', { terms: T, days: span, sites: Q.site, k: 40 }).catch(e => { console.log('find', e.message); return null; }), 3000, null), soon(liveFacts(Q, { timeout: wait }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
+    const [ix, live] = await Promise.all([soon(call('find', { terms: T, pairs: Q.pairs, days: span, sites: Q.site, k: 40 }).catch(e => { why = String(e.message).replace(/"[^"]*"/g, '"…"').slice(0, 120); return null; }), 3500, null), soon(liveFacts(Q, { timeout: wait }), wait + 200, [])]), t1 = Date.now(), idf = ix?.idf || {};
     const list = rank(ix?.hits || [], Q, idf, now), pick = spread(list, draft ? 6 : 9), left = Math.max(1200, (draft ? 3200 : 4600) - (t1 - t0));
-    const pages = await Promise.all(pick.map(h => soon(openPage(h.url, Math.min(left, 2600)).catch(() => null), left, null))), t2 = Date.now();
-    const cand = pick.map((h, i) => {
-      const p = pages[i], x = p ? passages(p.text, Q, { max: 1900, idf }) : null, at = p?.at || h.at, body = x?.text || h.lead, cov = x ? Math.max(x.cov, share(Q, idf, new Set(words(h.title, 300)))) : share(Q, idf, new Set(words(h.title + ' ' + h.lead, 900)));
-      const age = at ? Math.max(0, now - at) / DAY : 400; let s = .5 * cov + .3 * h.rel + .12 * (x?.best || 0) + (span ? .15 * Math.exp(-age / span) : 0) + (p ? 0 : -.16);
-      return { title: h.title, url: h.url, body, at, s, cov, open: !!p };
+    const opened = await gather(pick.map(h => openPage(h.url, Math.min(left, 2600))), { min: draft ? 3 : 5, grace: 500, max: left }), t2 = Date.now(), pages = opened.map(p => (p?.gone ? null : p)), gone = pick.filter((h, i) => opened[i]?.gone);
+    if (gone.length) call('gone', { uids: gone.map(h => pageId(h.url)) }).catch(() => {}); // ถอดออกจากคลังด้วย
+    const m = matcher(Q, idf), cand = pick.flatMap((h, i) => { if (opened[i]?.gone) return []; // หน้าที่หายไปแล้วไม่ส่งให้ใคร
+      const p = pages[i], x = p ? passages(p.text, Q, { max: 1900, idf }) : null, at = p?.at || h.at, rel = Math.max(x ? x.best : h.lr, .8 * h.tr);
+      const age = at ? Math.max(0, now - at) / DAY : 400, s = .5 * (x ? x.best : h.lr) + .14 * (x ? x.cov : h.lr) + .24 * h.tr + .12 * h.w + (span ? .2 * Math.exp(-age / span) - (age > span * 4 ? .1 : 0) : .03 / (1 + age / 365)) - (p ? 0 : .1);
+      return { title: h.title, url: h.url, body: x?.text || h.lead, at, s, rel, open: !!p };
     });
-    for (const f of live) cand.push({ title: f.title, url: f.url, body: f.content, at: f.soft ? 0 : now, s: f.soft ? .34 + .45 * share(Q, idf, new Set(words(f.title + ' ' + f.content, 1500))) : 2, cov: f.soft ? share(Q, idf, new Set(words(f.title + ' ' + f.content, 1500))) : 1, live: !f.soft, open: true });
-    cand.sort((a, b) => b.s - a.s); const good = cand.filter((c, i) => i < k && (c.cov >= .34 || i < 3)), size = i => (i < 3 ? 1900 : i < 6 ? 1100 : 700);
-    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(now)}) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` })), top = good[0];
-    if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.cov.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url]) });
-    return { results, weak: !top || (top.cov < .62 && !good.some(c => c.live)) };
-  });
+    for (const f of live) {
+      if (!f.soft) { cand.push({ title: f.title, url: f.url, body: f.content, at: now, s: 2, rel: 1, live: true, open: true }); continue; }
+      const x = passages(f.content, Q, { max: 1200, idf }), tr = m(words(f.title, 200)).rel; cand.push({ title: f.title, url: f.url, body: x.text, at: 0, s: .5 * x.best + .14 * x.cov + .24 * tr + .07, rel: Math.max(x.best, .8 * tr), open: true });
+    }
+    cand.sort((a, b) => b.s - a.s); const good = cand.filter((c, i) => i < k && (c.rel >= .38 || i < 2)), size = i => (i < 3 ? 1900 : i < 6 ? 1100 : 700);
+    const results = good.map((c, i) => ({ title: c.title.slice(0, 200), url: c.url, content: `${c.live ? `(live ${iso(now)}) ` : c.at ? `(${iso(c.at)}) ` : ''}${cutAt(c.body, size(i))}` }));
+    if (trace) Object.assign(trace, { ms: Date.now() - t0, find: t1 - t0, open: t2 - t1, ix: ix?.ms, n: ix?.n, hits: ix?.hits?.length || 0, opened: pages.filter(Boolean).length, tried: pick.length, cand: cand.slice(0, 10).map(c => [+c.s.toFixed(2), +c.rel.toFixed(2), c.open ? 1 : 0, c.title.slice(0, 60), c.url]) });
+    if (!ix && !results.length) return { results, weak: true, down: 'index ' + (why || 'timeout') };
+    return { results, weak: !good.some(c => c.live) && !(Math.max(0, ...good.slice(0, 3).map(c => c.rel)) >= .72) };
+  };
+  return fresh ? make() : remember('q', `${draft ? 'd' : 'f'}|${k}|${Q.raw.toLowerCase()}`, v => (v.down ? 0 : v.weak ? 60 : span ? 180 : 1800), make);
 }
 const cutAt = (s, n) => { const t = String(s || '').trim(); if (t.length <= n) return t; const c = t.slice(0, n), i = Math.max(c.lastIndexOf('\n'), c.lastIndexOf(' ')); return c.slice(0, i > n * .7 ? i : n) + ' ...'; };
-export { cleanUrl };
+
+// ---------- วัดผลและเติมคลังจากภายนอก ----------
+// เปิดได้เฉพาะตอนที่มี settings.search_token = "<sha256 ของ token>:<หมดอายุ ms>" · ไม่มีแถวนี้ = 404 เหมือนไม่มีที่อยู่นี้
+export async function searchProbe(env, req) {
+  const tok = req.headers.get('x-search-token') || '', row = await env.DB.prepare("SELECT value FROM settings WHERE key='search_token'").first().catch(() => null), [hash, exp] = String(row?.value || '').split(':');
+  const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (!tok || !hash || hex !== hash || Date.now() > +exp) return err('ไม่พบ', 404);
+  const b = await req.json().catch(() => ({}));
+  if (b.op === 'search') { const trace = {}, r = await ownSearch(env, String(b.q || ''), { fresh: true, trace }); return json({ ...r, trace }); }
+  if (b.op === 'page') { const r = await grab(String(b.url || ''), { timeout: 9000, max: 600000 }); return json({ status: r.status, wall: r.wall, err: r.err, type: r.type, size: r.text.length }); }
+  if (b.op === 'crawl') return json(await crawlTick(env, { ms: Math.min(50000, +b.ms || 20000), lanes: Math.min(20, +b.lanes || 14) }));
+  if (['stats', 'hosts', 'bulk', 'find', 'sethost', 'gone', 'plan'].includes(b.op)) return json(await indexCall(env)(b.op, b.body || {}));
+  return err('op', 400);
+}

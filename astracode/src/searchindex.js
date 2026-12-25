@@ -20,18 +20,23 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fxv USING fts5vocab(fx, 'row');`;
 export const dayTag = t => { const d = new Date(t + 7 * 36e5); return 'd' + d.toISOString().slice(0, 10).replace(/-/g, ''); }; // วันตามเวลาไทย
 export const siteTag = h => 's' + String(h).toLowerCase().replace(/^www\d?\./, '').replace(/[^a-z0-9]+/g, '_');
 const quote = w => '"' + String(w).replace(/"/g, '') + '"';
-const LANES = [['news', .35], ['code', .25], ['gov', .1], ['th', .3]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const LANES = [['news', .3], ['code', .25], ['gov', .15], ['th', .3]]; // แบ่งที่นั่งให้เว็บแต่ละแบบ ไม่ให้แบบใดแบบหนึ่งกินคิวหมด
+const FULL = 8.5e9; // ฐานของ Durable Object จุได้ 10 GB: เกินนี้เลิกโต รับเฉพาะหน้าใหม่แล้วถอดหน้าเก่าสุดของเว็บเดียวกันออก
+export const domainOf = h => { const p = String(h).split('.'); return p.slice(p.length >= 3 && p.at(-1).length === 2 && p.at(-2).length <= 3 ? -3 : -2).join('.'); };
 
 export class SearchIndex {
-  constructor(state) { this.s = state; this.q = state.storage.sql; this.ready = false; }
+  constructor(state, env) { this.s = state; this.env = env; this.q = state.storage.sql; this.ready = false; }
   sql(t, ...a) { return this.q.exec(t, ...a); }
   all(t, ...a) { return this.q.exec(t, ...a).toArray(); }
   one(t, ...a) { return this.q.exec(t, ...a).toArray()[0] || null; }
   tx(f) { return this.s.storage.transactionSync(f); }
   init() { if (this.ready) return; for (const x of DDL.split(/;\s*\n/)) if (x.trim()) this.sql(x); this.ready = true; }
   async fetch(req) {
-    const path = new URL(req.url).pathname.slice(1); this.init();
-    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk }[path];
+    const path = new URL(req.url).pathname.slice(1);
+    // ตัวเก็บหน้าเว็บรันใน object ชื่อ bot1, bot2, … (คนละตัวกับคลังที่ชื่อ main) อยู่ใกล้เว็บไทยและยิงพร้อมกันได้หลายตัว
+    if (path === 'crawl') { const { crawlTick } = await import('./searchbot.js'); return Response.json(await crawlTick(this.env, await req.json()) || {}); }
+    this.init();
+    const f = { lease: this.lease, next: this.next, plan: this.plan, save: this.save, find: this.find, stats: this.stats, seed: this.seed, hosts: this.hosts, sethost: this.sethost, bulk: this.bulk, gone: this.gone }[path];
     if (!f) return new Response('no', { status: 404 });
     try { return Response.json(f.call(this, req.method === 'POST' ? await req.json() : {})); } catch (e) { console.log('search index', path, e.message); return Response.json({ error: String(e.message).slice(0, 300) }, { status: 500 }); }
   }
@@ -52,9 +57,11 @@ export class SearchIndex {
   // ---------- แจกงานเก็บหน้าเว็บ ----------
   // หนึ่งเว็บอยู่ในมือผู้เก็บได้ทีละคน (lease) จึงไม่มีทางยิงเว็บเดียวกันพร้อมกันสองทาง
   lease({ n = 30, per = 45, now = Date.now(), hold = 100000 }) {
-    const got = new Map(), take = (kind, k) => { if (k > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<? ORDER BY due LIMIT ?`, kind, now, now, k)) if (!got.has(h.id)) got.set(h.id, h); };
+    this.sql(`UPDATE host SET st='', why='', fail=0 WHERE st NOT IN ('','off') AND due<=?`, now); // เว็บที่เคยปิดประตูหรือล่ม: ครบกำหนดแล้วลองถามใหม่
+    const got = new Map(), dom = new Map(); for (const h of this.all('SELECT name FROM host WHERE lease>?', now)) dom.set(domainOf(h.name), (dom.get(domainOf(h.name)) || 0) + 1);
+    const take = (kind, k) => { let left = k; if (left > 0) for (const h of this.all(`SELECT * FROM host INDEXED BY host_due WHERE st='' AND kind=? AND due<=? AND lease<? ORDER BY due LIMIT ?`, kind, now, now, k * 4)) { const d = domainOf(h.name); if (left <= 0) break; if (got.has(h.id) || (dom.get(d) || 0) >= 2) continue; dom.set(d, (dom.get(d) || 0) + 1); got.set(h.id, h); left--; } }; // เจ้าของเดียวกันไม่เกิน 2 เว็บย่อยพร้อมกัน
     for (const [kind, share] of LANES) take(kind, Math.ceil(n * share));
-    for (const [kind] of LANES) if (got.size < n) take(kind, n);
+    for (const [kind] of LANES) if (got.size < n) take(kind, n - got.size);
     const list = [...got.values()].slice(0, n), out = [];
     this.tx(() => { for (const h of list) { this.sql('UPDATE host SET lease=? WHERE id=?', now + hold, h.id); out.push({ id: h.id, name: h.name, kind: h.kind, w: h.w, cap: h.cap, n: h.n, fail: h.fail, js: JSON.parse(h.js || '{}'), urls: this.all('SELECT p,uid,url,at FROM q WHERE h=? ORDER BY p LIMIT ?', h.id, per) }); } });
     return { hosts: out, seed: this.kv('seed') || '' };
@@ -63,7 +70,7 @@ export class SearchIndex {
   // เข้าคิวเฉพาะหน้าที่ยังไม่มี หรือแก้ไขหลังวันที่เราอ่านครั้งก่อน · urls = [[uid, url, วันที่, ลำดับความสำคัญ]]
   plan({ h, urls = [], room = 600, now = Date.now() }) {
     const host = this.one('SELECT n,cap FROM host WHERE id=?', h); if (!host) return { added: 0, known: 0 };
-    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap, cut = [];
+    let added = 0, known = 0, left = Math.max(0, room - this.one('SELECT count(*) n FROM q WHERE h=?', h).n); const full = host.n >= host.cap || this.q.databaseSize > FULL, cut = [];
     this.tx(() => {
       for (let i = 0; i < urls.length; i++) {
         const [uid, url, at, p] = urls[i], d = this.one('SELECT seen,at FROM doc WHERE uid=?', uid);
@@ -82,13 +89,16 @@ export class SearchIndex {
       for (const d of docs) { this.insert(d, now); put++; }
       for (const [h, p, uid, days] of drop) { if (p >= 0) this.sql('DELETE FROM q WHERE h=? AND p=? AND uid=?', h, p, uid); if (days) { this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', uid, now + days * DAY); if (days >= 30) this.erase(uid); } }
       for (const x of done) {
-        this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.id);
-        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id); if (h && h.n > h.cap * 1.05) for (const o of this.all('SELECT uid FROM doc WHERE h=? ORDER BY at LIMIT ?', x.id, Math.min(400, h.n - h.cap))) this.erase(o.uid);
+        const was = this.one('SELECT n FROM host WHERE id=?', x.id)?.n || 0;
+        this.sql('UPDATE host SET lease=0, due=?, fail=?, st=?, why=?, js=?, kind=coalesce(?,kind), n=(SELECT count(*) FROM doc WHERE h=host.id) WHERE id=?', x.due, x.fail || 0, x.st || '', String(x.why || '').slice(0, 80), JSON.stringify(x.js || {}), x.kind || null, x.id);
+        const h = this.one('SELECT n,cap FROM host WHERE id=?', x.id), over = h ? Math.max(h.n > h.cap * 1.05 ? h.n - h.cap : 0, this.q.databaseSize > FULL ? h.n - was : 0) : 0;
+        if (over > 0) for (const o of this.all('SELECT uid FROM doc WHERE h=? ORDER BY at LIMIT ?', x.id, Math.min(400, over))) this.erase(o.uid);
       }
       if (log) { const k = 'log' + dayTag(now), o = JSON.parse(this.kv(k) || '{}'); for (const [a, b] of Object.entries(log)) o[a] = (o[a] || 0) + b; this.put(k, JSON.stringify(o)); }
     });
     return { put };
   }
+  gone({ uids = [], now = Date.now() }) { let n = 0; this.tx(() => { for (const u of uids.slice(0, 50)) { if (this.erase(u)) n++; this.sql('INSERT INTO skip(uid,till) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET till=excluded.till', u, now + 60 * DAY); } }); return { n }; } // เปิดตอนตอบคำถามแล้วพบว่าหน้าหายไป
   erase(uid) { const o = this.one('SELECT id FROM doc WHERE uid=?', uid); if (o) { this.sql('DELETE FROM fx WHERE rowid=?', o.id); this.sql('DELETE FROM doc WHERE id=?', o.id); } return o; }
   // d = { h, p, uid, url, title, lead, at, th, t, s, b, g } · t s b = คำของชื่อ ที่อยู่ เนื้อ (แยกคำมาแล้ว) g = ป้ายกรอง
   insert(d, now) {
@@ -114,16 +124,18 @@ export class SearchIndex {
   // ---------- ค้น ----------
   df(t) { let n = 0; for (const w of [t.w, ...(t.alt || [])]) n += this.one('SELECT doc FROM fxv WHERE term=?', w)?.doc || 0; return n; }
   // terms = [{ w, alt }] คำสำคัญ · soft = คำทั่วไปที่ใช้ให้คะแนนเพิ่ม · days = เอาเฉพาะช่วงวันล่าสุดก่อน · sites = เฉพาะเว็บ
-  find({ terms = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
+  // pairs = คู่คำที่เขียนติดกันในคำถาม: ไม่บังคับ แต่หน้าที่มีคู่ติดกันได้คะแนนสูงกว่า
+  find({ terms = [], pairs = [], days = 0, sites = [], kinds = [], k = 40, now = Date.now() }) {
     const t0 = Date.now(), N = Math.max(1, this.one('SELECT max(id) m FROM doc')?.m || 1), idf = {};
     const T = terms.slice(0, 12).map(t => { const df = this.df(t), v = Math.log(1 + (N - Math.min(N, df) + .5) / (df + .5)); idf[t.w] = +v.toFixed(3); return { ...t, df, v }; });
     const have = T.filter(t => t.df > 0).sort((a, b) => b.v - a.v).slice(0, 8), hits = new Map(), total = T.reduce((a, t) => a + t.v, 0) || 1;
     if (!have.length) return { hits: [], idf, n: N, ms: Date.now() - t0 };
-    const term = t => { const a = [t.w, ...(t.alt || [])].map(quote); return a.length > 1 ? `(${a.join(' OR ')})` : a[0]; };
+    const term = (t, more = []) => { const a = [...[t.w, ...(t.alt || [])].map(quote), ...more]; return a.length > 1 ? `(${a.join(' OR ')})` : a[0]; }, P = pairs.slice(0, 8);
+    const expr = list => { const at = new Map(list.map(t => [t.w, []])); for (const [a, b] of P) { const k = at.has(a) ? a : at.has(b) ? b : null; if (k) at.get(k).push(quote(a + ' ' + b)); } return list.map(t => term(t, at.get(t.w))).join(' AND '); };
     const tags = [], or = (...x) => `tag : (${x.map(quote).join(' OR ')})`;
     if (sites.length) tags.push(or(...sites.map(siteTag))); if (kinds.length) tags.push(or(...kinds.map(x => 'k' + x)));
     const run = (list, extra, lim, step) => {
-      const m = [`{title slug body} : (${list.map(term).join(' AND ')})`, ...tags, ...(extra ? [extra] : [])].join(' AND ');
+      const m = [`{title slug body} : (${expr(list)})`, ...tags, ...(extra ? [extra] : [])].join(' AND ');
       const cov = list.reduce((a, t) => a + t.v, 0) / total;
       for (const r of this.all('SELECT rowid id, bm25(fx, 9, 4, 1, 0) s FROM fx WHERE fx MATCH ? ORDER BY s LIMIT ?', m, lim)) { const o = hits.get(r.id); if (!o || o.cov < cov - 1e-6) hits.set(r.id, { id: r.id, s: -r.s, cov: Math.max(cov, o?.cov || 0), step }); }
     };

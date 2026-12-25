@@ -3,7 +3,7 @@
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
-import { autoModel, bundleProject, callModel, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
+import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
 import { event, getSetting, getSettings, mail, mailBox, siteUrl } from './billing.js';
@@ -425,7 +425,7 @@ export async function agentApi(req, env, u, path) {
     const plan = await planOf(env, u); if (!(plan?.price > 0)) return err('Agent เบื้องหลังใช้ได้กับแพลนที่ชำระเงิน', 403);
     const b = await req.json(), prompt = String(b.prompt || '').trim().slice(0, 4000);
     if (prompt.length < 10) return err('อธิบายงานให้ละเอียดขึ้นอีกหน่อย (อย่างน้อย 10 ตัวอักษร)');
-    if (b.research && !(env.TAVILY_KEY && (await getSetting(env, 'search_enabled')) !== '0')) return err('ระบบค้นเว็บยังไม่เปิดใช้', 503);
+    if (b.research && !await canSearch(env)) return err('ระบบค้นเว็บยังไม่เปิดใช้', 503);
     if (!b.research && !await projectFor(env, +b.project_id, u.id)) return err('ไม่พบโปรเจกต์', 404);
     if (b.model_id === 'auto') b.model_id = await autoModel(env, plan, u, { text: prompt, images: [], files: [], effort: 'high' }); // Auto: งาน Agent/ค้นคว้าใช้ตัวเก่งที่แพลนมี
     const model = (await allowedModels(env, plan._planIds || plan.id)).find(x => x.id === +b.model_id && !['image', 'embedding'].includes(x.provider)); if (!model) return err('แพลนของคุณใช้โมเดลนี้ไม่ได้', 403);
