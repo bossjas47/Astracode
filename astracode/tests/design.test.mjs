@@ -57,6 +57,8 @@ test('Kyber Design: pale text is made readable without the AI, and only what has
   const g = K.mend(page, list, { ground: true }), ac = /--accent:(#\w{6})/.exec(g.html)[1]; assert.notEqual(ac, '#c0702f'); assert.ok(K.contrast(K.parse(ac), K.parse('#ffffff')) >= 4.5);
   assert.match(K.mend(page, list, { ground: true, keep: 'use #C0702F for the buttons' }).html, /--accent:#c0702f/); // สีที่ผู้ใช้ระบุมาเอง
   assert.equal(K.mend(page.replace('hr{border-color:var(--line)}', 'hr{border-color:var(--muted)}'), [list[0]]), null); // สีจางมากที่ใช้เป็นเส้นด้วย: ให้ AI ตัดสิน
+  const grad = ['#efe2d2', '#e2b996', '#c97f4f'], w = { ...f('#ffffff', '#e2b996', 3.2), grad }, gp = page.replace('hr{', '.hero{background:linear-gradient(135deg,#efe2d2,#e2b996 55%,#c97f4f)}hr{'); assert.equal(K.mend(gp, [w], { ground: true }), null, 'one colour of a gradient is never changed on its own');
+  const hg = K.hint([w, { ...f('#7a6a60', '#efe2d2', 4.1), grad: ['#efe2d2', '#fffaf4'] }]); assert.equal(hg[0].use, undefined); assert.equal(hg[0].swap, 'dark'); assert.equal(hg[0].grads.length, 3); for (const c of hg[0].grads) assert.ok(K.contrast(K.parse(c), K.parse('#ffffff')) >= 4.4, c); assert.ok(K.contrast(K.parse(hg[1].use), K.parse('#efe2d2')) >= 4.5);
   const h = K.hint(list); assert.equal(h[0].use, muted); assert.equal(h[2].use, undefined); assert.ok(K.contrast(K.parse(h[2].ground), K.parse('#ffffff')) >= 4.5);
 });
 
