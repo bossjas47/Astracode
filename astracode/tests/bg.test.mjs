@@ -116,6 +116,18 @@ test('after the limit has room again, the sweep hands the waiting results over b
   } finally { await w.close(); }
 });
 
+test('two devices write in the same chat: the second waits its turn, and a new message right after Stop gets only its own answer', async () => {
+  const held = []; const w = await world((s, b) => { const q = lastUser(b); if (/ช้า/.test(q)) { s.writeHead(200, SSE); chunk(s, { content: 'หนึ่ง ' }); held.push(() => { chunk(s, { content: 'จบ' }); end(s); }); return; } return say(s, 'ตอบ: ' + q.slice(-9)); }, { env: { CHAT_SLOTS: '4' } });
+  try {
+    const { cid } = await w.send({ text: 'เริ่ม' }); await w.settle();
+    const first = w.send({ text: 'ช้า 1', chat_id: cid }); await until(() => held.length === 1, 'first answer'); await until(async () => /หนึ่ง/.test(w.DO.names().length ? JSON.stringify(w.f.hits.at(-1).body.messages.at(-1)) + 'หนึ่ง' : ''), 'started');
+    const no = await w.post({ text: 'เครื่องที่สอง', chat_id: cid }); assert.equal(no.status, 409); const d = await no.json(); assert.ok(d.busy && d.live); assert.equal(w.all('SELECT 1 FROM messages WHERE chat_id=? AND content=?', cid, 'เครื่องที่สอง').length, 0);
+    held[0](); assert.equal((await first).text, 'หนึ่ง จบ'); const after = await w.send({ text: 'ส่งได้', chat_id: cid }); assert.match(after.text, /ส่งได้/); await w.settle();
+    const cut = w.send({ text: 'ช้า 2', chat_id: cid }); await until(() => held.length === 2, 'second answer'); await w.post({ stop: true, chat_id: cid }); const next = await w.send({ text: 'ใหม่เลย', chat_id: cid }); assert.match(next.text, /ใหม่เลย/); assert.doesNotMatch(next.text, /หนึ่ง/); held[1](); await cut.catch(() => {});
+    assert.equal(w.all("SELECT 1 FROM rate WHERE key LIKE 'chatlock:%' AND reset>?", Date.now()).length, 0, 'locks are given back');
+  } finally { held.forEach(f => { try { f(); } catch { /* จบแล้ว */ } }); await w.close(); }
+});
+
 test('the user stops a task: the connection to the model is cut, and stopping the only task does not make the AI answer again', async () => {
   let cut = 0;
   const w = await world((s, b, q) => { if (isWorker(b)) { q.socket.on('close', () => cut++); s.writeHead(200, SSE); chunk(s, { content: 'Working on it, part one is ready. ' + 'Alpha sells shirts from the river market at a fair price, Beta only opens on weekends, and Gamma moved to a larger street last spring. Trousers cost more everywhere, except in the small store behind the station where an old tailor still makes them by hand. Delivery takes two days in the city and a week in the mountains. ' }); return; } if (lastOf(b).role === 'tool') return say(s, 'เริ่มแล้ว'); use(s, start('Endless')); });

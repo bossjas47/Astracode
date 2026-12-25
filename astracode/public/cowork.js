@@ -16,7 +16,7 @@ const cwExt = p => (/\.(\w+)$/.exec(p)?.[1] || '').toLowerCase();
 const cwIcon = p => ({ xlsx: 'sheet', csv: 'sheet', docx: 'filetext', pdf: 'filetext', pptx: 'layers', png: 'image', jpg: 'image', jpeg: 'image', md: 'filetext', txt: 'filetext', html: 'web' })[cwExt(p)] || 'file';
 const cwOk = () => !!me?.plan?.cowork;
 const cwModel = () => me.models.find(m => m.name === CW_MODEL) || me.models.find(m => /^Claude (Sonnet|Opus)/.test(m.name)); // ชื่อหลักไม่มีในแพลน: ใช้ Claude Sonnet/Opus ตัวอื่นที่มี
-const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file: 'Writing file', edit_file: 'Editing file', list_dir: 'Looking at folder', glob: 'Finding files', grep: 'Searching files', web_search: 'Searching the web', web_fetch: 'Reading web page', browser: 'Using browser', make_document: 'Creating document', read_document: 'Reading document', todo_write: 'Updating plan', ask_user: 'Asking you' };
+const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file: 'Writing file', edit_file: 'Editing file', list_dir: 'Looking at folder', glob: 'Finding files', grep: 'Searching files', web_search: 'Searching the web', web_fetch: 'Reading web page', browser: 'Using browser', make_document: 'Creating document', read_document: 'Reading document', todo_write: 'Updating plan', ask_user: 'Asking you', script: 'Doing several steps' };
 
 // ---------- รายการงาน (แถบข้าง) ----------
 const cwLocalTasks = () => { try { return JSON.parse(localStorage.getItem('cw_local') || '[]'); } catch { return []; } };
@@ -274,7 +274,7 @@ function cwUse() {
   const box = $('#cwuse'); if (box) box.innerHTML = useHTML(a);
   useRail($('#cwbar'), a, tps, run);
 }
-const cwArg = e => { const a = e.args || {}; return String(a.command || a.path || a.url || a.query || a.action && (a.action + ' ' + (a.url || a.target || '')) || '').slice(0, 70); };
+const cwArg = e => { const a = e.args || {}; return String(e.name === 'script' && a.title || a.command || a.path || a.url || a.query || a.action && (a.action + ' ' + (a.url || a.target || '')) || '').slice(0, 70); };
 function cwPanels() {
   const todos = CW.ev.filter(e => e.type === 'todos').at(-1)?.todos || [];
   const spent = CW.ev.filter(e => e.type === 'usage' && e.usage?.astra).reduce((a, e) => ({ pct: a.pct + (e.usage.astra.week_pct || 0), thb: a.thb + (e.usage.astra.charge_thb || 0) }), { pct: 0, thb: 0 });

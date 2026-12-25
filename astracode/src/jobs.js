@@ -302,6 +302,7 @@ export class ChatRun {
       if (sid) await this.s.storage.put('sid', sid);
       return new Response('ok');
     }
+    if (url.searchParams.has('live')) return new Response((this.done ? await this.s.storage.get('job') : !this.ended && !this.st.gone) ? '1' : '0'); // ข้อความใหม่ในแชตเดิม: รอเฉพาะคำตอบที่ยังพิมพ์อยู่
     if (url.pathname === '/busy') return new Response(!this.done || await this.s.storage.get('job') ? '1' : '0'); // กำลังตอบแชตนี้อยู่ไหม (bg.js ส่งผลงานเบื้องหลังเข้าแชตที่ว่างเท่านั้น)
     if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} return new Response('ok'); }
     this.read = true; let i = Math.max(0, Math.floor(+url.searchParams.get('from')) || 0); const enc = new TextEncoder();
@@ -342,11 +343,11 @@ export class ChatRun {
       this.done = true; this.wake.splice(0).forEach(r => r()); return;
     }
     if (J.by && Date.now() > J.by && !this.read) { console.log('run dropped: nobody waited'); this.done = true; return; } // wakeRun เลิกรอแล้ว คำตอบมาจากคำขอนั้นเอง
-    const t0 = Date.now(), st = this.st; let failed = false, told = null;
-    const send = async o => { if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed); };
+    const t0 = Date.now(), st = this.st, mine = () => this.st === st; let failed = false, told = null; // mine: กดหยุดแล้วส่งข้อความใหม่ทันที รอบเก่าที่กำลังปิดตัวต้องไม่เขียนลงสตรีมของรอบใหม่
+    const send = async o => { if (!mine()) return; if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed); };
     try { await runChat(this.env, J, send, st); }
     catch (e) { console.log('run', e.message); await unlimit(this.env, J.lock).catch(() => {}); await send({ error: 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง' }); await send({ done: true }); }
-    this.done = true; this.wake.splice(0).forEach(r => r());
+    if (mine()) { this.done = true; this.wake.splice(0).forEach(r => r()); }
     await Promise.all([told, needsAfter(J, st) && afterRun(this.env, J, st)]); // DO ต้องอยู่จนแจ้งเสร็จ และส่งผลงานเบื้องหลังต่อแล้ว
   }
   async tell(J, ms, failed) { // จบแล้ว: ต้องแจ้งแอปมือถือไหม (เงื่อนไขอยู่ใน push.js)
