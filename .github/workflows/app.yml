@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       beta: { description: 'ปล่อยเป็นรุ่นทดลองที่ /download/android-beta (เฉพาะ main)', type: boolean, default: false }
-      only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens หรือ firstframe) · ว่าง = ครบทุกชุด', type: string, default: '' }
+      only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens หรือ firstframe) · rollback = ซ้อมถอยกลับ · ว่าง = ครบทุกชุด', type: string, default: '' }
   push:
     branches: [main, 'claude/**']
     paths: ['app/**', '.github/workflows/app.yml']
@@ -161,7 +161,7 @@ jobs:
 
   # ประตูเฟส 2: ล็อกอิน ส่ง หยุด แก้ แนบรูป แชร์เข้า หมุนจอ ตัดเน็ตกลางคำตอบ อ่านออฟไลน์ เปิดซ้ำจนพิมพ์ได้ · เซิร์ฟเวอร์ทดสอบกับโมเดลปลอมบนเครื่องของ GitHub
   gate:
-    if: github.ref != 'refs/heads/main' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
+    if: github.ref != 'refs/heads/main' && inputs.only != 'rollback' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -191,6 +191,62 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'gate-${{ matrix.part }}', path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
+
+  # ถอยกลับไปแอปเดิม: build โค้ดเก่า (mobile/) ด้วยเลขรุ่นที่สูงกว่า 2.0 · mobile.yml ใช้เลขรอบของตัวเอง (หลักสิบ) ซึ่งต่ำกว่า 10000 Android จึงไม่ยอมให้ลงทับ 2.0
+  # ซ้อมเท่านั้น ไม่ปล่อยให้ใคร · ถอยจริง: เจ้าของอนุมัติ แล้วใช้ไฟล์ Kyber-rollback.apk จาก artifact นี้แทน dl/Kyber.apk และ version.txt
+  old:
+    if: inputs.only == 'rollback'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build old app
+        working-directory: mobile
+        env: { GOOGLE_SERVICES_JSON: '${{ secrets.GOOGLE_SERVICES_JSON }}' }
+        run: |
+          npm install --no-audit --no-fund
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; npm install --no-audit --no-fund @capacitor/push-notifications@6; fi
+          npx cap sync android
+          export VERSION_CODE=$((10001 + APP_BUILD)) VERSION_NAME=1.1.$APP_BUILD
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/app-release.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: old-unsigned, path: '${{ runner.temp }}/app-release.apk', retention-days: 3, if-no-files-found: error }
+
+  rollback:
+    if: inputs.only == 'rollback' && github.ref != 'refs/heads/main'
+    needs: [sign, old]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: old-unsigned, path: in/unsigned-rollback }
+      - name: Sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash app/tools/sign.sh in out
+      - uses: actions/upload-artifact@v4
+        with: { name: kyber-rollback, path: out/Kyber-rollback.apk, retention-days: 14, if-no-files-found: error }
+      - uses: actions/download-artifact@v4
+        with: { name: kyber-app-x86_64, path: apk }
+      - name: Emulator
+        run: bash app/tools/emulator.sh 33 google_apis
+      - name: Roll back and forward
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          node app/tools/rollback.mjs apk/Kyber-x86_64.apk out/Kyber-rollback.apk rollback-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rollback, path: "rollback-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
   # เก่าสุดที่รองรับ (Android 7) และใหม่สุด
   ages:
