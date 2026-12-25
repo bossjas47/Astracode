@@ -216,7 +216,7 @@ export function parseQuery(q, now = Date.now()) {
   for (let i = 0; i + 1 < all.length && pairs.size < 9; i++) { const a = all[i], b = all[i + 1]; const num = /^\d/.test(a) ? UNIT.test(b) : /^\d/.test(b) && !soft.has(a) && !/^[a-z]/.test(a); if (num || (runs[i] === runs[i + 1] && !soft.has(b) && (!soft.has(a) || HEAD.has(a)) && !a.startsWith(b))) pairs.set(a + ' ' + b, [a, b]); }
   const long = all.filter(w => w[0] === '=' && !soft.has(w) && groups().alt.get(w).some(f => f.includes(' ') && (' ' + said.join(' ') + ' ').includes(' ' + f + ' '))); // กลุ่มคำที่ถามมาหลายคำ (dark mode): พบแล้วนับเป็นคู่คำที่ติดกันด้วย
   const years = terms.map(t => (/^\d{4}$/.test(t.w) ? (+t.w > 2400 ? +t.w - 543 : +t.w) : 0)).filter(y => y > 1990 && y < 2100);
-  return { raw, text: text.trim(), site, names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
+  return { raw, text: text.trim(), site, said, key: [...new Set(said.filter(w => !STOP.has(w) && !FRESH_WORDS.has(w)))], names: [...new Set(said.filter(w => /^[a-z][a-z0-9]{2,}$/.test(w)))], terms, hard: terms.filter(t => !t.soft), pairs: [...pairs.values()], long: [...new Set(long)], fresh: FRESH.test(text) || years.includes(day.getUTCFullYear()), years, be, thai: isThai(text), number: /ราคา|กี่|เท่าไหร่|เท่าไร|บาท|วันที่|เมื่อไหร่|เมื่อไร|how much|how many|price|cost|when|date/i.test(text) };
 }
 
 // ---------- คัดท่อนที่ตรงคำถาม ----------
