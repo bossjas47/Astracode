@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { pageTexts } from './pagetexts.mjs';
 const src = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), window = { LANG: 'en' };
 new Function('window', src('i18n-en.js'))(window);
 new Function('window', src('i18n-en2.js'))(window);
@@ -41,4 +42,20 @@ test('English: the invite text, the long-input prices and the Arena question box
   const out = read(['เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿25 · Affiliate: รับค่าคอม 10% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้า Wallet อัตโนมัติ', 'input ตั้งแต่ 272K token ต่อคำขอ: Input/Cache ×2.01 · Output ×1.5', 'พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ']);
   assert.equal(out[0], 'When a friend signs up with this link and pays for the first time, you both get ฿25 credit · Affiliate: earn 10% each time someone you invited pays, straight into your Wallet');
   assert.equal(out[1], 'From 272K input tokens per request: Input/Cache ×2.01 · Output ×1.5'); assert.doesNotMatch(out[2], /[ก-ฺเ-๛]/);
+});
+
+test('English: no text on a page is glued together from pieces ("In progressTask", seen by a customer on 25 Dec)', () => {
+  const D = window.I18N_EN, marked = { LANG: 'en', I18N_WHOLE: window.I18N_WHOLE, I18N_EN: Object.fromEntries(Object.entries(D).map(([k, v]) => [k, '\u0003' + v + '\u0004'])) }; // ทำเครื่องหมายรอบทุกชิ้น จะได้เห็นว่าชิ้นไหนชนกัน
+  new Function('window', 'document', 'MutationObserver', 'addEventListener', src('i18n.js'))(marked, { documentElement: {}, title: '', body: null }, class { observe() {} }, () => {});
+  const glued = t => { const o = marked.i18nText(t); return !/[ก-ฺเ-๛]/.test(o) && /[\w)%]\u0004\u0003[\w(]/.test(o); };
+  assert.ok(glued('ไฟล์แพลน') && !glued('ไฟล์ แพลน'), 'the check itself must see two pieces that touch');
+  const tries = s => s.includes('\u0001') ? [s, s.replace(/\u0001(?=[^\u0001]*$)/, '')].flatMap(x => ['3', 'abc'].map(v => x.replaceAll('\u0001', v).trim())) : [s]; // ค่าที่แทรก: ตัวเลข คำ และส่วนท้ายที่บางครั้งว่าง
+  const all = pageTexts(); assert.ok(all.length > 4000, 'texts found: ' + all.length);
+  const bad = all.filter(({ s, at }) => !/^dex\.js:8[67]\d$/.test(at) && tries(s).every(glued));
+  assert.deepEqual([...new Set(bad.map(b => `${b.at} ${b.s.replaceAll('\u0001', '#')}`))], [], 'give each of these a whole translation in public/i18n-en2.js');
+});
+
+test('English: pieces that touch get a space, and the more exact whole text wins', () => {
+  assert.deepEqual(read(['กำลังทำงาน', 'Agent กำลังทำงาน', 'เปิดไฟล์', 'ไฟล์A', 'ชวนแล้ว 5 คน', 'ชวนแล้ว 5 คน · จ่ายแล้ว 2 คน', 'งานระบบ']), ['Working', 'The Agent is working', 'Open file', 'File A', '5 invited', '5 invited · 2 paid', 'Task System']);
+  assert.deepEqual(read(['AI กำลังเขียน…', 'AI กำลังคิด…', 'กำลังเตรียมขั้นต่อไป…', 'คิดไป 5 วินาที']), ['The AI is writing…', 'The AI is thinking…', 'Getting ready for the next step…', 'Thought for 5 s']); // แถบสถานะเติม … ท้ายข้อความเอง
 });

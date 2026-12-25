@@ -7,15 +7,27 @@
   // I18N_WHOLE: ต้องตรงทั้งข้อความ · # รับค่าอะไรก็ได้ แต่ถ้าข้อความที่เหลือสั้น ค่าต้องไม่ใช่คำไทย ('# ตัว' รับเฉพาะตัวเลข · 'คิว #' รับที่ไม่มีไทย) ไม่งั้นไปตัดกลางชื่อหรือประโยคของลูกค้า
   const W = window.I18N_WHOLE || {}, plain = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const slot = k => k.replace(/[# ]/g, '').length > 7 ? '([^]*?)' : k[0] === '#' ? '([\\d.,:×–-]+)' : /[:"·]/.test(k) ? '([^]*?)' : '([^ก-ฺเ-๛]*?)';
-  const slots = Object.keys(W).filter(k => k.includes('#')).map(k => [new RegExp('^' + k.split('#').map(plain).join(slot(k)) + '$'), W[k]]);
-  const whole = t => { t = t.replace(/\s+/g, ' '); if (W[t]) return W[t]; if (t.length > 600) return ''; for (const [r, en] of slots) { const m = t.match(r); let i = 0; if (m) return en.replace(/#/g, () => value(m[++i])); } return ''; };
+  const slots = Object.keys(W).filter(k => k.includes('#')).sort((a, b) => b.replace(/#/g, '').length - a.replace(/#/g, '').length) // ตัวที่ข้อความคงที่ยาวกว่าได้ก่อน ไม่งั้น 'ชวนแล้ว # คน' กลืน 'ชวนแล้ว 5 คน · จ่ายแล้ว 2 คน'
+    .map(k => [new RegExp('^' + k.split('#').map(plain).join(slot(k)) + '$'), W[k]]);
+  // แถบสถานะเติม … ท้ายข้อความเอง: หาคำแปลของข้อความเดียวกันที่ไม่มีจุด หรือใช้จุดคนละแบบ ("AI กำลังเขียน…" เคยค้างเป็นไทย)
+  const dots = t => { const m = t.match(/^(.+?)\s?(?:…|\.{3})$/); if (m) for (const k of [m[1], m[1] + '…', m[1] + '...']) { const en = W[k] || D[k]; if (en) return en.replace(/\s?(?:…|\.{3})$/, '') + '…'; } return ''; };
+  const whole = t => { t = t.replace(/\s+/g, ' '); if (W[t]) return W[t]; if (t.length > 600) return ''; const d = dots(t); if (d) return d; for (const [r, en] of slots) { const m = t.match(r); let i = 0; if (m) return en.replace(/#/g, () => value(m[++i])); } return ''; };
   const value = v => { const t = v.trim(); return TH.test(t) ? v.replace(t, () => D[t] || whole(t) || t) : v; }; // ค่าข้างใน: แปลเฉพาะที่รู้จักทั้งคำ (ชื่อไฟล์ของลูกค้าต้องคงเดิม)
+  // แปลทีละชิ้น: ไทยไม่เว้นวรรคระหว่างคำ ชิ้นอังกฤษที่ชนกันจึงต้องเว้นให้ (เดิมได้ "In progressTask") · ข้อความบนหน้าเว็บต้องมีคำแปลทั้งก้อนใน i18n-en2.js เสมอ (tests/english.test.mjs คุม)
+  const join = s => {
+    let end = -1, left = '';
+    return s.replace(re, (m, at) => {
+      const next = at + m.length, before = at === end ? left : s[at - 1] || '', gap = /[\w%)]/.test(before) && /^[\w(]/.test(D[m]);
+      const out = (gap ? ' ' : '') + D[m] + (/\w$/.test(D[m]) && /\w/.test(s[next] || '') ? ' ' : '');
+      end = next; left = out.slice(-1); return out;
+    });
+  };
   const tr = s => {
     if (!s || !TH.test(s)) return s;
     const t = s.trim(); if (D[t]) return s.replace(t, D[t]);
     let o = cache.get(s); if (o !== undefined) return o;
     const w = whole(t); if (w) { o = s.replace(t, () => w); cache.set(s, o); return o; }
-    o = re ? s.replace(re, m => D[m]) : s;
+    o = re ? join(s) : s;
     if (TH.test(o)) { missing.add(t); o = s; } // แปลไม่ครบ = คงข้อความไทยเดิมทั้งก้อน (ไม่ให้ไทยปนอังกฤษ)
     cache.set(s, o); return o;
   };
