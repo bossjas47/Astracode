@@ -1,5 +1,5 @@
 // Web Push (RFC 8030/8291/8292): แจ้งเตือนเข้ามือถือแม้ปิดแอป · กุญแจ VAPID สร้างครั้งแรกแล้วเก็บใน settings (ไม่เปิดให้ public อ่าน)
-import { err, json, schemaOnce } from './core.js';
+import { err, json, schemaOnce, limited } from './core.js';
 import { getSetting } from './billing.js';
 
 const enc = new TextEncoder();
@@ -136,6 +136,7 @@ export async function pushApi(req, env, u, path) {
     const b = await req.json().catch(() => ({})), tk = String(b.token || ''); if (!FCM_TOKEN.test(tk)) return err('token ไม่ถูกต้อง');
     if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token=?').bind(u.id, tk).run(); return json({ ok: true }); }
     if (req.method !== 'POST') return err('not found', 404);
+    if (u.fromApp && await limited(env, 'fcm:' + u.id, 60, 600e3)) return err('ลงทะเบียนแจ้งเตือนถี่เกินไป รอสักครู่', 429); // แอปที่วนยิงต้องไม่ทำให้เขียนฐานข้อมูลรัวตาม · ปกติแอปส่งครั้งเดียวต่อการเปิด
     // ลงทะเบียนด้วยโทเคนของแอปใหม่ = แอปใหม่ (ติดตั้งทับแอปเดิมแล้วโทเคน FCM มักเป็นตัวเดิม จึงต้องเปลี่ยนแถวเดิมด้วย)
     await env.DB.batch([env.DB.prepare('INSERT INTO fcm_tokens (token,user_id,created_at,app,sess,lang,mute) VALUES (?,?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, app=excluded.app, sess=excluded.sess, lang=excluded.lang, mute=excluded.mute').bind(tk, u.id, Date.now(), u.fromApp ? 2 : null, u.fromApp ? u.parent || u.sid : null, u.fromApp ? (b.lang === 'th' ? 'th' : 'en') : null, u.fromApp && Array.isArray(b.mute) ? b.mute.filter(k => KINDS.includes(k)).join(',') || null : null), // fromApp รวมหน้าเว็บในแอป: ผูกกับ session ของแอปเสมอ
       env.DB.prepare('DELETE FROM fcm_tokens WHERE user_id=? AND token NOT IN (SELECT token FROM fcm_tokens WHERE user_id=? ORDER BY created_at DESC LIMIT 10)').bind(u.id, u.id)]); // เก็บไม่เกิน 10 เครื่องต่อคน

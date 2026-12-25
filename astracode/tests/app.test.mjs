@@ -427,6 +427,12 @@ test('app statistics: totals per day only, no user id, no content, nothing unkno
   assert.equal((await send({ ...base, open: 1 }, { cookie: u.cookie })).status, 403, 'only the app sends these'); for (let i = 0; i < 12; i++) await send({ ...base, open: 100 }); assert.ok(t.DB.raw.prepare("SELECT n FROM app_stats WHERE k='open'").get().n < 700, 'one phone cannot drown the totals');
 });
 
+test('an app that registers for notices in a loop is stopped, and its phone stays registered', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), NEW = 'n'.repeat(140), post = o => t.json('/api/push/fcm', { method: 'POST', ...o, body: { token: NEW } }); let last;
+  for (let i = 0; i < 70; i++) last = await post(as(token)); assert.equal(last.status, 429); assert.equal(n(t, 'SELECT COUNT(*) n FROM fcm_tokens WHERE app=2'), 1);
+  assert.equal((await post(as(await login(t, await t.user())))).status, 200, 'other people are not affected'); for (let i = 0; i < 70; i++) last = await post({ cookie: u.cookie }); assert.equal(last.status, 200, 'the website and the old app are not limited here');
+});
+
 test('beta: the app learns the newest trial build, and hears "none" before there is one', async () => {
   const files = new Map(), t = await makeEnv({ SLIPS: { get: async k => files.has(k) ? { text: async () => files.get(k) } : null } }), u = await t.user(), token = await login(t, u), ask = async () => (await t.json('/api/app/beta', as(token))).data;
   assert.deepEqual(await ask(), { build: null }); files.set('dl/beta.txt', '10042\n'); assert.deepEqual(await ask(), { build: 10042 }); files.set('dl/beta.txt', 'oops'); assert.deepEqual(await ask(), { build: null });
