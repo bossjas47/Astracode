@@ -730,12 +730,13 @@ export async function systemFor(env, u, base, skillIds = [], mem = '') {
   return sys;
 }
 // ผลค้นเว็บแปะหน้าข้อความล่าสุด ไม่ต่อท้าย system เพราะ system ที่เปลี่ยนจะทำให้ prefix cache ของทั้งแชตหลุด
-export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
+export const withSources = (text, sources) => sources?.length ? `Web search results (today is ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}). Use them when relevant and cite as [1], [2]:\n${sources.note ? `(${sources.note})\n` : ''}${sources.weak ? '(None of these pages clearly matches the question. Use a page only if it really is about it; if none is, say you did not find it.)\n' : ''}${sources.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join('\n\n')}\n\nUser message:\n${text}` : text;
 // ค้นเว็บอัตโนมัติเมื่อคำถามดูเป็นข้อมูลสด (ข่าว ราคา อากาศ ผลแข่ง เวอร์ชันล่าสุด) · แอดมินปิดได้ที่ search_auto · shortcut: ใช้ regex ไม่เรียกโมเดลจัดประเภท ถ้าพลาดบ่อยค่อยเปลี่ยนเป็นโมเดลเล็ก
 export const FRESH = /ล่าสุด|วันนี้|ตอนนี้|เมื่อวาน|พรุ่งนี้|ข่าว|ราคา(?:ทอง|น้ำมัน|หุ้น|บิทคอยน์|ล่าสุด)|อัตราแลกเปลี่ยน|สภาพอากาศ|พยากรณ์|ผลบอล|ผลการแข่งขัน|ปัจจุบัน|\b(?:latest|today|tonight|news|current(?:ly)?|right now|this (?:week|month|year)|weather|score|release date|stock price)\b|\b202[5-9]\b/i;
 // Max ของโมเดลแบบ OpenAI: ส่ง xhigh เมื่อโมเดลมีระดับนี้ (ระดับคิดหนักสุดจริง) · ไม่มี = high เหมือนเดิม · ผู้ให้บริการไม่รับ → nearEffort ถอยให้เอง
 const topEffort = m => /\bxhigh\b/i.test(m.effort_levels || '') ? 'xhigh' : 'high';
-export const autoSearch = async (env, text) => typeof text === 'string' && (FRESH.test(text) || !!env.SEARCHIDX && (await import('./searchlive.js')).liveAsked(text)) && (await getSetting(env, 'search_auto')) !== '0'; // ราคาทอง หวย ฝุ่น ฯลฯ ที่ไม่มีคำว่า "วันนี้" ก็นับ
+const asked = async text => { const [L, S] = await Promise.all([import('./searchlive.js'), import('./searchsite.js')]); return L.liveAsked(text) || S.asksSite(text, L.making); };
+export const autoSearch = async (env, text) => typeof text === 'string' && (FRESH.test(text) || !!env.SEARCHIDX && await asked(text)) && (await getSetting(env, 'search_auto')) !== '0'; // ราคาทอง หวย ฝุ่น ฯลฯ ที่ไม่มีคำว่า "วันนี้" ก็นับ · พิมพ์ชื่อเว็บมาก็นับ
 // บอกโมเดลว่าสร้างรูปได้ (เฉพาะเมื่อแอดมินเปิดระบบสร้างรูปและตั้ง key แล้ว): Code = บรรทัด IMAGE · แชต = บล็อก ```image ให้หน้าเว็บเรียก /api/image ให้เอง
 export async function imagePrompt(env, code) {
   const s = await getSettings(env, ['image_enabled', 'image_key_name']);
@@ -919,7 +920,7 @@ const searchOut = () => Object.assign([], { down: true });
 export const SEARCH_DOWN = 'Web search is out of service right now, so this is not an empty result. Do not search again in this answer. Tell the user in one plain sentence that web search is not working at the moment, then answer from what you know and say which facts may be out of date.', SEARCH_DOWN_LABEL = 'ค้นเว็บไม่ได้ชั่วคราว';
 // ผลที่ไม่มีหน้าไหนตรงคำค้นชัด ๆ (weak): บอกโมเดล ไม่งั้นมันอ้างหน้าที่แค่ใกล้เคียงเป็นคำตอบ
 const WEAK_NOTE = '(None of these pages clearly matches the query; they are the closest ones found. Check that a page really is about the question before using it. One more search with other words, or in the other language, may do better.)\n\n';
-export const resultText = found => (found.weak ? WEAK_NOTE : '') + found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n');
+export const resultText = found => (found.note ? `(${found.note})\n\n` : '') + (found.weak ? WEAK_NOTE : '') + found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n');
 // Tavily: advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร · null = ใช้ไม่ได้ตอนนี้, [] = ค้นแล้วไม่เจอ
 async function reserveSearch(env, q, draft, { uid, src } = {}) {
   if (!await reserveOk(env)) return null;
@@ -940,11 +941,12 @@ export async function webSearch(env, q, draft = false, { uid, src, deep = false 
   const t0 = Date.now(), own = env.SEARCHIDX ? await ownSearch(env, String(q).slice(0, 400), { draft, deep }).catch(e => ({ results: [], down: String(e?.message || e) })) : null, mine = own?.results || [];
   if (own?.down) await searchFail(env, 'own ' + own.down, 'ดู log ของ Worker คำว่า search index');
   if (own && !own.down) await logTool(env, uid, 'search', { src, cost: 0, ref: `own/${mine.length ? own.weak ? 'weak' : 'ok' : 'none'}/${Date.now() - t0}` });
-  if (mine.length && !own.weak) return mine;
+  const note = list => (own?.note ? Object.assign(list, { note: own.note }) : list); // note = เว็บที่ถามถึงอ่านไม่ได้เพราะอะไร
+  if (mine.length && !own.weak) return note(mine);
   const back = await reserveSearch(env, q, draft, { uid, src });
-  if (back?.length) { const seen = new Set(back.map(x => x.url)); return [...back.slice(0, mine.length ? 6 : 8), ...mine.filter(x => !seen.has(x.url)).slice(0, 2)]; }
-  if (mine.length) return Object.assign(mine, { weak: true });
-  return back || (own && !own.down) ? [] : searchOut();
+  if (back?.length) { const seen = new Set(back.map(x => x.url)); return note([...back.slice(0, mine.length ? 6 : 8), ...mine.filter(x => !seen.has(x.url)).slice(0, 2)]); }
+  if (mine.length) return note(Object.assign(mine, { weak: true }));
+  return note(back || (own && !own.down) ? [] : searchOut());
 }
 // คำแนะนำเพิ่มตามตระกูลโมเดลในโหมด Code (ใช้เมื่อแอดมินไม่ได้ตั้ง code_prompt ของโมเดลนั้นเอง) · จุดที่แต่ละตระกูลพลาดบ่อย
 export const familyHint = m => {
@@ -971,8 +973,10 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
     }
   } catch { /* ใช้คำถามเดิม */ }
   const seen = new Set(), out = [], lists = await Promise.all(queries.map(q => webSearch(env, q, false, meta)));
-  for (const list of lists) for (const r of list) if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
-  return out.length ? (lists.every(l => l.weak || !l.length) ? Object.assign(out.slice(0, 8), { weak: true }) : out.slice(0, 8)) : lists.some(l => l.down) ? searchOut() : [];
+  const turns = [lists.filter(l => !l.weak), lists.filter(l => l.weak)]; // หยิบสลับกันทีละคำค้น ไม่อย่างนั้นคำค้นแรกได้ครบทั้ง 8 ที่ · คำค้นที่ไม่เจอหน้าตรง ๆ ได้ที่ที่เหลือ
+  for (const t of turns) for (let i = 0; i < 8; i++) for (const l of t) { const r = l[i]; if (r && !seen.has(r.url)) { seen.add(r.url); out.push(r); } }
+  const top = out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [], notes = [...new Set(lists.map(l => l.note).filter(Boolean))]; if (notes.length) top.note = notes.join(' ');
+  return out.length && lists.every(l => l.weak || !l.length) ? Object.assign(top, { weak: true }) : top;
 }
 export const AUDIO_B64 = 12.9e6; // WAV 16kHz mono 5 นาที = 9.6MB = 12.8M ตัวอักษร base64
 export { excerptFiles } from './attach.js';
@@ -1561,7 +1565,7 @@ export async function runChat(env, J, send, st) {
             if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, webMeta); if (again.length || !found.length) found = again; }
             for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
-            r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : 'No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.', ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
+            r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const pg = studio ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }

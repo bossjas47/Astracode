@@ -21,20 +21,21 @@ export function decodeBody(bytes, type = '') { // เว็บไทยเก่
   if (/^(tis-?620|windows-874|iso-8859-11|cp874)$/i.test(cs)) { const u = new TextDecoder().decode(bytes); return u.includes('\ufffd') ? tis(bytes) : u; } // ประกาศผิดก็มี: ถ้าอ่านเป็น UTF-8 ได้ครบให้ใช้ UTF-8
   try { return new TextDecoder(cs).decode(bytes); } catch { return new TextDecoder().decode(bytes); }
 }
-export async function readBytes(body, max, until) { // อ่านไม่เกิน max ไบต์แล้วตัดสาย
-  const rd = body.getReader(), parts = []; let n = 0;
-  try { while (n < max) { if (until && Date.now() > until) break; const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; } } finally { rd.cancel().catch(() => {}); }
+export async function readBytes(body, max, until, part = false) { // อ่านไม่เกิน max ไบต์แล้วตัดสาย
+  const rd = body.getReader(), parts = []; let n = 0; const late = part ? new Promise(r => setTimeout(() => r({ done: true }), Math.max(0, until - Date.now()))) : null;
+  try { while (n < max) { if (until && Date.now() > until) break; const { done, value } = await (part ? Promise.race([rd.read(), late]) : rd.read()); if (done) break; parts.push(value); n += value.length; } } finally { rd.cancel().catch(() => {}); }
   const out = new Uint8Array(Math.min(n, max)); let o = 0; for (const p of parts) { const c = p.subarray(0, Math.max(0, out.length - o)); out.set(c, o); o += c.length; if (o >= out.length) break; } return out;
 }
 const WALL = /<title[^>]*>\s*(?:just a moment|one moment,? please|attention required|checking your browser|security check|ddos-guard|are you (?:a )?(?:human|robot))/i; // หน้าตรวจคน: เว็บนี้ไม่ให้บอตเข้า
-export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ua = BOT_UA, headers = {} } = {}) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
+// part = หมดเวลากลางหน้าให้คืนเท่าที่อ่านได้ (เปิดเว็บสดตอนตอบคำถาม) · ตัวเก็บไม่ใช้ เพราะหน้าครึ่งเดียวไม่ควรเข้าคลัง
+export async function grab(url, { timeout = 10000, max = 900000, accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ua = BOT_UA, headers = {}, part = false } = {}) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout), t0 = Date.now();
   try {
     const r = await fetch(url, { headers: { 'user-agent': ua, accept, 'accept-language': 'th,en;q=0.8', ...headers }, redirect: 'follow', signal: ac.signal });
-    const type = r.headers.get('content-type') || '', o = { status: r.status, url: r.url || url, type, wall: r.headers.get('cf-mitigated') === 'challenge', wait: +r.headers.get('retry-after') || 0, text: '' };
+    const type = r.headers.get('content-type') || '', o = { status: r.status, url: r.url || url, type, wall: r.headers.get('cf-mitigated') === 'challenge', store: r.status === 403 && r.headers.has('x-amz-request-id'), wait: +r.headers.get('retry-after') || 0, text: '' };
     if (!r.ok || !r.body) { r.body?.cancel().catch(() => {}); return o; }
     let body = r.body; if (/\.gz(\?|$)/i.test(url) && !/text\/|\/xml/.test(type)) { try { body = body.pipeThrough(new DecompressionStream('gzip')); } catch { /* อ่านดิบ */ } }
-    const b = await readBytes(body, max, Date.now() + timeout); o.text = /html|xml|text|json|gzip|octet|^$/i.test(type) ? decodeBody(b, type) : ''; o.big = b.length >= max;
+    const b = await readBytes(body, max, part ? t0 + timeout - 150 : Date.now() + timeout, part); o.text = /html|xml|text|json|gzip|octet|^$/i.test(type) ? decodeBody(b, type) : ''; o.big = b.length >= max;
     if (b.length < 20000 && WALL.test(o.text)) o.wall = true;
     return o;
   } catch (e) { return { status: 0, url, type: '', text: '', err: ac.signal.aborted ? 'timeout' : String(e?.cause?.code || e?.message || e).slice(0, 60) }; } finally { clearTimeout(t); }
@@ -71,6 +72,16 @@ export const otherLang = (u, own = '') => { try { const x = new URL(u), seg = x.
 const JUNK = /บาคาร่า|บาคารา|สล็อต|สลอต|คาสิโน|แทงบอล|พนันออนไลน์|เว็บพนัน|เว็บตรง|เครดิตฟรี|ฝากถอน|หวยออนไลน์|แทงหวย|เว็บหวย|ยิงปลา|ไพ่ป๊อก|เสือมังกร|หนังโป๊|คลิปโป๊|หนังเอ็กซ์|หนัง ?18\+|คลิปหลุด|รับงาน.{0,12}(?:สาว|เอ็น)|ไซด์ไลน์|\b(?:ufa(?:bet|\d+)|pg ?slot|slotxo|sbobet|baccarat|sa ?gaming|sexy ?gaming|casino|joker ?\d{3}|xxx|porn|jav|hentai|onlyfans leak|escort)\b/i;
 const PIRATE = /(?:ดู|เว็บ)(?:หนัง|ซีรี่ย์|ซีรีย์|ซีรีส์|ซีรี่ส์|อนิเมะ)(?:ใหม่|จีน|เกาหลี|ฝรั่ง)*\s?(?:ออนไลน์\s?ฟรี|ฟรี\s?ออนไลน์|ชนโรง|เต็มเรื่อง)|(?:อ่าน|แปล)(?:มังงะ|มังฮวา)[^|]{0,20}ฟรี/i; // เว็บแจกหนังและการ์ตูนละเมิดลิขสิทธิ์: ไม่เก็บ
 export const junk = (...s) => { const t = s.join(' '); return JUNK.test(t) || (PIRATE.test(t) && !/ลิขสิทธิ์/.test(t)); };
+// ลิงก์ไปเว็บอื่นในหน้าที่อ่าน ใช้หาเว็บใหม่เข้ารายชื่อ (ดู links ใน searchindex.js) · ลิงก์โฆษณาและลิงก์ที่เว็บบอกว่าไม่รับรอง (nofollow, sponsored, ugc) ไม่นับ
+const CROWD = /(?:^|\.)(?:(?:facebook|fbcdn|messenger|instagram|threads|twitter|x|tiktok|youtube|linkedin|pinterest|reddit|whatsapp|snapchat|tumblr|quora|medium|vimeo|soundcloud|spotify|twitch|flickr|imgur|giphy|discord|telegram|disqus|gravatar|addtoany|addthis|sharethis|wordpress|blogger|blogspot|wixsite|weebly|paypal|trustpilot|github|githubusercontent|gitlab|bitbucket|cloudfront|amazonaws|azurewebsites|windows|googleapis|googleusercontent|gstatic|googletagmanager|googleadservices|doubleclick|jsdelivr|unpkg|gmail|outlook|onelink|agoda|booking|tripadvisor|klook|traveloka)\.(?:com|net|org|me|io)|(?:google|shopee|lazada|amazon|ebay|aliexpress)(?:\.[a-z]{2,3}){1,2}|(?:apps|itunes|maps|music|podcasts)\.apple\.com|(?:line|t|wa|m|fb|threads)\.me|lin\.ee|linktr\.ee|shp\.ee|shope\.ee|youtu\.be|goo\.gl|t\.co|bit\.ly|ow\.ly|cutt\.ly|tinyurl\.com|rebrand\.ly|forms\.gle|g\.page|g\.co|amzn\.to|discord\.gg|bsky\.app|w3\.org|schema\.org|creativecommons\.org|archive\.(?:org|ph)|(?:github|gitlab|pages|vercel|netlify|web|firebaseapp|herokuapp|workers|ngrok)\.(?:io|dev|app|com))$/i;
+const ODD = /ufa|slot|casino|bacc?ara|(?:^|[^a-z])bet|bet\d|lotto|huay|pgsoft|sagame|joker\d|777|888|168|xxx|porn|(?:^|[^a-z])sex|sexy|jav|hentai|poker|gambl|sbobet|w88/i; // ชื่อแบบเว็บพนันและเว็บผู้ใหญ่ ที่มักฝังลิงก์ไว้ในเว็บที่ถูกแฮก
+const FOREIGN = /\.(?:cn|ru|su|jp|kr|vn|tw|ir|tr|br|pl|cz|hu|ro|gr|ua|bg|sk|rs|hr|fr|it|es|pt|de|at|nl|be|se|fi|dk|no|il|id|mx|ar|cl|pe|kz|by|lt|lv|si)$/;
+export function outHosts(html, url, max = 40) {
+  const out = new Set(), own = domainOf(hostOf(url)); for (const m of String(html || '').matchAll(/<a\b[^>]*\bhref\s*=\s*["']?https?:\/\/([a-z0-9.-]{4,60})(?=[/"'?#\s>])[^>]*>/gi)) {
+    const h = m[1].toLowerCase(); if (out.has(h) || domainOf(h) === own || h.split('.').length > 4 || !/\.[a-z]{2,}$/.test(h) || CROWD.test(h) || ODD.test(h) || FOREIGN.test(h) || /\brel\s*=\s*["'][^"']*(?:nofollow|sponsored|ugc)/i.test(m[0]) || !cleanUrl('https://' + h) || otherLang('https://' + h + '/')) continue;
+    out.add(h); if (out.size >= max) break;
+  } return [...out];
+}
 const GONE = /^(?:404|403|error|page not found|not found|ไม่พบหน้า|ไม่พบข้อมูล|access denied|just a moment|attention required|forbidden|untitled|index of \/|under construction|coming soon|domain (?:for sale|parked))/i;
 // หน้าเว็บที่อ่านแล้ว → แถวในคลัง หรือเหตุผลที่ไม่เก็บ
 export function toDoc(url, html, { at = 0, now = Date.now(), kind = 'th', host = '', facts = null } = {}) {
@@ -90,24 +101,27 @@ export function docRow(url, { title, h1 = '', desc = '', text = '', at = 0, mod 
 }
 
 // ---------- ไปเยี่ยมหนึ่งเว็บ ----------
+const VISIT = 5; // รุ่นของวิธีเก็บ: เพิ่มเลขเมื่อแก้วิธีหาหน้า (sitemap, feed, ลิงก์)
 // job = งานจากคลัง (lease) · until = เวลาที่ต้องเลิก · ส่งผลผ่าน out: { docs, drop, done, log }
 export async function visit(job, { until, plan, out, gap = 1000, now = () => Date.now() }) {
-  const js = job.js || {}, origin = 'https://' + job.name, log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
-  const end = (o = {}) => { out.done.push({ id: job.id, js, fail: 0, st: '', due: now() + HOUR, ...(kind !== job.kind ? { kind } : {}), ...o }); }; let kind = job.kind;
+  const js = job.js || {}, origin = 'https://' + job.name; if ((js.v || 0) < VISIT) { for (const k of ['rt', 'home', 'maps', 'feed', 'ft', 'sm', 'md', 'llms']) delete js[k]; js.v = VISIT; } // ตัวเก็บเก่งขึ้น: ทุกเว็บเริ่มดูหน้าแรกกับแผนผังใหม่หนึ่งครั้ง (หน้าที่มีแล้วไม่โหลดซ้ำ)
+  const  log = (k, n = 1) => { out.log[k] = (out.log[k] || 0) + n; }, S = { last: 0, bad: 0, ok: 0 };
+  const far = new Set(), look = r => { if (!js.found && out.links && far.size < 60) for (const h of outHosts(r.text, r.url)) far.add(h); }; // เว็บที่ระบบหาเจอเองไม่มีสิทธิ์แนะนำเว็บต่อ รายชื่อจึงไม่ไหลไปหาเครือข่ายเว็บปั่น
+  const end = (o = {}) => { if (far.size) out.links(job.name, [...far]); out.done.push({ id: job.id, js, fail: 0, st: '', due: now() + HOUR, ...(kind !== job.kind ? { kind } : {}), ...o }); }; let kind = job.kind;
   const delay = Math.max(gap, js.d || 0), step = async (u, o = {}) => { const w = S.last + delay - now(); if (w > 0) await sleep(w); const r = await grab(u, { ...o, timeout: Math.max(2500, Math.min(o.timeout || 10000, until - now() + 2500)) }); S.last = now(); log('req'); return r; };
   const shut = r => r.wall || r.status === 403 || r.status === 401 || r.status === 451;
   // 1) robots.txt วันละครั้ง
   if (!js.rt || now() - js.rt > 20 * HOUR) {
     const r = await step(origin + '/robots.txt', { timeout: 9000, max: 400000, accept: 'text/plain,*/*;q=0.5' });
     if (r.status === 0) { const f = job.fail + 1; return end({ fail: f, st: f >= 5 ? 'dead' : '', why: r.err || 'network', due: now() + Math.min(7 * DAY, HOUR * 3 ** f) }); }
-    if (shut(r)) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'robots ' + r.status, due: now() + 30 * DAY });
+    if (shut(r) && !r.store) return end({ st: 'blocked', why: r.wall ? 'challenge' : 'robots ' + r.status, due: now() + 30 * DAY }); // store = เว็บวางบนที่เก็บไฟล์แบบ S3 ซึ่งตอบ 403 เมื่อไม่มีไฟล์: แปลว่าไม่มี robots.txt
     if (r.status === 429 || r.status >= 500) { const f = job.fail + 1; return end({ fail: f, st: f >= 8 ? 'dead' : '', why: 'robots ' + r.status, due: now() + Math.min(3 * DAY, HOUR * 2 ** f) }); }
     const isTxt = r.status === 200 && !/<html|<!doctype/i.test(r.text.slice(0, 400)), R = parseRobots(isTxt ? r.text : '');
     js.r = R.rules; js.d = R.delay; js.rt = now(); if (R.no) return end({ st: 'asked', why: 'robots: no AI search', due: now() + 30 * DAY });
     if (!robotsAllow(R.rules, '/') && !R.rules.some(x => x[0] && !/\.\w{2,5}\$?$/.test(x[1]))) return end({ st: 'asked', why: 'robots: disallow', due: now() + 30 * DAY });
     const rh = hash53(JSON.stringify(R.rules)); if (job.n > 0 && js.rh !== rh) for (let i = 0; i < 9 && (await out.prune(job.id, R.rules))?.more; i++); js.rh = rh; // กฎเปลี่ยน: หน้าที่เคยเก็บแต่ตอนนี้ห้ามอ่าน ต้องออกจากคลัง
     const maps = R.maps.filter(u => !otherLang(u, job.name)).map(u => cleanUrl(u) || '').filter(u => u && bareHost(hostOf(u)).split('.').slice(-2).join('.') === bareHost(job.name).split('.').slice(-2).join('.')).slice(0, 400);
-    if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, maps.length ? maps.map(u => [u, 0]) : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => [origin + p, 0]), js.only);
+    if (!js.maps || maps.length) js.maps = mergeMaps(js.maps, [...maps, ...(maps.some(u => !/news|image|video/i.test(u)) ? [] : ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map(p => origin + p))].map(u => [u, 0]), js.only); // ไม่บอกแผนผัง หรือบอกแค่ของข่าว 2 วันล่าสุด: ลองที่อยู่มาตรฐานด้วย
   }
   const allow = u => { const x = new URL(u); return robotsAllow(js.r, x.pathname + x.search) && (!js.only || new RegExp(js.only, 'i').test(x.pathname)); }, mine = u => bareHost(hostOf(u)) === bareHost(job.name);
   const want = (list, base) => { const rows = [], seen = new Set(); for (const x of list) { const u = cleanUrl(x.url, base); if (!u || !mine(u) || /^https?:\/\/[^/]+\/?$/.test(u) || !pageLike(u) || otherLang(u, job.name) || !allow(u) || junk(slugText(u), x.title || '')) continue; const id = pageId(u); if (seen.has(id)) continue; seen.add(id); rows.push([id, u, x.at || 0, x.p ?? prio(x.at, now(), u)]); } return rows; };
@@ -121,7 +135,8 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     const to = jumpOf(r.text, r.url), from = [...(js.only ? startPaths(js.only).map(p => cleanUrl(p, origin)) : []), to].filter(u => u && mine(u) && pageLike(u) && robotsAllow(js.r, new URL(u).pathname)); // หน้าแรกของคู่มือมักเป็นแค่หน้าส่งต่อ: เริ่มจากส่วนที่ต้องการเลย
     if (to && !mine(to)) S.away = to; if (from.length) await plan(job.id, from.map(u => [pageId(u), u, 0, 1]));
     if (r.status === 200 && r.text) {
-      const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY });
+      const f = pageFacts(r.text, origin); if (junk(f.title)) return end({ st: 'junk', why: 'title', due: now() + 90 * DAY }); look(r);
+      if (js.found && kind === 'en') { if (f.lang === 'th') kind = 'th'; else if (f.lang && f.lang !== 'en') { far.clear(); return end({ st: 'lang', why: f.lang, due: now() + 180 * DAY }); } } // เว็บที่หาเจอเอง: เก็บเฉพาะไทยกับอังกฤษ
       if (job.kind !== 'code' && job.kind !== 'en' && !js.en && !js.only && !/\.th$/.test(job.name) && f.lang !== 'th' && thaiShare(f.title + f.desc + f.text.slice(0, 1500)) < .12) { js.only = THAI_PART; await plan(job.id, [[pageId(origin + '/th/'), origin + '/th/', 0, 1]]); } // เว็บต่างประเทศที่มีหน้าไทย: เก็บเฉพาะส่วนภาษาไทย
       const feeds = [...r.text.matchAll(/<link\b[^>]*type\s*=\s*["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(m => cleanUrl(unent(/\bhref\s*=\s*["']([^"']+)/i.exec(m[0])?.[1] || ''), r.url)).filter(u => u && !/comments/i.test(u)); if (!js.feed && feeds.length) js.feed = [...new Set(feeds)].slice(0, 2);
       if (mine(r.url)) { const d = toDoc(origin + '/', r.text.replace(/<link\b[^>]*rel=["']?canonical[^>]*>/i, ''), { now: now(), kind, host: job.name }); if (!d.no) out.docs.push({ ...d, at: 0, h: job.id, p: -1 }); } // หน้าแรก = หน้าแนะนำตัวของเว็บ (ชื่อหน่วยงาน เบอร์โทร)
@@ -173,7 +188,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status === 0 || r.status >= 500) { S.bad++; out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; }
     if (r.status !== 200 || !r.text || !(/html/i.test(r.type) || isMd(r.type, r.url, r.text))) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
     if (!mine(r.url)) { S.away = r.url; S.hops = (S.hops || 0) + 1; out.drop.push([job.id, x.p, x.uid, 60]); if (S.hops >= 6 && !S.ok) break; continue; }
-    S.ok++; S.bad = 0; const make = () => toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name, facts: factsOf(r, cleanUrl(r.url) || x.url) }); let d = make();
+    S.ok++; S.bad = 0; look(r); const make = () => toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name, facts: factsOf(r, cleanUrl(r.url) || x.url) }); let d = make();
     if (r.big && d.no === 'thin' && now() + delay < until) { const free = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(free); if (r.status !== 200) { out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; } d = make(); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
     if (d.no === 'thin' && kind === 'code' && (js.md ?? 1) > -4 && !r.big && mdOf(x.url) && now() + delay < until) { // หน้าเป็นแอป JS: ลองฉบับ .md ของหน้าเดียวกัน · ไม่มีติดกัน 5 หน้า = เว็บนี้ไม่ทำไว้
       const y = await step(mdOf(x.url), { accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }), ok = y.status === 200 && mine(y.url) && isMd(y.type, y.url, y.text); if (ok) { const z = toDoc(x.url, '', { at: x.at, now: now(), kind, host: job.name, facts: factsOf(y, x.url) }); if (!z.no) d = z; } js.md = ok ? 1 : (js.md ?? 1) - 1;
@@ -213,6 +228,7 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
   if (seed && got.seed !== SEED_VER) { await call('seed', { hosts: seedHosts(), ver: SEED_VER }); if (got.hosts.length < n) { const more = await call('lease', { n: n - got.hosts.length, hold: ms + 60000 }); got = { ...more, hosts: [...got.hosts, ...more.hosts] }; } } // คลังว่างหรือรายชื่อเว็บเปลี่ยน
   const out = { docs: [], drop: [], done: [], log: {} }; let docs = 0; const plan = (h, urls) => call('plan', { h, urls }); let busy = Promise.resolve();
   out.prune = (h, rules) => call('prune', { h, rules });
+  const links = []; out.links = (from, to) => links.push({ from: domainOf(from), to });
   out.stale = async (h, before) => (await call('stale', { h, before }))?.urls;
   out.moved = async (job, url) => { // เว็บสำคัญที่ย้ายบ้าน: เพิ่มบ้านใหม่เข้ารายชื่อ (ถ้ายังไม่มี) เก็บเฉพาะส่วนที่ถูกส่งไป
     const to = new URL(url), seg = to.pathname.split('/').filter(Boolean)[0] || ''; if (((job.w || 0) < .6 && domainOf(to.hostname) !== domainOf(job.name)) || /^(login|accounts?|auth|sso|id)\./.test(to.hostname) || otherLang(url)) return; // เว็บเล็กตามไปเฉพาะเมื่อเป็นเจ้าของเดียวกัน
@@ -223,7 +239,7 @@ export async function crawlTick(env, { ms = 48000, lanes = 14, n = 40, gap = 100
   const list = got.hosts.slice();
   await Promise.all(Array.from({ length: lanes }, async () => { while (list.length && Date.now() < until - 5000) { const job = list.shift(); try { await visit(job, { until, plan, out, gap }); } catch (e) { out.done.push({ id: job.id, js: job.js, fail: job.fail + 1, why: 'bug ' + String(e.message).slice(0, 60), due: Date.now() + HOUR }); } } }));
   for (const job of list) out.done.push({ id: job.id, js: job.js, fail: job.fail, due: 0 }); // ยังไม่ถึงคิว: คืนงาน
-  await out.flush(); return { hosts: got.hosts.length - list.length, docs };
+  await out.flush(); if (links.length) await call('links', { list: links }).catch(e => console.log('search links', e.message)); return { hosts: got.hosts.length - list.length, docs };
 }
 // Cron ทุกนาที: ปลุกตัวเก็บให้ทำงานใน Durable Object ของมันเอง (อยู่ใกล้เว็บไทย และไม่แย่งเครื่องกับคำขอของลูกค้า)
 // settings.search_bots = จำนวนตัวเก็บที่ทำงานพร้อมกัน (ค่าเริ่มต้น 1 · 0 = หยุดเก็บ · ใช้ 3-4 ตอนเร่งเติมคลัง เพราะคิดเงินตามเวลาที่เปิด)

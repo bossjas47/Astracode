@@ -64,7 +64,7 @@ const thYear = () => new Date(Date.now() + 7 * 36e5).getUTCFullYear() + 543;
 const daysOff = (years, o) => Promise.all(years.map(y => J(`https://www.bot.or.th/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy.model.${y}.json`, o).then(r => [y, (r.holidayCalendarLists || []).map(h => `${h.date} ${h.month} ${h.year}: ${String(h.holidayDescription || '').replace(/\s+/g, ' ').trim()}`)]).catch(() => [y, []]))).then(l => l.filter(x => x[1].length)).then(l => (l.length ? Object.fromEntries(l) : null));
 async function holidays(Q, o) {
   const be = thYear(), asked = [...Q.text.matchAll(/(?<!\d)(2[05]\d\d)(?!\d)/g)].map(m => (+m[1] < 2400 ? +m[1] + 543 : +m[1])).filter(y => Math.abs(y - be) < 4), years = asked.length ? [...new Set(asked)].slice(0, 2) : new Date(Date.now() + 7 * 36e5).getUTCMonth() > 9 ? [be, be + 1] : [be];
-  const kept = years.some(y => y === be || y === be + 1) ? (await o.data('holidays'))?.v || {} : {}, more = years.filter(y => !kept[y]), all = { ...kept, ...(more.length ? await daysOff(more, o) : null) }, got = years.filter(y => all[y]).map(y => [y, all[y]]);
+  const kept = (await o.data('holidays', true))?.v || {}, more = years.filter(y => !kept[y]), all = { ...kept, ...(more.length ? await daysOff(more, o) : null) }, got = years.filter(y => all[y]).map(y => [y, all[y]]);
   return got.length ? { title: `วันหยุดธนาคารปี ${got.map(x => x[0]).join(' และ ')} (ธนาคารแห่งประเทศไทย)`, url: 'https://www.bot.or.th/th/financial-institutions-holiday.html', content: got.map(([y, l]) => `ปี ${y} รวม ${l.length} วัน\n${l.join('\n')}`).join('\n') + '\nนี่คือวันหยุดของธนาคาร วันหยุดราชการส่วนใหญ่ตรงกัน ต่างที่ราชการไม่หยุดวันแรงงานแต่หยุดวันพืชมงคล และบางปีมีวันหยุดพิเศษเพิ่มตามมติคณะรัฐมนตรี' } : null;
 }
 // ---------- เหรียญคริปโตเป็นเงินบาท: Bitkub ----------
@@ -115,12 +115,14 @@ const NPM = { next: 'next', nextjs: 'next', react: 'react', vue: 'vue', vuejs: '
 const VERSION = /เวอร์ชั่?น|รุ่นล่าสุด|รุ่นใหม่|ตัวล่าสุด|version|latest|newest|release|changelog|breaking|\blts\b|support(?:ed)? until|end of (?:life|support)|\beol\b/i;
 // ชื่อที่เป็นคำธรรมดาด้วย (next, go, three) นับเป็นซอฟต์แวร์เมื่อคำถามพูดเรื่องรุ่นหรือโค้ด หรือสั้นแค่ชื่อกับคำว่าล่าสุด
 const VAGUE = new Set('go next express three turbo jest remix spring rails react stripe bun flutter electron unity ruby java expo astro'.split(' ')), TECH = /version|เวอร์ชั่?น|changelog|breaking|\blts\b|\bnpm\b|\bjs\b|framework|library|upgrade|migrat|install|อัปเกรด|ติดตั้ง|support|end of|\beol\b|release notes|\b(?:go|next|express|three|spring|rails|react|flutter|unity|expo|java|ruby|electron) ?\d/i;
+const FIRM = new Set('openai stripe supabase'.split(' ')), PKG = /\bnpm\b|\bsdk\b|package|library|client|\bjs\b|\bnode/i; // ชื่อบริษัทที่มีแพ็กเกจชื่อเดียวกัน
 async function versions(Q, o) {
-  const plain = Q.said.length > 3 && !TECH.test(Q.text), ws = Q.said.filter(w => !(plain && VAGUE.has(w))), eol = ws.map(w => EOL[w]).find(Boolean), npm = ws.map(w => NPM[w]).find(Boolean); if (!eol && !npm) return null;
+  const plain = Q.said.length > 3 && !TECH.test(Q.text), ws = Q.said.filter(w => !(plain && VAGUE.has(w)) && !(FIRM.has(w) && !PKG.test(Q.text))), eol = ws.map(w => EOL[w]).find(Boolean), npm = ws.map(w => NPM[w]).find(Boolean); if (!eol && !npm) return null;
   const [e, n] = await Promise.all([eol && J(`https://endoflife.date/api/${eol}.json`, o).catch(() => null), npm && J(`https://registry.npmjs.org/-/package/${npm.replace('/', '%2f')}/dist-tags`, o).catch(() => null)]), out = [];
   if (n?.latest) out.push(`npm ${npm}: latest ${n.latest}${Object.entries(n).filter(([k]) => /^(next|canary|rc|beta|lts)$/.test(k)).map(([k, v]) => `, ${k} ${v}`).join('')}`);
   if (Array.isArray(e) && e.length) out.push(`${eol} release cycles:\n` + e.slice(0, 7).map(c => `${c.releaseLabel || c.cycle}${c.latest ? `: latest ${c.latest}${c.latestReleaseDate ? ` (${c.latestReleaseDate})` : ''}` : ''}, released ${c.releaseDate || '?'}${c.lts ? `, LTS${typeof c.lts === 'string' ? ' since ' + c.lts : ''}` : ''}${c.eol ? `, end of life ${c.eol === true ? 'reached' : c.eol}` : ''}`).join('\n'));
-  return out.length ? { title: `${eol || npm} versions: latest release and support dates`, url: eol ? `https://endoflife.date/${eol}` : `https://www.npmjs.com/package/${npm}`, content: out.join('\n') } : null;
+  const major = v => String(v || '').match(/\d+/)?.[0], got = new Set([...Object.values(n || {}).map(major), ...(Array.isArray(e) ? e.flatMap(c => [major(c.cycle), major(c.releaseLabel)]) : [])]), asked = (Q.model || []).map(m => m[1].split('_')[0]); // ถามรุ่นที่ยังไม่มีในรายการ (Windows 12): บอกได้แค่ว่ารุ่นล่าสุดคืออะไร
+  return out.length ? { ...(asked.length && !asked.some(v => got.has(v)) ? { soft: 1 } : {}), title: `${eol || npm} versions: latest release and support dates`, url: eol ? `https://endoflife.date/${eol}` : `https://www.npmjs.com/package/${npm}`, content: out.join('\n') } : null;
 }
 // ---------- วิกิพีเดีย: ย่อหน้าแรกของเรื่องที่ตรงที่สุด ----------
 async function wiki(Q, o) {
@@ -184,7 +186,8 @@ export const LIVE = [
   ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
 // คำถามนี้ถามค่าที่แหล่งสดของเราตอบตรง ๆ (ไม่นับวิกิพีเดีย รุ่นซอฟต์แวร์ งานวิจัย และงานเขียนหรือเขียนโค้ดที่แค่พูดถึง) → แชตเริ่มค้นให้ตั้งแต่ก่อนโมเดลคิด
-export const liveAsked = text => { if (text.length > 160 || /เขียน|โค้ด|ฟังก์ชัน|แต่ง|แปล|แคปชั่?น|ออกแบบ|สคริปต์|\b(?:write|code|function|script|api|app|python|javascript|react|sql|translate)\b/i.test(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
+export const making = text => text.length > 160 || /เขียน|โค้ด|ฟังก์ชัน|แต่ง|แปล|แคปชั่?น|ออกแบบ|สคริปต์|\b(?:write|code|function|script|api|app|python|javascript|react|sql|translate)\b/i.test(text); // งานเขียน งานโค้ด งานแปล: ไม่ใช่คำถามที่ต้องค้นก่อนตอบ
+export const liveAsked = text => { if (making(text)) return false; const Q = parseQuery(text); return LIVE.some(([id, when]) => (FIXED[id] || id === 'coin' || id === 'weather') && when(Q)); };
 export async function liveFacts(Q, { timeout = 2200, call = null } = {}) { // แหล่งที่ช้าเกินเวลาถูกข้าม แหล่งที่มาทันยังได้ใช้ · call = คลังที่มีค่าอ่านเตรียมไว้
   const on = LIVE.filter(([, when]) => { try { return when(Q); } catch { return false; } }), until = Date.now() + timeout, ids = on.map(x => x[0]).filter(id => FIXED[id]);
   const saved = call && ids.length ? within(call('facts', { ids }), 900).catch(() => ({})) : {}, data = async (id, any) => { // ค่าที่เตรียมไว้ยังใหม่ → ใช้เลย · เก่าแล้ว → อ่านจากต้นทาง ไม่ทันค่อยใช้ค่าเดิม · any = ขอดูค่าที่มีอยู่เท่านั้น
