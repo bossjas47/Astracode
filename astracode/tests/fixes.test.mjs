@@ -76,6 +76,24 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   fm.close();
 });
 
+test('chat: an empty answer is asked again once on the same model before the backup model, and what the provider sent is noted', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
+  const fm = await fakeModel((req, res, body) => {
+    const w = d => res.write(`event: ${d.type}\ndata: ${JSON.stringify(d)}\n\n`), how = plan.shift() || 'text'; hits.push(body.model); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    w({ type: 'message_start', message: { usage: { input_tokens: 10 } } }); if (how === 'art') { w({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't1', name: 'run_python' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } }); }
+    if (how === 'text') { w({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); w({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'from ' + body.model } }); }
+    w({ type: 'message_delta', delta: { stop_reason: how === 'refusal' ? 'refusal' : how === 'art' ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 2 } }); w({ type: 'message_stop' }); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Backup', provider: 'anthropic', api_model: 'backup', base_url: fm.url }), m = addModel(t.DB, { name: 'Main', provider: 'anthropic', api_model: 'main', base_url: fm.url, fallback_id: b.id }), p = addPlan(t.DB, { models: [m.id, b.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async list => { plan = list; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); }, evs = k => t.DB.raw.prepare('SELECT detail FROM events WHERE kind=? ORDER BY id').all(k).map(x => x.detail);
+  assert.match(await ask(['empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main']); assert.match(evs('empty')[0], /^chat round 1 · end_turn · out 2 · message_start message_delta:?\S* message_stop$/); assert.equal(evs('error').length, 0); // ไม่นับเป็นโมเดลล่ม
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='system' AND units=0 AND model_id=?").get(m.id).n, 1); // ครั้งที่ว่างเราออกเอง ลูกค้าไม่เสีย
+  assert.match(await ask(['empty', 'empty', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'main', 'backup']); assert.equal(evs('error').length, 1);
+  assert.match(await ask(['refusal', 'text']), /from backup/); assert.deepEqual(hits, ['main', 'backup']); // ถูกปฏิเสธ: ไม่ถามซ้ำที่เดิม
+  assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
+  fm.close();
+});
+
 test('bell: automatic model switches in the last 24h are shown, grouped per pair, only to that user', async () => {
   const { makeEnv } = await import('./helpers.mjs');
   const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
