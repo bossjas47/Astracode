@@ -121,10 +121,39 @@ export async function artReport(env, token, who) {
   return json({ ok: true });
 }
 
+// กรอบเปล่าของ Kyber Design: รับ HTML จากหน้าแชตแล้วแสดงภายใต้กฎเดียวกับหน้าที่แชร์ จึงเห็นตรงกับที่คนอื่นจะเห็น (public/preview.html ผ่อนกฎกว่า ใช้กับหน้า Code)
+const FRAME = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script>addEventListener('message',e=>{if(e.source!==parent||!e.data||typeof e.data.html!=='string')return;document.open();document.write(e.data.html);document.close()});parent.postMessage({ready:true},'*')</script></body></html>`;
+/** ผู้ใช้แก้หน้าเอง (ไม่เรียก AI): เป็นเวอร์ชันใหม่ · into = เวอร์ชันล่าสุดที่การแก้ชุดเดียวกันเพิ่งสร้าง ให้ทับของเดิม (เลื่อนสีสิบครั้งไม่กินที่เก็บ 30 เวอร์ชัน) */
+async function artSave(req, env, u, a) {
+  const b = await req.json().catch(() => ({})), html = typeof b.html === 'string' ? b.html : '', now = Date.now();
+  if (!html.trim()) return err('หน้าว่าง บันทึกไม่ได้', 400); if (html.length > ART_MAX) return err('หน้านี้ใหญ่เกิน 2 ล้านตัวอักษร', 413);
+  if (await limited(env, 'artsave:' + u.id, 300, 3600e3)) return err('บันทึกถี่เกินไป รอสักครู่', 429);
+  let id = a?.id, ver = 1, title = a?.title;
+  if (!a) {
+    if (!artPaid(await planOf(env, u))) return err('เก็บเป็น Artifact ใช้ได้กับแพลนที่ชำระเงิน', 403);
+    const chat = +b.chat_id ? await env.DB.prepare('SELECT id FROM chats WHERE id=? AND user_id=?').bind(+b.chat_id, u.id).first() : null; title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
+    id = (await env.DB.prepare('INSERT INTO artifacts (user_id,chat_id,title,created_at,updated_at) VALUES (?,?,?,?,?) RETURNING id').bind(u.id, chat?.id ?? null, title, now, now).first()).id;
+    await env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, 1, html, now).run();
+  } else if (+b.into === a.ver && a.ver > 1 && (await env.DB.prepare('UPDATE artifact_versions SET html=? WHERE artifact_id=? AND ver=? AND created_at>?').bind(html, id, a.ver, now - 3600e3).run()).meta.changes) {
+    ver = a.ver; await env.DB.prepare('UPDATE artifacts SET updated_at=? WHERE id=?').bind(now, id).run();
+  } else {
+    ver = a.ver + 1;
+    await env.DB.batch([
+      env.DB.prepare('UPDATE artifacts SET ver=?, updated_at=? WHERE id=?').bind(ver, now, id),
+      env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, ver, html, now),
+      env.DB.prepare('DELETE FROM artifact_versions WHERE artifact_id=? AND ver<=?').bind(id, ver - ART_VERS),
+    ]);
+  }
+  const versions = (await env.DB.prepare('SELECT ver, created_at FROM artifact_versions WHERE artifact_id=? ORDER BY ver DESC').bind(id).all()).results;
+  return json({ ok: true, id, ver, title, versions });
+}
+
 // API ของเจ้าของ (ล็อกอินแล้ว)
 export async function artApi(req, env, u, path, M, url) {
   if (!path.startsWith('/api/artifacts')) return null;
   if (path === '/api/artifacts' && M === 'GET') return json((await env.DB.prepare('SELECT id, chat_id, title, ver, share_token, share_ver, gallery, updated_at FROM artifacts WHERE user_id=? ORDER BY updated_at DESC LIMIT 300').bind(u.id).all()).results);
+  if (path === '/api/artifacts' && M === 'POST') return artSave(req, env, u);
+  if (path === '/api/artifacts/frame' && M === 'GET') { const r = artPage(FRAME); r.headers.set('cache-control', 'private, max-age=3600'); r.headers.set('content-security-policy', r.headers.get('content-security-policy').replace("connect-src 'none'", 'connect-src https://fonts.googleapis.com https://fonts.gstatic.com')); return r; } // ฟอนต์: ฝังลงภาพที่จับ
   const m = path.match(/^\/api\/artifacts\/(\d+)(\/share|\/raw)?$/); if (!m) return err('not found', 404);
   const a = await env.DB.prepare('SELECT * FROM artifacts WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!a) return err('ไม่พบ Artifact', 404);
@@ -137,6 +166,7 @@ export async function artApi(req, env, u, path, M, url) {
     const v = await env.DB.prepare('SELECT html FROM artifact_versions WHERE artifact_id=? AND ver=?').bind(a.id, +url.searchParams.get('v') || a.ver).first();
     return json({ id: a.id, title: a.title, ver: a.ver, chat_id: a.chat_id, share_token: a.share_token, share_ver: a.share_ver, gallery: !!a.gallery, versions: vers, html: v?.html ?? '' });
   }
+  if (!m[2] && M === 'PUT') return artSave(req, env, u, a);
   if (!m[2] && M === 'DELETE') { await env.DB.batch([env.DB.prepare('DELETE FROM artifact_versions WHERE artifact_id=?').bind(a.id), env.DB.prepare('DELETE FROM artifacts WHERE id=?').bind(a.id)]); return json({ ok: true }); }
   if (m[2] === '/share' && M === 'POST') {
     const b = await req.json().catch(() => ({}));

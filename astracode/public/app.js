@@ -1129,6 +1129,7 @@ async function mdDocx(src, name) {
 }
 const tok = n => n > 1000 ? '~' + Math.round(n / 3 / 100) / 10 + 'k token' : '~' + Math.ceil(n / 3) + ' token';
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
+const KD_RE = /\n\n\[Kyber Design\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|\n\n!\[รูปที่แนบ|\n\n\[แนบรูป|$)/g; // รายละเอียดจุดที่วงบนหน้าตัวอย่าง: ส่งให้ AI อ่าน ไม่แสดงในบับเบิล (Code และ Chat)
 const withFiles = (text, files) => text + files.map(f => `\n\n[[file:${f.name}]]\n${f.text}\n[[/file]]`).join('');
 
 // เลื่อนตามคำตอบใหม่เฉพาะตอนผู้ใช้อยู่ท้ายบทสนทนา: เลื่อนขึ้นไปอ่านเองเมื่อไรหยุดตามทันที กลับลงมาถึงท้ายเมื่อไรตามต่อ
@@ -2104,7 +2105,7 @@ const PAGES = {
     pubPage('', `<div class="wrap k4-share k4m k4m-share">
       <header class="k4-sh-head"><h1 class="k4-h2">${esc(d.title)}</h1><p>${when(d.created_at)} · ${tc ? esc(d.owner.split('@')[0]) + ' · ' + esc(d.workspace) + ' · ' + L4('แชตของทีม อ่านได้อย่างเดียว', 'Team chat, read only') : 'แชตที่แชร์'}</p></header>
       <div class="msgs" style="padding:0">${d.messages.map(m => m.role === 'user' && m.content.startsWith(BG_RES) ? bgReport(m.content, '', true) : m.role === 'user'
-        ? `<div class="msg user"><div class="b">${esc(m.content.replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
+        ? `<div class="msg user"><div class="b">${esc(m.content.replace(KD_RE, '').replace(ATT_IMG_RE, '\n[รูปที่แนบ]').replace(FILE_RE, (_, n) => `[ไฟล์: ${n}]`).trim())}</div></div>`
         : `<div class="msg ai"><div class="b">${md(hideMarks(m.content))}</div>${m.model ? `<div class="acts"><span class="muted">${esc(m.model)}</span></div>` : ''}</div>`).join('')}</div>
       <div class="k4-sh-end"><h2>Kyber <span>AI ทุกตัวในมือถือเครื่องเดียว</span></h2><a class="btn blue k4-pri" href="${me ? '/chat' : '/login'}">${me ? L4('เปิด Kyber Chat', 'Open Kyber Chat') : L4('ลองใช้ Kyber', 'Try Kyber')}</a></div>
       ${pubFoot()}</div>`);
