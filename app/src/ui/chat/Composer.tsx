@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { Conversation, Draft, Queued } from '@/core/chat';
+import { Kept } from '@/core/kept';
 import { L, useLang } from '@/i18n';
 import { LAB } from '@/lab/flag';
 import { Button, Dots, Glass, IconButton, Press, Txt } from '../bits';
@@ -21,7 +22,8 @@ export type ComposerRef = { put(text: string, replace?: boolean): void; attach(w
 type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () => void; onHeight(h: number): void; ref?: Ref<ComposerRef> };
 
 /** ของแนบที่ยังไม่ส่งของแต่ละแชต อยู่จนปิดแอปหรือออกจากระบบ (ข้อความร่างอยู่ใน cache และอยู่ข้ามการปิดแอป) */
-const kept = new Map<string, Attachment[]>();
+const owner = (): number | null => session.state.at === 'in' ? session.state.user.id : null;
+const kept = new Kept<Attachment[]>(owner);
 session.subscribe(() => { if (session.state.at === 'out') kept.clear(); });
 /** ข้อความในคิวกลับมาแก้ในช่องพิมพ์: ของแนบต้องกลับมาด้วย */
 const attOf = (d: Draft): Attachment[] => [...(d.pictures ?? []).map(p => ({ key: newKey(), name: L('picture', 'รูป'), kind: 'picture' as const, uri: p, data: p })), ...(d.files ?? []).map(f => ({ key: newKey(), name: f.name, kind: 'file' as const, text: f.text })), ...(d.audio ?? []).map(a => ({ key: newKey(), name: a.name, kind: 'sound' as const, data: a.data }))];
@@ -39,8 +41,8 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
   const ready = useRef(false), shown = useRef(false), gone = useRef(false), now = useRef({ text, att, draft });
   const save = (key: string, t: string) => void kyber.cache?.put(key, t || null).catch(() => {});
   useEffect(() => { let live = true; void (kyber.cache?.get(draft) ?? Promise.resolve(null)).catch(() => null).then(v => { if (!live) return; ready.current = true; if (v) setText(t => t && t !== v ? v + '\n' + t : v); }); return () => { live = false; }; }, []);
-  useEffect(() => { if (now.current.draft !== draft) { save(now.current.draft, ''); kept.delete(now.current.draft); } now.current = { text, att, draft }; const t = setTimeout(() => { if (ready.current) save(draft, text); }, 400); return () => clearTimeout(t); }, [text, att, draft]);
-  useEffect(() => { gone.current = false; return () => { gone.current = true; const n = now.current, left = n.att.filter(a => a.kind !== 'busy'); if (session.state.at !== 'in') return; if (ready.current) save(n.draft, n.text); if (left.length) kept.set(n.draft, left); else kept.delete(n.draft); }; }, []);
+  useEffect(() => { if (now.current.draft !== draft) { save(now.current.draft, ''); kept.put(now.current.draft, undefined); } now.current = { text, att, draft }; const t = setTimeout(() => { if (ready.current) save(draft, text); }, 400); return () => clearTimeout(t); }, [text, att, draft]);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; const n = now.current, left = n.att.filter(a => a.kind !== 'busy'); if (session.state.at !== 'in') return; if (ready.current) save(n.draft, n.text); kept.put(n.draft, left.length ? left : undefined); }; }, []);
 
   const attach = async (work: () => Promise<Attachment[]>) => {
     const key = newKey();
@@ -66,9 +68,10 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
     setText(''); setAtt([]);
     if (!busy) Keyboard.dismiss(); // เห็นคำตอบเต็มจอ · ระหว่างที่ AI ตอบ คีย์บอร์ดอยู่ต่อให้พิมพ์เข้าคิวได้เรื่อย ๆ
     save(draft, '');
-    const back = await conv.send(d, kyber.choice());
+    const who = owner(), back = await conv.send(d, kyber.choice());
+    if (who !== owner()) return; // ออกจากระบบระหว่างส่ง: ข้อความและของแนบของบัญชีเดิมทิ้งไปพร้อมบัญชี
     if (!back) stats.add('send');
-    if (back && gone.current) { save(draft, was); if (had.length) kept.set(draft, had); return; } // ไปแชตอื่นแล้ว: รออยู่เป็นร่างของแชตนี้
+    if (back && gone.current) { save(draft, was); if (had.length) kept.put(draft, had, who); return; } // ไปแชตอื่นแล้ว: รออยู่เป็นร่างของแชตนี้
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };
   return (
