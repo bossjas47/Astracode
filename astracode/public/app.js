@@ -1131,6 +1131,9 @@ async function mdDocx(src, name) {
 const tok = n => n > 1000 ? '~' + Math.round(n / 3 / 100) / 10 + 'k token' : '~' + Math.ceil(n / 3) + ' token';
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
 const KD_RE = /\n\n\[Kyber Design\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|\n\n!\[รูปที่แนบ|\n\n\[แนบรูป|$)/g; // รายละเอียดจุดที่วงบนหน้าตัวอย่าง: ส่งให้ AI อ่าน ไม่แสดงในบับเบิล (Code และ Chat)
+// ข้อความที่ระบบส่งแทนผู้ใช้ (ตรวจผลลัพธ์ ผลเทสต์ ฯลฯ) เขียนเป็นไทย: ผู้ใช้สั่งงานเป็นอังกฤษก็ได้คำตอบไทยกลับมา จึงบอกภาษาไปด้วย (Code และแชต)
+const EN_NOTE = '\n\n[Write your reply in English.]', inEnglish = s => { const t = String(s || '').split('\n\n[')[0]; return /[a-z]{3}/i.test(t) && !/[ก-๙]/.test(t); };
+const askedInEnglish = msgs => inEnglish((msgs || []).filter(x => x.role === 'user' && !x.auto && !/^(?:ตรวจผลลัพธ์อัตโนมัติ|\[ผล(?:งานเบื้องหลัง|รัน Python|จากเครื่อง))/.test(x.content || '')).at(-1)?.content);
 const withFiles = (text, files) => text + files.map(f => `\n\n[[file:${f.name}]]\n${f.text}\n[[/file]]`).join('');
 
 // เลื่อนตามคำตอบใหม่เฉพาะตอนผู้ใช้อยู่ท้ายบทสนทนา: เลื่อนขึ้นไปอ่านเองเมื่อไรหยุดตามทันที กลับลงมาถึงท้ายเมื่อไรตามต่อ

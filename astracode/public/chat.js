@@ -1509,7 +1509,7 @@ function msgHTML(m, i, isNew) {
   if (m.role === 'user' && m.content.startsWith(PC_RES)) return `<div class="msg user pcres ${isNew ? 'new' : ''}"><details><summary>${ic('folder', 'sm')} ผลจากเครื่อง</summary>${m.imgs ? `<div class="mimgs">${m.imgs.map(d => `<img src="${d}" alt="">`).join('')}</div>` : ''}<pre>${esc(m.content.slice(PC_RES.length).trim())}</pre></details></div>`;
   if (m.role === 'user' && KD_CHECK.test(m.content)) { if (window.KD) return KD.card(m); kdChat().then(() => window.KD && renderAll()).catch(() => {}); return '<div class="msg kd-card"></div>'; }
   if (m.role === 'user') {
-    const kd = m.content.includes('\n\n[Kyber Design]\n'), files = [...m.content.matchAll(FILE_RE)];
+    const kd = /\n\n\[Kyber Design\]\n(?!ผู้ใช้ล็อก)/.test(m.content), files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ: ตอนส่ง (ในเครื่อง) หรือที่เซิร์ฟเวอร์เก็บไว้ (หลังโหลดใหม่)
     return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs${kd ? ' spot' : ''}">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></span>`).join('')}</div>` : ''}</div>
       ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy && !kd ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">${L4('จำไว้', 'Remember')}</button>`}</div>` : ''}</div>`;
@@ -1689,12 +1689,12 @@ const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m
 async function editMsg(idx) {
   if (chat.busy) return;
   const m = chat.msgs[idx]; if (!m?.id) return;
-  const raw = noAttImgs(m.content).replace(FILE_RE, '').trim();
+  const raw = noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').trim();
   const next = await promptSheet('แก้ไขข้อความแล้วให้ AI ตอบใหม่จากจุดนี้', raw, { title: 'แก้ไขข้อความ', ok: 'Resend' });
   if (!next?.trim() || next.trim() === raw) return;
   chat.msgs = chat.msgs.slice(0, idx + 1);
-  m.content = next.trim();
-  send({ edit_id: m.id, edit_text: next.trim() });
+  m.content = next.trim() + kdLocks(next);
+  send({ edit_id: m.id, edit_text: m.content });
 }
 // โหมดสร้างภาพ: ถ้าการเชื่อมต่อหลุดตอนปิดจอ กลับมาที่หน้าแล้วทำต่อให้ (ภาพเสร็จแล้ว = ดึงจากแชต, ยังไม่เสร็จ = ต่อสตรีม)
 async function imgWake() {
@@ -1730,6 +1730,12 @@ const draft = {
 };
 /** ผลลัพธ์ที่ .made = แผงแสดงของใหม่แล้ว · ตัวมันเอง = AI ตรวจงานเสร็จแล้ว (design.js: made) */
 function kdRun(ai, round) { if (window.KD) return KD.made(ai, round); const j = kdChat().then(() => window.KD && KD.made(ai, round)).catch(() => {}); j.made = j; return j; }
+/** ส่วนของหน้าเว็บที่ผู้ใช้ล็อกไว้ในแชตนี้ (design.js เก็บในเครื่อง): บอก AI ทุกครั้งที่สั่งงาน แม้ปิดแผงไปแล้ว · ไม่แสดงในบับเบิล (KD_RE) */
+function kdLocks(said) {
+  const ids = [...new Set(chat.msgs.flatMap(m => [...String(m.content || '').matchAll(/\[\[art:(\d+)\|/g)].map(x => +x[1])))], out = window.KD?.page && !KD.page.id ? KD.art.S.locks.map(l => `- ${l.sel} (${l.what})`) : [];
+  for (const id of ids) { try { for (const l of JSON.parse(localStorage.getItem('kdLocks:art:' + id) || '[]')) if (l?.sel) out.push(`- Artifact id=${id} ${l.sel} (${l.what})`); } catch { /* ไม่มีที่เก็บ */ } }
+  return out.length ? `\n\n[Kyber Design]\nผู้ใช้ล็อกส่วนเหล่านี้ของหน้าเว็บไว้ ห้ามแก้ทั้ง HTML และหน้าตา:\n${out.join('\n')}${inEnglish(said) ? EN_NOTE : ''}` : '';
+}
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null } = {}) { // own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
@@ -1751,7 +1757,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!own && !regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
-  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = own ? own.text + (own.block || '') : edit_id ? edit_text : quiet ? '' : t.value.trim(), imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
+  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value), imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet || own ? [] : chat.files, audio = quiet || own || !m?.audio ? [] : chat.audio || [];
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
   if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน');
