@@ -99,12 +99,13 @@ test('every page loads only scripts that exist, every script parses, the manifes
 });
 
 test('Code: messages the app sends for the user ask for an English reply only when the user works in English', () => {
-  const f = new Function(`${pick('const EN_NOTE', 'const IGNORE')}\nreturn { askedInEnglish, EN_NOTE };`)(), user = (content, auto) => ({ role: 'user', content, auto }), ai = { role: 'assistant', content: 'done' };
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), f = new Function(`${app.slice(app.indexOf('const EN_NOTE'), app.indexOf('\n', app.indexOf('const askedInEnglish')))}\nreturn { askedInEnglish, EN_NOTE };`)(), user = (content, auto) => ({ role: 'user', content, auto }), ai = { role: 'assistant', content: 'done' };
   const tree = '\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\nindex.html\n\n[เนื้อหาไฟล์ที่เปิดอยู่]\nindex.html:\n<h1>ร้านกาแฟ</h1>';
   assert.equal(f.askedInEnglish([user('Make the order button green' + tree), ai]), true);
   assert.equal(f.askedInEnglish([user('Make the order button green' + tree), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 1', true), ai, user('ตรวจผลลัพธ์อัตโนมัติ รอบ 2')]), true); // หลังโหลดหน้าใหม่ไม่มีป้าย auto
   assert.equal(f.askedInEnglish([user('Make the order button green'), ai, user('ทำปุ่ม order เป็นสีเขียว' + tree), ai]), false);
   assert.equal(f.askedInEnglish([user('ok, เอาแบบนี้')]), false); assert.equal(f.askedInEnglish([]), false); assert.equal(f.askedInEnglish(undefined), false); assert.equal(f.askedInEnglish([user('你好')]), false);
+  assert.equal(f.askedInEnglish([user('Make a tea page\n\n[Kyber Design]\nผู้ใช้ล็อกส่วนเหล่านี้'), ai, user('[ผลรัน Python]\n3')]), true);
   assert.match(src, /auto\.text \+ \(askedInEnglish\(IDE\.msgs\) \? EN_NOTE : ''\)/); assert.match(src, /\.replace\(CHECK_RE, ''\)\.replace\(KD_RE, ''\)\.replace\(EN_NOTE, ''\)/); // ส่งไปกับข้อความ แต่ไม่โชว์ในบับเบิล
 });
 
