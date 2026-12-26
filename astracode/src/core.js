@@ -485,6 +485,12 @@ export async function usageStatus(env, u, plan, pre = null) { // pre = { win, te
   const r = { u4: s4 ? w.u4 || 0 : 0, uw: sw ? w.uw || 0 : 0 };
   return win4(plan, { pct4h: pct(r.u4, plan.limit_4h), pctWeek: pct(r.uw, plan.limit_week), reset4h: s4 && s4 + H4, resetWeek: sw && sw + PERIOD }, r);
 }
+// จ่ายค่าแพลนตอนลิมิตเดือนเต็มแล้ว: ต้องได้ลิมิตรอบใหม่ทันที ไม่ใช่แค่เลื่อนวันหมดอายุ · คืนเวลาที่รอบปัจจุบันจะจบ (0 = ยังไม่เต็ม)
+// เวลาที่เหลือของรอบที่ใช้หมดแล้วไม่ทบต่อ (ใช้อะไรไม่ได้อยู่แล้ว) ส่วนที่จ่ายล่วงหน้าไว้หลังรอบนั้นยังอยู่ครบ = จ่าย 1 เดือนได้ลิมิต 1 รอบเท่าเดิม
+export async function roundFull(env, u, plan) {
+  if (!(plan?.limit_week > 0)) return 0;
+  const st = await usageStatus(env, u, await boosted(env, { ...plan })); return st.pctWeek >= 100 && st.resetWeek > Date.now() ? st.resetWeek : 0;
+}
 // แพลนที่ปิดรอบ 4 ชม. (use_4h=0): ไม่นับ/ไม่บล็อกด้วยรอบ 4 ชม. เหลือแค่รอบสัปดาห์ · use4h ให้หน้าเว็บซ่อนมิเตอร์
 export const win4 = (plan, st, r) => {
   if (plan?.count_req && r) st.req = { left: Math.max(0, Math.floor(plan.limit_week - r.uw)), lim: +plan.limit_week, ...(plan.use_4h === 0 ? {} : { left4: Math.max(0, Math.floor(plan.limit_4h - r.u4)), lim4: +plan.limit_4h }) }; // แพลนเหมา request: หน้าเว็บแสดงจำนวนที่เหลือแทน %

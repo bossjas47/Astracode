@@ -1,5 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
-import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
+import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
 import { errorAlert, guardOn } from './supply.js';
@@ -330,7 +330,7 @@ export const TOPUP_PROMO = { pct: 10, min: 300, start: Date.UTC(2026, 10, 20, 17
 export const topupPromo = (now = Date.now()) => now >= TOPUP_PROMO.start && now < TOPUP_PROMO.end ? TOPUP_PROMO : null;
 export async function applyPayment(env, p) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.user_id).first();
-  const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่ตัดจาก Wallet/คูปอง
+  let renewed = false; const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่ตัดจาก Wallet/คูปอง
   if (p.kind === 'pack') { // แพ็กเหมา Token (โอนตรง): เงินเข้า Wallet แล้วซื้อแพ็กทันที · ซื้อไม่ได้ (แพ็กปิดขายระหว่างรอ) = เงินคงอยู่ใน Wallet
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
     const r = await import('./packs.js').then(P => P.buyPack(env, u, p.plan_id)).catch(e => ({ error: e.message }));
@@ -355,16 +355,19 @@ export async function applyPayment(env, p) {
     }
   } else {
     const pl = await env.DB.prepare('SELECT * FROM plans WHERE id=?').bind(p.plan_id).first();
-    const days = p.period === 'year' ? 365 : pl?.days || 30, now = Date.now(); // plans.days: แพลนระยะสั้น เช่นทดลอง 7 วัน
+    const days = p.period === 'year' ? 365 : pl?.days || 30, now = Date.now(), left = (exp, reset) => Math.max(0, exp - Math.max(now, reset)); // plans.days: แพลนระยะสั้น เช่นทดลอง 7 วัน · left = เวลาที่จ่ายไว้แล้วและยังมีค่า (reset = รอบที่ใช้เต็มแล้วจะจบเมื่อไหร่)
+    let spent = 0; // เวลาที่รอบซึ่งเต็มแล้วจะจบ = เริ่มลิมิตรอบใหม่ตอนจ่าย
     if (pl && pl.seats > 1) {
       const ex = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=? ORDER BY id DESC LIMIT 1').bind(u.id).first();
-      let base = ex && ex.plan_id === p.plan_id && ex.expires > now ? ex.expires : now;
-      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(ex.plan_id).first(), u.plan_period, ex.expires - now, pl, p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
+      spent = ex && pl.shared_pool ? await roundFull(env, u, { ...pl, _team: { id: ex.id, shared_pool: 1 } }) : 0;
+      let base = ex && ex.plan_id === p.plan_id && ex.expires > now ? now + left(ex.expires, spent) : now;
+      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(ex.plan_id).first(), u.plan_period, left(ex.expires, spent), pl, p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
       const seatsNew = p.seats || pl.seats;
-      if (ex && ex.plan_id === p.plan_id && ex.expires > now && ex.max_seats > 0 && ex.max_seats !== seatsNew) base = now + Math.round((ex.expires - now) * ex.max_seats / seatsNew); // ต่ออายุด้วยจำนวนที่นั่งใหม่: เวลาที่เหลือแปลงตามที่นั่ง-วันที่จ่ายไว้ (เดิมที่นั่งใหม่ได้เวลาที่เหลือทั้งหมด = ซื้อ 1 เดือน 100 ที่นั่ง ได้ 100 ที่นั่งทั้งปี)
+      if (ex && ex.plan_id === p.plan_id && ex.expires > now && ex.max_seats > 0 && ex.max_seats !== seatsNew) base = now + Math.round(left(ex.expires, spent) * ex.max_seats / seatsNew); // ต่ออายุด้วยจำนวนที่นั่งใหม่: เวลาที่เหลือแปลงตามที่นั่ง-วันที่จ่ายไว้ (เดิมที่นั่งใหม่ได้เวลาที่เหลือทั้งหมด = ซื้อ 1 เดือน 100 ที่นั่ง ได้ 100 ที่นั่งทั้งปี)
       const exp = base + days * DAY;
       if (ex) {
         await env.DB.prepare('UPDATE teams SET plan_id=?, expires=?, max_seats=?, shared_pool=? WHERE id=?').bind(pl.id, exp, p.seats || pl.seats, pl.shared_pool ? 1 : 0, ex.id).run();
+        if (spent) await env.DB.prepare('UPDATE teams SET sess_start=NULL, week_start=NULL WHERE id=?').bind(ex.id).run();
       } else {
         const t = await env.DB.prepare('INSERT INTO teams (name,owner_id,plan_id,expires,invite_code,max_seats,shared_pool,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
           .bind('ทีมของ ' + u.email.split('@')[0], u.id, pl.id, exp, rand(4).toUpperCase(), p.seats || pl.seats, pl.shared_pool ? 1 : 0, now).first();
@@ -373,18 +376,21 @@ export async function applyPayment(env, p) {
     } else if (await multiOn(env)) { // หลายแพลน: ซื้อ = ได้ใบใหม่ (ลิมิตแยก ใช้พร้อมกัน) · payments.sub_id = กด "ต่ออายุใบนี้" → ยืดวันหมดอายุของใบนั้น
       await subsOf(env, u); // ย้ายแพลนเดิมเข้าเป็นใบแรกก่อน (ไม่งั้นใบใหม่จะทับ)
       const target = p.sub_id && await env.DB.prepare("SELECT * FROM subscriptions WHERE id=? AND user_id=? AND status='active'").bind(p.sub_id, u.id).first();
-      if (target) await env.DB.prepare('UPDATE subscriptions SET expires_at=?, period=? WHERE id=?').bind(Math.max(target.expires_at, now) + days * DAY, p.period, target.id).run();
+      spent = target ? await roundFull(env, u, { ...pl, _sub: { sid: target.id } }) : 0;
+      if (target) await env.DB.prepare(`UPDATE subscriptions SET expires_at=?, period=?${spent ? ', sess_start=NULL, week_start=NULL' : ''} WHERE id=?`).bind(now + left(target.expires_at, spent) + days * DAY, p.period, target.id).run();
       else await env.DB.prepare("INSERT INTO subscriptions (user_id,plan_id,period,starts_at,expires_at,status,payment_id,auto_renew,created_at) VALUES (?,?,?,?,?,'active',?,0,?)").bind(u.id, p.plan_id, p.period, now, now + days * DAY, p.id, now).run();
       const fresh = await subsOf(env, u, { sync: false }), prim = fresh.find(x => x.primary) || fresh[0];
       if (!target && fresh.length >= 4) await notify(env, `👀 ${u.email} ถือแพลน ${fresh.length} ใบพร้อมกัน (${fresh.map(x => '#' + x.plan_id).join(', ')}) · ตรวจว่าแชร์บัญชี/ขายต่อหรือไม่ที่หลังบ้าน → ผู้ใช้`).catch(() => {});
       if (prim) await mirrorPrimary(env, u.id, prim); // users.plan_* = ใบหลักเสมอ (ไม่มีใบหลักเดิม = ใบที่เพิ่งซื้อ)
     } else {
-      let base = u.plan_id === p.plan_id && u.plan_expires > now ? u.plan_expires : now; // ต่ออายุแพลนเดิมต่อท้าย
-      if (u.plan_id && u.plan_id !== p.plan_id && u.plan_expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(u.plan_id).first(), u.plan_period, u.plan_expires - now, pl || { price: 0 }, p.period); // เปลี่ยนแพลน: ทบเวลาที่เหลือ
+      spent = await roundFull(env, u, pl);
+      let base = u.plan_id === p.plan_id && u.plan_expires > now ? now + left(u.plan_expires, spent) : now; // ต่ออายุแพลนเดิมต่อท้าย
+      if (u.plan_id && u.plan_id !== p.plan_id && u.plan_expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(u.plan_id).first(), u.plan_period, left(u.plan_expires, spent), pl || { price: 0 }, p.period); // เปลี่ยนแพลน: ทบเวลาที่เหลือ
       await env.DB.prepare('UPDATE users SET plan_id=?, plan_expires=?, plan_period=? WHERE id=?').bind(p.plan_id, base + days * DAY, p.period, u.id).run();
       // แพลนสั้น (≤7 วัน) เริ่มใหม่: เริ่มรอบลิมิตเดือน ณ วันซื้อ ไม่งั้นรอบเดิมที่เริ่มก่อนซื้อจะรีเซ็ตกลางแพลน = ได้ลิมิตเดือน 2 รอบใน 7 วัน (ต้นทุนเกินที่คิดราคาไว้)
-      if (days <= 7 && base === now) await env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(now, u.id).run();
+      if (spent || (days <= 7 && base === now)) await env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(now, u.id).run();
     }
+    renewed = spent > 0;
     await grantClaudeCredit(env, u, pl, p).catch(e => console.log('claude credit', e.message)); // แถมเครดิต Claude Eco ทุกครั้งที่ซื้อ/ต่อ (ลูกค้าใหม่ Pro X2 ขึ้นไป)
   }
   await useCoupon(env, p.coupon, u.id);
@@ -399,7 +405,7 @@ export async function applyPayment(env, p) {
     const bonus = +(await getSetting(env, 'referral_bonus')) || 0;
     if (bonus > 0) { await walletAdd(env, u.id, bonus, 'referral', 'ref'); await walletAdd(env, u.referred_by, bonus, 'referral', 'user#' + u.id); }
   }
-  await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', p.kind === 'topup' ? `เติมเงิน ฿${p.amount} เข้า Wallet แล้ว` : 'เปิดแพลนให้แล้ว ใช้งานได้ทันที'));
+  await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', p.kind === 'topup' ? `เติมเงิน ฿${p.amount} เข้า Wallet แล้ว` : renewed ? 'เปิดแพลนให้แล้ว และเริ่มลิมิตรอบใหม่ให้ด้วย ใช้งานได้ทันที' : 'เปิดแพลนให้แล้ว ใช้งานได้ทันที'));
 }
 export const SEATS_MAX = 100;
 const setSeats = async (env, p, seats) => { if (p && seats) { await env.DB.prepare('UPDATE payments SET seats=? WHERE id=?').bind(seats, p.id).run(); p.seats = seats; } return p; };
