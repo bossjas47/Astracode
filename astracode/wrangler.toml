@@ -65,5 +65,14 @@ class_name = "SearchIndex"
 tag = "v3"
 new_sqlite_classes = ["SearchIndex"]
 
+# เครื่องมือ try_sql (src/trysql.js): ฐานข้อมูลใช้ครั้งเดียว สร้างใหม่ทุกครั้งแล้วลบทันที ไม่มีข้อมูลลูกค้า
+[[durable_objects.bindings]]
+name = "SCRATCH"
+class_name = "ScratchDb"
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["ScratchDb"]
+
 [triggers]
 crons = ["0 * * * *", "*/5 * * * *", "* * * * *"]   # ทุกนาที: เก็บหน้าเว็บเข้าคลังค้น (searchbot.js) · ทุกชั่วโมง: ต่ออายุจาก Wallet, เตือนหมดอายุ, แจ้งต้นทุน, backup ตี 3, ล้างข้อมูลเก่า
