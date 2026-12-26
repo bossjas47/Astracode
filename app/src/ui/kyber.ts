@@ -1,14 +1,18 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { adviserOf, maxOf, type Advise } from '@/core/advisor';
 import { Cache, type Db } from '@/core/cache';
 import { ChatList } from '@/core/chats';
 import { Conversation, type Choice } from '@/core/chat';
+import { short, type Shorten } from '@/core/compact';
 import { Inbox } from '@/core/inbox';
+import { L } from '@/i18n';
 import { AUTO, effortFor, effortsOf, laneOf, modelOf, type Effort, type Lane, type Me, type Model, type ModelId, type Usage } from '@/core/models';
 import { openDb, wipeDb } from './db';
 import { net } from './net';
 import { onNetwork } from './online';
-import { prefs } from './prefs';
+import { toast } from './overlay';
+import { prefs, type Prefs } from './prefs';
 import { session } from './session';
 
 export type Site = { search?: boolean; image?: boolean; announcement?: string; picker_mult?: string; model_icons?: string; uncen_notice?: string };
@@ -55,6 +59,7 @@ class Kyber {
       if (this.db) void wipeDb(this.db);
       this.s.conv?.close();
       this.inbox?.close();
+      prefs.set('skills', undefined);
       this.db = null; this.cache = null; this.list = null; this.inbox = null;
       this.set({ me: null, folders: [], conv: null });
     }
@@ -92,7 +97,7 @@ class Kyber {
     this.parked.get(conv)?.(); this.parked.delete(conv); conv.close();
     if (conv === this.s.conv) { this.s = { ...this.s, conv: null }; this.open(null); }
   }
-  private make(id: number | null, folder: number | null = null): Conversation { return new Conversation({ fetch: net, api: this.api, token: () => session.token, shelf: this.cache ?? undefined, onUsage: u => this.setUsage(u), onChange: () => void this.list?.refresh() }, { id, title: this.list?.snapshot().chats.find(c => c.id === id)?.title, folder }); }
+  private make(id: number | null, folder: number | null = null): Conversation { const conv: Conversation = new Conversation({ fetch: net, api: this.api, token: () => session.token, shelf: this.cache ?? undefined, onUsage: u => this.setUsage(u), onChange: () => void this.list?.refresh(), onSummed: at => { if (this.s.conv === conv) toast(at ? L(`Chat shortened at the ${short(at)} you set`, `ย่อแชตแล้ว ถึง ${short(at)} ที่ตั้งไว้`) : L('Chat shortened. Older messages were summed up', 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้')); } }, { id, title: this.list?.snapshot().chats.find(c => c.id === id)?.title, folder }); return conv; }
   private find(id: number): Conversation | undefined { return [this.s.conv, ...this.parked.keys()].find(c => c?.snapshot().id === id) ?? undefined; }
   /** แชตที่ยังมีของค้าง (กำลังตอบ มีข้อความในคิว หรือรอสั่งวาดรูป) ทำต่อไปแม้ผู้ใช้เปิดแชตอื่น จนไม่มีอะไรค้างจึงปิด */
   private parked = new Map<Conversation, () => void>();
@@ -114,8 +119,15 @@ class Kyber {
   pick(id: ModelId): void { prefs.set('model', id); this.s.conv?.use(this.choice()); }
   /** ช่องพิเศษ: เปิดได้ทีละหนึ่ง กดซ้ำ = ปิด */
   lane(k: Lane): Lane | undefined { const on = laneOf(this.model(), prefs.get('lane')) === k ? undefined : k; prefs.set('lane', on); this.s.conv?.use(this.choice()); return on; }
+  /** ที่ปรึกษา: ตัวที่จะถาม และเปิดอยู่ไหม · advisor() = เปลี่ยนการตั้งค่า */
+  adviser(): Model | null { return adviserOf(this.s.me?.models ?? [], prefs.get('advM')); }
+  get advising(): boolean { return prefs.get('adv') === true; }
+  advise(first = false): Advise | undefined { return this.advising || first ? { id: this.adviser()?.id ?? 0, max: this.advising ? maxOf(prefs.get('advN')) : 1, ...(first ? { first: true as const } : {}) } : undefined; }
+  advisor(p: Partial<Pick<Prefs, 'adv' | 'advM' | 'advN'>>): void { for (const k of Object.keys(p) as (keyof typeof p)[]) prefs.set(k, p[k]); this.s.conv?.forgetAdvisor(); this.s.conv?.use(this.choice()); }
+  /** ย่อแชตเอง: จำนวน context ที่ตั้ง ค่าปกติ หรือปิด */
+  async shorten(b: Shorten): Promise<void> { await this.api('/api/me', { method: 'PUT', body: b }); this.patchMe('auto_compact' in b ? { auto_compact: false } : { auto_compact: true, compact_at: b.compact_at ?? 0 }); }
   think(e: Effort): void { prefs.set('effort', e); this.s.conv?.use(this.choice()); }
-  choice(): Choice { const m = this.model(), lane = laneOf(m, prefs.get('lane')); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, ...(lane ? { lane } : {}), search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
+  choice(): Choice { const m = this.model(), lane = laneOf(m, prefs.get('lane')); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, ...(lane ? { lane } : {}), ...(this.advising ? { advisor: this.advise() } : {}), search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
   /** โหมดสร้างภาพ = เลือกโมเดลสร้างภาพ จำโมเดลเดิมไว้แล้วกลับเมื่อปิด */
   picture(on: boolean, image?: ModelId): void { if (on && image != null) { if (this.model().provider !== 'image') prefs.set('before', prefs.get('model')); this.pick(image); } else if (!on) this.pick(prefs.get('before') ?? AUTO); }
 }

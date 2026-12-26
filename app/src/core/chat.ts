@@ -1,4 +1,5 @@
 // หนึ่งแชตที่เปิดอยู่: ส่ง รับสตรีม หยุด แก้ ตอบใหม่ ต่อหลังเน็ตหลุด คิวข้อความ และงานเบื้องหลัง · ไม่พึ่ง React เทสต์กับ Worker ตัวจริงใน tests/chat.test.ts
+import type { Advise, AdvisorLive } from './advisor.ts';
 import { ApiError, BASE, call, type Fetch } from './api.ts';
 import { troubleFrom, troubleOf, type Trouble } from './errors.ts';
 import { allowedText, autoSaid, paintable, parseImage, PICTURE, saidOf, type PictureSize } from './marks.ts';
@@ -35,8 +36,8 @@ export type Message = {
 };
 export type Attached = { name: string; text: string };
 /** ข้อความที่จะส่ง · pictures = data URL ที่ย่อแล้ว (ไม่เกิน 1.5 MB ต่อรูป) */
-export type Draft = { text: string; pictures?: string[]; files?: Attached[]; audio?: { name: string; data: string }[] };
-export type Choice = { model: ModelId; effort: Effort | null; /** ช่องพิเศษของโมเดล */ lane?: Lane; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize };
+export type Draft = { text: string; pictures?: string[]; files?: Attached[]; audio?: { name: string; data: string }[]; /** ข้อความนี้สั่ง /advisor นำหน้า: ถามที่ปรึกษาก่อนเริ่ม */ advisor?: Advise };
+export type Choice = { model: ModelId; effort: Effort | null; /** ช่องพิเศษของโมเดล */ lane?: Lane; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize; /** เปิดที่ปรึกษาไว้ */ advisor?: Advise };
 export type Queued = { key: string; draft: Draft };
 export type Phase = 'idle' | 'sending' | 'answering' | 'reconnecting';
 export type Snapshot = {
@@ -47,11 +48,15 @@ export type Snapshot = {
   /** กำลังแสดงของที่เก็บไว้ในเครื่อง เพราะต่อเซิร์ฟเวอร์ไม่ได้ */
   offline: boolean;
   tasks: Task[];
+  /** ข้อความถึงเลขนี้อยู่ในฉบับสรุปแล้ว AI อ่านจากฉบับสรุป (0 = ยังไม่เคยย่อ) */
+  sum: number;
+  /** ที่ปรึกษาในคำตอบล่าสุด */
+  advisor: AdvisorLive | null;
 };
 export type Task = { id: number; title: string; status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; step?: { steps?: { at: number; t: string; ok: boolean }[]; todo?: Todo[] | null; doing?: string } | null; files?: string[]; error?: string | null; cost?: number; created_at: number; started_at?: number | null; finished_at?: number | null; told?: number | boolean | null; wait?: number | null };
 
 type Wire = { id: number; role: 'user' | 'assistant'; content: string; thinking: string | null; sources: { title: string; url: string }[]; model: string | null; starred: boolean; vote: number; created_at: number; files?: { name: string; chars: number }[]; work?: unknown; tin?: number | null; tout?: number | null };
-type Page = { chat: { id: number; title: string; folder_id?: number | null }; items: Wire[]; more: boolean };
+type Page = { chat: { id: number; title: string; folder_id?: number | null; sum?: number }; items: Wire[]; more: boolean };
 
 /** ที่เก็บแชตในเครื่อง (core/cache.ts) */
 export type Shelf = { readChat(id: number): Promise<{ title: string; messages: Message[]; older: boolean } | null>; saveChat(id: number, title: string, messages: Message[], older: boolean): Promise<void> };
@@ -65,12 +70,14 @@ export type Deps = {
   onUsage?(u: Usage): void;
   /** รายการแชตเปลี่ยน (มีแชตใหม่ ตั้งชื่อแล้ว หรือมีข้อความใหม่) */
   onChange?(chatId: number): void;
+  /** ย่อแชตเสร็จหลังคำตอบ · at = จำนวน context ที่ผู้ใช้ตั้งไว้ (0 = ค่าปกติ) */
+  onSummed?(at: number): void;
   now?(): number;
   /** เวลาที่ใช้รอ ย่อได้ในเทสต์ */
   waits?: Partial<Waits>;
 };
-type Waits = { /** ไม่มีข้อมูลเลยนานเท่านี้ = สายหลุด (เซิร์ฟเวอร์ส่ง ping ทุก 15 วินาที) */ silent: number; retry: number[]; stop: number; poll: number; first: number };
-const WAITS: Waits = { silent: 33e3, retry: [600, 1500, 3000, 6000, 10e3, 15e3], stop: 4000, poll: 3000, first: 60e3 };
+type Waits = { /** ไม่มีข้อมูลเลยนานเท่านี้ = สายหลุด (เซิร์ฟเวอร์ส่ง ping ทุก 15 วินาที) */ silent: number; retry: number[]; stop: number; poll: number; first: number; /** ถามว่าย่อแชตเสร็จหรือยัง */ sum: number[] };
+const WAITS: Waits = { silent: 33e3, retry: [600, 1500, 3000, 6000, 10e3, 15e3], stop: 4000, poll: 3000, first: 60e3, sum: [5e3, 8e3, 14e3, 25e3, 40e3] };
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); r(); } signal?.addEventListener('abort', done); });
 let serial = 0;
@@ -99,7 +106,7 @@ export class Conversation {
   constructor(deps: Deps, o: { id?: number | null; title?: string; folder?: number | null } = {}) {
     this.deps = deps;
     this.waits = { ...WAITS, ...deps.waits };
-    this.s = { id: o.id ?? null, title: o.title ?? '', folder: o.folder ?? null, messages: [], phase: 'idle', trouble: null, queue: [], older: false, loading: !!o.id, offline: false, tasks: [] };
+    this.s = { id: o.id ?? null, title: o.title ?? '', folder: o.folder ?? null, messages: [], phase: 'idle', trouble: null, queue: [], older: false, loading: !!o.id, offline: false, tasks: [], sum: 0, advisor: null };
   }
 
   subscribe = (f: () => void): (() => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
@@ -139,7 +146,7 @@ export class Conversation {
       const merged = this.carry([...before, ...fresh]), have = new Set(merged.map(m => m.key));
       // ส่งข้อความใหม่ไปแล้วระหว่างรอคำตอบของคำขอนี้: ของที่เซิร์ฟเวอร์ยังไม่ได้เก็บต้องอยู่ต่อ
       const local = this.busy ? this.s.messages.filter(m => m.id == null && !have.has(m.key)) : [];
-      this.set({ title: page.chat.title, folder: page.chat.folder_id ?? null, messages: [...merged, ...local], older, loading: false, offline: false, ...(this.s.trouble?.load ? { trouble: null } : {}) });
+      this.set({ title: page.chat.title, folder: page.chat.folder_id ?? null, sum: page.chat.sum ?? this.s.sum, messages: [...merged, ...local], older, loading: false, offline: false, ...(this.s.trouble?.load ? { trouble: null } : {}) });
       this.lastSeen = Math.max(this.lastSeen, fresh.at(-1)?.id ?? 0);
       this.keep();
       return true;
@@ -183,7 +190,7 @@ export class Conversation {
     this.choice = choice;
     const said: Message = { key: nextKey('u'), id: null, role: 'user', content: draft.text, thinking: '', work: [], sources: [], model: '', vote: 0, starred: false, at: this.now(), ...(draft.pictures?.length ? { pictures: draft.pictures } : {}), ...(draft.files?.length ? { files: draft.files.map(f => ({ name: f.name, chars: f.text.length })) } : {}) };
     this.set({ messages: [...this.s.messages, said], trouble: null });
-    const took = await this.answer({ ...this.wire(choice), text: draft.text, images: draft.pictures ?? [], files: draft.files ?? [], ...(draft.audio?.length ? { audio: draft.audio } : {}), chat_id: this.s.id, ...(!this.s.id && this.s.folder ? { folder_id: this.s.folder } : {}) }, false, draft);
+    const took = await this.answer({ ...this.wire(choice), text: draft.text, images: draft.pictures ?? [], files: draft.files ?? [], ...(draft.audio?.length ? { audio: draft.audio } : {}), ...(draft.advisor ? { advisor: draft.advisor } : {}), chat_id: this.s.id, ...(!this.s.id && this.s.folder ? { folder_id: this.s.folder } : {}) }, false, draft);
     if (took) return null;
     this.set({ messages: this.s.messages.filter(m => m.key !== said.key) });
     return draft;
@@ -195,7 +202,7 @@ export class Conversation {
   /** ตัวเลือกล่าสุดของหน้าจอ ใช้กับข้อความในคิวและการตอบใหม่ */
   use(choice: Choice): void { this.choice = choice; }
   private wire(c: Choice): Record<string, unknown> {
-    return { model_id: c.model, effort: c.effort, ...(c.lane ? { lane: c.lane } : {}), search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}) };
+    return { model_id: c.model, effort: c.effort, ...(c.lane ? { lane: c.lane } : {}), search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}), ...(c.advisor ? { advisor: c.advisor } : {}) };
   }
 
   async regenerate(choice: Choice = this.choice): Promise<void> {
@@ -253,7 +260,19 @@ export class Conversation {
     const a = r.answer, live = !final && !r.stopped && !a.done;
     const m: Message = { key: r.key, id: a.messageId, role: 'assistant', content: a.content, thinking: a.thinking, work: a.work, sources: a.sources, model: a.model, vote: 0, starred: false, at: a.start || this.now(), streaming: live, start: a.start, notes: a.notes, todos: a.todos, forgot: a.forgot, cost: a.cost, tokens: a.tokens, ...(r.stopped ? { stopped: true } : {}) };
     const list = this.s.messages, i = list.findIndex(x => x.key === r.key);
-    this.set({ messages: i < 0 ? [...list, m] : list.map((x, k) => k === i ? m : x) });
+    this.set({ messages: i < 0 ? [...list, m] : list.map((x, k) => k === i ? m : x), ...(a.advisor !== this.s.advisor && (a.advisor || a.start) ? { advisor: a.advisor } : {}) });
+  }
+  /** เปลี่ยนการตั้งค่าที่ปรึกษา: แถบเลิกพูดถึงคำตอบก่อน */
+  forgetAdvisor(): void { if (this.s.advisor && !this.busy) this.set({ advisor: null }); }
+  /** เซิร์ฟเวอร์กำลังย่อแชตหลังตอบเสร็จ: ถามเป็นระยะจนเสร็จ */
+  private async squeezed(id: number, model: Choice['model']): Promise<void> {
+    const was = this.s.sum;
+    for (const ms of this.waits.sum) {
+      await sleep(ms); if (this.closed || this.s.id !== id) return;
+      const r = await this.deps.api<{ sum?: number; compact_at?: number }>(`/api/context?chat_id=${id}&model_id=${model === 'auto' ? '' : model}`).catch(() => null);
+      if (this.closed || this.s.id !== id) return;
+      if ((r?.sum ?? 0) > was) { this.set({ sum: r!.sum! }); this.deps.onSummed?.(r!.compact_at ?? 0); return; }
+    }
   }
 
   /** ส่งคำขอแล้วรับจนจบ ต่อเองเมื่อสายหลุด · คืน false = เซิร์ฟเวอร์ไม่รับคำขอ (ไม่มีอะไรถูกบันทึก) */
@@ -394,12 +413,14 @@ export class Conversation {
     const drop = empty || (o.idle && !a.done);
     this.run = r; if (!drop) this.draw(true); this.run = null;
     const trouble = o.fail ?? (a.error ? { ...troubleOf(200, { error: a.error }), retry: true } : empty && !o.idle && !r.stopped ? { code: 'empty' as const, retry: true } : null);
+    if (this.s.advisor?.ask) this.set({ advisor: { ...this.s.advisor, ask: 0 } }); // หยุดหรือสายหลุดระหว่างถาม
     this.set({ phase: 'idle', trouble, ...(drop ? { messages: this.s.messages.filter(m => m.key !== r.key) } : {}) });
     if (a.usage) this.deps.onUsage?.(a.usage);
     const id = this.s.id;
     if (!id) return;
     this.lastSeen = Math.max(this.lastSeen, a.messageId ?? 0);
     this.deps.onChange?.(id);
+    if (a.squeeze) void this.squeezed(id, this.choice.model);
     this.after++;
     void (async () => {
       // เลขของข้อความผู้ใช้ รูปที่เก็บแล้ว และคำตอบที่ถูกหยุด มาจากเซิร์ฟเวอร์ · ไม่มีเน็ตก็ใช้ของที่ได้มาแล้ว

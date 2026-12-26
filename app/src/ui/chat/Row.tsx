@@ -5,7 +5,8 @@ import { Share, StyleSheet, TextInput, View } from 'react-native';
 import type { Message, Conversation } from '@/core/chat';
 import { plainOf, saidOf } from '@/core/marks';
 import type { ListRow } from '@/core/rows';
-import { baht, L } from '@/i18n';
+import type { Step } from '@/core/steps';
+import { baht, L, lang } from '@/i18n';
 import { Button, IconButton, Press, Row, Strip, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber } from '../kyber';
@@ -15,7 +16,9 @@ import { openSheet, toast } from '../overlay';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
 import { Asks, Cards, Follow, Memories, Pictures, Results, Sources, Todo } from './Cards';
-import { Steps } from './Steps';
+import { money } from '@/core/advisor';
+import { Logo } from './Logo';
+import { openSteps, Steps } from './Steps';
 
 const copy = (t: string) => { void Clipboard.setStringAsync(t); toast(L('Copied', 'คัดลอกแล้ว')); };
 type Do = { onEdit(m: Message): void; onType(): void; onMore(key: string): void };
@@ -36,6 +39,8 @@ export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { ro
     case 'auto': return <Auto title={r.kind === 'allowed' ? L('Result of the tool you allowed', 'ผลจากเครื่องมือที่อนุญาต') : r.kind === 'python' ? L('Python result', 'ผลรัน Python') : L('Result from your computer', 'ผลจากเครื่อง')} text={r.text} />;
     case 'results': return <Results tasks={r.tasks} />;
     case 'steps': return <Steps m={m} steps={r.steps} live={r.live} />;
+    case 'advice': return <Advice m={m} step={r.step} />;
+    case 'sum': return <View style={s.sum} testID="summed-up"><View style={[s.rule, { backgroundColor: c.line }]} /><Txt kind="tiny" tone="body" style={{ flexShrink: 1, textAlign: 'center' }}>{L('Messages above were summed up. The AI reads the summary', 'ข้อความด้านบนถูกสรุปแล้ว AI อ่านจากฉบับสรุป')}</Txt><View style={[s.rule, { backgroundColor: c.line }]} /></View>;
     case 'text': return r.gap ? <View style={{ marginTop: 12 }}><Markdown text={r.text} live={r.live} /></View> : <Markdown text={r.text} live={r.live} />; // ตัวแสดงผลตัดระยะท้ายของย่อหน้าสุดท้ายทิ้ง
     case 'more': return <Press onPress={() => act.onMore(m.key)} label={r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')} style={s.more}><Txt kind="label" tone="accent">{r.open ? L('Hide the details', 'ย่อรายละเอียด') : L('Read all the details', 'อ่านรายละเอียดทั้งหมด')}</Txt><Icon name="down" size={16} color={c.accentText} /></Press>;
     case 'blank': return <Txt tone="muted" style={{ marginVertical: 6 }}>{m.stopped ? L('Stopped before the first word.', 'หยุดก่อนได้คำแรก') : L('The model sent no text. Rephrase the question or choose another model.', 'โมเดลไม่ได้ส่งข้อความกลับมา ลองเปลี่ยนคำถามหรือเปลี่ยนโมเดล')}</Txt>;
@@ -63,6 +68,11 @@ const noteText = (n: NonNullable<Message['notes']>[number]) => n.kind === 'walle
   : n.kind === 'fallback' ? n.declined ? L(`The model's filter declined this request, so this answer is from ${n.model}.`, `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${n.model}`) : L(`The chosen model was not available, so ${n.model} answered.`, `โมเดลที่เลือกขัดข้อง จึงตอบด้วย ${n.model}`) : n.kind === 'smart' ? L(`${n.planner} planned, ${n.executor} did the work.`, `${n.planner} วางแผน ${n.executor} ลงมือ`) : n.kind === 'bon' ? L('Combined from ', 'รวมคำตอบจาก ') + n.models.join(', ')
     : n.kind === 'trimmed' ? L('This chat is very long. The oldest messages were left out of what the AI reads.', 'แชตยาวมาก ข้อความเก่าสุดบางส่วนไม่ได้ส่งให้ AI อ่าน') : L('Older messages were summed up to save room.', 'สรุปข้อความเก่าไว้เพื่อประหยัดที่');
 
+/** ที่ปรึกษาคนไหนตอบเรื่องอะไร ใช้ไปเท่าไร · แตะ = คำแนะนำเต็ม */
+function Advice({ m, step }: { m: Message; step: Step }) {
+  const { c } = useTheme(), title = L(`Advice from ${step.app ?? ''}`, `คำแนะนำจาก ${step.app ?? ''}`), sub = [money(step, lang()), step.q ?? ''].filter(Boolean).join(' · ');
+  return <Press onPress={() => openSteps(m.key, step.id)} label={`${title}. ${sub}`} accessibilityHint={L('Opens the advice', 'เปิดอ่านคำแนะนำ')} testID="advice" style={[s.advice, { backgroundColor: c.fill }]}><View style={{ width: 24, alignItems: 'center' }}><Logo name={step.app ?? ''} size={20} /></View><View style={{ flex: 1, minWidth: 0 }}><Txt kind="label" numberOfLines={1} style={{ fontFamily: 'KyberSans-SemiBold' }}>{title}</Txt>{sub ? <Txt kind="small" tone="body" numberOfLines={1}>{sub}</Txt> : null}</View><Icon name="right" size={16} color={c.muted} /></Press>;
+}
 function Auto({ title, text }: { title: string; text: string }) {
   const { c } = useTheme(), [open, set] = useState(false);
   return <View style={[s.auto, { backgroundColor: c.fill }]}><Press onPress={() => set(!open)} label={title} state={{ expanded: open }} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 46, paddingHorizontal: 14 }}><Icon name="check" size={17} color={c.green} /><Txt kind="small" style={{ flex: 1 }}>{title}</Txt><Icon name="down" size={15} color={c.muted} /></Press>{open && <Txt kind="mono" tone="body" selectable style={{ padding: 14, paddingTop: 0 }}>{text.slice(0, 6000)}</Txt>}</View>;
@@ -99,6 +109,7 @@ function Edit({ m, conv, close }: { m: Message; conv: Conversation; close: () =>
 }
 export { Strip };
 const s = StyleSheet.create({
+  sum: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 22, marginBottom: 6 }, rule: { flex: 1, minWidth: 16, height: 1 }, advice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginTop: 2, marginBottom: 14, maxWidth: 560 },
   said: { alignItems: 'flex-end', marginTop: 14, marginBottom: 4 }, bubble: { maxWidth: '88%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9, gap: 4 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }, note: { flexDirection: 'row', gap: 10, borderRadius: 16, padding: 12, marginVertical: 6 }, todos: { borderRadius: 18, padding: 14, gap: 7, marginBottom: 10 },
   acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 }, area: { minHeight: 110, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' },
 });

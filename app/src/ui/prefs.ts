@@ -5,7 +5,7 @@ import type { Effort, Lane, ModelId } from '@/core/models';
 /** ค่าที่ผู้ใช้เลือกไว้ในเครื่องนี้ อ่านได้ทันทีตอนเปิดแอป (ไม่มีข้อมูลบัญชี) */
 export type Prefs = {
   lang: 'en' | 'th'; theme: 'system' | 'light' | 'dark'; model: ModelId; effort: Effort; search: boolean; lock: boolean; pet: boolean; calm: boolean; stats: boolean;
-  /** ช่องแจ้งเตือนที่ปิดไว้ */ mute: string[]; asked: boolean; mcpOff: number[]; skills: number[]; clarify: boolean; seenJobs: number; size: PictureSize; /** โมเดลก่อนเข้าโหมดสร้างภาพ */ before: ModelId; lane: Lane; /** รุ่นใหม่ที่เห็นแล้ว */ seenNew: number[]; /** เรียงหน้าทุกโมเดล */ sort: 'maker' | 'price';
+  /** ช่องแจ้งเตือนที่ปิดไว้ */ mute: string[]; asked: boolean; mcpOff: number[]; skills: number[]; clarify: boolean; seenJobs: number; size: PictureSize; /** โมเดลก่อนเข้าโหมดสร้างภาพ */ before: ModelId; lane: Lane; /** ที่ปรึกษา: เปิดอยู่ โมเดลที่ถาม และถามได้มากสุดกี่ครั้ง */ adv: boolean; advM: number; advN: number; /** รุ่นใหม่ที่เห็นแล้ว */ seenNew: number[]; /** เรียงหน้าทุกโมเดล */ sort: 'maker' | 'price';
 };
 class Store {
   private data: Partial<Prefs>;

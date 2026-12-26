@@ -253,6 +253,7 @@ test('messages of a chat: newest page first, attached files as names, only live 
   assert.equal(p1.items[3].thinking, 'คิด'); assert.deepEqual(p1.items[3].sources, [{ title: 'a', url: 'https://a.co' }]); assert.match(p1.items[3].content, /\[\[file:/, 'answers are left as they are'); assert.deepEqual(p1.items[4].sources, []);
   const all = [...p1.items]; let more = true; while (more) { const p = (await get('?limit=7&before=' + all[0].id)).data; all.unshift(...p.items); more = p.more; } assert.deepEqual(all.map(m => m.id), [...ids, file, ans, ans + 1]);
   t.DB.raw.prepare('UPDATE messages SET work=?, work_log=? WHERE id=?').run('[{"id":1,"k":"search","q":"x","g":0,"st":"ok","at":0,"ms":5}]', '{"1":{"r":"ผลยาว"}}', ans); const w = (await get('?limit=3')).data.items; assert.match(w[1].work, /"k":"search"/, 'the steps come with the answer'); assert.ok(!JSON.stringify(w).includes('ผลยาว'), 'their details are loaded when opened'); assert.ok(!('work' in w[0]));
+  assert.equal(p1.chat.sum, 0); t.DB.raw.prepare('UPDATE chats SET summary=?, summary_upto=? WHERE id=?').run('- สรุป', ids[23], c); assert.equal((await get('?limit=2')).data.chat.sum, ids[23], 'how far the chat is summed up');
   await t.json('/api/chats/' + c, { method: 'DELETE', cookie: u.cookie }); assert.equal((await get()).status, 404, 'deleted'); assert.equal((await get('', 99999)).status, 404);
 });
 

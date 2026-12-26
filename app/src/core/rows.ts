@@ -1,12 +1,13 @@
 // ข้อความ → แถวของรายการ: คำตอบยาวหนึ่งข้อความเป็นหลายแถว รายการจึงวาดเฉพาะที่เห็น และช่วงที่ปิดแล้วไม่ถูกวาดใหม่ระหว่างที่คำตอบไหล
 import type { Message } from './chat.ts';
+import { summedUp } from './compact.ts';
 import { autoSaid, cardsOf, hideMarks, memNotesOf, paintable, parseAsk, parseFollow, parseImage, saidOf, sourcesOf, splitSummary, taskResults, type Ask, type Card, type MemNote, type PictureSize, type Said, type SourceRow, type TaskResult } from './marks.ts';
 import { Blocks, splitBlocks } from './segments.ts';
 import { partsOf, stepsFromThinking, type Step } from './steps.ts';
 
 export type ListRow = { key: string; m: Message } & (
   | { type: 'said'; said: Said } | { type: 'auto'; kind: 'allowed' | 'python' | 'computer'; text: string } | { type: 'results'; tasks: TaskResult[] }
-  | { type: 'steps'; steps: Step[]; live: boolean } | { type: 'text'; text: string; live: boolean; /** ต่อจากช่วงก่อนในข้อความเดียวกัน ต้องเว้นเท่าย่อหน้า */ gap?: boolean } | { type: 'more'; open: boolean } | { type: 'blank' }
+  | { type: 'steps'; steps: Step[]; live: boolean } | { type: 'advice'; step: Step } | { type: 'sum' } | { type: 'text'; text: string; live: boolean; /** ต่อจากช่วงก่อนในข้อความเดียวกัน ต้องเว้นเท่าย่อหน้า */ gap?: boolean } | { type: 'more'; open: boolean } | { type: 'blank' }
   | { type: 'ask'; asks: Ask[]; active: boolean } | { type: 'cards'; cards: Card[] } | { type: 'image'; prompt: string; size?: PictureSize } | { type: 'tryit'; langs: string[] } | { type: 'sources'; sources: SourceRow[] } | { type: 'memory'; notes: MemNote[] } | { type: 'todos' } | { type: 'notes' } | { type: 'follow'; follows: string[] } | { type: 'acts'; last: boolean }
 );
 
@@ -33,7 +34,7 @@ function answer(m: Message, last: boolean, busy: boolean, open: boolean): ListRo
   if (m.todos?.length) add({ type: 'todos' });
   const parts = partsOf({ ...m, work }, text);
   parts.forEach((p, i) => {
-    if (p.kind === 'steps') { out.push({ key: `${m.key}:s${i}`, m, type: 'steps', steps: p.steps, live: p.live }); return; }
+    if (p.kind === 'steps') { out.push({ key: `${m.key}:s${i}`, m, type: 'steps', steps: p.steps, live: p.live }); if (!p.live) for (const step of p.steps) if (step.k === 'adv' && step.st === 'ok') out.push({ key: `${m.key}:v${step.id}`, m, type: 'advice', step }); return; }
     const flowing = live && p.last, fold = !live && p.last ? splitSummary(p.text) : null, key = `${m.key}:t${i}`;
     let blocks: string[];
     if (flowing) { let f = flows.get(key); if (!f) { if (flows.size > 8) flows.clear(); flows.set(key, f = new Flow()); } blocks = f.blocks(p.text); } else blocks = splitBlocks(fold ? fold.head : p.text);
@@ -65,8 +66,13 @@ function said(m: Message): ListRow[] {
   return [{ key: m.key, m, type: 'said', said: m.pictures?.length && !s.pictures.length ? { ...s, pictures: m.pictures } : s }];
 }
 /** แถวทั้งหมดของแชต · ข้อความที่ไม่เปลี่ยนใช้แถวเดิม (React จึงข้ามได้) */
-export function rowsOf(messages: Message[], busy: boolean, open: ReadonlySet<string> = new Set()): ListRow[] {
+export function rowsOf(messages: Message[], busy: boolean, open: ReadonlySet<string> = new Set(), sum = 0): ListRow[] {
+  const at = summedUp(messages, sum);
   return messages.flatMap((m, i) => {
+    const rows = rowsFor(m, i);
+    return m === at ? [...rows, { key: 'summed', m, type: 'sum' as const }] : rows;
+  });
+  function rowsFor(m: Message, i: number): ListRow[] {
     const last = i === messages.length - 1, how = `${last}${last && busy}${open.has(m.key)}`;
     if (m.streaming) return answer(m, last, busy, false);
     let by = kept.get(m);
@@ -74,5 +80,5 @@ export function rowsOf(messages: Message[], busy: boolean, open: ReadonlySet<str
     let rows = by.get(how);
     if (!rows) by.set(how, rows = m.role === 'user' ? said(m) : answer(m, last, busy, open.has(m.key)));
     return rows;
-  });
+  }
 }

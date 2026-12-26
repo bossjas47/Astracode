@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { deflateSync } from 'node:zlib';
 
 export const WEB = process.env.KYBER_WEB ? resolve(process.env.KYBER_WEB) + '/' : fileURLToPath(new URL('../../astracode/', import.meta.url));
 const load = f => import(pathToFileURL(WEB + f).href);
@@ -27,7 +28,7 @@ function runner(t) {
 
 // ---------- โมเดลปลอม: เลือกบทจากคำในข้อความล่าสุดของผู้ใช้ ----------
 const put = (res, delta) => res.write('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n');
-const end = (res, why = 'stop') => { res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: why }], usage: { prompt_tokens: 420, completion_tokens: 180 } }) + '\n\n'); res.end('data: [DONE]\n\n'); };
+const end = (res, why = 'stop') => { res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: why }], usage: { prompt_tokens: res.size || 420, completion_tokens: 180 } }) + '\n\n'); res.end('data: [DONE]\n\n'); };
 const pieces = text => text.match(/[\s\S]{1,14}/g) || [];
 async function say(res, text, ms) { for (const p of pieces(text)) { if (res.destroyed) return; put(res, { content: p }); if (ms) await wait(ms); } }
 async function think(res, text, ms) { for (const p of pieces(text)) { if (res.destroyed) return; put(res, { reasoning_content: p }); if (ms) await wait(ms); } }
@@ -45,12 +46,27 @@ const TOPICS = JSON.stringify({ topics: [{ title: 'ราคา', queries: ['ร
 const NOTES = 'Loom House ตัวละ 129 บาท ส่งภายใน 7 วัน [1] · Plain Tee ตัวละ 169 บาท ส่งภายใน 5 วัน [2]';
 const REPORT = '## สรุป\n\nLoom House ถูกกว่าตัวละ 40 บาท [1] ส่วน Plain Tee ส่งเร็วกว่าสองวัน [2]\n\n## ราคา\n\n| ร้าน | ต่อตัว | รวม 50 ตัว |\n|---|---:|---:|\n| Loom House | 129 | 6,450 |\n| Plain Tee | 169 | 8,450 |';
 
+const ADVICE = 'ใช้ unique index ที่ (ห้อง, ช่วงเวลา) ให้ฐานข้อมูลเป็นคนกันจองซ้ำ\n\n1. อ่านก่อนแล้วค่อยเขียนไม่พอ สองคนกดพร้อมกันจะผ่านทั้งคู่\n2. จับ error ของ index แล้วบอกผู้ใช้ว่าห้องเต็ม\n\n```sql\nCREATE UNIQUE INDEX one_booking ON bookings (room, slot);\n```';
+const BOOKED = 'ระบบจองพร้อมใช้แล้ว ฐานข้อมูลเป็นคนกันจองซ้ำ สองคนกดพร้อมกันจะมีคนเดียวที่ได้ห้อง\n\nคนที่สองเห็นข้อความว่าห้องเต็ม แล้วเลือกเวลาอื่นได้ทันที';
+/** ภาพหน้าจอปลอม: แถบหัว ตัวหนังสือ และปุ่ม */
+function shot(w, h) {
+  const rgb = Buffer.alloc((w * 3 + 1) * h), box = (x0, y0, x1, y1, c) => { for (let y = y0 | 0; y < y1 && y < h; y++) for (let x = x0 | 0; x < x1 && x < w; x++) rgb.set(c, y * (w * 3 + 1) + 1 + x * 3); };
+  box(0, 0, w, h, [250, 248, 243]); box(0, 0, w, h * .1, [32, 84, 92]); box(w * .08, h * .2, w * .7, h * .27, [30, 34, 34]); for (let i = 0; i < 5; i++) box(w * .08, h * (.34 + i * .055), w * (.92 - (i % 3) * .1), h * (.355 + i * .055), [150, 156, 154]); box(w * .08, h * .68, w * .5, h * .78, [214, 96, 52]);
+  const crcs = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }), crc = b => { let c = ~0; for (const x of b) c = crcs[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const part = (type, data) => { const d = Buffer.concat([Buffer.from(type), data]), o = Buffer.alloc(8 + d.length); o.writeUInt32BE(data.length, 0); d.copy(o, 4); o.writeUInt32BE(crc(d), 4 + d.length); return o; }, head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rgb)), part('IEND', Buffer.alloc(0))]).toString('base64');
+}
+/** เบราว์เซอร์บนเซิร์ฟเวอร์ (binding BROWSER) จำลอง: หน้าร้านที่มี error หนึ่งจุด */
+const browser = () => { const view = (v, w, h) => ({ view: v, url: LOOM, status: 200, load: 900, errs: v === 'pc' ? ['cart is not defined'] : [], bad: [], pic: shot(w >> 1, h >> 1), title: 'Loom House', lang: 'th', text: 'ราคาเสื้อยืดสั่งทำ', tall: h, h, wide: w, w, n: 9, kb: 210 }); return { script: async () => { await wait(+process.env.JOB_MS || 0); return Response.json({ success: true, result: [view('pc', 1280, 800), view('phone', 390, 844)] }, { headers: { 'cf-browser-session-id': 's', 'x-browser-ms-used': '900' } }); }, closeSession: async () => {} }; };
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function act(req, res, body) {
   if (/\/images\//.test(req.url)) { await wait(+process.env.PAINT_MS || 30); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ b64_json: PICTURE }] })); }
   const role = JSON.stringify([body.system ?? '', body.messages?.[0] ?? '']), job = /reviews? a task before an AI agent/.test(role) ? ASKS : /into 2-5 sub-topics/.test(role) ? TOPICS : /You are a research assistant/.test(role) ? NOTES : /structured research report/.test(role) ? REPORT : null; // Deep research: ถามก่อน แบ่งหัวข้อ จดบันทึก เขียนรายงาน
   if (job) { await wait(+process.env.JOB_MS || 0); if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: job }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); } res.writeHead(200, { 'content-type': 'text/event-stream' }); await say(res, job); return end(res); }
+  res.size = Math.max(420, Math.round(JSON.stringify(body.messages || []).length / 4));
+  if (/You advise another AI model/.test(role)) { res.writeHead(200, { 'content-type': 'text/event-stream' }); await wait(+process.env.ADVISE_MS || 0); await say(res, ADVICE, 10); return end(res); } // ที่ปรึกษา
+  if (/Summarize this conversation/.test(role)) { res.writeHead(200, { 'content-type': 'text/event-stream' }); await say(res, '- คุยเรื่องร้านเสื้อยืด'); return end(res); }
   const users = (body.messages || []).filter(m => m.role === 'user'), last = textOf(users.at(-1)), did = (body.messages || []).slice((body.messages || []).findLastIndex(m => m.role === 'user') + 1).filter(m => m.role === 'tool').length;
   const has = n => (body.tools || []).some(x => (x.function?.name || x.name) === n);
   if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'งานจากมือถือ' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 3 } })); }
@@ -63,6 +79,8 @@ async function act(req, res, body) {
     if (did === 1) { await think(res, '**เปิดหน้าราคาของสองร้าน**\n', 60); tool(res, 'web_fetch', { url: 'https://loom-house.example/price' }); tool(res, 'web_fetch', { url: 'https://plain-tee.example/bulk' }, 1); return end(res, 'tool_calls'); }
     await think(res, '**คิดราคารวมค่าส่ง**\nร้านแรก 129 ร้านที่สอง 169\n', 60); await say(res, ANSWER, 25); return end(res);
   }
+  if (/จอง|booking/i.test(last)) { if (!did && has('ask_advisor')) { await think(res, '**กันจองซ้ำ**\nสองคนอาจกดพร้อมกัน\n', 30); tool(res, 'ask_advisor', { question: 'อ่านก่อนแล้วค่อยเขียนพอไหม ถ้าสองคนกดพร้อมกัน' }); return end(res, 'tool_calls'); } await say(res, BOOKED, 20); return end(res); }
+  if (/ดูหน้าจอ|look at the site/i.test(last) && has('see_page')) { if (!did) { tool(res, 'see_page', { url: LOOM }); tool(res, 'check_package', { packages: ['zubkit', 'zubmissing'], registry: 'npm' }, 1); return end(res, 'tool_calls'); } await say(res, 'หน้าร้านเปิดได้ แต่ตะกร้าพังเพราะตัวแปร cart ไม่ได้ประกาศ', 20); return end(res); }
   if (/จำไว้|remember/i.test(last) && has('save_memory')) { if (!did) { tool(res, 'save_memory', { text: 'ชอบคำตอบสั้น มีตารางเมื่อเทียบราคา' }); return end(res, 'tool_calls'); } await say(res, 'จำไว้แล้วครับ คำตอบต่อไปจะสั้นและมีตารางเมื่อเทียบราคา', 20); return end(res); }
   if (/เบื้องหลัง|background/i.test(last) && has('background')) { if (!did) { tool(res, 'background', { action: 'start', title: 'รวมรายชื่อร้านเสื้อ', instructions: 'รวมรายชื่อร้านรับทำเสื้อยืดในกรุงเทพสิบร้าน พร้อมราคาและเวลาส่ง แล้วสรุปเป็นตาราง' }); return end(res, 'tool_calls'); } await say(res, 'เริ่มงานรวมรายชื่อร้านให้แล้ว คุยเรื่องอื่นต่อได้เลย เสร็จแล้วจะสรุปให้ในแชตนี้', 20); return end(res); }
   if (/วาดรูป|draw/i.test(last)) { await say(res, 'ได้ครับ กำลังวาดให้\n\n```image land\nเสื้อยืดสีน้ำเงินแขวนบนราวไม้ แสงเช้า\n```', 15); return end(res); }
@@ -79,6 +97,7 @@ const SITES = {
   [MAIL]: (_, i) => { const q = JSON.parse(i.body); return Response.json({ jsonrpc: '2.0', id: q.id ?? null, result: q.method === 'tools/call' ? { content: [{ type: 'text', text: 'ส่งอีเมลถึง ' + q.params.arguments.to + ' แล้ว' }] } : {} }); },
   [LOOM]: page('Loom House ราคาสั่งทำ', `<p>${'เสื้อยืดคอกลม สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน '.repeat(6)}</p>`),
   [PLAINT]: page('Plain Tee ราคาส่ง', `<p>${'เสื้อยืดผ้าฝ้าย 50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน '.repeat(6)}</p>`),
+  'https://registry.npmjs.org/zubkit/latest': () => Response.json({ name: 'zubkit', version: '3.2.1', types: 'x.d.ts' }),
   'https://api.tavily.com/search': () => new Response(JSON.stringify({ results: [{ title: 'Loom House ราคาสั่งทำ', url: LOOM, content: 'สั่งทำ 50 ตัวขึ้นไป ตัวละ 129 บาท ส่งภายใน 7 วัน', score: .9 }, { title: 'Plain Tee ราคาส่ง', url: PLAINT, content: '50 ตัว ตัวละ 169 บาท ส่งภายใน 5 วัน', score: .8 }, { title: 'วิธีเลือกผ้าเสื้อยืด', url: 'https://fabric.example/guide', content: 'ผ้าฝ้าย 100% ใส่สบาย', score: .5 }] }), { headers: { 'content-type': 'application/json' } }),
 };
 
@@ -96,7 +115,7 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     if (url.startsWith('https://fcm.googleapis.com/')) { outbox.push(JSON.parse(i.body).message); return Promise.resolve(Response.json({ name: 'ok' })); }
     return outer(u, i);
   };
-  const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1', SLIPS: bucket() }), db = t.DB.raw, runs = runner(t);
+  const t = await makeEnv({ PUBLIC_URL: base, K: 'k', TAVILY_KEY: 'k', NOTICE_MS: '1', SLIPS: bucket(), BROWSER: browser() }), db = t.DB.raw, runs = runner(t);
   t.env.ASSETS = { fetch: async r => { const p = new URL(r.url).pathname, f = join(WEB, 'public', extname(p) ? p : (p === '/' ? '/index' : p) + '.html'); return existsSync(f) ? new Response(readFileSync(f), { headers: { 'content-type': MIME[extname(f)] || 'application/octet-stream' } }) : new Response('', { status: 404 }); } };
   await t.json('/api/version'); // ให้คอลัมน์ใหม่ครบก่อน
   const cols = new Set(db.prepare('PRAGMA table_info(models)').all().map(c => c.name)), set = (id, o) => { const k = Object.keys(o).filter(x => cols.has(x)); db.prepare(`UPDATE models SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).run(...k.map(x => o[x]), id); };
@@ -112,6 +131,7 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
   if (process.env.MAKERS) {
     const fast = M('Gemini Flash X', 90, { multiplier: 2.2, archived: 1 }), lax = M('Gemini Flash Y', 91, { multiplier: 3, archived: 1 });
     models.push(fast, lax, M('ChatGPT Luna', 5, { tools: 'on', vision: 1, note: 'ตอบไว ประหยัดลิมิตที่สุดในกลุ่ม ChatGPT · ถามตอบทั่วไป แปล สรุป', multiplier: .7 }), M('ChatGPT Sol', 6, { tools: 'on', vision: 1, note: 'ช่วงลดราคา', effort_levels: 'low,medium,high,xhigh,max', effort: 'anthropic', multiplier: 4, new_until: Date.now() + 864e5 }), M('ChatGPT Astra Fast', 7, { tools: 'on', vision: 1, note: 'Fast mode: ตอบเร็วพิเศษ · ตัวท็อปของ ChatGPT โจทย์ยาก วิเคราะห์ลึก', cats: 'pricey', effort_levels: 'none,low,medium,high,xhigh,max', effort: 'anthropic', multiplier: 32.8 }),
+      M('ChatGPT Astra', 11, { tools: 'on', vision: 1, note: 'ตัวท็อปของ ChatGPT โจทย์ยาก วิเคราะห์ลึก', effort_levels: 'none,low,medium,high,xhigh,max', effort: 'anthropic', multiplier: 12, cost_in: 5000, cost_out: 25000 }),
       M('Claude Small', 8, { tools: 'on', vision: 1, note: 'เร็ว ถูก · แชตทั่วไป ตอบสั้น จัดรูปแบบข้อความ', effort: 'anthropic', multiplier: .9 }), M('Gemini Flash', 9, { tools: 'on', vision: 1, note: 'เร็วและถูก · อ่านไฟล์/PDF ยาว สรุปเอกสาร', effort: 'gemini', multiplier: 1.1, fast_id: fast, lax_id: lax }), M('DeepSeek Flash', 10, { tools: 'on', note: 'ใช้ได้เยอะสุด · คำถามทั่วไป คณิต โค้ดง่าย ๆ', effort: 'deepseek', multiplier: 3.5 }));
   }
   const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']), pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----\n'; // กุญแจสุ่มใหม่ทุกครั้ง ใช้กับ FCM ปลอมเท่านั้น

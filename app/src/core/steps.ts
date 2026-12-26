@@ -1,3 +1,4 @@
+import { money } from './advisor.ts';
 import { SEG_MARK } from './mark.ts';
 
 /** ขั้นตอนที่ AI ทำระหว่างตอบ (astracode/src/steps.js) · ส่งซ้ำได้ ให้ทับด้วย id · g = มาก่อนข้อความช่วงที่เท่าไร */
@@ -11,12 +12,16 @@ export type Step = {
   n?: number;
   hosts?: string[];
   app?: string;
+  /** ถามที่ปรึกษา: จ่ายไปเท่าไร (บาท หรือ % ของลิมิต) · full = ถามครบแล้ว ไม่ได้ถามจริง */
+  b?: number; pct?: number; full?: number;
+  /** เช็กแพ็กเกจ: ต้องแก้กี่ตัว เช็กไม่ได้กี่ตัว */
+  bad?: number; err?: number;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
 } & Detail;
-/** รายละเอียดของหนึ่งขั้น: คำสั่งที่ส่ง ผลที่ได้ (rn = ความยาวเต็มเมื่อถูกตัด) และหน้าเว็บที่เจอ */
-export type Detail = { a?: Record<string, string>; r?: string; rn?: number; l?: [string, string][]; gone?: number };
+/** รายละเอียดของหนึ่งขั้น: คำสั่งที่ส่ง ผลที่ได้ (rn = ความยาวเต็มเมื่อถูกตัด) หน้าเว็บที่เจอ และภาพหน้าจอ [pc|phone, ที่อยู่รูป] */
+export type Detail = { a?: Record<string, string>; r?: string; rn?: number; l?: [string, string][]; p?: [string, string][]; gone?: number };
 
 type L2 = [th: string, en: string];
 /** ชนิด: ไอคอน, กำลังทำ, ทำแล้ว, หลายครั้ง (# = จำนวน) · ต้องตรงกับ WK_K ใน astracode/public/steps.js (มีเทสต์เทียบ) */
@@ -46,6 +51,9 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   plan: { icon: 'bulb', doing: ['กำลังวางแผน', 'Planning'], done: ['วางแผน', 'Planned'] },
   ask: { icon: 'users', doing: ['กำลังถามหลายโมเดลพร้อมกัน', 'Asking several models'], done: ['ถามหลายโมเดลพร้อมกัน', 'Asked several models'] },
   swap: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'The model failed, changed to'] },
+  adv: { icon: 'bulb', doing: ['กำลังถามที่ปรึกษา', 'Asking the advisor'], done: ['ถามที่ปรึกษา', 'Asked the advisor'], many: ['ถามที่ปรึกษา # ครั้ง', 'asked the advisor # times'] },
+  see: { icon: 'monitor', doing: ['กำลังเปิดเว็บดูหน้าจอจริง', 'Opening the site to look at it'], done: ['เปิดเว็บดูหน้าจอจริง', 'Looked at the site'], many: ['เปิดดูเว็บ # หน้า', 'looked at # pages'] },
+  pkg: { icon: 'layers', doing: ['กำลังเช็กแพ็กเกจ', 'Checking packages'], done: ['เช็กแพ็กเกจ', 'Checked packages'], many: ['เช็กแพ็กเกจ # ครั้ง', 'checked packages # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };
 /** ชื่อช่องของคำสั่งที่ AI ส่ง */
@@ -53,6 +61,7 @@ export const FIELDS: Record<string, L2> = {
   path: ['ไฟล์', 'File'], filename: ['ไฟล์', 'File'], query: ['คำค้น', 'Search words'], url: ['ลิงก์', 'Link'], pattern: ['คำที่หา', 'Pattern'], glob: ['เฉพาะไฟล์', 'Files'], content: ['เนื้อหา', 'Content'], html: ['เนื้อหา', 'Content'],
   old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'], text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'],
   offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'], start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'],
+  question: ['คำถาม', 'Question'], packages: ['แพ็กเกจ', 'Packages'], registry: ['แหล่ง', 'Registry'], device: ['ขนาดจอ', 'Screen'], files: ['ไฟล์ที่ให้อ่าน', 'Files to read'],
 };
 const APP = KINDS.app!;
 /** ชนิดที่แอปยังไม่รู้จัก (เซิร์ฟเวอร์ใหม่กว่าแอป) แสดงเป็นการใช้แอป */
@@ -113,6 +122,7 @@ export function span(ms: number, lang: Lang): string {
 /** ชื่อขั้น: "Searching the web" ตอนทำ "Searched the web" เมื่อเสร็จ */
 export function word(s: Step, lang: Lang, run = s.st === 'run'): string {
   if (s.k === 'app' && s.app) return lang === 'th' ? (run ? `กำลังใช้ ${s.app}` : `ใช้ ${s.app}`) : (run ? `Using ${s.app}` : `Used ${s.app}`);
+  if (s.k === 'adv' && s.app) return lang === 'th' ? (run ? `กำลังถาม ${s.app}` : `ถาม ${s.app}`) : (run ? `Asking ${s.app}` : `Asked ${s.app}`);
   const k = kindOf(s);
   return pick(run ? k.doing : k.done, lang);
 }
@@ -130,6 +140,9 @@ export function info(s: Step, lang: Lang): string {
     else if (s.st === 'bad') o.push(th ? 'ไม่เจอหน้าที่ตรงกับคำถาม' : 'No page matched');
     else if (s.st === 'ok' && s.n != null) o.push(`${th ? `เจอ ${n} หน้า` : `${n} ${n === 1 ? 'page' : 'pages'}`}${hosts ? ': ' + hosts : ''}`);
   } else if (s.k === 'test' && !run) o.push(n ? (th ? `เจอจุดผิด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? (th ? 'ไม่เจอจุดผิด' : 'No errors') : '');
+  else if (s.k === 'adv' && !run) o.push(s.full ? (th ? 'ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง' : 'All questions used, so the model decided alone') : s.st === 'bad' ? (th ? 'ไม่ได้คำแนะนำ โมเดลทำต่อเอง' : 'No advice this time, the model went on alone') : '', money(s, lang));
+  else if (s.k === 'see' && s.st === 'ok') o.push(n ? (th ? `หน้านี้มีข้อผิดพลาด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} on the page`) : '');
+  else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? (th ? `เช็กไม่ได้ ${s.err} ตัว` : `${s.err} could not be checked`) : s.bad ? (th ? `ต้องแก้ ${s.bad} ตัว` : `${s.bad} to fix`) : th ? 'ใช้ได้ทุกตัว' : 'All good');
   else if (s.st === 'bad') o.push(th ? 'ไม่สำเร็จ' : 'Did not work');
   else if (n > 1 && /^(?:write|edit|page|file|python|tool)$/.test(s.k)) o.push(th ? `${n} บรรทัด` : `${n} lines`);
   return o.filter(Boolean).join(' · ');

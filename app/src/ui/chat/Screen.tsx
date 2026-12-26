@@ -40,7 +40,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const s = useSyncExternalStore(conv.subscribe, conv.snapshot), { c } = useTheme(), inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), { me } = useKyber(), inbox = useInbox();
   useLang(); usePref('model'); usePref('effort');
   const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), tail = useMemo(() => new Follow(), [conv]), rate = useStreamRate(conv.pacer, tail), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), calmAt = useRef(0), [hello] = useState(() => Math.floor(Math.random() * 3));
-  const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open), [s.messages, busy, open]), empty = !s.messages.length && !s.loading;
+  const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open, s.sum), [s.messages, busy, open, s.sum]), empty = !s.messages.length && !s.loading;
   const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), lift = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) / 2 }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
   const act = useMemo(() => ({ onEdit: (m: Message) => { if (conv.snapshot().phase === 'idle') editSheet(m, conv); }, onType: () => box.current?.focus(), onMore: (key: string) => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; }) }), [conv]);
   const draw = useCallback(({ item }: { item: ListRow }) => <View style={st.row}><ChatRowView row={item} conv={conv} act={act} /></View>, [conv, act]);
@@ -102,7 +102,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
             {s.trouble.code === 'gone' && <Button title={L('New chat', 'แชตใหม่')} icon="newchat" onPress={() => kyber.open(null)} />}
           </View>
         </View>}
-        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} glow={!empty && !spread} flash={flash} />
+        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} advisor={s.advisor} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} glow={!empty && !spread} flash={flash} />
       </Animated.View>
     </View>
   );

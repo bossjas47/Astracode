@@ -6,7 +6,7 @@ const boards = new Map<number, HTMLCanvasElement>(), waiting = new Map<number, [
 export function Board({ slot, style }: ViewProps & { slot: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => { boards.set(slot, ref.current!); const w = waiting.get(slot); if (w) { waiting.delete(slot); draw(slot, ...w); } return () => { boards.delete(slot); }; }, [slot]);
-  return createElement(View, { style }, createElement('canvas', { ref, style: { width: '100%', height: '100%', display: 'block' } }));
+  return createElement(View, { style, pointerEvents: 'none' }, createElement('canvas', { ref, style: { width: '100%', height: '100%', display: 'block', pointerEvents: 'none' } }));
 }
 export function draw(slot: number, data: Float32Array, count: number): void {
   const cv = boards.get(slot); if (!cv) { waiting.set(slot, [data.slice(0, count * 4), count]); return; }

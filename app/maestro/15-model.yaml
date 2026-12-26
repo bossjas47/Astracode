@@ -20,8 +20,12 @@ name: 15-model
 - tapOn: { id: maker-gemini }
 - extendedWaitUntil: { visible: { id: lane-fast }, timeout: 10000 }
 - tapOn: { id: lane-fast }
-- extendedWaitUntil: { visible: { text: "Ultra fast · .*" }, timeout: 10000 }
 - takeScreenshot: 15-lane
+- tapOn: { id: model-close }
+- extendedWaitUntil: { visible: { text: "Model: Gemini Flash, Ultra fast.*" }, timeout: 10000 }
+- takeScreenshot: 15-lane-on
+- tapOn: { id: model }
+- extendedWaitUntil: { visible: { id: lane-fast }, timeout: 10000 }
 - tapOn: { id: lane-fast }
 - tapOn: { id: models-all }
 - extendedWaitUntil: { visible: { id: models-find }, timeout: 10000 }

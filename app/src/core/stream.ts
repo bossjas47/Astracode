@@ -1,4 +1,5 @@
 // สตรีมคำตอบจาก POST /api/chat (runChat ใน astracode/src/ai.js) · ไฟล์นี้ไม่พึ่ง React จึงเทสต์ด้วย Node ได้
+import { follow, type AdvisorLive } from './advisor.ts';
 import { SEG_MARK } from './mark.ts';
 import type { Usage } from './models.ts';
 import { putStep, stepFromMcp, topicOf, type Step } from './steps.ts';
@@ -38,6 +39,10 @@ export type StreamEvent = {
   tok?: { in: number; out: number };
   trimmed?: boolean;
   compacted?: boolean;
+  /** กำลังย่อแชตหลังคำตอบนี้: สตรีมปิดก่อนย่อเสร็จ */
+  squeeze?: boolean;
+  /** ที่ปรึกษาของคำตอบนี้ หรือเหตุที่ไม่ใช้ (off) */
+  advisor?: { id?: number; name?: string; max?: number; off?: string };
   pctWeek?: number;
   [other: string]: unknown;
 };
@@ -95,6 +100,8 @@ export type Answer = {
   todos: Todo[];
   forgot: Forgot[];
   notes: Note[];
+  advisor: AdvisorLive | null;
+  squeeze: boolean;
   sources: { title: string; url: string }[];
   cost: number;
   tokens: { in: number; out: number } | null;
@@ -103,7 +110,7 @@ export type Answer = {
   done: boolean;
 };
 
-export const newAnswer = (): Answer => ({ content: '', thinking: '', model: '', t0: 0, thinkSec: 0, start: 0, chatId: null, messageId: null, doing: '', work: [], modern: false, todos: [], forgot: [], notes: [], sources: [], cost: 0, tokens: null, usage: null, error: '', done: false });
+export const newAnswer = (): Answer => ({ content: '', thinking: '', model: '', t0: 0, thinkSec: 0, start: 0, chatId: null, messageId: null, doing: '', work: [], modern: false, todos: [], forgot: [], notes: [], advisor: null, squeeze: false, sources: [], cost: 0, tokens: null, usage: null, error: '', done: false });
 
 /** จบขั้นคิดที่สร้างเอง (เซิร์ฟเวอร์รุ่นเก่า) */
 const endThink = (a: Answer, now: number) => { if (!a.modern) a.work = a.work.map(s => s.st === 'run' ? { ...s, st: 'ok', q: topicOf(a.thinking.split('\u0001')[s.g] ?? ''), ms: now - a.start - s.at } : s); };
@@ -116,6 +123,7 @@ export function applyEvent(a: Answer, d: StreamEvent, now = Date.now()): void {
     a.work = putStep(a.work, d.step);
     a.start = Math.min(a.start, now - d.step.at - (d.step.ms ?? 0)); // ต่อสตรีมกลางทาง: ขั้นเก่ามาพร้อมกันหมด ใช้ค่าที่เร็วสุด
   }
+  if (d.advisor || d.step || d.done) a.advisor = follow(a.advisor, d, now);
   if (d.th) {
     a.thinking += d.th;
     a.t0 ||= now;
@@ -148,6 +156,7 @@ export function applyEvent(a: Answer, d: StreamEvent, now = Date.now()): void {
   if (d.done) {
     endThink(a, now);
     a.done = true;
+    a.squeeze = d.squeeze === true;
     a.doing = '';
     if (typeof d.pctWeek === 'number') a.usage = d as unknown as Usage;
   }

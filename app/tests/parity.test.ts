@@ -4,22 +4,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as marks from '../src/core/marks.ts';
-import { EFFORTS, effortFor, effortsOf, type Effort, type Model } from '../src/core/models.ts';
+import { adviserOf, advisorCommand, advisorSkip, canAdvise, maxOf, money } from '../src/core/advisor.ts';
+import { compactCommand, parseSize, short } from '../src/core/compact.ts';
+import { EFFORTS, effortFor, effortsOf, unlaned, type Effort, type Model } from '../src/core/models.ts';
 import { FIELDS, KINDS, allRows, info, now, partsOf, span, summary, word, type Step, type Working } from '../src/core/steps.ts';
 import { codeOf } from '../src/core/errors.ts';
 import { applyEvent, newAnswer, type StreamEvent } from '../src/core/stream.ts';
 
 const file = (f: string) => readFileSync(new URL('../../astracode/' + f, import.meta.url), 'utf8');
-const app = file('public/app.js'), chat = file('public/chat.js'), steps = file('public/steps.js');
+const adv = file('public/advisor.js'), auto = file('public/autocompact.js'), app = file('public/app.js'), chat = file('public/chat.js'), steps = file('public/steps.js');
 const grab = (s: string, a: string, b: string) => { const i = s.indexOf(a); assert.ok(i >= 0, 'หาโค้ดเว็บไม่เจอ: ' + a); const j = s.indexOf(b, i + a.length); assert.ok(j > i, 'หาจุดจบไม่เจอ: ' + b); return s.slice(i, j); };
 type Web = Record<string, (...a: any[]) => any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const web = (lang: 'th' | 'en', saved: string | null = null): Web => {
-  const box = vm.createContext({ URL, atob, TextDecoder, Uint8Array, console, window: { LANG: lang }, localStorage: { getItem: () => saved } });
-  vm.runInContext(`const esc = s => String(s ?? ''), ic = () => '', md = t => t, num = String, me = { models: [] };
+  const box = vm.createContext({ URL, atob, TextDecoder, Uint8Array, console, window: { LANG: lang }, localStorage: { getItem: () => saved, setItem() {} } });
+  vm.runInContext(`const esc = s => String(s ?? ''), ic = () => '', md = t => t, num = String, me = { models: [] }, isUncen = m => /uncen/i.test(m?.name || '');
+${grab(app, 'const acK', '\n')}
 ${grab(app, 'const L4 = ', '\n')}\n${grab(app, 'const thinkTopic = ', '\n')}\n${grab(app, 'const thinkText = ', '\nconst thinkHTML')}\n${grab(app, 'const SEG_MARK', '\n')}\n${grab(app, 'const BG_RES', '\n')}\n${grab(app, 'const MEM_ASK', '\n')}\n${grab(app, 'const hideMarks', '\n')}\n${grab(app, 'function bgParts', '\n}')}\n}
 ${grab(app, 'function parseFollow', '\nconst followHTML')}\n${grab(app, 'const FOLD_MIN', '\n// แยกบล็อก')}\n${grab(app, "if (typeof globalThis.parseAsk", '\n}\n')}\n}\n${grab(app, 'function askOpt', '\nfunction askHTML')}
+${grab(adv, 'const ADV = ', '\n/** แถบเหนือ').replaceAll('localStorage', 'store')}\nvar store = { getItem: k => me.store?.[k] ?? null, setItem() {} };\n${auto.replace('window.ACOMP =', 'var ACOMP =')}
 ${grab(app, 'const EFFORT_INFO', '\n// แผ่นเลือก')}\n${grab(app, 'function onStreamEvent', '\n}')}\n}\nconst IMG_SIZES = {};\n${grab(chat, 'function parseImg', '\n}')}\n}\n${steps.replace(/if \(typeof document[\s\S]*$/, '')}\n${grab(chat, 'const srcHost', 'const sourcesHTML')}
-globalThis.X = { hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO };`, box);
+globalThis.X = { hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO, advCan, advSkip, advPick, advMoney, advBody, parse: s => ACOMP.parse(s), acK, set: v => Object.assign(me, v) };`, box);
   return (box as unknown as { X: Web }).X;
 };
 const T = web('th'), E = web('en'), same = (a: unknown, b: unknown, msg?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
@@ -56,11 +60,12 @@ test('แหล่งที่มา: หน้าที่ใช้จริง
   assert.equal(marks.sourcesOf('', [...sources, sources[0]!]).length, 3); assert.deepEqual(marks.sourcesOf('', [{ url: 'javascript:alert(1)', title: 'x' }]), []);
 });
 
+const NEW: Step[] = [{ id: 21, k: 'adv', app: 'Astra', q: 'พอไหม', g: 2, st: 'ok', pct: 0.42, at: 1, ms: 5 }, { id: 22, k: 'adv', app: 'Astra', q: 'พอไหม', g: 2, st: 'run', at: 1 }, { id: 23, k: 'adv', app: 'Astra', g: 2, st: 'bad', b: 0.05, at: 1, ms: 5 }, { id: 24, k: 'adv', g: 2, st: 'bad', full: 1, at: 1, ms: 5 }, { id: 25, k: 'see', q: 'a.dev', g: 2, st: 'ok', n: 2, at: 1, ms: 5 }, { id: 26, k: 'see', q: 'a.dev', g: 2, st: 'bad', at: 1, ms: 5 }, { id: 27, k: 'pkg', q: 'a, b', g: 2, st: 'ok', n: 2, bad: 1, err: 0, at: 1, ms: 5 }, { id: 28, k: 'pkg', q: 'a', g: 2, st: 'ok', n: 1, bad: 0, err: 1, at: 1, ms: 5 }, { id: 29, k: 'pkg', q: 'a', g: 2, st: 'ok', n: 1, bad: 0, err: 0, at: 1, ms: 5 }];
 test('ขั้นตอน: ชนิด ป้าย บรรทัดรอง สรุป และเวลา ตรงกับเว็บทั้งสองภาษา', () => {
   const K = T.kinds!() as Record<string, string[]>; assert.deepEqual(Object.keys(KINDS), Object.keys(K), 'เว็บมีชนิดใหม่: เพิ่มใน KINDS');
   for (const [k, v] of Object.entries(K)) { const m = KINDS[k]!; assert.deepEqual([m.icon, m.doing[0], m.done[0], m.doing[1], m.done[1], ...(m.many ?? [])], [...v], k); }
   same(FIELDS, T.fields!());
-  const list: Step[] = [{ id: 1, k: 'think', q: 'ดูก่อน', g: 0, st: 'ok', at: 0, ms: 900 }, { id: 2, k: 'search', q: 'a', g: 0, st: 'ok', n: 3, hosts: ['a.dev', 'b.dev'], at: 900, ms: 3000 }, { id: 3, k: 'search', q: 'b', g: 0, st: 'bad', at: 1, ms: 5 }, { id: 4, k: 'open', q: 'a.dev', g: 1, st: 'run', at: 1 }, { id: 5, k: 'write', q: 'x.js', g: 1, st: 'ok', n: 40, at: 1, ms: 64e3 }, { id: 6, k: 'app', app: 'Gmail', q: 'send', g: 2, st: 'ask', at: 1, ms: 1 }, { id: 7, k: 'test', q: 'HTML', g: 2, st: 'ok', n: 1, at: 1, ms: 1 }, { id: 8, k: 'edit', q: 'x', g: 2, st: 'off', at: 1, ms: 1 }, { id: 9, k: 'words', g: 2, st: 'ok', at: 1 }, { id: 10, k: 'ชนิดใหม่', q: 'x', g: 2, st: 'ok', at: 1 }, { id: 11, k: 'search', q: 'c', g: 2, st: 'run', hosts: ['c.dev'], at: 1 }], moved: Step[] = [{ id: 1, k: 'pass', q: 'River Large', g: 0, st: 'ok', at: 0, ms: 1 }, { id: 2, k: 'swap', q: 'Nova 5', g: 0, st: 'ok', at: 1, ms: 1 }];
+  const list: Step[] = [{ id: 1, k: 'think', q: 'ดูก่อน', g: 0, st: 'ok', at: 0, ms: 900 }, { id: 2, k: 'search', q: 'a', g: 0, st: 'ok', n: 3, hosts: ['a.dev', 'b.dev'], at: 900, ms: 3000 }, { id: 3, k: 'search', q: 'b', g: 0, st: 'bad', at: 1, ms: 5 }, { id: 4, k: 'open', q: 'a.dev', g: 1, st: 'run', at: 1 }, { id: 5, k: 'write', q: 'x.js', g: 1, st: 'ok', n: 40, at: 1, ms: 64e3 }, { id: 6, k: 'app', app: 'Gmail', q: 'send', g: 2, st: 'ask', at: 1, ms: 1 }, { id: 7, k: 'test', q: 'HTML', g: 2, st: 'ok', n: 1, at: 1, ms: 1 }, { id: 8, k: 'edit', q: 'x', g: 2, st: 'off', at: 1, ms: 1 }, { id: 9, k: 'words', g: 2, st: 'ok', at: 1 }, ...NEW, { id: 10, k: 'ชนิดใหม่', q: 'x', g: 2, st: 'ok', at: 1 }, { id: 11, k: 'search', q: 'c', g: 2, st: 'run', hosts: ['c.dev'], at: 1 }], moved: Step[] = [{ id: 1, k: 'pass', q: 'River Large', g: 0, st: 'ok', at: 0, ms: 1 }, { id: 2, k: 'swap', q: 'Nova 5', g: 0, st: 'ok', at: 1, ms: 1 }];
   const m: Working = { content: 'ข้อความหนึ่ง\u2063\u2063สอง **หนา**\u2063\u2063จบ', thinking: '**ดูก่อน**\u0001\u0001', work: list, streaming: false };
   for (const [lang, X] of [['th', T], ['en', E]] as const) {
     for (const s of list) { assert.equal(word(s, lang), X.wkWord!(s), s.k); assert.equal(info(s, lang), X.wkInfo!(m, s), s.k); }
@@ -69,7 +74,23 @@ test('ขั้นตอน: ชนิด ป้าย บรรทัดรอ�
     assert.equal(now(m, lang), X.wkNow!(m));
   }
   same(allRows(m).map(r => [r.id, r.k, r.q ?? '']), T.wkAll!(m).map((r: Step) => [r.id, r.k, r.q ?? '']));
-  assert.deepEqual(partsOf(m).map(p => p.kind === 'text' ? p.text : p.steps.map(s => s.id).join()), ['1,2,3', 'ข้อความหนึ่ง', '4,5', 'สอง **หนา**', '6,7,8,9,10,11', 'จบ']);
+  assert.deepEqual(partsOf(m).map(p => p.kind === 'text' ? p.text : p.steps.map(s => s.id).join()), ['1,2,3', 'ข้อความหนึ่ง', '4,5', 'สอง **หนา**', '6,7,8,9,' + NEW.map(x => x.id).join() + ',10,11', 'จบ']);
+});
+test('ที่ปรึกษาและจุดย่อแชต: เลือกโมเดล คำสั่ง เงิน และจำนวนที่พิมพ์ อ่านได้ตรงกับเว็บ', () => {
+  const M = (id: number, name: string, o: object = {}): Model => ({ id, name, provider: 'openai', effort: 'openai', effort_levels: null, ...o }), models = [M(1, 'Small One'), M(2, 'Test Opus'), M(3, 'Chat 9 Astra'), M(4, 'Opus Fast'), M(5, 'Astra Uncen'), M(6, 'Opus Paint', { provider: 'image' }), M(7, 'Astra Eco'), M(8, 'Old Opus', { locked: true })];
+  for (const m of models) { assert.equal(canAdvise(m), T.advCan!(m), m.name); assert.equal(advisorSkip(m), T.advSkip!(m), m.name); }
+  assert.equal(advisorSkip({ ...M(0, 'Auto'), provider: 'auto' }), '');
+  for (const id of [undefined, 2, 3, 1, 8]) { T.set!({ models, store: id ? { advM: String(id) } : {} }); assert.equal(adviserOf(models, id)?.id, T.advPick!()?.id, String(id)); }
+  T.set!({ models, store: { adv: '1', advN: '9', advM: '2' } }); assert.deepEqual({ id: adviserOf(models, 2)!.id, max: maxOf(9) }, JSON.parse(JSON.stringify(T.advBody!()))); T.set!({ models: [], store: {} });
+  for (const o of [{}, { b: 0.05 }, { b: 1.2 }, { pct: 0.04 }, { pct: 3.14 }, { b: 0, pct: 0 }]) { assert.equal(money(o, 'th'), T.advMoney!(o)); assert.equal(money(o, 'en'), E.advMoney!(o)); }
+  for (const [text, want] of [['/advisor', { do: 'on' }], ['/ADVISOR off', { do: 'off' }], ['/advisor ปิด', { do: 'off' }], ['/advisor ออกแบบ\nระบบจอง', { do: 'task', task: 'ออกแบบ\nระบบจอง' }], ['/advisors', null], ['ถาม /advisor', null]] as const) assert.deepEqual(advisorCommand(text), want, text);
+  for (const t of ['400k', '400', '400 K', '200,000', '0.5m', '1M', '4 แสน', '400k tokens', '250000', '', 'abc', 'k', '4x']) assert.equal(parseSize(t), T.parse!(t), t);
+  for (const n of [50e3, 128e3, 400e3, 1e6, 1.25e6, 12345]) assert.equal(short(n), T.acK!(n));
+  const me = { compact_at: 200e3 }; for (const [text, want] of [['/autocompact', { open: true }], ['/autocompact 400k', { save: { compact_at: 400e3 } }], ['/autocompact 10', { open: true, bad: true }], ['/autocompact off', { save: { auto_compact: false } }], ['/autocompact ปกติ', { save: { compact_at: null } }], ['/autocompact on', { save: { compact_at: 200e3 } }], ['autocompact', null]] as const) assert.deepEqual(compactCommand(text, me), want, text);
+});
+test('สวิตช์ช่องพิเศษ: แถวที่เปิดได้จากสวิตช์ไม่ขึ้นซ้ำเป็นอีกรุ่น ยกเว้นตัวที่เลือกอยู่', () => {
+  const M = (id: number, o: object = {}): Model => ({ id, name: 'M' + id, provider: 'openai', effort: 'openai', effort_levels: null, ...o }), l = [M(1, { fast_id: 2, lax_id: 3 }), M(2), M(3), M(4, { fast_id: 4 })];
+  assert.deepEqual(unlaned(l, 'auto').map(m => m.id), [1, 4]); assert.deepEqual(unlaned(l, 2).map(m => m.id), [1, 2, 4]);
 });
 test('สตรีมที่มีขั้นตอน: ข้อความและความคิดตรงกับเว็บทุกตัว', () => {
   const ev: StreamEvent[] = [{ step: { id: 1, k: 'search', q: 'x', g: 0, st: 'run', at: 0 } }, { mcp: { server: 'เว็บ', tool: 'ค้นเว็บ x', ok: true } }, { step: { id: 1, k: 'search', q: 'x', g: 0, st: 'ok', at: 0, ms: 5 } }, { t: 'ก่อน' }, { t: '\u2063\u2063' }, { step: { id: 2, k: 'think', g: 1, st: 'run', at: 9 } }, { th: 'คิด' }, { th: 'ต่อ' }, { step: { id: 2, k: 'think', q: 'คิดต่อ', g: 1, st: 'ok', at: 9, ms: 3 } }, { t: 'วน วน วน' }, { cut: 7 }, { t: 'จบ' }, { done: true, mid: 5 }];

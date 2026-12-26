@@ -1,8 +1,10 @@
 import { memo, useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Image, Linking, StyleSheet, View } from 'react-native';
+import { imageSource } from '@/core/images';
 import type { Message } from '@/core/chat';
 import { hideMarks } from '@/core/marks';
 import { workOf } from '@/core/rows';
+import { money } from '@/core/advisor';
 import { allRows, FIELDS, info, kindOf, span, spanOf, summary, thoughtOf, topic, word, type Detail, type Row, type Step } from '@/core/steps';
 import { L, lang, useLang } from '@/i18n';
 import { Press, Txt } from '../bits';
@@ -11,7 +13,9 @@ import { kyber, useKyber } from '../kyber';
 import { Markdown } from '../Markdown';
 import { show, Sheet } from '../overlay';
 import { useTheme } from '../theme';
+import { session } from '../session';
 import { Busy } from './Busy';
+import { openPicture } from './Picture';
 
 const iconOf = (s: Row): IconName | null => { const n = s.k === 'say' ? '' : kindOf(s as Step).icon; return s.st === 'bad' ? 'alert' : isIcon(n) ? n : null; };
 
@@ -89,7 +93,7 @@ function StepsSheet({ mkey, at, close, closing }: { mkey: string; at: Step['id']
 }
 const STATE = () => ({ run: L('Working', 'กำลังทำ'), ok: L('Done', 'เสร็จแล้ว'), bad: L('Did not work', 'ไม่สำเร็จ'), ask: L('Waiting for your permission', 'รอคุณอนุญาต'), off: L('Stopped before it finished', 'หยุดก่อนเสร็จ') });
 function One({ m, s }: { m: Message; s: Row }) {
-  const { c } = useTheme(), lg = useLang(), step = s as Step, own: Detail = { ...(step.a && { a: step.a }), ...(step.r && { r: step.r, rn: step.rn }), ...(step.l && { l: step.l }) };
+  const { c } = useTheme(), lg = useLang(), step = s as Step, own: Detail = { ...(step.a && { a: step.a }), ...(step.r && { r: step.r, rn: step.rn }), ...(step.l && { l: step.l }), ...(step.p && { p: step.p }) };
   const [log, set] = useState<Record<string, Detail> | null>(m.id ? logs.get(m.id) ?? null : null), [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle'), [full, open] = useState<string[]>([]);
   const need = s.k !== 'say' && s.k !== 'think' && !own.a && !own.r && !own.l && !m.streaming && !!m.id && typeof s.id === 'number';
   const load = () => { if (!m.id) return; setState('loading'); kyber.api<Record<string, Detail>>(`/api/messages/${m.id}/steps`).then(v => { logs.set(m.id!, v); set(v); setState('idle'); }, () => setState('failed')); };
@@ -107,13 +111,16 @@ function One({ m, s }: { m: Message; s: Row }) {
       </View>
     );
   };
-  const name = (k: string) => FIELDS[k] ? FIELDS[k]![lg === 'th' ? 0 : 1] : k.replace(/_/g, ' '), pages = (d.l ?? []).filter(([, u]) => /^https?:/i.test(u)), args = Object.entries(d.a ?? {});
+  const name = (k: string) => FIELDS[k] ? FIELDS[k]![lg === 'th' ? 0 : 1] : k.replace(/_/g, ' '), pages = (d.l ?? []).filter(([, u]) => /^https?:/i.test(u)), shots = (d.p ?? []).filter(([, u]) => /^\/api\/img\//.test(u)), args = Object.entries(d.a ?? {}).map(([k, v]) => [k, /^(?:files|packages)$/.test(k) ? listed(String(v)) : String(v)] as const).filter(([k, v]) => !(s.k === 'adv' && k === 'question' && v.trim() === s.q)), cost = money(step, lg);
   return (
     <View>
       {head}
       {args.map(([k, v]) => box('a' + k, name(k), String(v)))}
+      {shots.length > 0 && <View style={st.shots}>{shots.map(([v, u]) => <Shot key={u} url={u} phone={v !== 'pc'} />)}</View>}
+      {cost ? <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}><Txt kind="label" tone="body">{L('Cost', 'ค่าใช้จ่าย')}</Txt><Txt kind="label">{cost}</Txt></View> : null}
       {pages.length > 0 && <View style={{ marginTop: 14 }}><Txt kind="label" tone="body">{L('Pages found', 'หน้าที่เจอ')}</Txt>{pages.map(([t, u], i) => <Press key={i} accessibilityRole="link" label={t} onPress={() => void Linking.openURL(u)} style={st.page}><Txt kind="label" numberOfLines={2}>{t}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{u.replace(/^https?:\/\/(?:www\.)?/, '')}</Txt></Press>)}</View>}
-      {d.r ? box('r', L('What came back', 'ผลที่ AI ได้กลับมา'), d.r, d.rn ? L(`Showing ${d.r.length.toLocaleString()} of ${d.rn.toLocaleString()} characters`, `แสดง ${d.r.length.toLocaleString()} จาก ${d.rn.toLocaleString()} ตัวอักษร`) : undefined)
+      {d.r && s.k === 'adv' ? <View style={{ marginTop: 12 }}><Txt kind="label" tone="body" style={{ marginBottom: 6 }}>{L('The advice', 'คำแนะนำ')}</Txt><Markdown text={d.r} /></View>
+        : d.r ? box('r', L('What came back', 'ผลที่ AI ได้กลับมา'), d.r, d.rn ? L(`Showing ${d.r.length.toLocaleString()} of ${d.rn.toLocaleString()} characters`, `แสดง ${d.r.length.toLocaleString()} จาก ${d.rn.toLocaleString()} ตัวอักษร`) : undefined)
         : state === 'loading' ? <Txt kind="small" tone="muted">{L('Loading the details…', 'กำลังโหลดรายละเอียด…')}</Txt>
           : state === 'failed' ? <Press onPress={load} label={L('Try again', 'ลองใหม่')} style={{ minHeight: 44, justifyContent: 'center' }}><Txt kind="small" tone="muted">{L('The details could not be loaded. ', 'โหลดรายละเอียดไม่ได้ ')}<Txt kind="small" tone="accent">{L('Try again', 'ลองใหม่')}</Txt></Txt></Press>
             : s.st === 'run' ? <Txt kind="small" tone="muted" style={{ marginTop: 12 }}>{L('Still working. The result shows here when it is done.', 'ยังทำขั้นนี้อยู่ ผลจะขึ้นตรงนี้เมื่อเสร็จ')}</Txt>
@@ -121,8 +128,15 @@ function One({ m, s }: { m: Message; s: Row }) {
     </View>
   );
 }
-const st = StyleSheet.create({
+/** รายชื่อที่เซิร์ฟเวอร์เก็บเป็น JSON: อ่านเป็นคำคั่นจุลภาค */
+const listed = (v: string): string => { try { const l: unknown = /^\[/.test(v) ? JSON.parse(v) : null; return Array.isArray(l) && l.every(x => typeof x === 'string') ? l.join(', ') : v; } catch { return v; } };
+/** ภาพหน้าจอที่ AI เปิดดู · แตะ = เต็มจอ */
+function Shot({ url, phone }: { url: string; phone: boolean }) {
+  const { c } = useTheme(), [shape, set] = useState(phone ? 390 / 844 : 1.6), name = phone ? L('On a phone', 'หน้าจอบนมือถือ') : L('On a computer', 'หน้าจอบนคอม');
+  return <Press onPress={() => openPicture(url, name)} label={name + L('. Open', ' เปิดดู')} testID={'shot-' + (phone ? 'phone' : 'pc')} style={{ flex: phone ? 0.27 : 0.73, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, overflow: 'hidden' }}><Image source={imageSource(url, session.token)} onLoad={e => { const i = e.nativeEvent?.source; if (i?.width && i.height) set(i.width / i.height); }} style={{ width: '100%', aspectRatio: shape }} /></Press>;
+}
+const st = StyleSheet.create({ shots: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, minHeight: 44, paddingVertical: 8, paddingRight: 4, borderRadius: 14 }, mark: { width: 28, alignItems: 'center', alignSelf: 'stretch', paddingTop: 3 },
-  dot: { width: 8, height: 8, borderRadius: 2, marginTop: 6 }, line: { position: 'absolute', top: 30, bottom: -12, width: 1 }, sum: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, alignSelf: 'flex-start', maxWidth: '100%', paddingRight: 10, paddingLeft: 5, borderRadius: 14 },
+  dot: { width: 8, height: 8, borderRadius: 2, marginTop: 6 }, line: { position: 'absolute', top: 30, bottom: -12, width: 1 }, sum: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, paddingVertical: 7, alignSelf: 'flex-start', maxWidth: '100%', paddingRight: 10, paddingLeft: 5, borderRadius: 14 },
   label: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 }, box: { borderRadius: 16, padding: 14 }, page: { minHeight: 48, paddingVertical: 8, justifyContent: 'center' },
 });

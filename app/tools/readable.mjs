@@ -30,10 +30,12 @@ export async function readable({ note, out }) {
   const dp = +sh('wm density').match(/(\d+)/)[1] / 160, bad = [], small = [];
   const look = async name => { await sleep(1300); shot('r-' + name); const xml = dump(), r = audit(xml, dp); writeFileSync(join(out, `r-${name}.xml`), xml); bad.push(...r.bad.map(x => `${name}: ${x}`)); small.push(...r.small.map(x => `${name}: ${x}`)); };
   sh('settings put system font_scale 2.0'); sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3);
-  await look('start'); await tap('#model'); await see('#dial'); await look('model'); const under = !!find(heard(), '#menu'); await tap('#model-close'); await sleep(500); await tap('#plus'); await look('plus'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
+  await look('start'); await tap('#model'); await see('#dial'); await look('model'); await tap('#maker-gemini'); await see('#lane-fast'); await look('lanes'); await tap('#maker-auto'); await sleep(900); const under = !!find(heard(), '#menu'); await tap('#model-close'); await sleep(500); await tap('#plus'); await look('plus'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
   await tap('#menu'); await look('menu'); await tap('#chat-1'); await see('#act-copy', 20e3); await look('chat'); await tap('#act-more'); await look('answer'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
   await tap('#limit'); await look('limits'); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#menu'); await tap('#nav-jobs'); await look('jobs'); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#menu'); await tap('#nav-me'); await see('#topup', 20e3); await look('you');
+  sh('input keyevent KEYCODE_BACK'); await sleep(600); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#plus'); await tap('#plus-advisor'); await sleep(900); await look('advisor-bar'); await tap('#advisor-open'); await see('#advisor-switch'); await look('advisor'); sh('input keyevent KEYCODE_BACK'); await sleep(600); await tap('#advisor-off'); await sleep(500);
+  await tap('#composer'); sh('input text /autocompact'); await sleep(900); await look('slash'); await tap('#send'); await see('#shorten-size'); await look('shorten'); sh('input keyevent KEYCODE_BACK'); await sleep(600);
   sh('settings put system font_scale 1.0');
   note('แผ่นที่เปิดอยู่: โปรแกรมอ่านจอไม่อ่านของข้างใต้', !under);
-  note('ของที่กดได้มีชื่อให้โปรแกรมอ่านจอครบ (9 หน้า ตัวอักษร 200%)', !bad.length, bad.slice(0, 8).join(' · ')); note('ปุ่มไม่เล็กกว่า 44dp', !small.length, small.slice(0, 10).join(' · '));
+  note('ของที่กดได้มีชื่อให้โปรแกรมอ่านจอครบ (14 หน้า ตัวอักษร 200%)', !bad.length, bad.slice(0, 8).join(' · ')); note('ปุ่มไม่เล็กกว่า 44dp', !small.length, small.slice(0, 10).join(' · '));
 }

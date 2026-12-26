@@ -6,6 +6,7 @@ import { Conversation, type Choice, type Deps, type Snapshot } from '../src/core
 import { Inbox, type Item } from '../src/core/inbox.ts';
 import { sourcesOf } from '../src/core/marks.ts';
 import { autoModel, laneOf, lanesOf, type Me } from '../src/core/models.ts';
+import { rowsOf } from '../src/core/rows.ts';
 import { readFileSync } from 'node:fs';
 import { makeWorld, WEB } from '../tools/world.mjs';
 
@@ -42,7 +43,7 @@ function line() {
 type Line = ReturnType<typeof line>;
 const pick = (over: Partial<Choice> = {}): Choice => ({ model: w.models[1]!, effort: 'medium', ...over });
 function talk(l: Line, o: { id?: number } = {}, more: Partial<Deps> = {}) {
-  const c = new Conversation({ fetch: l.fetch, token: () => w.token, api: (path, x) => call(l.fetch, path, { ...x, token: w.token }), waits: { retry: [30, 60, 120], silent: 2500, stop: 1500, poll: 60 }, ...more }, o);
+  const c = new Conversation({ fetch: l.fetch, token: () => w.token, api: (path, x) => call(l.fetch, path, { ...x, token: w.token }), waits: { retry: [30, 60, 120], silent: 2500, stop: 1500, poll: 60, sum: [150, 300, 600, 1200, 2400] }, ...more }, o);
   return c;
 }
 const s = (c: Conversation): Snapshot => c.snapshot(), last = (c: Conversation) => s(c).messages.at(-1)!;
@@ -187,4 +188,34 @@ test('ช่องพิเศษของโมเดล: ข้อความ
     assert.deepEqual(lanesOf(m).map(x => x[0]), ['fast']); assert.ok(+m.fast_mult! > 0); assert.equal(laneOf(m, 'fast'), 'fast'); assert.equal(laneOf(m, 'lax'), undefined); assert.equal(laneOf(plain, 'fast'), undefined); assert.equal(laneOf(autoModel, 'fast'), undefined);
     const c = talk(line()); await c.send({ text: 'ช่วยร่างอีเมล' }, pick({ lane: 'fast' })); await settled(c); assert.equal(s(c).trouble, null); assert.equal(last(c).model, 'River Flash'); c.close();
   } finally { w.db.prepare('UPDATE models SET fast_id=NULL WHERE id=?').run(w.models[1]!); }
+});
+
+test('ที่ปรึกษา: เปิดแล้วโมเดลถามเอง ได้คำแนะนำกับค่าใช้จ่ายในขั้นตอน และแชตจำว่าถามไปกี่ครั้ง · /advisor นำหน้างาน = ถามก่อนเริ่ม · เปิดแชตเก่ายังเห็นการ์ดคำแนะนำ', async () => {
+  w.db.exec('DELETE FROM rate'); w.db.prepare("UPDATE models SET name='Nova Astra', cost_in=5000, cost_out=25000 WHERE id=?").run(w.models[0]!);
+  try {
+    const l = line(), c = talk(l), seen: (string | number)[] = [], id = w.models[0]!; c.subscribe(() => { const a = s(c).advisor; if (a) seen.push(a.ask ? 'ask' : a.n); });
+    await c.send({ text: 'ทำระบบจองห้อง' }, pick({ advisor: { id, max: 3 } })); await settled(c); assert.equal(s(c).trouble, null);
+    const a = s(c).advisor!, step = last(c).work.find(x => x.k === 'adv')!; assert.deepEqual([a.name, a.max, a.n, a.ask], ['Nova Astra', 3, 1, 0]); assert.ok(a.pct > 0 || a.b > 0); assert.deepEqual([...new Set(seen)], [0, 'ask', 1]);
+    assert.equal(step.st, 'ok'); assert.equal(step.app, 'Nova Astra'); const log = await call<Record<string, { r?: string }>>(l.fetch, `/api/messages/${last(c).id}/steps`, { token: w.token }); assert.match(log[step.id]!.r ?? '', /unique index/); assert.match(last(c).content, /พร้อมใช้แล้ว/);
+    const rows = rowsOf(s(c).messages, false), at = rows.findIndex(r => r.type === 'advice'); assert.ok(at > 0 && rows[at - 1]!.type === 'steps'); c.close();
+    const old = talk(line(), { id: s(c).id! }); await old.open(); assert.ok(rowsOf(s(old).messages, false).some(r => r.type === 'advice')); assert.equal(s(old).advisor, null); old.close();
+    const d = talk(line()); await d.send({ text: 'ช่วยร่างอีเมล', advisor: { id, max: 1, first: true } }, pick()); await settled(d); assert.equal(last(d).work[0]!.k, 'adv'); assert.equal(stored(s(d).id!)[0]!.content, 'ช่วยร่างอีเมล'); assert.equal(s(d).advisor?.n, 1);
+    await d.send({ text: 'สั้นกว่านี้' }, pick()); await settled(d); assert.equal(s(d).advisor, null, 'ข้อความถัดไปไม่ได้เปิดที่ปรึกษา'); d.close();
+    const strong = talk(line()); await strong.send({ text: 'ช่วยร่างอีเมล' }, pick({ model: id, effort: 'medium', advisor: { id, max: 3 } })); await settled(strong); assert.equal(s(strong).advisor?.off, 'strong'); strong.close();
+  } finally { w.db.prepare("UPDATE models SET name='Nova 5' WHERE id=?").run(w.models[0]!); }
+});
+test('AI เปิดเว็บดูและเช็กแพ็กเกจ: ขั้นตอนมีจุดผิด ตัวที่ต้องแก้ และที่อยู่ภาพหน้าจอ', async () => {
+  w.db.exec('DELETE FROM rate'); const l = line(), c = talk(l); await c.send({ text: 'ช่วยดูหน้าจอร้านนี้' }, pick()); await settled(c); const see = last(c).work.find(x => x.k === 'see')!, pkg = last(c).work.find(x => x.k === 'pkg')!;
+  assert.deepEqual([see.st, see.n, see.q], ['ok', 1, 'loom-house.example/price']); const log = await call<Record<string, { p?: [string, string][] }>>(l.fetch, `/api/messages/${last(c).id}/steps`, { token: w.token }), p = log[see.id]!.p!; assert.equal(p.length, 2); assert.ok(p.every(([v, u]) => /^(?:pc|phone)$/.test(v) && /^\/api\/img\//.test(u))); assert.deepEqual([pkg.st, pkg.n, pkg.bad], ['ok', 2, 1]); c.close();
+});
+test('ย่อแชตเอง: ตั้งจำนวนแล้วแชตที่ยาวถึงถูกย่อหลังคำตอบ แอปรู้ว่าสรุปถึงไหนและบอกครั้งเดียว · เปิดแชตใหม่ยังเห็นเส้น', async () => {
+  w.db.exec('DELETE FROM rate'); const l = line(), told: number[] = [], c = talk(l, {}, { onSummed: at => told.push(at) }); await call(l.fetch, '/api/me', { token: w.token, method: 'PUT', body: { compact_at: 50e3 } });
+  try {
+    const me = await call<Me>(l.fetch, '/api/me', { token: w.token }); assert.deepEqual([me.auto_compact, me.compact_at], [true, 50e3]);
+    await c.send({ text: 'ช่วยร่างอีเมล' }, pick()); await settled(c); const id = s(c).id!; assert.equal(s(c).sum, 0);
+    const q = w.db.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)'); for (let i = 0; i < 40; i++) q.run(id, i % 2 ? 'assistant' : 'user', `m${i} ` + 'x'.repeat(6000), w.models[1]!, Date.now());
+    await c.send({ text: 'สั้นกว่านี้' }, pick()); await until('ย่อแชตเสร็จ', () => s(c).sum > 0); await settled(c); assert.deepEqual(told, [50e3]);
+    const rows = rowsOf(s(c).messages, false, new Set(), s(c).sum), at = rows.findIndex(r => r.type === 'sum'); assert.ok(at > 0); assert.ok(rows[at - 1]!.m.id! <= s(c).sum && rows[at + 1]!.m.id! > s(c).sum); c.close();
+    const again = talk(line(), { id }); await again.open(); assert.equal(s(again).sum, s(c).sum); again.close();
+  } finally { await call(l.fetch, '/api/me', { token: w.token, method: 'PUT', body: { compact_at: null } }); }
 });

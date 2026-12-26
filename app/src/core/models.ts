@@ -7,7 +7,8 @@ export type Model = {
 export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
 export type Me = {
   id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null; free_models?: number[] };
-  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; claude_credit?: { usd: number | string } | null; next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
+  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; claude_credit?: { usd: number | string } | null; /** ย่อแชตยาวเอง · compact_at = จำนวน context ที่ผู้ใช้ตั้งเอง (0 = ค่าปกติ) */ auto_compact?: boolean; compact_at?: number;
+  next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
   subs?: ({ id: number; name: string; primary?: boolean; expires: number } & Usage)[] | null;
 };
 export const AUTO = 'auto' as const;
@@ -68,6 +69,8 @@ export type Lane = 'fast' | 'lax';
 export const LANES: readonly [Lane, string][] = [['fast', 'Ultra fast'], ['lax', 'Fewer refusals']];
 export const lanesOf = (m: Model): [Lane, string][] => LANES.filter(([k]) => !!m[`${k}_id`]) as [Lane, string][];
 export const laneOf = (m: Model, saved: Lane | undefined): Lane | undefined => saved && m[`${saved}_id`] ? saved : undefined;
+/** แถวที่เปิดได้จากสวิตช์ของอีกรุ่น ไม่ขึ้นซ้ำเป็นอีกรุ่น (ยกเว้นตัวที่เลือกอยู่) */
+export const unlaned = (ms: Model[], now: ModelId): Model[] => { const at = new Set(ms.flatMap(m => [m.fast_id, m.lax_id].filter(x => x && x !== m.id))); return ms.filter(m => m.id === now || !at.has(m.id)); };
 const tagged = (m: Model, tag: string): boolean => (m.cats ?? '').split(',').some(x => x.trim().toLowerCase() === tag);
 export const pricey = (m: Model): boolean => tagged(m, 'pricey');
 /** ตระกูลโมเดล = คำแรกของชื่อ · เรียงตามที่เซิร์ฟเวอร์ส่งมา */

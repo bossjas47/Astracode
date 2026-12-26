@@ -1,0 +1,48 @@
+# ของใหม่จากเว็บ 26 ธ.ค.: เมนู / · ที่ปรึกษา (เปิด ตั้งค่า ถามจริง การ์ดคำแนะนำ ปิด) · ตั้งจุดย่อแชต · ขั้นตอนที่ AI เปิดเว็บดู พร้อมภาพหน้าจอ
+appId: dev.hypatir.kyber
+name: 16-advisor
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "/"
+- extendedWaitUntil: { visible: { id: slash-advisor }, timeout: 10000 }
+- takeScreenshot: 16-slash
+- tapOn: { id: slash-advisor }
+- extendedWaitUntil: { visible: { id: advisor-bar }, timeout: 10000 }
+- tapOn: { id: advisor-open }
+- extendedWaitUntil: { visible: { text: "About .* of the limit per question|.*About .* per question" }, timeout: 15000 }
+- tapOn: { id: advisor-max-1 }
+- takeScreenshot: 16-settings
+- tapOn: { id: sheet-close }
+- extendedWaitUntil: { visible: { text: ".*up to 1 time per answer" }, timeout: 10000 }
+- tapOn: { id: composer }
+- inputText: "booking system for rooms"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: advice }, timeout: 40000 }
+- extendedWaitUntil: { visible: { text: ".*Asked once in the last answer.*" }, timeout: 20000 }
+- takeScreenshot: 16-answer
+- tapOn: { id: advice }
+- extendedWaitUntil: { visible: { text: "The advice" }, timeout: 15000 }
+- takeScreenshot: 16-advice
+- tapOn: { id: sheet-close }
+- tapOn: { id: advisor-off }
+- extendedWaitUntil: { notVisible: { id: advisor-bar }, timeout: 10000 }
+- tapOn: { id: composer }
+- inputText: "/autocompact"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: shorten-800k }, timeout: 10000 }
+- tapOn: { id: shorten-800k }
+- takeScreenshot: 16-shorten
+- tapOn: { id: shorten-save }
+- extendedWaitUntil: { visible: { text: "Set\\. Chats shorten.*800k" }, timeout: 10000 }
+- tapOn: { id: composer }
+- inputText: "look at the site please"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { text: "Looked at the site · checked packages.*" }, timeout: 40000 }
+- tapOn: { text: "Looked at the site · checked packages.*" }
+- tapOn: { text: "Looked at the site.*1 error on the page" }
+- extendedWaitUntil: { visible: { id: shot-phone }, timeout: 15000 }
+- takeScreenshot: 16-page
+- tapOn: { id: shot-phone }
+- takeScreenshot: 16-picture

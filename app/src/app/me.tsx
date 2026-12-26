@@ -4,6 +4,8 @@ import Constants from 'expo-constants';
 import { baht, day, L, lang, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '@/ui/bits';
 import { Meters } from '@/ui/chat/Limits';
+import { openShorten, shortenState } from '@/ui/chat/Shorten';
+import { openSkills } from '@/ui/chat/Slash';
 import type { IconName } from '@/ui/Icon';
 import { kyber, useKyber } from '@/ui/kyber';
 import { bad, useLoad } from '@/ui/load';
@@ -41,9 +43,10 @@ export default function Me() {
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('The AI', 'AI')}</Txt>
       <Row icon="bulb" title={L('Memory', 'ความจำ')} note={me?.auto_memory === -1 ? L('Off', 'ปิดอยู่') : me?.auto_memory === 0 ? L('Asks before it remembers', 'ถามก่อนจำ') : L('Remembers by itself', 'จำเอง')} onPress={openMemory} testID="memory" />
+      <Row icon="layers" title={L('Shorten long chats', 'ย่อแชตอัตโนมัติ')} note={shortenState(me)} onPress={() => openShorten()} testID="shorten" />
       <Row icon="plug" title="Connectors" onPress={() => openWeb('/chat?open=connectors', 'Connectors')} />
       <Row icon="wrench" title={L('My tools', 'เครื่องมือของฉัน')} note={L('Tools the AI made for you', 'เครื่องมือที่ AI เขียนให้')} onPress={() => openWeb('/chat', L('My tools', 'เครื่องมือของฉัน'), 'tools')} testID="my-tools" />
-      <Row icon="sparkles" title="Skills" onPress={() => openWeb('/chat?open=skills', 'Skills')} />
+      <Row icon="sparkles" title="Skills" onPress={openSkills} testID="skills" />
 
       <Txt kind="name" accessibilityRole="header" style={s.head}>{L('Kyber on the web, in this app', 'หน้าเว็บของ Kyber ในแอป')}</Txt>
       {web('code', 'Code', '/code')}{web('users', 'OpenDex', '/dex')}{web('globe', L('My sites', 'เว็บของฉัน'), '/sites')}{web('star', 'Arena', '/arena')}{web('mic', L('Meeting notes', 'AI ประชุม'), '/meetings')}{web('file', L('My files', 'ไฟล์ของฉัน'), '/chat?open=files')}{web('play', L('Create video', 'สร้างวิดีโอ'), '/chat?open=video')}{me?.plan.artifacts ? web('clock', L('Scheduled tasks', 'งานตามเวลา'), '/chat?open=sched') : null}{web('trash', L('Archive and bin', 'ที่เก็บถาวรและถังขยะ'), '/chat?open=bin')}{web('key', 'API', '/developers')}{web('terminal', L('Coding tools', 'ต่อเครื่องมือเขียนโค้ด'), '/coding')}{web('tag', L('Model prices', 'ราคาโมเดล'), '/pricing')}

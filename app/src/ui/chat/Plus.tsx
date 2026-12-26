@@ -15,8 +15,10 @@ import { prefs } from '../prefs';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
 import { openWeb } from '../web';
+import { advisorDo } from './Advisor';
 import type { ComposerRef } from './Composer';
 import { openExport } from './Export';
+import { openSkills, type Skill } from './Slash';
 
 /** เมนู + : รูป กล้อง ไฟล์ แล้วเครื่องมือ · รายการเดียวกับเว็บ */
 export const openPlus = (box: ComposerRef, dock: number) => { show((close, closing) => <Plus box={box} dock={dock} close={close} closing={closing} />); };
@@ -33,7 +35,7 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           <Line style={s.line} />
           {row('expand', L('Upscale image', 'ขยายภาพให้คม'), () => openWeb('/chat', L('Upscale image', 'ขยายภาพให้คม'), 'upscale'))}
           {row('book', 'Prompt library', () => openPrompts(t => box.put(t, true)))}
-          {row('sparkles', 'Skills', () => openWeb('/chat?open=skills', 'Skills'))}
+          {row('sparkles', 'Skills', openSkills, { testID: 'plus-skills' })}
           {row('mic', L('Meeting notes', 'AI ประชุม'), () => openWeb('/meetings', L('Meeting notes', 'AI ประชุม')))}
           {me?.plan.artifacts ? row('clock', L('Scheduled tasks', 'งานตามเวลา'), () => openWeb('/chat?open=sched', L('Scheduled tasks', 'งานตามเวลา'))) : null}
           {id ? row('download', L('Export chat', 'ส่งออกแชต'), () => openExport(conv!), { testID: 'plus-export' }) : null}
@@ -45,6 +47,7 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           {site.search ? row('globe', L('Web search', 'ค้นเว็บ'), () => prefs.set('search', !prefs.get('search')), { on: !!prefs.get('search'), testID: 'plus-search' }) : null}
           {site.search ? row('deep', 'Deep research', () => openResearch(box.text()), { testID: 'plus-research' }) : null}
           {me && (imageModel(me) || site.image) ? row('brush', L('Create image', 'สร้างภาพ'), () => { const m = imageModel(me); if (m) { kyber.picture(true, m.id); toast(L('Describe the picture and send.', 'พิมพ์สิ่งที่อยากได้แล้วกดส่ง')); box.focus(); } else openPaint(conv, box.text()); }) : null}
+          {row('bulb', L('Advisor', 'ที่ปรึกษา'), () => advisorDo(), { on: kyber.advising, testID: 'plus-advisor' })}
           {row('plug', 'Connectors', openConnectors, { testID: 'plus-connectors' })}
           <Row icon="more" title={L('More', 'เพิ่มเติม')} onPress={() => set(true)} testID="plus-more" right={null} />
         </>}
@@ -66,7 +69,6 @@ export function Sizes() {
   return <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">{(Object.keys(SIZE) as PictureSize[]).map(k => <Press key={k} label={SIZE[k]()} accessibilityRole="radio" state={{ checked: now === k }} testID={'size-' + k} onPress={() => { prefs.set('size', k); kyber.snapshot().conv?.use(kyber.choice()); }} style={[s.size, { backgroundColor: now === k ? c.pill : c.fill, borderColor: now === k ? c.accent : 'transparent' }]}><View style={{ width: k === 'port' ? 14 : k === 'land' ? 24 : 18, height: k === 'port' ? 22 : k === 'land' ? 15 : 18, borderRadius: 3, borderWidth: 1.6, borderColor: c.ink }} /><Txt kind="small" maxFontSizeMultiplier={1.3}>{SIZE[k]()}</Txt></Press>)}</View>;
 }
 
-type Skill = { id: number; user_id: number; name: string; content: string; as_text: number };
 const openPrompts = (use: (t: string) => void) => openSheet('Prompt library', close => <Prompts use={t => { close(); use(t); }} />, { tall: true });
 /** คำสั่งที่บันทึกไว้เองบนเว็บหรือในแอป (Skill แบบข้อความ) */
 function Prompts({ use }: { use: (t: string) => void }) {
