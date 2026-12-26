@@ -13,13 +13,18 @@ export const canAdvise = m => !!m && CHAT(m) && STRONG.test(m.name) && !/\b(?:fa
 export const advSkip = m => isUncenAny(m) ? 'uncen' : STRONG.test(m?.name || '') ? 'strong' : !CHAT(m || {}) ? 'kind' : '';
 export const pickAdvisor = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bopus\b/i.test(x.name)) || l[0] || null; };
 
+/** ที่ปรึกษาตัวนี้เงียบหรือโดนตัวกรองของผู้ให้บริการ 3 ครั้งขึ้นไปใน 1 ชั่วโมงล่าสุด */
+export const mute = async (env, id) => { const r = await env.DB.prepare("SELECT COUNT(*) n FROM events WHERE model_id=? AND kind='advmute' AND created_at>?").bind(id, Date.now() - 3600e3).first().catch(() => null); return (r?.n || 0) >= 3; };
+/** ตัวแทนเมื่อตัวแรกไม่ตอบ: ที่ปรึกษาอีกตัวในรายการที่อยู่คนละผู้ให้บริการ (ล่มหรือโดนตัวกรองมักเป็นทั้งผู้ให้บริการ) · 0 = ไม่มี */
+export const standIn = async (env, id, key, list) => { const ids = list.filter(x => canAdvise(x) && x.id !== id).map(x => x.id).slice(0, 20); if (!ids.length) return 0; const { results } = await env.DB.prepare(`SELECT id,key_name FROM models WHERE id IN (${ids.map(() => '?').join()})`).bind(...ids).all(); return ids.find(i => results.some(x => x.id === i && x.key_name !== key)) || 0; };
+
 /** ที่ปรึกษาของคำตอบนี้: { m: แถวเต็มของโมเดล, name: ชื่อที่บอกโมเดลหลัก, next: id ของตัวแทนเมื่อตัวแรกไม่ตอบเลย, pay: null (ลิมิตแพลน) | 'wallet' | 'overflow', max } หรือ { off: เหตุผล } */
 export async function advisorFor(env, J, ask) {
   const { u, plan, m } = J, off = advSkip(m); if (off) return { off };
   const row = id => env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(id).first(), max = Math.min(ADV_CAP, Math.max(1, Math.floor(+ask.max) || ADV_MAX)), want = +ask.id || 0;
-  let why = 'plan'; const pack = async (l, a, pay) => { // ตัวแทนต้องอยู่คนละผู้ให้บริการ: ล่มหรือโดนตัวกรองมักเป็นทั้งผู้ให้บริการ
-    const m = await row(a.id), ids = l.filter(x => canAdvise(x) && x.id !== a.id).map(x => x.id).slice(0, 20), other = ids.length ? (await env.DB.prepare(`SELECT id,key_name FROM models WHERE id IN (${ids.map(() => '?').join()})`).bind(...ids).all()).results : [];
-    return { m, name: a.name, next: ids.find(id => other.some(x => x.id === id && x.key_name !== m.key_name)) || 0, pay, max };
+  let why = 'plan'; const pack = async (l, a, pay) => {
+    const m = await row(a.id), next = await standIn(env, a.id, m.key_name, l), alt = next && await mute(env, a.id) ? await row(next) : null; // ตัวแรกไม่ตอบคำถามแบบนี้เลยในชั่วโมงนี้: เริ่มที่ตัวแทนทันที ผู้ใช้ไม่ต้องรอเปล่า
+    return alt ? { m: alt, name: alt.name, next: 0, pay, max } : { m, name: a.name, next, pay, max };
   };
   if (!J.overflow && plan) { // จ่ายจากลิมิตแพลนเหมือนโมเดลหลัก
     const l = await allowedModels(env, plan._planIds || plan.id), a = pickAdvisor(l, want);

@@ -1371,6 +1371,7 @@ export async function runChat(env, J, send, st) {
       if (!us && txt) us = { fresh: Math.ceil(brief.length / 3), read: 0, write: 0, out: Math.ceil(txt.length / 3), flag: st.gone ? 'gone' : 'est' }; // ถูกตัดกลางคำตอบ: ผู้ให้บริการไม่บอกจำนวนโทเคน
       const said = !!txt.trim(); // ไม่ได้คำตอบเลย = ผู้ใช้ไม่เสียเงินกับคำถามนั้น
       if (us) { const c = await logUsage(env, u.id, adv.m, us, said || st.gone ? { wallet: adv.pay, plan, units: !adv.pay, src: 'advisor', ref: J.ref } : { units: false, src: 'system' }).catch(() => 0) || 0; if (said || st.gone) { o.charge = c; o.units = adv.pay ? 0 : us._units || 0; smartCost += c; } }
+      if (!said && !st.gone) await event(env, 'advmute', adv.m.id, 'ที่ปรึกษาไม่ตอบ').catch(() => {}); // จำไว้: 3 ครั้งในชั่วโมงเดียว = คำตอบถัดไปเริ่มที่ตัวแทนเลย (mute ใน advisor.js)
       const alt = !said && !st.gone && adv.next ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(adv.next).first() : null; adv.next = 0;
       if (!alt) break; adv.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
     }

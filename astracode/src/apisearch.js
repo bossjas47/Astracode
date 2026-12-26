@@ -3,9 +3,10 @@
 // 2) โปรแกรมอื่น (Codex, OpenCode, Cursor, Cline …): MCP แบบ Streamable HTTP ที่ /v1/mcp มีเครื่องมือ web_search, web_fetch, check_package, see_page · ต่อที่ /v1/mcp?advisor=1 = ได้ ask_advisor ด้วย (คิดเงินตามโมเดลที่ถาม) · ไม่มี session ไม่มีสตรีม ตอบ JSON ก้อนเดียว
 import { limited, rand } from './core.js';
 import { SEARCH_DOWN, readLinks, webSearch } from './ai.js';
+import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
-import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, pickAdvisor } from './advisor.js';
+import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';
 
 export const SEARCH_HOUR = 60, FETCH_HOUR = 200, PKG_HOUR = 200, ASK_HOUR = 30; // ต่อ key ต่อชั่วโมง · ค้นเว็บใช้ตัวนับเดียวกับ /v1/web_search
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -64,13 +65,18 @@ const TOOLS = () => tools ||= [
 const advTool = name => ({ name: 'ask_advisor', title: 'Ask a stronger model', annotations: { title: 'Ask a stronger model', readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   description: `Ask ${name}, a stronger model, one question about a hard point; you still do the work. Use it before you commit to an approach on a task with real difficulty (tricky algorithm, concurrency, data model, security, unclear bug), when a fix has failed once, and when you are not sure your result is right. It sees only what you send, so put the code and errors in context. Each question costs the user money: at most 3 per task.`,
   inputSchema: { type: 'object', properties: { question: { type: 'string', description: 'One specific question, with your current idea and what you tried' }, context: { type: 'string', description: 'The task, the relevant code (whole functions or files), exact errors. Up to 60,000 characters' } }, required: ['question', 'context'] } });
-const advisorOf = async (env, k, want, slug) => { const ok = String(k.kmodels || '').split(',').map(s => s.trim()).filter(Boolean), l = (await env.DB.prepare("SELECT id,name,provider,aka FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()).results.filter(m => canAdvise(m) && (!ok.length || ok.includes(slug(m)))); return l.find(m => slug(m) === want) || pickAdvisor(l); };
+const advisorOf = async (env, k, want, slug) => { const ok = String(k.kmodels || '').split(',').map(s => s.trim()).filter(Boolean), l = (await env.DB.prepare("SELECT id,name,provider,aka,key_name FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()).results.filter(m => canAdvise(m) && (!ok.length || ok.includes(slug(m)))), a = l.find(m => slug(m) === want) || pickAdvisor(l); if (!a) return null;
+  const id = await standIn(env, a.id, a.key_name, l), alt = l.find(m => m.id === id); return alt && await mute(env, a.id) ? [alt] : alt ? [a, alt] : [a]; }; // [ตัวที่ถาม, ตัวแทนเมื่อตัวแรกไม่ตอบ]
 async function useTool(env, k, name, a, adv) {
   if (name === 'ask_advisor' && adv?.m) {
     if (await limited(env, 'vadv:' + k.kid, ASK_HOUR, 3600e3)) return { text: `Advisor limit reached: ${ASK_HOUR} questions an hour for this API key. Decide yourself.`, bad: true };
     const brief = advisorBrief({ request: String(a.context || '').slice(0, 60000), question: String(a.question || ''), room: 60000 });
-    const r = await adv.ask({ model: adv.slug, stream: false, max_tokens: ADV_OUT, reasoning_effort: 'medium', messages: [{ role: 'system', content: ADVISOR_SYS }, { role: 'user', content: brief }] }), d = await r.json().catch(() => ({})), t = String(d.choices?.[0]?.message?.content || '').trim();
-    return t ? { text: `Advice from ${adv.m.name}:\n${t}\n\n(Check it against the facts you have, then do the work.)` } : { text: `The advisor gave no answer${d.error?.message ? ': ' + d.error.message : ''}. Decide yourself and go on.`, bad: true };
+    let why = ''; for (const m of [adv.m, adv.alt].filter(Boolean)) {
+      const r = await adv.ask({ model: adv.slug(m), stream: false, max_tokens: ADV_OUT, reasoning_effort: 'medium', messages: [{ role: 'system', content: ADVISOR_SYS }, { role: 'user', content: brief }] }), d = await r.json().catch(() => ({})), t = String(d.choices?.[0]?.message?.content || '').trim();
+      if (t) return { text: `Advice from ${m.name}:\n${t}\n\n(Check it against the facts you have, then do the work.)` };
+      why = d.error?.message || ''; if (r.status === 402 || r.status === 429) break; await event(env, 'advmute', m.id, 'ที่ปรึกษาไม่ตอบ (API)').catch(() => {}); // เงินหรือลิมิตของลูกค้า: ถามตัวอื่นก็ไม่ผ่าน
+    }
+    return { text: `The advisor gave no answer${why ? ': ' + why : ''}. Decide yourself and go on.`, bad: true };
   }
   if (name === 'check_package') { if (await limited(env, 'vpk:' + k.kid, PKG_HOUR, 3600e3)) return { text: `Package check limit reached: ${PKG_HOUR} an hour for this API key.`, bad: true }; const r = await checkPackages(a); return { text: r.text, bad: !r.list.length }; }
   if (name === 'see_page') { const r = await seePage(env, a, { who: 'k' + k.kid, max: SEE_HOUR }); return { text: r.result, pics: r.pics, bad: !r.ok }; }
@@ -100,7 +106,7 @@ async function answer(env, k, m, adv) {
 export async function mcpHttp(req, env, k, out, { ask, slug } = {}) { // ask = เรียกโมเดลด้วย key นี้ (งบ ลิมิต และการคิดเงินเหมือนคำขอปกติ)
   if (req.method !== 'POST') return out({ error: { message: 'This MCP endpoint answers POST requests only.', type: 'invalid_request_error' } }, 405, { allow: 'POST' });
   const b = await req.json().catch(() => undefined); if (b === undefined) return out(no(null, -32700, 'Parse error'), 400);
-  const want = new URL(req.url).searchParams.get('advisor'), am = want && !/^(?:0|off|false)$/i.test(want) && ask ? await advisorOf(env, k, want, slug) : null, adv = am ? { m: am, slug: slug(am), ask } : null;
+  const want = new URL(req.url).searchParams.get('advisor'), am = want && !/^(?:0|off|false)$/i.test(want) && ask ? await advisorOf(env, k, want, slug) : null, adv = am ? { m: am[0], alt: am[1], slug, ask } : null;
   if (Array.isArray(b)) { const l = (await Promise.all(b.slice(0, 10).map(m => answer(env, k, m, adv)))).filter(Boolean); return l.length ? out(l) : new Response(null, { status: 202 }); }
   const r = await answer(env, k, b, adv); return r ? out(r) : new Response(null, { status: 202 });
 }
