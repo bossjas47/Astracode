@@ -5,10 +5,10 @@
 const { spawn } = require('child_process');
 
 const S = d => ({ type: 'string', description: d });
-const SCRIPT_TOOL = { type: 'function', function: { name: 'script', description: `Do many steps in ONE call: write a short JavaScript program that calls the tools as functions and returns only what you need to see. One script replaces many rounds, and only its result enters the conversation. Use it when the next steps need no decision from you in between: search then read the matches, the same change in many files, several edits then the tests.
+const SCRIPT_TOOL = { type: 'function', function: { name: 'script', description: `Do many steps in ONE call: write a short JavaScript program that calls the tools as functions and returns only what you need to see. One script replaces many rounds, and only its result enters the conversation. Use it when the next steps need no decision from you in between: search then read the matches, several edits then the tests. Not needed for one name: code_map finds it and its callers, change_all renames it everywhere.
 Functions (await them): read(path, {offset, limit}) → text; grep(regex, {path, glob, ignore_case}) → [{path, line, text}]; glob(pattern, folder) → [path]; ls(folder) → [name]; edit(path, old, new, {all}) replaces exact text and throws if it is not there; write(path, text); sh(command, {timeout_s}) → {code, out}; tool(name, args) → text of any other tool; print(value).
 No require, fs or fetch. It stops at the first error and reports the line and the steps already done.
-Example: const files = [...new Set((await grep('oldName', {glob: '*.js'})).map(h => h.path))]; for (const p of files) await edit(p, 'oldName', 'newName', {all: true}); const t = await sh('npm test'); return {files, code: t.code, tail: t.out.slice(-1500)};`,
+Example: await edit('src/tax.js', 'rate = 7', 'rate = 10'); await edit('src/bill.js', 'tax(7)', 'tax(10)'); return await tool('run_tests', {});`,
 parameters: { type: 'object', properties: { title: S('What the script does, 3-6 words in the user\'s language'), code: S('The program. Top-level await and return work') }, required: ['code'] } } };
 
 // ---------- ฝั่งในกล่อง (ข้อความล้วน ส่งให้โปรเซสลูกด้วย -e) ----------
