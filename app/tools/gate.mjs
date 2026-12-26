@@ -38,6 +38,22 @@ if (only.test('opens')) {
   const mid = middle(opens), of = k => middle(parts.map(p => p[k]));
   note('เปิดซ้ำจนเห็นจอและพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${of('settings')} ms · โค้ดของเราเริ่ม ${of('code')} ms · ช่องพิมพ์พร้อม ${of('ready')} ms`);
 }
+// ---------- สืบปัญหาตอนเปิดแอป (รันเมื่อขอเท่านั้น: only=stress เปิดซ้ำ 80 ครั้งหาแอปปิดตัวเอง · only=trace ดูว่า GPU ใช้เวลากับอะไรในภาพแรก) ----------
+if (process.env.ONLY === 'stress') {
+  const died = [], times = [];
+  for (let i = 0; i < 80; i++) {
+    const link = i % 2; adb('logcat', '-b', 'all', '-c'); sh('am force-stop ' + PKG); await sleep(700);
+    const t = sh(link ? `am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=split&calm=1&cps=400&auto=0" ${PKG}` : `am start -W -n ${PKG}/.MainActivity`); times.push(+(t.match(/TotalTime: (\d+)/) || [])[1] || 0);
+    let ok = false; for (let k = 0; k < 30 && !ok; k++) { ok = lab('ready').length > 0; if (!ok) await sleep(500); } await sleep(600);
+    const ev = adb('logcat', '-d', '-b', 'events,crash').split('\n').filter(l => l.includes(PKG) && /am_(crash|proc_died|kill|anr)|FATAL|signal/.test(l));
+    if (!ok || ev.length) { died.push(i); writeFileSync(join(out, `died-${i}.txt`), adb('logcat', '-d', '-b', 'main,system,crash,events')); shot('died-' + i); console.log('ครั้งที่', i, link ? 'ลิงก์' : 'หน้าแรก', ok, ev.slice(0, 4).join('\n')); }
+  }
+  note('เปิดแอปใหม่ 80 ครั้ง ไม่มีครั้งไหนปิดตัวเองหรือไม่ขึ้น', !died.length, `ครั้งที่มีปัญหา: ${died.join(', ') || 'ไม่มี'} · ค่ากลาง ${middle(times)} ms`);
+}
+if (process.env.ONLY === 'trace') {
+  sh('setprop debug.hwui.skia_tracing_enabled true; setprop debug.hwui.skia_atrace_enabled true');
+  for (let i = 0; i < 3; i++) { sh('am force-stop ' + PKG); await sleep(1500); sh('atrace --async_start -c -b 65536 -a ' + PKG + ' gfx view'); try { const o = await open(); console.log(JSON.stringify(o)); await sleep(1200); } finally { sh('atrace --async_stop > /data/local/tmp/trace.txt; gzip -f /data/local/tmp/trace.txt'); adb('pull', '/data/local/tmp/trace.txt.gz', join(out, `trace-${i}.txt.gz`)); } }
+}
 /** ปิดภาพเคลื่อนไหวแบบเดียวกับที่ผู้ใช้ปิดในการตั้งค่าเครื่อง (Remove animations): Maestro รอจอนิ่งก่อนอ่านทุกครั้ง จุดไฟที่ขยับตลอดทำให้อ่านไม่ได้จนคำตอบจบ */
 const still = on => { for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh(`settings put global ${k} ${on ? 0 : 1}`); };
 // ---------- จอขยับจริงไหม ----------

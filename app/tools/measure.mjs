@@ -14,7 +14,7 @@ const sh = cmd => adb('shell', cmd), sleep = ms => new Promise(r => setTimeout(r
 const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 
 const lab = () => adb('logcat', '-d', '-v', 'raw', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => JSON.parse(l.slice(l.indexOf('{'), l.lastIndexOf('}') + 1)));
-async function until(at, ms) { for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) { const e = lab().find(x => x.at === at); if (e) return e; } throw new Error(`รอ ${at} เกิน ${ms / 1000} วินาที\n` + adb('logcat', '-d', '-t', '150')); }
+async function until(at, ms) { for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) { const e = lab().find(x => x.at === at); if (e) return e; } writeFileSync(join(out, 'stuck.txt'), adb('logcat', '-d', '-b', 'main,system,crash,events', '-t', '6000')); shot('stuck'); throw new Error(`รอ ${at} เกิน ${ms / 1000} วินาที (log เต็มอยู่ใน stuck.txt)\n` + adb('logcat', '-d', '-b', 'crash,events', '-t', '4000').split('\n').filter(l => /am_(crash|kill|proc_died|proc_start|anr)|wm_finish|FATAL|signal|backtrace|#\d\d /.test(l)).slice(-60).join('\n')); }
 
 function frames(pkg = PKG) {
   const t = sh('dumpsys gfxinfo ' + pkg), n = re => Number((t.match(re) || [])[1] ?? NaN);
