@@ -77,27 +77,41 @@ async function oneSub(env, d, u, part, x, studio, idx = 0, ref = null) {
   return { task, slot: part.slot || null, file: part.file || null, status, text: ok ? clip(text.trim(), 60000) : '' };
 }
 
-// เปิดผู้ช่วยพร้อมกัน · งบรายวันของ Dex หรือเพดานของ job หมด = ไม่เปิด (คืน null แล้ว Dex ตอบจากรอบแรก)
-export async function spawnSubs(env, d, u, tasks, x = {}) {
-  const DB = env.DB;
-  if (!tasks.length) return null;
-  const { spentToday } = await import('./dex.js');
-  if (await spentToday(env, d.id, d.user_id) >= d.budget) return null;
-  if (x.job_id) {
-    const job = await DB.prepare('SELECT cap FROM dex_jobs WHERE id=?').bind(x.job_id).first();
-    const spent = (await DB.prepare('SELECT COALESCE(SUM(cost),0) s FROM dex_items WHERE job_id=?').bind(x.job_id).first()).s;
-    if (job && spent >= job.cap) return null;
-  }
+// งบรายวันของ Dex หรือเพดานของ job หมดแล้ว = ไม่เปิดผู้ช่วย
+async function overBudget(env, d, job_id) {
+  const { jobSpent, spentToday } = await import('./dex.js');
+  if (await spentToday(env, d.id, d.user_id) >= d.budget) return true;
+  const job = job_id ? await env.DB.prepare('SELECT cap FROM dex_jobs WHERE id=?').bind(job_id).first() : null;
+  return !!job && await jobSpent(env, job_id) >= job.cap;
+}
+// สิทธิ์ น้ำเสียง และ effort ของผู้ช่วยตามที่ตั้ง Dex ไว้
+async function subStudio(env, d, u, x) {
   let compiled = null; try { compiled = await compileSaved(env, u.id, d, { text: x.text }); } catch { /* ไม่มี Studio = ค่าเดิม */ }
   const can = compiled ? compiled.studio.can.map(t => t === 'search' ? 'web_search' : t) : [...STOCK, ...READ_KIT]; // ผู้ใช้ปิดเครื่องมือไหนไว้ ผู้ช่วยก็ไม่ได้ใช้
   const studio = { draft: false, connectors: [], can, tools: ['web_search', 'web_fetch'].filter(t => can.includes(t)), append: compiled?.studio?.append || '', effort: subEffort(d, compiled?.studio?.effort ?? null), temperature: compiled?.studio?.temperature ?? null };
+  return studio;
+}
+const book = (env, d, u, x, t0, results) => env.DB.batch(results.map(r => env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,report,status,job_id,thread,cost,created_at,done_at) VALUES (?,?,'sub',?,?,?,?,?,?,0,?,?)")
+  .bind(d.id, u.id, clip((r.slot ? `[slot:${r.slot}] ` : r.file ? `[${r.file}] ` : '') + r.task, 120), r.task, r.text ? clip(r.text, 1500) : clip(r.status, 300), r.text ? 'done' : 'failed', x.job_id || null, x.thread || d.id, t0, Date.now()))).catch(() => {});
+
+// เปิดผู้ช่วยพร้อมกันจากรายการในคำตอบ · เปิดไม่ได้ = คืน null แล้ว Dex ตอบจากรอบแรก
+export async function spawnSubs(env, d, u, tasks, x = {}) {
+  if (!tasks.length || await overBudget(env, d, x.job_id)) return null;
+  const studio = await subStudio(env, d, u, x);
   const t0 = Date.now(), ref = crypto.randomUUID(), parts = tasks.slice(0, SUB_MAX).map(t => typeof t === 'string' ? { task: t } : t);
-  await stage(env, x.live, 'split', `${parts.length} helpers`); await lanesStart(env, x.live, parts);
-  const results = await Promise.all(parts.map((p, i) => oneSub(env, d, u, p, x, studio, i, ref)));
+  const from = x.from || 0; await stage(env, x.live, 'split', `${parts.length} helpers`); await lanesStart(env, x.live, parts, from);
+  const results = await Promise.all(parts.map((p, i) => oneSub(env, d, u, p, x, studio, from + i, ref)));
   // เงินของทั้งชุด: เฉพาะแถว usage ที่ติดป้ายของชุดนี้ (แชตอื่นที่ผู้ใช้เปิดพร้อมกันไม่นับ)
   const cost = await refCost(env, u.id, t0, ref);
-  const now = Date.now();
-  await DB.batch(results.map(r => DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,report,status,job_id,thread,cost,created_at,done_at) VALUES (?,?,'sub',?,?,?,?,?,?,0,?,?)")
-    .bind(d.id, u.id, clip((r.slot ? `[slot:${r.slot}] ` : r.file ? `[${r.file}] ` : '') + r.task, 120), r.task, r.text ? clip(r.text, 1500) : clip(r.status, 300), r.text ? 'done' : 'failed', x.job_id || null, x.thread || d.id, t0, now))).catch(() => {});
+  await book(env, d, u, x, t0, results);
   return { results, cost };
+}
+/** เครื่องมือ start_helper: เปิดผู้ช่วยหนึ่งตัวระหว่างที่ Dex ยังทำงานอยู่ (ai.js) · at = kit.helper จาก dex.js · ref = ป้ายของรอบงานหลัก เงินจึงนับรวมกับรอบนั้นเอง
+ *  @returns {Promise<{ error?: string, run?: Promise<{ text: string, status: string }> }>} */
+export async function startHelper(env, u, at, task, ref) {
+  const d = await env.DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(at.dex_id, u.id).first(); if (!d?.active) return { error: 'this Dex is paused.' };
+  if (await overBudget(env, d, at.job_id)) return { error: 'the budget of this Dex is used up. Finish with what you have.' };
+  const live = at.task_id ? { task_id: at.task_id, user_id: u.id, dex_id: d.id } : null, x = { ...at, live }, t0 = Date.now(), idx = at.used = (at.used ?? -1) + 1; // used = เลนล่าสุดของรอบนี้
+  const studio = await (at.studio ||= subStudio(env, d, u, x)); await lanesStart(env, live, [{ task }], idx);
+  return { run: oneSub(env, d, u, { task }, x, studio, idx, ref).then(async r => { await book(env, d, u, x, t0, [r]); return r; }) };
 }

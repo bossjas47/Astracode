@@ -33,6 +33,8 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   docs: ['filetext', 'กำลังเปิดคู่มือของรุ่นที่ใช้', 'อ่านคู่มือตรงรุ่น', 'Reading the docs for this version', 'Read the docs for this version', 'อ่านคู่มือ # ครั้ง', 'read docs # times'],
   use: ['monitor', 'กำลังลองใช้หน้าเว็บ', 'ลองใช้หน้าเว็บ', 'Trying the page', 'Tried the page', 'ลองใช้หน้าเว็บ # รอบ', 'tried the page # times'],
   rule: ['image', 'กำลังวัดตำแหน่งกับขนาดจากรูป', 'วัดตำแหน่งกับขนาดจากรูป', 'Measuring your picture', 'Measured your picture', 'วัดรูป # ครั้ง', 'measured # pictures'],
+  many: ['layers', 'กำลังค้นหลายอย่างในครั้งเดียว', 'ค้นหลายอย่างในครั้งเดียว', 'Looking up many things at once', 'Looked up many things at once', 'ค้นหลายอย่างพร้อมกัน # รอบ', 'many look-ups at once # times'],
+  helper: ['users', 'กำลังเรียกผู้ช่วย', 'แบ่งงานให้ผู้ช่วย', 'Starting a helper', 'Gave a part to a helper', 'ผู้ช่วย # คน', '# helpers'],
   match: ['image', 'กำลังเทียบกับรูปต้นแบบ', 'เทียบกับรูปต้นแบบ', 'Comparing with your picture', 'Compared with your picture', 'เทียบกับรูป # รอบ', 'compared # times'],
   sec: ['shield', 'กำลังตรวจความปลอดภัยของโค้ด', 'ตรวจความปลอดภัยของโค้ด', 'Checking the code for security', 'Checked the code for security', 'ตรวจความปลอดภัย # รอบ', 'checked security # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],

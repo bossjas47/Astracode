@@ -76,6 +76,8 @@ export function squeeze(text, { min = LOG_MIN, max = LOG_MAX, more = 'If you nee
   return `${got}\n\n[Shortened by Kyber: ${n} lines to ${kept}. Problems, summaries and the end were kept${dup ? '; lines that repeat a problem already shown were left out' : ''}${stamped ? '; the time in front of each line was removed' : ''}. ${more}]`;
 }
 
+/** วิธีดูส่วนที่ตัดออก เมื่อ log มาจากแอปหรือ API ที่ต่อไว้ (OpenDex) */
+export const LOG_MORE = 'If you need what was left out, ask the same tool for a narrower part.';
 /** ย่อผลหนึ่งอัน · lv = isLog(คำสั่ง) */
 export const squeezeOut = (text, lv, opt) => (lv === 2 || (lv === 1 && String(text).length >= (opt?.min || LOG_MIN) && looksLog(text)) ? squeeze(text, opt) : text);
 /** ย่อผลเครื่องมือในประวัติของคำขอ (รูปแบบ chat completions) · คืนจำนวนตัวอักษรที่ลดได้ทั้งหมดและเฉพาะรอบล่าสุด (fresh นับครั้งเดียวต่อผลหนึ่งอัน) */
