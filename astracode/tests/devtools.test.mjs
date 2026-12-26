@@ -89,3 +89,10 @@ test('upgrade guides: only the majors that are passed, and names from the guide 
   const uses = usesOf(new Map([['src/A.jsx', '<div className="soft-sm big-lg"/>'], ['zub.config.js', 'module.exports = {}'], ['app.js', "require('zub')\napp.get('/')\nif (req.takesCharset('x')) y()"], ['m.py', 'from zub import checker\n@checker("x")']]), [{ all, text: '' }], 'zub');
   assert.deepEqual(Object.fromEntries(uses), { 'soft-sm': ['src/A.jsx:1'], checker: ['m.py:1', 'm.py:2'], 'req.takesCharset': ['app.js:3'], 'zub.config.js': ['zub.config.js'] });
 });
+
+test('find_fix: a long report counts only when the words of the error stand together, and the quoted names decide the order', async () => {
+  const { readError, like, near, sameNames } = await import('../src/findfix.js'), E = readError("Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './config' is not defined by \"exports\" in node_modules/vite/package.json");
+  const pad = 'The build stops here and nothing else happens on my computer. '.repeat(12), far = `Package manager: pnpm ${pad} subpath ${pad} defined in tsconfig ${pad} exports ERR_PACKAGE_PATH_NOT_EXPORTED ${pad} ./config`, close = `${pad} Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './config' is not defined by "exports" ${pad}`;
+  assert.ok(like(E, far) > .5, 'all the words are somewhere'); assert.ok(near(E, far) < .5, `scattered words are not the same error: ${near(E, far)}`); assert.ok(near(E, close) > .85);
+  assert.equal(sameNames(E, close), 1); assert.ok(sameNames(E, "Package subpath './parseAst' is not defined by \"exports\"") < 1);
+});

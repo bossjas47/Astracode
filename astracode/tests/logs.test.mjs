@@ -7,8 +7,8 @@ const oks = (n, a = 0) => Array.from({ length: n }, (_, i) => `ok ${a + i} - pas
 const bash = (id, command, content, name = 'Bash') => [{ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify({ command }) } }] }, { role: 'tool', tool_call_id: id, content }];
 
 test('which commands print logs, and which print something the AI must see word for word', () => {
-  for (const c of ['npm test', 'cd app && npm ci', 'pnpm build 2>&1 | tail -200', 'pytest -q', 'pip install -r requirements.txt', 'cargo build', 'npx vitest run']) assert.ok(isLog(c) > 0, c);
-  for (const c of ['cat src/app.js', 'git diff', "sed -n '1,200p' a.py", 'npm test # full', 'npm test && cat out.txt', 'rg todo', '']) assert.equal(isLog(c), 0, c);
+  for (const c of ['npm test', 'cd app && npm ci', 'pnpm build 2>&1 | tail -200', 'pytest -q', 'pip install -r requirements.txt', 'cargo build', 'npx vitest run', 'gh run view 12 --log-failed', 'gh api "repos/a/b/actions/jobs/1/logs"', 'glab ci trace']) assert.ok(isLog(c) > 0, c);
+  for (const c of ['cat src/app.js', 'git diff', "sed -n '1,200p' a.py", 'npm test # full', 'npm test && cat out.txt', 'rg todo', 'gh run view 12', 'gh run list', 'gh run view 12 --log # full', '']) assert.equal(isLog(c), 0, c);
   assert.equal(isLog('node scripts/list.js'), 1); assert.ok(!looksLog(JSON.stringify(Array.from({ length: 90 }, (_, i) => ({ id: i, name: 'x' })), null, 1))); assert.ok(looksLog(LOG));
   assert.equal(cmdOf('Read', { file_path: 'a' }), ''); assert.equal(cmdOf('shell', '{"command":["bash","-lc","npm test"]}'), 'bash -lc npm test'); assert.equal(cmdOf('exec', '{broken'), '');
 });
