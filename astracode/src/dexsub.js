@@ -106,12 +106,12 @@ export async function spawnSubs(env, d, u, tasks, x = {}) {
   await book(env, d, u, x, t0, results);
   return { results, cost };
 }
-/** เครื่องมือ start_helper: เปิดผู้ช่วยหนึ่งตัวระหว่างที่ Dex ยังทำงานอยู่ (ai.js) · at = kit.helper จาก dex.js · ref = ป้ายของรอบงานหลัก เงินจึงนับรวมกับรอบนั้นเอง
+/** เครื่องมือ start_helper: เปิดผู้ช่วยหนึ่งตัวระหว่างที่ Dex ยังทำงานอยู่ (ai.js) · at = kit.helper จาก dex.js · ref = ป้ายของรอบงานหลัก เงินจึงนับรวมกับรอบนั้นเอง · idx = เลนที่เท่าไร · memo = ที่จำค่าตั้งของรอบนี้ ไม่ต้องอ่านซ้ำทุกคน
  *  @returns {Promise<{ error?: string, run?: Promise<{ text: string, status: string }> }>} */
-export async function startHelper(env, u, at, task, ref) {
+export async function startHelper(env, u, at, task, ref, idx, memo) {
   const d = await env.DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(at.dex_id, u.id).first(); if (!d?.active) return { error: 'this Dex is paused.' };
   if (await overBudget(env, d, at.job_id)) return { error: 'the budget of this Dex is used up. Finish with what you have.' };
-  const live = at.task_id ? { task_id: at.task_id, user_id: u.id, dex_id: d.id } : null, x = { ...at, live }, t0 = Date.now(), idx = at.used = (at.used ?? -1) + 1; // used = เลนล่าสุดของรอบนี้
-  const studio = await (at.studio ||= subStudio(env, d, u, x)); await lanesStart(env, live, [{ task }], idx);
+  const live = at.task_id ? { task_id: at.task_id, user_id: u.id, dex_id: d.id } : null, x = { ...at, live }, t0 = Date.now();
+  const studio = await (memo.studio ||= subStudio(env, d, u, x)); await lanesStart(env, live, [{ task }], idx);
   return { run: oneSub(env, d, u, { task }, x, studio, idx, ref).then(async r => { await book(env, d, u, x, t0, [r]); return r; }) };
 }
