@@ -206,3 +206,12 @@ test('a model that says it cannot change the page it made, without trying, is to
   stubborn = true; at = fm.hits.length; const ev2 = await ask('make the heading bigger', cid); assert.equal(fm.hits.length - at, 2, 'told once, then its answer stands'); assert.match(seen(ev2), /^I couldn’t update the page directly\. Please paste the HTML\.$/);
   fm.close();
 });
+test('changes to a page: the ones that match are kept, the others are named, and small slips of the model are understood', async () => {
+  const { artEdit, artifactTool } = await import('../src/artifacts.js'), P = '<h1>Tea</h1>\n<p class="a">Open  every\n day</p>\n<b>x</b><b>x</b>';
+  assert.deepEqual(artEdit(P, [{ old_string: '<h1>Tea</h1>', new_string: '<h1>$& Tea</h1>' }]).html, P.replace('<h1>Tea</h1>', () => '<h1>$& Tea</h1>'));
+  assert.match(artEdit(P, [{ old_string: '<p class="a">Open every day</p>', new_string: '<p>Closed</p>' }]).html, /<p>Closed<\/p>/, 'other spaces and line breaks');
+  assert.match(artEdit(P, [{ old_string: 'nope', new_string: '' }]).error, /not found[^]*nothing was changed/); assert.match(artEdit(P, [{ old_string: '<b>x</b>', new_string: '' }]).error, /appears 2 times/); assert.ok(artEdit(P, [{ old_string: 'no1' }, { old_string: 'no2' }, { old_string: 'Tea', new_string: 'T' }]).error, 'mostly wrong: nothing is saved');
+  const t = await makeEnv(), u = await t.user(), who = { id: u.id }, made = await artifactTool(t.env, who, 7, { title: 'Tea', html: P }); assert.ok(made.ok, made.result);
+  const r = await artifactTool(t.env, who, 7, { edits: JSON.stringify([{ old_string: 'Tea', new_string: 'Tea time' }, { old_string: 'not there', new_string: 'x' }]) }); assert.ok(r.ok, r.result); assert.match(r.result, /version 2[^]*1 of 2 edits were applied\. Not applied: edit 2: old_string was not found/); assert.match(t.DB.raw.prepare('SELECT html FROM artifact_versions WHERE ver=2').get().html, /<h1>Tea time<\/h1>/);
+  assert.match((await artifactTool(t.env, who, 7, { id: made.id })).result, /nothing to save: send edits/); assert.match((await artifactTool(t.env, who, 7, {})).result, /html is empty/); assert.equal((await artifactTool(t.env, { id: 999 }, 7, { edits: [{ old_string: 'Tea', new_string: 'x' }] })).ok, false, 'never the page of someone else');
+});

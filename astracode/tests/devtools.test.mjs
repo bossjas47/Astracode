@@ -90,6 +90,14 @@ test('upgrade guides: only the majors that are passed, and names from the guide 
   assert.deepEqual(Object.fromEntries(uses), { 'soft-sm': ['src/A.jsx:1'], checker: ['m.py:1', 'm.py:2'], 'req.takesCharset': ['app.js:3'], 'zub.config.js': ['zub.config.js'] });
 });
 
+test('find_fix: a missing package or a Node module in the browser is said first, and a source that does not answer is recorded', async () => {
+  const w = world({ 'https://api.github.com/search/issues?': [403, 'application/json', '{}'], 'https://api.stackexchange.com/2.3/similar?': [400, 'application/json', '{"error_id":502,"error_name":"throttle_violation"}'] }), t = await makeEnv({}); try {
+    const ask = async error => (await runDevTool('find_fix', { error }, { env: t.env, files: null })).result;
+    assert.match(await ask("Error: Cannot find module 'zubkit/core'\nRequire stack:\n- /app/a.js"), /If "zubkit" is not in package\.json, that is the whole cause: npm install zubkit \(latest 4\.1\.0\)/);
+    assert.match(await ask("Module not found: Error: Can't resolve 'fs'"), /"fs" is part of Node\.js\. It exists on the server only/); assert.doesNotMatch(await ask("Error: Cannot find module './cart'"), /npm install|does not exist/);
+    const l = (await t.env.DB.prepare("SELECT detail FROM events WHERE kind='search_fail'").all()).results.map(r => r.detail); assert.ok(l.includes('find_fix stackoverflow: status 400 throttle_violation'), l.join()); assert.ok(l.includes('find_fix github: status 403')); assert.ok(!l.some(d => /zubkit|cart/.test(d)));
+  } finally { w.end(); }
+});
 test('find_fix: a long report counts only when the words of the error stand together, and the quoted names decide the order', async () => {
   const { readError, like, near, sameNames } = await import('../src/findfix.js'), E = readError("Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './config' is not defined by \"exports\" in node_modules/vite/package.json");
   const pad = 'The build stops here and nothing else happens on my computer. '.repeat(12), far = `Package manager: pnpm ${pad} subpath ${pad} defined in tsconfig ${pad} exports ERR_PACKAGE_PATH_NOT_EXPORTED ${pad} ./config`, close = `${pad} Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './config' is not defined by "exports" ${pad}`;

@@ -2299,6 +2299,8 @@ const loadSite = async () => { site = await api('/settings/public').catch(() => 
 
 // ลายนิ้วมือเบราว์เซอร์ (เพื่อจับแอคหลุมที่สมัครหลายบัญชีจากเครื่องเดียว): ค่าหยาบๆ จาก canvas/หน้าจอ/timezone แล้ว hash · ส่งครั้งเดียวต่อวันต่อเครื่อง ไม่เก็บข้อมูลส่วนตัว
 // ปุ่ม "แจ้งปัญหา": เล่าปัญหา + แนบภาพหน้าจอ (≤3) · แนบหน้า/แอป/เบราว์เซอร์/error ล่าสุดให้อัตโนมัติ → เข้าเรื่อง "ติดต่อ" ในหลังบ้าน
+// รูปหน้าจอหรืองานออกแบบส่งเป็น PNG (ตัวหนังสือกับสีไม่เพี้ยน AI วัดขนาดจากรูปได้ตรง) · รูปถ่ายหรือรูปที่ PNG ใหญ่เกินไปส่งเป็น JPEG
+const picData = (c, q = .85, type = '') => { if (!/jpe?g/i.test(type)) { const u = c.toDataURL('image/png'); if (u.length < 6e5) return u; } return c.toDataURL('image/jpeg', q); };
 const shrinkShot = f => new Promise((res, rej) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); res(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = rej; im.src = URL.createObjectURL(f); });
 function bugSheet() {
   const errs = (window.__errs || []).slice(-10), app = window.astraDesktop ? 'แอปบนคอม' : 'เว็บ';
