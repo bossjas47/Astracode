@@ -116,7 +116,7 @@ function One({ m, s }: { m: Message; s: Row }) {
     <View>
       {head}
       {args.map(([k, v]) => box('a' + k, name(k), String(v)))}
-      {shots.length > 0 && <View style={st.shots}>{shots.map(([v, u]) => <Shot key={u} url={u} phone={v !== 'pc'} />)}</View>}
+      {shots.length > 0 && <View style={st.shots}>{shots.map(([v, u]) => <Shot key={u} url={u} view={v} />)}</View>}
       {cost ? <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}><Txt kind="label" tone="body">{L('Cost', 'ค่าใช้จ่าย')}</Txt><Txt kind="label">{cost}</Txt></View> : null}
       {pages.length > 0 && <View style={{ marginTop: 14 }}><Txt kind="label" tone="body">{L('Pages found', 'หน้าที่เจอ')}</Txt>{pages.map(([t, u], i) => <Press key={i} accessibilityRole="link" label={t} onPress={() => void Linking.openURL(u)} style={st.page}><Txt kind="label" numberOfLines={2}>{t}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{u.replace(/^https?:\/\/(?:www\.)?/, '')}</Txt></Press>)}</View>}
       {d.r && s.k === 'adv' ? <View style={{ marginTop: 12 }}><Txt kind="label" tone="body" style={{ marginBottom: 6 }}>{L('The advice', 'คำแนะนำ')}</Txt><Markdown text={d.r} /></View>
@@ -131,9 +131,10 @@ function One({ m, s }: { m: Message; s: Row }) {
 /** รายชื่อที่เซิร์ฟเวอร์เก็บเป็น JSON: อ่านเป็นคำคั่นจุลภาค */
 const listed = (v: string): string => { try { const l: unknown = /^\[/.test(v) ? JSON.parse(v) : null; return Array.isArray(l) && l.every(x => typeof x === 'string') ? l.join(', ') : v; } catch { return v; } };
 /** ภาพหน้าจอที่ AI เปิดดู · แตะ = เต็มจอ */
-function Shot({ url, phone }: { url: string; phone: boolean }) {
-  const { c } = useTheme(), [shape, set] = useState(phone ? 390 / 844 : 1.6), name = phone ? L('On a phone', 'หน้าจอบนมือถือ') : L('On a computer', 'หน้าจอบนคอม');
-  return <Press onPress={() => openPicture(url, name)} label={name + L('. Open', ' เปิดดู')} testID={'shot-' + (phone ? 'phone' : 'pc')} style={{ flex: phone ? 0.27 : 0.73, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, overflow: 'hidden' }}><Image source={imageSource(url, session.token)} onLoad={e => { const i = e.nativeEvent?.source; if (i?.width && i.height) set(i.width / i.height); }} style={{ width: '100%', aspectRatio: shape }} /></Press>;
+function Shot({ url, view }: { url: string; view: string }) {
+  const phone = view === 'phone';
+  const { c } = useTheme(), [shape, set] = useState(phone ? 390 / 844 : 1.6), name = phone ? L('On a phone', 'หน้าจอบนมือถือ') : view === 'match' ? L('Next to your picture', 'เทียบกับรูปต้นแบบ') : L('On a computer', 'หน้าจอบนคอม');
+  return <Press onPress={() => openPicture(url, name)} label={name + L('. Open', ' เปิดดู')} testID={'shot-' + view} style={{ ...(phone ? { width: '27%' } : { flex: 1 }), borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, overflow: 'hidden' }}><Image source={imageSource(url, session.token)} onLoad={e => { const i = e.nativeEvent?.source; if (i?.width && i.height) set(i.width / i.height); }} style={{ width: '100%', aspectRatio: shape }} /></Press>;
 }
 const st = StyleSheet.create({ shots: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, minHeight: 44, paddingVertical: 8, paddingRight: 4, borderRadius: 14 }, mark: { width: 28, alignItems: 'center', alignSelf: 'stretch', paddingTop: 3 },
