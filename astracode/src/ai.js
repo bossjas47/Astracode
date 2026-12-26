@@ -2010,7 +2010,7 @@ export async function autoModel(env, plan, u, { text, images, files, effort, reg
   const strong = ms.find(m => m.id === +s.auto_strong_model) || [...ms].sort(by).at(-1);
   // งานยาก/งานสร้าง → ตัวเก่ง: โหมด Code ทุกข้อความ, ตอบใหม่ (ไม่พอใจคำตอบเดิม), แนบรูป/ไฟล์, คิดระดับสูง, ข้อความยาว, คำสั่งโค้ด/วิเคราะห์/สร้างเว็บ-เกม-แอป · เดิมโหมด Code และงานสร้างสั้นๆ ได้ตัวถูกสุด
   let m = code || regenerate || images.length || files.length || ['high', 'xhigh', 'max'].includes(effort) || text.length > 600 || HARD_RE.test(text) || BUILD_RE.test(text) ? strong : cheap;
-  if (images.length && !m.vision) m = ms.find(x => x.vision) || m;
+  if (images.length && !m.vision) m = [...ms].sort(by).find(x => x.vision) || m;
   return m.id;
 }
 export const COMPACT_CHARS = 200000, COMPACT_KEEP = 12; // เดิม 30K ตัวอักษร / 6 ข้อความ: ย่อเร็วเกินจนลูกค้าบอกว่า AI ขี้ลืม (ถามเรื่องต้นแชตแล้วจำไม่ได้) · ตอนนี้ย่อเมื่อยาว ~55K token และเก็บ 12 ข้อความล่าสุดเต็ม ๆ

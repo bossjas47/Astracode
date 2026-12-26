@@ -39,7 +39,7 @@ async function codeHome() {
       <div id="nflags" class="cflags"></div>
       <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button><span id="npick" class="envw"></span>
         <button class="send" id="ngo" aria-label="เริ่มสร้าง">${ic('up')}</button></div>
-      <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <select id="nmodel" hidden>${modelOpts(localStorage.getItem('model'))}</select>
       <select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form>
     <div class="err" id="ne"></div>
     <p class="cs-foot"><button type="button" class="repo-chip" id="nrepo"></button> · <button type="button" class="linkish" id="nempty">Start with an empty editor</button> · <button type="button" class="linkish" id="nall">All projects</button></p>
@@ -60,7 +60,7 @@ async function codeHome() {
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isPhone()) { e.preventDefault(); $('#nf').requestSubmit(); } };
   host.querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { ta.value = b.dataset.idea; grow(); ta.focus(); });
   // โมเดล / ระดับความคิด / เครื่องมือ: ใช้ค่าเดียวกับกล่อง AI ในตัวแก้โค้ด (จำไว้ต่อเครื่อง)
-  const curM = () => me.models.find(x => x.id === +$('#nmodel').value) || me.models.find(x => !x.locked) || me.models[0];
+  const curM = () => me.models.find(x => x.id === +$('#nmodel').value) || startModel();
   const ui = () => {
     if (!UI1) codeEnvDraw('#npick', null, on => setCloud(on), false); else { if (IDE.cloud && !codeCloudOk()) IDE.cloud = false; $('#npick').innerHTML = V1.pickRow(IDE.cloud ? 'cloud' : 'globe', L4('รันใน', 'Runs in'), esc(IDE.cloud ? ENVS.cloud[1] : L4('เบราว์เซอร์', 'the browser')), 'data-nenv'); }
     const m = curM(), efs = modelEfforts(m);
@@ -121,7 +121,7 @@ const codeFig = s => /เกม|งู|game|snake|play/i.test(s) ? 'game' : /แ
 const codeHomeV1 = () => `<div class="cs-wrap v-cs"><div class="v-field" id="cField" aria-hidden="true"></div><div class="bar cs-bar v-row1"><button class="menu-btn v-isle v-rnd" type="button" data-side aria-label="${L4('เมนู', 'Menu')}">${V1.plate()}${V1.icon('side')}</button><div class="v-isle v-pickc" id="nPick">${V1.plate()}<button type="button" class="cb" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb" id="neff" aria-haspopup="dialog"></button></div><button type="button" class="lim v-isle v-rnd v-ring" data-lim aria-label="${L4('ลิมิต', 'Limit')}">${V1.ringHTML()}</button></div>
   <div class="cstart"><div class="cs-in"><canvas class="v-figc" id="cfig" aria-hidden="true"></canvas><h1 class="cs-h"><span>${L4('วันนี้สร้างอะไรดี?', 'What will you build?')}</span></h1><div class="v-where"><span id="npick"></span><button type="button" class="v-pickl" id="nrepo"></button></div><section class="cs-rec" id="csrec" aria-label="${L4('โปรเจกต์ล่าสุด', 'Recent projects')}" hidden><div id="csl" class="v-cards"></div></section><p class="cs-foot"><button type="button" class="v-txt" id="nall">${L4('โปรเจกต์ทั้งหมด', 'All projects')}</button><button type="button" class="v-txt" id="nempty">${L4('เริ่มจากไฟล์ว่าง', 'Start with an empty editor')}</button></p></div></div>
   <div class="compose"><form class="cbox v-isle v-cap" id="nf">${V1.plate()}<div class="v-top"><div class="err" id="ne"></div><div id="nflags" class="cflags"></div></div><textarea id="nt" rows="1" placeholder="${esc(V1_IDEAS()[0][1])}" aria-label="${L4('สิ่งที่อยากสร้าง', 'What to build')}" maxlength="4000"></textarea><div class="crow"><button type="button" class="cb" id="nplus" aria-label="${L4('เครื่องมือและตัวเลือก', 'Tools and options')}" aria-haspopup="dialog">${V1.icon('plus', 22)}</button><button class="send" id="ngo" aria-label="${L4('เริ่มสร้าง', 'Start building')}">${V1.icon('up')}</button></div>
-    <select id="nmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === localStorage.getItem('model') ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form></div></div>`;
+    <select id="nmodel" hidden>${modelOpts(localStorage.getItem('model'))}</select><select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form></div></div>`;
 const codeCards = ps => { const box = $('#csl'); box.innerHTML = ps.slice(0, 4).map(p => `<a class="v-pcard" href="/code?p=${p.id}"><canvas data-fig="${codeFig(p.name)}" aria-hidden="true"></canvas><b>${esc(p.name)}</b><small>${p.shared ? L4('แชร์กับฉัน', 'Shared with me') + ' · ' : ''}${V1.since(p.updated_at)}</small></a>`).join(''); box.querySelectorAll('canvas').forEach(c => V1.thumb(c, c.dataset.fig)); };
 function codeHomeLight() {
   const cv = $('#cfig'), ta = $('#nt'), ideas = V1_IDEAS(); let i = 0; const h = V1.holo(cv, 'web', { y: 92, size: 118, power: .62 });
@@ -1164,7 +1164,7 @@ const codeEnvRedraw = () => codeEnvDraw('#cpick', '#cenvw', on => { IDE.cloud = 
 const cloudModel = () => laneId(me.models.find(m => m.id === +$('#cmodel')?.value)) || 0; // งานคลาวด์รับเฉพาะ id: เปิด Ultra fast ไว้ก็ส่ง id ของช่องนั้น
 function cUI() {
   codeEnvRedraw();
-  const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
+  const m = me.models.find(x => x.id === +$('#cmodel').value) || startModel();
   if (!UI1) $('#cmdl').innerHTML = mdlHTML(m);
   const mw = $('#cmwarn'); if (mw) mw.innerHTML = modelWarnHTML(m, { harness: true, sel: '#cmodel' }); // หน้าโค้ด = งาน Harness เสมอ
   const efs = modelEfforts(m);
@@ -1980,7 +1980,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
     return parts.length ? `\n\n[เนื้อหาไฟล์ในโปรเจกต์]\n${parts.join('\n\n')}` : '';
   })();
   const full = resume ? '' : `${text}${own?.block || ''}${auto ? '' : window.KD?.lockText() || ''}${own && inEnglish(own.text) ? EN_NOTE : ''}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${tree}${openBlock}${smallBlock}`;
-  const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
+  const m = me.models.find(x => x.id === +$('#cmodel').value) || startModel();
   const images = [...(auto?.images || []), ...att.images];
   if (!auto && !own) { t.value = ''; t.style.height = 'auto'; }
   $('#ce').textContent = '';
@@ -2095,7 +2095,7 @@ async function check() {
   if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
   if (!/\.py$/i.test(IDE.active || '') && !runTarget()) return; // ไม่มีอะไรให้รัน (เช่นโปรเจกต์ที่มีแต่ไลบรารี): เดิมส่งข้อความ "รันได้เฉพาะ…" ของเราไปเป็น error AI เลยสร้าง index.html ที่ไม่มีใครสั่ง
   IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
-  const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
+  const m = me.models.find(x => x.id === +$('#cmodel').value) || startModel();
   setStatus('กำลังรันและจับภาพผลลัพธ์...');
   await run(true);
   const isPy = /\.py$/i.test(IDE.active || '');
@@ -2286,7 +2286,7 @@ async function codeView(id, prompt) {
       <aside class="ide-prev"><div class="ai-h"><b class="ai-t">${ic('play')} Preview</b><span class="sp"></span><button type="button" class="icon-btn sm" id="prel" aria-label="รันใหม่" title="รันใหม่">${ic('refresh', 'sm')}</button><button type="button" class="icon-btn sm" id="pfull" aria-label="ขยายเต็มจอ" title="ขยายเต็มจอ">${ic('expand', 'sm')}</button><button type="button" class="icon-btn sm" id="pclose" aria-label="ปิด Preview">${ic('x')}</button></div></aside>
       <aside class="ide-ai"><div class="ai-h"><b class="ai-t">${ic('sparkles')} AI</b><button type="button" class="ctxm" id="cctx" hidden title="context ที่ใช้อยู่ · แตะดูรายละเอียด"></button><span class="sp"></span><button class="icon-btn sm" id="chist" aria-label="ประวัติแชตโปรเจกต์" title="ประวัติแชต">${ic('more')}</button><button class="icon-btn sm" id="cnew" aria-label="แชตใหม่">${ic('newchat')}</button>
         <button type="button" class="icon-btn sm" id="aiclose" aria-label="ปิดแผง AI">${ic('x')}</button>
-        <select id="cmodel" hidden>${me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === saved ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <select id="cmodel" hidden>${modelOpts(saved)}</select>
         <select id="ceffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></div>
         <div id="cmsgs" class="msgs"></div>
         <div class="compose"><div class="err" id="ce"></div>
@@ -2322,7 +2322,7 @@ async function codeView(id, prompt) {
   IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy && !left()) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
   $('#ceffort').value = localStorage.getItem('effort') || ''; $('#ceffort').onchange = e => { localStorage.setItem('effort', e.target.value); cUI(); };
-  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || me.models[0], e.currentTarget); $('#clim').onclick = () => UI1 ? V1.ring($('#clim'), ideRing) : limitSheet(); $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
+  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || startModel(), e.currentTarget); $('#clim').onclick = () => UI1 ? V1.ring($('#clim'), ideRing) : limitSheet(); $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
   $('#cflags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart') { localStorage.setItem('smart', localStorage.getItem('smart') === '1' ? '0' : '1'); cUI(); return; } if (f === 'cloud') { IDE.cloud = false; localStorage.setItem('ccloud', '0'); cUI(); return; } if (f === 'bgagent') { bgAgentSheet(); return; } if (f === 'agent') { IDE.agent = false; localStorage.setItem('agent', '0'); toast('ปิดโหมด Agent', 'ok'); cUI(); return; } if (f === 'sk') { IDE.skills = IDE.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('cskills', JSON.stringify(IDE.skills)); cUI(); }
     else if (f === 'mc') { IDE.mcps = IDE.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('cmcps', JSON.stringify(IDE.mcps)); cUI(); } else if (f) { setOpt(f, false); cUI(); } };
   setLim(me.usage); lowWarn(me.usage); agWatch().catch(() => {}); Promise.all([loadSkills(), loadMcps()]).then(() => cUI()); cUI();
