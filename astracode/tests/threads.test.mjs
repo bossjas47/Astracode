@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseQuery } from '../src/webtext.js';
-import { TALK, plain, readThread, shutSite, talkWords, talks, threadOf } from '../src/threads.js';
+import { TALK, plain, readThread, shutSite, talkWords, talks, threadNote, threadOf, threadShut } from '../src/threads.js';
+import { noPage, readLinks } from '../src/ai.js';
 
 const net = map => { const seen = [], old = globalThis.fetch; globalThis.fetch = async u => { u = String(u); seen.push(u); const k = Object.keys(map).find(x => u.includes(x)); return k ? new Response(JSON.stringify(typeof map[k] === 'function' ? map[k](u) : map[k]), { status: 200 }) : new Response('{}', { status: 404 }); }; return { seen, off: () => { globalThis.fetch = old; } }; };
 const kind = u => { const t = threadOf(u); return t ? [t.site, t.id || t.answer].join(':') : null; };
@@ -43,3 +44,11 @@ test('questions about experience look for people who talked about it; other ques
   try { const r = await talks(parseQuery('Zeta DB ดีไหม'), { timeout: 2000 }); assert.equal(r.length, 1); assert.equal(r[0].url, 'https://news.ycombinator.com/item?id=5'); assert.match(r[0].content, /backups were the hard thing/); assert.equal(r[0].soft, 1); } finally { n.off(); }
 });
 test('plain text of a comment keeps lists, links and code', () => { assert.equal(plain('<p>Do <b>this</b>:</p><ul><li>one</li><li>two</li></ul><p><a href="https://a.example/b">the guide</a></p>'), 'Do this:\n\n- one\n- two\n\nthe guide (https://a.example/b)'); });
+test('a discussion site that turns us away, or a discussion that is gone, is said plainly, and the busy site is left alone', async () => {
+  const old = globalThis.fetch, seen = []; globalThis.fetch = async u => { seen.push(String(u)); return new Response('{}', { status: /busy\.example/.test(u) ? 429 : 404, headers: { 'retry-after': '120' } }); };
+  try {
+    const b = 'https://forum.busy.example/t/help/5', g = 'https://forum.gone.example/t/help/6'; assert.equal(threadNote(b), ''); assert.deepEqual(await readLinks(b), []); assert.ok(threadShut(b)); assert.match(noPage(b), /^forum\.busy\.example is turning our server away[^]*nothing from this discussion was read/); assert.equal(seen.length, 1, 'the ordinary page of a busy site is not tried');
+    assert.deepEqual(await readLinks('https://forum.busy.example/t/other/7'), []); assert.equal(seen.length, 1, 'a busy site is not asked again at once'); assert.match(noPage('https://forum.busy.example/t/other/7'), /turning our server away/);
+    assert.deepEqual(await readLinks(g), []); assert.match(noPage(g), /does not exist/); assert.match(noPage('https://example.com/page'), /could/);
+  } finally { globalThis.fetch = old; }
+});

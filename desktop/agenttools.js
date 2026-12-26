@@ -33,7 +33,7 @@ const AGENT_TOOLS = [
   fn('bash', 'Run a shell command (Windows: cmd.exe; Mac/Linux: sh) in the current folder. The current folder is remembered between calls (cd works). No keyboard input: use -y/--yes. Default timeout 120 s, max 600 s. Use background=true for dev servers and watchers, then bash_output to read their output.', { command: S('Command to run'), timeout_s: N('Timeout in seconds'), background: B('Run in the background and return an id') }, ['command']),
   fn('bash_output', 'Read new output of a background command started with bash background=true.', { id: S('Background command id') }, ['id']),
   fn('kill_bash', 'Stop a background command.', { id: S('Background command id') }, ['id']),
-  fn('web_fetch', 'Download a web page or file as text (HTML is converted to text). Max 40,000 characters.', { url: S('http(s) URL') }, ['url']),
+  fn('web_fetch', 'Download a web page or file as text (HTML is converted to text), 40,000 characters at a time. A discussion (Stack Overflow, GitHub issue, Hacker News, forum) comes whole, with every answer.', { url: S('http(s) URL'), start: N('read on from this character') }, ['url']),
   fn('web_search', 'Search the web. Returns titles, URLs and snippets.', { query: S('Search query') }, ['query']),
   fn('screenshot_url', 'Open a web page (e.g. your dev server http://localhost:5173) in a hidden browser and look at a screenshot of it, to check the UI visually.', { url: S('http(s) URL'), width: N('Viewport width, default 1280') }, ['url']),
   fn('task', 'Hand a self-contained sub-task to a helper agent with its own context (read and search only: no edits, no commands). Several task calls in one reply run in parallel. agent_type: explore = find files/code fast and report paths, lines and roles (say the breadth in the prompt: quick, medium or thorough); plan = read the code and design an implementation plan (steps, files, risks, checks); general = any other research. Returns the helper\'s report, so your own context stays small.', { description: S('3-6 word title'), prompt: S('Full instructions: what to find and what to report back'), agent_type: { type: 'string', enum: ['explore', 'plan', 'general'], description: 'Helper role, default explore' } }, ['description', 'prompt']),
@@ -387,9 +387,11 @@ class Workspace {
   stopAll() { for (const j of this.bg.values()) j.ac.abort(); this.bg.clear(); }
   async web_fetch(a) {
     const u = String(a.url || ''); if (!/^https?:\/\//i.test(u)) return 'Error: ต้องเป็นลิงก์ http(s)';
-    const r = await this.fetchImpl(u, { redirect: 'follow', signal: AbortSignal.timeout(20e3) }); const ct = r.headers.get('content-type') || '';
+    const from = Math.max(0, Math.floor(+a.start) || 0), part = (head, t) => `${head}\n${t.slice(from, from + 40000)}${t.length > from + 40000 ? `\n\n[${t.length - from - 40000} more characters. To read on: web_fetch with start=${from + 40000}.]` : ''}`;
+    const { readThread, threadNote } = require('./threads.js'), th = await readThread(u, { ms: 15e3, get: this.fetchImpl }); if (th?.text) return part(th.title, th.text); // กระทู้: อ่านทั้งกระทู้จาก API สาธารณะของเว็บนั้น ด้วยเครื่องของผู้ใช้เอง
+    const r = await this.fetchImpl(u, { redirect: 'follow', signal: AbortSignal.timeout(20e3) }); const ct = r.headers.get('content-type') || ''; if (!r.ok && threadNote(u)) return 'Error: ' + threadNote(u);
     let t = await r.text(); if (/html/i.test(ct)) t = t.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
-    return `HTTP ${r.status}\n${t.trim().slice(0, 40000)}`;
+    return part(`HTTP ${r.status}`, t.trim());
   }
   async web_search(a) { const rs = await this.search(String(a.query || '')); return rs.length ? rs.map((x, i) => `[${i + 1}] ${x.title}\n${x.url}\n${x.content}`).join('\n\n') : 'ไม่พบผลลัพธ์'; }
   async screenshot_url(a) {

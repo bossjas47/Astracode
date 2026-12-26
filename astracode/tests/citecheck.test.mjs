@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addModel, addPlan, fakeModel, fakeWeb, makeEnv, readSSE } from './helpers.mjs';
-import { checkCites, citeNote, claimsIn, fixCites, hasNumber, numbersIn, worthChecking } from '../src/citecheck.js';
+import { checkCites, citeNote, claimsIn, fixCites, hasNumber, numbersIn, opener, worthChecking } from '../src/citecheck.js';
 
 const S = [{ url: 'https://a.test/x', title: 'A' }, { url: 'https://b.test/y', title: 'B' }, { url: 'https://c.test/z', title: 'C' }];
 const PAGE = { 'https://a.test/x': 'Annual report. In 2026 the company sold 1,234,567 cars, up 12.4% from 1,098,000 in 2025. The factory in Rayong has 3,200 workers and opened on December 26, 2019. '.repeat(3), 'https://b.test/y': 'ราคาทองวันนี้ บาทละ 62,450 บาท เพิ่มขึ้น 300 บาท จากเมื่อวาน ร้านทองทั่วประเทศมีมากกว่า 7,000 ร้าน ข้อมูล ณ วันที่ 5 มกราคม 2569 '.repeat(4) };
@@ -36,4 +36,8 @@ test('Chat: an answer that cites pages is checked before it ends, one wrong sent
   assert.match(c.saved, /1,234,567 คัน[^]*คนงาน 3,200 คน[^]*จบ/); assert.ok(!c.saved.includes('4,500')); assert.equal(c.shown.replace(/[\u2063\u0001]/g, '').trim(), c.saved.replace(/[\u2063\u0001]/g, '').trim(), 'the page shows what is saved'); assert.deepEqual([c.step.st, c.step.n, c.step.fx], ['ok', 0, 1]); assert.equal(c.fm.hits.length, 3); assert.match(JSON.stringify(c.fm.hits[2].body.messages), /4,500[^]*3,200 workers/);
   const good = await chat([['web_fetch', { url: 'https://a-cars.com/report' }], A.replace('4,500', '3,200'), 'x'], { 'https://a-cars.com/report': [200, 'text/html', HTML] }); assert.equal(good.fm.hits.length, 2, 'nothing wrong: no extra model call'); assert.ok(!good.saved.includes('> ')); assert.equal(good.step.n, 0);
   const plain = await chat(['สวัสดีครับ มี 3 ข้อ 12 24 36'], {}); assert.equal(plain.step, undefined); assert.equal(plain.fm.hits.length, 1);
+});
+test('a date or number that stands only in the corner of a page (side list, footer, page data) counts as being on the page', async () => {
+  const page = `<!doctype html><title>Release</title><head><script type="application/ld+json">{"datePublished":"2024-04-24"}</script></head><body><main><h1>Release notes</h1>${'<p>The new version brings a faster start and a built-in test runner for everybody who writes servers.</p>'.repeat(8)}</main><aside>Last updated Apr 24, 2024 · Reading time 6 min</aside><footer>Call 0 2345 6789</footer></body>`, w = fakeWeb({ 'https://rel.example/v22': [200, 'text/html', page] });
+  try { const { readLinks } = await import('../src/ai.js'), open = opener(readLinks), r = await checkCites('It came out on April 24, 2024 and reads in 6 minutes [notes](https://rel.example/v22). It has 900 modules [notes](https://rel.example/v22).', [], open); assert.deepEqual(r.wrong.map(x => x.miss), [['900']], JSON.stringify(r.wrong)); assert.ok(!r.wrong[0].says.includes('datePublished')); assert.equal((await readLinks('https://rel.example/v22'))[0].seen, undefined, 'only the check gets the whole page'); } finally { w.end(); }
 });
