@@ -5,7 +5,8 @@ import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.j
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
-import { ownSearch } from './search.js';
+import { ownSearch, remember } from './search.js';
+import { readThread, shutSite, threadOf } from './threads.js';
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
@@ -893,6 +894,8 @@ const openLinks = async (text, meta, steps) => {
   const S = await Promise.all(urls.map(u => { const t = toolStep('web_fetch', { url: u }); return steps.start(t.k, t.q, { a: { url: u } }); })), l = await readLinks(text, meta).catch(() => []);
   for (const [i, u] of urls.entries()) { const p = l.find(x => x.url === u); await steps.end(S[i], !!p, { r: p?.text }); } return l;
 };
+/** เปิดหน้าไม่ได้: บอกโมเดลว่าเพราะอะไรและควรทำอะไรต่อ */
+export const noPage = url => shutSite(url) || 'could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.';
 const linksIn = text => [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
 export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0 } = {}) {
   const urls = linksIn(text);
@@ -901,6 +904,7 @@ export async function readLinks(text, { env = null, uid, src, max = 20000, start
     let u; try { u = new URL(url); } catch { return null; }
     if (!/^https?:$/.test(u.protocol) || /^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname) || u.port) return null;
     let title = '', body = '';
+    if (threadOf(url)) { const t = await remember('thread', url, v => (v.text ? 600 : 0), async () => (await readThread(url, { env: env || {}, ms: 9000 })) || {}); if (t.text) return cut(url, t.title, t.text); } // กระทู้: โพสต์เต็มกับทุกคำตอบ จาก API ของเว็บนั้น
     const get = (at = u, accept = 'text/html,text/plain,application/json,application/pdf', ms = 12000) => fetch(at, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept, 'accept-language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(ms) }).catch(() => null);
     let r = await get(); if (r && r.status >= 500 && r.status !== 501) { r.body?.cancel().catch(() => {}); await new Promise(f => setTimeout(f, 500)); r = await get(); } // เว็บสะดุด: ลองอีกครั้งเดียว
     const ct = r?.headers.get('content-type') || '';
@@ -1407,7 +1411,7 @@ export async function runChat(env, J, send, st) {
         ok = true; return found.map(f => ({ title: f.title, url: f.url, text: String(f.content || '').slice(0, 2500) }));
       }
       if (name === 'web_fetch') {
-        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: PAGE_ALL, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error('could not open this page');
+        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: PAGE_ALL, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error(noPage(args.url));
         if (!links.some(x => x.url === pg.url)) links.push({ url: pg.url, title: pg.title, text: '' }); const page = pageOut(pg); ok = true; return page;
       }
       if (name === 'check_package') { const c = await checkPackages(args); ok = c.list.length > 0; if (!ok) throw new Error(c.text); return c.text; }
@@ -1808,7 +1812,7 @@ export async function runChat(env, J, send, st) {
           } else {
             const page = String(args.url || '').trim(), again = dexRun && dead.has(page), pg = again ? null : studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
-            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
+            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: ' + noPage(args.url), ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
           await steps.end(S, r.ok, { r: r.result }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });

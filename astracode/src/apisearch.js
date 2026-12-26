@@ -2,7 +2,7 @@
 // 1) Claude Code: เครื่องมือ WebSearch ของมันส่งคำขอแยกมาที่ /v1/messages มีแต่ tool web_search_* กับข้อความ "Perform a web search for the query: …" → ค้นแล้วตอบเองในรูปแบบเดิมของมัน ลูกค้าไม่ต้องตั้งอะไร
 // 2) โปรแกรมอื่น (Codex, OpenCode, Cursor, Cline …) และ Claude Code: MCP แบบ Streamable HTTP ที่ /v1/mcp มีเครื่องมือ web_search, web_fetch, check_package, see_page กับ find_fix, version_docs, use_page, match_picture, check_security (devtools.js; สามตัวหลังทำงานกับไฟล์ที่โปรแกรมส่งมาทาง upfiles.js) · ต่อที่ /v1/mcp?advisor=1 = ได้ ask_advisor ด้วย (คิดเงินตามโมเดลที่ถาม) · ไม่มี session ไม่มีสตรีม ตอบ JSON ก้อนเดียว
 import { limited, rand } from './core.js';
-import { SEARCH_DOWN, readLinks, webSearch } from './ai.js';
+import { SEARCH_DOWN, noPage, readLinks, webSearch } from './ai.js';
 import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
@@ -103,7 +103,7 @@ async function useTool(env, k, name, a, adv) {
   if (name === 'web_fetch') {
     if (await limited(env, 'vwf:' + k.kid, FETCH_HOUR, 3600e3)) return { text: `Page limit reached: ${FETCH_HOUR} pages an hour for this API key.`, bad: true };
     const p = (await readLinks(String(a.url || ''), { max: 30000, start: Math.max(0, Math.floor(+a.start) || 0) }))[0];
-    return p?.text ? { text: `${p.title ? p.title + '\n' : ''}${p.url}\n\n${p.text}` } : { text: 'This page could not be read (blocked, empty without a browser, or not a page). Try web_search or another address.', bad: true };
+    return p?.text ? { text: `${p.title ? p.title + '\n' : ''}${p.url}\n\n${p.text}` } : { text: 'Error: ' + noPage(a.url), bad: true };
   }
   return null;
 }
