@@ -59,7 +59,14 @@ const still = on => { for (const k of ['window_animation_scale', 'transition_ani
 // ---------- จอขยับจริงไหม ----------
 if (only.test('motion')) {
   const look = async (name, before) => { sh('am force-stop ' + PKG); before(); launch(); await see('#composer'); await sleep(3500); const home = await moved(); await tap('#model'); await see('#dial'); await sleep(1500); const panel = await moved(); shot('motion-' + name); return [home, panel]; }, pc = v => (v * 100).toFixed(2) + '%';
-  const plain = await look('normal', () => still(false)), saver = await look('saver', () => sh('cmd battery unplug; settings put global low_power 1')), saving = sh('settings get global low_power').trim(); sh('settings put global low_power 0; cmd battery reset');
+  const plain = await look('normal', () => still(false));
+  { // คลิปของแผงโมเดลที่ขยับจริง: เปลี่ยนค่าย ปัดรุ่น ไล่ระดับการคิด
+    const xml = dump(), at = id => { const p = find(xml, '#' + id); return p ? `input tap ${p.x} ${p.y}` : 'true'; }, first = ['openai', 'claude', 'gemini', 'openai'].map(k => at('maker-' + k)), film = spawn('adb', ['shell', 'screenrecord --bit-rate 8000000 --time-limit 30 /sdcard/motion.mp4'], { stdio: 'ignore' }); await sleep(1500);
+    for (const c of first) { sh(c); await sleep(1700); }
+    sh('input swipe 510 530 300 530 260'); await sleep(1500); const x2 = dump(); for (const e of ['low', 'high', 'max', 'medium']) { const p = find(x2, '#effort-' + e); if (p) sh(`input tap ${p.x} ${p.y}`); await sleep(1500); }
+    sh('pkill -INT screenrecord || true'); await sleep(1500); film.kill(); try { adb('pull', '/sdcard/motion.mp4', join(out, 'motion.mp4')); } catch { /* บางเครื่องอัดจอไม่ได้ */ }
+  }
+  const saver = await look('saver', () => sh('cmd battery unplug; settings put global low_power 1')), saving = sh('settings get global low_power').trim(); sh('settings put global low_power 0; cmd battery reset');
   const off = await look('still', () => still(true)); still(false); sh('am force-stop ' + PKG);
   note('หน้าแรกและแผงโมเดลขยับ ทั้งปกติและโหมดประหยัดแบต และนิ่งสนิทเมื่อผู้ใช้ลดการเคลื่อนไหว', saving === '1' && [...plain, ...saver].every(v => v > 0.002) && off.every(v => v < 0.0005), `หน้าแรก/แผง: ปกติ ${plain.map(pc).join(' ')} · ประหยัดแบต ${saver.map(pc).join(' ')} · ลดการเคลื่อนไหว ${off.map(pc).join(' ')}`);
 }
@@ -92,7 +99,7 @@ const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSI
 for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(f)).sort()) {
   const name = f.replace('.yaml', ''), film = spawn('adb', ['shell', `screenrecord --bit-rate 2000000 --time-limit 175 /sdcard/${name}.mp4`], { stdio: 'ignore' });
   let ok = true, why = '';
-  still(!/^(01|10|15)/.test(name));
+  still(!/^(01|10)/.test(name));
   try { await share[name]?.(); execFileSync('maestro', ['test', '--no-ansi', '-e', 'CONTROL=' + CONTROL, '--test-output-dir', join(out, name), join(FLOWS, f)], { env, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 420e3 }); if (name === '07-cut') await same(); }
   catch (e) { ok = false; why = String(e.stdout || e.message).split('\n').filter(l => /FAILED|not found|not visible|เซิร์ฟเวอร์|Error|Assertion/i.test(l)).slice(-3).join(' | ').slice(0, 400); console.log(e.stdout || e.message); shot(name + '-failed'); writeFileSync(join(out, name + '-failed.xml'), dump()); writeFileSync(join(out, name + '-logcat.txt'), adb('logcat', '-d', '-t', '2500')); }
   sh('cmd connectivity airplane-mode disable'); sh('settings put system user_rotation 0'); sh('pkill -INT screenrecord || true'); await sleep(1500); film.kill();
