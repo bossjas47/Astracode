@@ -1309,7 +1309,7 @@ export async function runChat(env, J, send, st) {
   // ที่ปรึกษา (advisor.js): ผู้ใช้เปิดเองด้วย /advisor · เปิดเว็บจริงดู (browser.js) · เช็กแพ็กเกจ (pkgcheck.js) · งานของ Dex มีกติกาเครื่องมือของตัวเอง จึงไม่ได้สามอย่างนี้
   const adv = J.advisor && !dexRun && !J.bg && m.provider !== 'image' ? await advisorFor(env, J, J.advisor).catch(e => { console.log('advisor', e.message); return { off: 'none' }; }) : null; let advN = 0;
   if (adv) await send({ advisor: adv.m ? { id: adv.m.id, name: adv.m.name, max: adv.max } : { off: adv.off } });
-  const extraTools = () => !useTools || dexRun ? [] : [...(adv?.m ? [advisorTool(adv.m.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool], EXTRA = new Set(['ask_advisor', 'see_page', 'check_package']);
+  const extraTools = () => !useTools || dexRun ? [] : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool], EXTRA = new Set(['ask_advisor', 'see_page', 'check_package']);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
   const toolsNow = () => studio ? (studio.draft || !useTools ? [] : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || [])]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : []), ...extraTools()];
@@ -1363,12 +1363,17 @@ export async function runChat(env, J, send, st) {
   const lastQ = () => msgs.slice(-6).map(x => ({ role: x.role, content: typeof x.content === 'string' ? x.content.slice(-20000) : x.content }));
   // ถามที่ปรึกษาหนึ่งครั้ง: คืนคำแนะนำ ('' = ไม่ได้คำตอบที่ใช้ได้) · คำตอบขึ้นหน้าจอสดระหว่างเขียน · คิดเงินตามโทเคนจริงของโมเดลนั้น
   const askAdvisor = async (question, files, S) => {
-    advN++; let txt = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ADV_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500), o = { charge: 0, units: 0 }; // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
-    const brief = advisorBrief({ request: qText || String(lastText || ''), msgs, files, read: p => ws?.files.get(String(p).replace(/^\.?\//, '')), question });
-    try { for await (const e of callModel(env, adv.m, [{ role: 'user', content: brief }], { effort: 'medium', system: ADVISOR_SYS, maxTokens: ADV_OUT, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
-    catch (e) { if (!st.gone) console.log('advisor', adv.m.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
-    if (!us && txt) us = { fresh: Math.ceil(brief.length / 3), read: 0, write: 0, out: Math.ceil(txt.length / 3), flag: st.gone ? 'gone' : 'est' }; // ถูกตัดกลางคำตอบ: ผู้ให้บริการไม่บอกจำนวนโทเคน
-    if (us) { o.charge = await logUsage(env, u.id, adv.m, us, { wallet: adv.pay, plan, units: !adv.pay, src: 'advisor', ref: J.ref }).catch(() => 0) || 0; o.units = adv.pay ? 0 : us._units || 0; smartCost += o.charge; }
+    advN++; let txt = ''; const o = { charge: 0, units: 0 }, brief = advisorBrief({ request: qText || String(lastText || ''), msgs, files, read: p => ws?.files.get(String(p).replace(/^\.?\//, '')), question });
+    for (;;) {
+      let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ADV_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
+      try { for await (const e of callModel(env, adv.m, [{ role: 'user', content: brief }], { effort: 'medium', system: ADVISOR_SYS, maxTokens: ADV_OUT, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
+      catch (e) { if (!st.gone) console.log('advisor', adv.m.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
+      if (!us && txt) us = { fresh: Math.ceil(brief.length / 3), read: 0, write: 0, out: Math.ceil(txt.length / 3), flag: st.gone ? 'gone' : 'est' }; // ถูกตัดกลางคำตอบ: ผู้ให้บริการไม่บอกจำนวนโทเคน
+      const said = !!txt.trim(); // ไม่ได้คำตอบเลย = ผู้ใช้ไม่เสียเงินกับคำถามนั้น
+      if (us) { const c = await logUsage(env, u.id, adv.m, us, said || st.gone ? { wallet: adv.pay, plan, units: !adv.pay, src: 'advisor', ref: J.ref } : { units: false, src: 'system' }).catch(() => 0) || 0; if (said || st.gone) { o.charge = c; o.units = adv.pay ? 0 : us._units || 0; smartCost += c; } }
+      const alt = !said && !st.gone && adv.next ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(adv.next).first() : null; adv.next = 0;
+      if (!alt) break; adv.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
+    }
     const t = txt.trim(), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan) }); return { good, raw: t };
   };
   if (adv?.m && J.advisor.first && !st.gone) { // /advisor ตามด้วยงาน: ถามก่อนเริ่มทำ

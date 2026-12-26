@@ -13,17 +13,20 @@ export const canAdvise = m => !!m && CHAT(m) && STRONG.test(m.name) && !/\b(?:fa
 export const advSkip = m => isUncenAny(m) ? 'uncen' : STRONG.test(m?.name || '') ? 'strong' : !CHAT(m || {}) ? 'kind' : '';
 export const pickAdvisor = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bopus\b/i.test(x.name)) || l[0] || null; };
 
-/** ที่ปรึกษาของคำตอบนี้: { m: แถวเต็มของโมเดล, pay: null (ลิมิตแพลน) | 'wallet' | 'overflow', max } หรือ { off: เหตุผล } */
+/** ที่ปรึกษาของคำตอบนี้: { m: แถวเต็มของโมเดล, name: ชื่อที่บอกโมเดลหลัก, next: id ของตัวแทนเมื่อตัวแรกไม่ตอบเลย, pay: null (ลิมิตแพลน) | 'wallet' | 'overflow', max } หรือ { off: เหตุผล } */
 export async function advisorFor(env, J, ask) {
   const { u, plan, m } = J, off = advSkip(m); if (off) return { off };
   const row = id => env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(id).first(), max = Math.min(ADV_CAP, Math.max(1, Math.floor(+ask.max) || ADV_MAX)), want = +ask.id || 0;
-  let why = 'plan';
+  let why = 'plan'; const pack = async (l, a, pay) => { // ตัวแทนต้องอยู่คนละผู้ให้บริการ: ล่มหรือโดนตัวกรองมักเป็นทั้งผู้ให้บริการ
+    const m = await row(a.id), ids = l.filter(x => canAdvise(x) && x.id !== a.id).map(x => x.id).slice(0, 20), other = ids.length ? (await env.DB.prepare(`SELECT id,key_name FROM models WHERE id IN (${ids.map(() => '?').join()})`).bind(...ids).all()).results : [];
+    return { m, name: a.name, next: ids.find(id => other.some(x => x.id === id && x.key_name !== m.key_name)) || 0, pay, max };
+  };
   if (!J.overflow && plan) { // จ่ายจากลิมิตแพลนเหมือนโมเดลหลัก
-    const a = pickAdvisor(await allowedModels(env, plan._planIds || plan.id), want);
-    if (a) { const [cap, st] = await Promise.all([capHit(env, u, plan, a), usageStatus(env, u, plan)]); if (!cap && st.pct4h < 100 && st.pctWeek < 100) return { m: await row(a.id), pay: null, max }; why = 'limit'; }
+    const l = await allowedModels(env, plan._planIds || plan.id), a = pickAdvisor(l, want);
+    if (a) { const [cap, st] = await Promise.all([capHit(env, u, plan, a), usageStatus(env, u, plan)]); if (!cap && st.pct4h < 100 && st.pctWeek < 100) return pack(l, a, null); why = 'limit'; }
   }
   if (!(u.balance >= WALLET_MIN) || !(J.overflow || !plan || u.wallet_overflow || why === 'plan') || await dayCapHit(env, u.id)) return { off: why };
-  const a = pickAdvisor(await walletModels(env), want); return a ? { m: await row(a.id), pay: J.overflow || 'wallet', max } : { off: 'none' };
+  const l = await walletModels(env), a = pickAdvisor(l, want); return a ? pack(l, a, J.overflow || 'wallet') : { off: 'none' };
 }
 
 /** ที่ปรึกษาที่ผู้ใช้เลือกได้ พร้อมค่าใช้จ่ายโดยประมาณต่อคำถาม (อ่าน 9,000 เขียน 2,200 token): { b: บาท } หรือ { pct: % ของลิมิต } */

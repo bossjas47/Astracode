@@ -57,6 +57,12 @@ test('the advisor refuses, fails or says nothing: the work goes on without it', 
     const w = await world(once, { adv }), r = await w.ask({ advisor: { max: 3 } }); assert.match(w.seen.main[1].messages.at(-1).content, /decide yourself and finish the work/); assert.ok(r.done, 'answered'); assert.equal(r.steps.find(x => x.k === 'adv').st, 'bad');
   }
 });
+test('a silent advisor is replaced once by a strong model of another provider; the silence costs the user nothing', async () => {
+  const w = await world((n, b, res) => { if (n < 3) { call(res, 'ask_advisor', { question: 'Which lock?' }, 'c' + n); return end(res, 'tool_calls'); } say(res, 'Done.'); end(res); }, { adv: (res, b) => { if (b.model === 'silent') return end(res, 'content_filter', 0); say(res, 'Use a row lock.'); end(res, 'stop', 90); }, extra: { K2: 'k2' } });
+  w.db.prepare("UPDATE models SET api_model='silent' WHERE id=?").run(w.a.id); const same = addModel(w.t.DB, { name: 'Same House Astra', base_url: w.fm.url, api_model: 'silent' }), o = addModel(w.t.DB, { name: 'Other Astra', base_url: w.fm.url, api_model: 'other', cost_in: 50, cost_out: 250 }); w.db.prepare("UPDATE models SET key_name='K2' WHERE id=?").run(o.id); for (const x of [same, o]) w.db.prepare('INSERT INTO plan_models (plan_id,model_id) SELECT plan_id,? FROM users WHERE id=?').run(x.id, w.u.id);
+  const r = await w.ask({ advisor: { max: 3 } }), adv = r.steps.filter(x => x.k === 'adv'); assert.deepEqual(w.seen.adv.map(b => b.model), ['silent', 'other', 'other'], 'the replacement stays for the rest of the answer'); assert.deepEqual(adv.map(x => [x.app, x.st]), [['Other Astra', 'ok'], ['Other Astra', 'ok']]);
+  assert.match(w.seen.main[1].messages.at(-1).content, /Advice from Other Astra:\nUse a row lock\./); assert.deepEqual(names(w.seen.main[0]), names(w.seen.main[2])); assert.deepEqual(w.db.prepare("SELECT src, units>0 paid FROM usage WHERE model_id IN (?,?) ORDER BY id").all(w.a.id, o.id).map(x => [x.src, x.paid]), [['system', 0], ['advisor', 1], ['advisor', 1]]);
+});
 test('Uncen and strong main models: the advisor stays off and the page is told why', async () => {
   for (const [mainName, off] of [['Small Uncen', 'uncen'], ['Main Opus', 'strong']]) { const w = await world((n, b, res) => { say(res, 'ok'); end(res); }, { mainName }), r = await w.ask({ advisor: { max: 3, first: true } }); assert.deepEqual(r.info, { off }); assert.ok(!names(w.seen.main[0]).includes('ask_advisor')); assert.equal(w.seen.adv.length, 0); }
 });
