@@ -21,7 +21,7 @@ import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
-import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_OUT, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool } from './advisor.js';
+import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_OUT, ADV_REVIEW, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool, reviewFound, reviewNote as advFix } from './advisor.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
@@ -1362,8 +1362,8 @@ export async function runChat(env, J, send, st) {
   };
   const lastQ = () => msgs.slice(-6).map(x => ({ role: x.role, content: typeof x.content === 'string' ? x.content.slice(-20000) : x.content }));
   // ถามที่ปรึกษาหนึ่งครั้ง: คืนคำแนะนำ ('' = ไม่ได้คำตอบที่ใช้ได้) · คำตอบขึ้นหน้าจอสดระหว่างเขียน · คิดเงินตามโทเคนจริงของโมเดลนั้น
-  const askAdvisor = async (question, files, S) => {
-    advN++; let txt = ''; const o = { charge: 0, units: 0 }, brief = advisorBrief({ request: qText || String(lastText || ''), msgs, files, read: p => ws?.files.get(String(p).replace(/^\.?\//, '')), question });
+  const askAdvisor = async (question, files, S, read = p => ws?.files.get(String(p).replace(/^\.?\//, ''))) => {
+    advN++; let txt = ''; const o = { charge: 0, units: 0 }, brief = advisorBrief({ request: qText || String(lastText || ''), msgs, files, read, question });
     for (;;) {
       let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ADV_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
       try { for await (const e of callModel(env, adv.m, [{ role: 'user', content: brief }], { effort: 'medium', system: ADVISOR_SYS, maxTokens: ADV_OUT, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
@@ -1376,6 +1376,12 @@ export async function runChat(env, J, send, st) {
       if (!alt) break; adv.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
     }
     const t = txt.trim(), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan) }); return { good, raw: t };
+  };
+  // ก่อนจบงานที่ถามที่ปรึกษาไปแล้ว: ให้อ่านงานที่เสร็จอีกครั้ง ('' = ผ่าน หรือใช้ครบจำนวนครั้งแล้ว) · ไม่เคยถาม = งานไม่ยาก ไม่ตรวจ ไม่เสียเงิน
+  const advReview = async (files, text) => {
+    if (!adv?.m || !advN || advN >= adv.max || st.gone || !files.length) return '';
+    const S = await begin('adv', askTh ? 'ตรวจงานที่เขียนเสร็จ' : 'Checking the finished work', { app: adv.m.name }), { good, raw } = await askAdvisor(ADV_REVIEW, files, S, text && (() => text)), found = good && reviewFound(raw);
+    return found ? advFix(adv.m.name, found, !!text) : '';
   };
   if (adv?.m && J.advisor.first && !st.gone) { // /advisor ตามด้วยงาน: ถามก่อนเริ่มทำ
     const { good, raw } = await askAdvisor(ADV_FIRST, [], await begin('adv', String(lastText || '').slice(0, 160), { app: adv.m.name }));
@@ -1406,7 +1412,7 @@ export async function runChat(env, J, send, st) {
   // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ให้ทำต่อตราบที่ของที่เหลือน้อยลง (งาน 8 ข้อทำทีละข้อก็จบได้ในคำตอบเดียว)
   // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
   const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
-  let depTry = -1; const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
+  let depTry = -1, advSeen = -1; const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
   const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
     const open = openTodo();
@@ -1420,6 +1426,7 @@ export async function runChat(env, J, send, st) {
     }
     if (touched.size && ws && !probs.length && depTry !== edits) { depTry = edits; probs.push(...(await wrongDeps(ws.files, touched, depsAt).catch(() => []))); } // แพ็กเกจหรือลิงก์ CDN ที่ไม่มีจริง: ถาม npm / PyPI / CDN (pkgcheck.js)
     // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน, selfcheck_same = ให้แก้แล้วเหลือเท่าเดิม จึงจบ
+    if (!probs.length && !open.length && ws && edits !== advSeen) { advSeen = edits; const a = await advReview([...touched].slice(-6)); if (a) return a; }
     if (!probs.length && !open.length) { if (checks) await event(env, 'selfcheck_ok', model.id, String(checks)).catch(() => {}); return ''; }
     const n = probs.length + open.length;
     if (n < fewest) stale = 0; else if (edits === editsAt || ++stale > 2) { await event(env, 'selfcheck_same', model.id, String(checks)).catch(() => {}); return ''; }
@@ -1429,6 +1436,7 @@ export async function runChat(env, J, send, st) {
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
   let chatChecked = 0;
+  const advCode = async code => { if (chatChecked || code.split('\n').length < 25) return ''; const a = await advReview(['answer'], code); if (a) chatChecked = 2; return a; };
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || chatChecked >= 2 || !part) return '';
     const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
@@ -1446,12 +1454,12 @@ export async function runChat(env, J, send, st) {
     if (html && html.split('\n').length >= 10) {
       await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' }); const S = await begin('test', 'HTML');
       const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
-      if (!errs?.length) return '';
+      if (!errs?.length) return advCode(html);
       chatChecked++; await event(env, 'chatcheck', model.id, 'html:' + errs.length).catch(() => {});
       return `[Automatic check] I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`;
     }
     const code = blocks.filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
-    if (chatChecked || code.split('\n').length < 80) return '';
+    const a = await advCode(code); if (a || chatChecked || code.split('\n').length < 80 || adv?.m && advN > 1) return a; // ที่ปรึกษาตรวจให้แล้ว ไม่ต้องให้โมเดลอ่านทวนเองอีก
     chatChecked = 2; await event(env, 'chatcheck', model.id, 'review').catch(() => {});
     await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' }); await steps.end(await begin('check'));
     return '[Automatic check] Before the user runs it, re-read the code you just wrote for real bugs only: undefined names, missing imports, wrong signatures, unclosed blocks, placeholders left in. If you find any, list them in one line each, then give the complete corrected code. If there are none, reply with exactly: ✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา';
