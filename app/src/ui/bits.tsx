@@ -113,13 +113,13 @@ export const LightField = memo(function LightField(p: FieldProps) { const on = u
 function LiveField({ w, h, dock, effort, wide = w, lit = true, quiet = NONE }: FieldProps) {
   const { c } = useTheme(), still = useStill(), [n, set] = useState(0), F = Field!, stops = useMemo(() => ints(c.ember), [c]), source = useMemo(() => [(w - wide) / 2 + 8, h - dock - 29, wide - 16, 58, 29], [w, h, wide, dock]);
   useEffect(() => { stirs.add(set); return () => { stirs.delete(set); }; }, []);
-  return <F pointerEvents="none" style={StyleSheet.absoluteFill} stops={stops} haze={parseInt(c.haze.slice(1), 16)} dark={c.dark} source={source} quiet={quiet} power={POWER[effort]} lit={lit} still={still} stir={n} ripple={0} />;
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}><F style={StyleSheet.absoluteFill} stops={stops} haze={parseInt(c.haze.slice(1), 16)} dark={c.dark} source={source} quiet={quiet} power={POWER[effort]} lit={lit} still={still} stir={n} ripple={0} /></View>;
 }
 /** ไฟรอบขอบช่องพิมพ์: ถ่านนิ่งข้างปุ่มส่งสว่างตามลิมิตที่เหลือ · AI ทำงาน = วิ่งรอบขอบ · w h = ขนาดช่องพิมพ์ */
 export const EdgeLight = memo(function EdgeLight({ w, h, effort, left, busy, flash = 0 }: { w: number; h: number; effort: Effort; left: number; busy: boolean; flash?: number }) {
   const { c } = useTheme(), still = useStill(), on = useShown(), stops = useMemo(() => ints(c.ember), [c]), layers = useMemo(() => Edge ? null : ember(w, h, c.ember), [w, h, c]), at = { position: 'absolute' as const, left: -12, top: -12 };
   if (!on) return null;
-  if (Edge) return <Edge pointerEvents="none" style={[at, { width: w + 24, height: h + 24 }]} stops={stops} dark={c.dark} power={POWER[effort]} left={left} busy={busy} still={still} flash={flash} />;
+  if (Edge) return <View pointerEvents="none" style={[at, { width: w + 24, height: h + 24 }]}><Edge style={StyleSheet.absoluteFill} stops={stops} dark={c.dark} power={POWER[effort]} left={left} busy={busy} still={still} flash={flash} /></View>;
   return <View pointerEvents="none" style={at}><Dots layers={layers!} w={w + 24} h={h + 24} /></View>;
 });
 function CalmField({ w, h, dock, effort, wide = w, lit = true }: FieldProps) {

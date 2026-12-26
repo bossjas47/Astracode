@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AppState, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { usePref } from '../usePref';
 import { Board, draw } from './board';
@@ -30,5 +30,6 @@ function Player({ art, w, h, cap = 1600, style }: Props) {
     const a = AppState.addEventListener('change', s => { on = s === 'active'; if (on) wake(); });
     return () => { a.remove(); clearTimeout(nap); if (raf) cancelAnimationFrame(raf); if (art.wake === wake) art.wake = undefined; };
   }, [art, still, slot, cap, w, h]);
-  return <Board slot={slot} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{ width: w, height: h }, style]} />;
+  // ตัววาดของเครื่องไม่รู้จัก pointerEvents บน Android (ExpoView): กล่องของ React Native กันนิ้วให้ ไม่งั้นภาพที่ล้นกรอบบังปุ่มข้าง ๆ
+  return <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={[{ width: w, height: h }, style]}><Board slot={slot} accessible={false} style={StyleSheet.absoluteFill} /></View>;
 }

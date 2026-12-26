@@ -23,7 +23,8 @@ ${grab(app, 'const L4 = ', '\n')}\n${grab(app, 'const thinkTopic = ', '\n')}\n${
 ${grab(app, 'function parseFollow', '\nconst followHTML')}\n${grab(app, 'const FOLD_MIN', '\n// แยกบล็อก')}\n${grab(app, "if (typeof globalThis.parseAsk", '\n}\n')}\n}\n${grab(app, 'function askOpt', '\nfunction askHTML')}
 ${grab(adv, 'const ADV = ', '\n/** แถบเหนือ').replaceAll('localStorage', 'store')}\nvar store = { getItem: k => me.store?.[k] ?? null, setItem() {} };\n${auto.replace('window.ACOMP =', 'var ACOMP =')}
 ${grab(app, 'const EFFORT_INFO', '\n// แผ่นเลือก')}\n${grab(app, 'function onStreamEvent', '\n}')}\n}\nconst IMG_SIZES = {};\n${grab(chat, 'function parseImg', '\n}')}\n}\n${steps.replace(/if \(typeof document[\s\S]*$/, '')}\n${grab(chat, 'const srcHost', 'const sourcesHTML')}
-globalThis.X = { hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO, advCan, advSkip, advPick, advMoney, advBody, parse: s => ACOMP.parse(s), acK, set: v => Object.assign(me, v) };`, box);
+${grab(chat, 'const laneUse', '\n')}
+globalThis.X = { hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO, laneUse, advCan, advSkip, advPick, advMoney, advBody, parse: s => ACOMP.parse(s), acK, set: v => Object.assign(me, v) };`, box);
   return (box as unknown as { X: Web }).X;
 };
 const T = web('th'), E = web('en'), same = (a: unknown, b: unknown, msg?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
@@ -91,7 +92,7 @@ test('ที่ปรึกษาและจุดย่อแชต: เลื
 test('สวิตช์ช่องพิเศษ: แถวที่เปิดได้จากสวิตช์ไม่ขึ้นซ้ำเป็นอีกรุ่น ยกเว้นตัวที่เลือกอยู่', () => {
   const M = (id: number, o: object = {}): Model => ({ id, name: 'M' + id, provider: 'openai', effort: 'openai', effort_levels: null, ...o }), l = [M(1, { fast_id: 2, lax_id: 3 }), M(2), M(3), M(4, { fast_id: 4 })];
   assert.deepEqual(unlaned(l, 'auto').map(m => m.id), [1, 4]); assert.deepEqual(unlaned(l, 2).map(m => m.id), [1, 2, 4]);
-  const x = M(9, { fast_id: 2, fast_x: 5.3 }); assert.deepEqual([laneUse(x, 'fast', true), laneUse(x, 'fast', false), laneUse(x, 'lax', false), laneUse({ ...x, wallet: true }, 'fast', false)], ['ใช้ลิมิตราว\u00a05.3\u00a0เท่า', '~5.3×\u00a0limit use', 'uses more of your limit', 'billed at its own price']);
+  const x = M(9, { fast_id: 2, fast_x: 5.3 }); for (const m of [x, { ...x, wallet: true }, M(9, { fast_id: 2 })]) for (const k of ['fast', 'lax'] as const) { assert.equal(laneUse(m, k, true), T.laneUse!(m, k)); assert.equal(laneUse(m, k, false), E.laneUse!(m, k)); } assert.deepEqual([laneUse(x, 'fast', true), laneUse(x, 'fast', false), laneUse(x, 'lax', false), laneUse({ ...x, wallet: true }, 'fast', false)], ['ใช้ลิมิตราว\u00a05.3\u00a0เท่า', '~5.3×\u00a0limit use', 'uses more of your limit', 'billed at its own price']);
 });
 test('สตรีมที่มีขั้นตอน: ข้อความและความคิดตรงกับเว็บทุกตัว', () => {
   const ev: StreamEvent[] = [{ step: { id: 1, k: 'search', q: 'x', g: 0, st: 'run', at: 0 } }, { mcp: { server: 'เว็บ', tool: 'ค้นเว็บ x', ok: true } }, { step: { id: 1, k: 'search', q: 'x', g: 0, st: 'ok', at: 0, ms: 5 } }, { t: 'ก่อน' }, { t: '\u2063\u2063' }, { step: { id: 2, k: 'think', g: 1, st: 'run', at: 9 } }, { th: 'คิด' }, { th: 'ต่อ' }, { step: { id: 2, k: 'think', q: 'คิดต่อ', g: 1, st: 'ok', at: 9, ms: 3 } }, { t: 'วน วน วน' }, { cut: 7 }, { t: 'จบ' }, { done: true, mid: 5 }];

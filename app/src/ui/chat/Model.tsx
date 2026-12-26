@@ -67,6 +67,7 @@ function Panel({ close, closing }: { close: () => void; closing: boolean }) {
 
 function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; wide: number; side: boolean; room: number; close: () => void; all: () => void; locked: () => void }) {
   useLang(); usePref('model'); usePref('effort'); usePref('lane'); useKyber();
+  const zoom = useWindowDimensions().fontScale; // ตัวอักษรใหญ่: แผงสูงกว่าจอได้ ต้องเลื่อนได้
   const { c } = useTheme(), still = useStill(), q = useQuality(), m = kyber.model(), key = makerKey(m.name), levels = effortsOf(m), effort = kyber.effort(), power = levels.length ? POWER[effort] : 0.62, notes = useMemo(() => list.map(x => x.note ?? '').filter(Boolean), [list]), words = useWords(notes);
   const kin = useMemo(() => list.filter(x => makerKey(x.name) === key && (!x.locked || x.id === m.id)), [list, key, m.id]);
   const slots = useMemo(() => { const a = [...new Set(list.filter(x => !x.locked).map(x => makerKey(x.name)))].slice(0, 6); if (!a.includes(key)) a[a.length > 5 ? 5 : a.length] = key; return a; }, [list, key]);
@@ -121,7 +122,7 @@ const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' 
     </View>
   );
   const body = <View style={side ? { flexDirection: 'row' } : null}>{picture}{rest}</View>;
-  return <View testID="model-panel">{(side ? room >= 300 + more : room >= 470 + more) ? body : <ScrollView style={{ maxHeight: room }} showsVerticalScrollIndicator={false}>{body}</ScrollView>}{top}</View>;
+  return <View testID="model-panel">{zoom <= 1.1 && (side ? room >= 300 + more : room >= 470 + more) ? body : <ScrollView style={{ maxHeight: room }} showsVerticalScrollIndicator={false}>{body}</ScrollView>}{top}</View>;
 }
 let laxOk = false; const LANE: Record<Lane, string> = { fast: 'Ultra fast', lax: 'Fewer refusals' };
 
