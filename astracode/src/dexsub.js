@@ -112,6 +112,6 @@ export async function startHelper(env, u, at, task, ref, idx, memo) {
   const d = await env.DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(at.dex_id, u.id).first(); if (!d?.active) return { error: 'this Dex is paused.' };
   if (await overBudget(env, d, at.job_id)) return { error: 'the budget of this Dex is used up. Finish with what you have.' };
   const live = at.task_id ? { task_id: at.task_id, user_id: u.id, dex_id: d.id } : null, x = { ...at, live }, t0 = Date.now();
-  const studio = await (memo.studio ||= subStudio(env, d, u, x)); await lanesStart(env, live, [{ task }], idx);
-  return { run: oneSub(env, d, u, { task }, x, studio, idx, ref).then(async r => { await book(env, d, u, x, t0, [r]); return r; }) };
+  const studio = await (memo.studio ||= subStudio(env, d, u, x)); await lanesStart(env, live, [{ task }], idx); memo.open = (memo.open || 0) + 1; await stage(env, live, 'split', null, 'think assemble');
+  return { run: oneSub(env, d, u, { task }, x, studio, idx, ref).then(async r => { await book(env, d, u, x, t0, [r]); if (!--memo.open) await stage(env, live, 'assemble', null, 'split'); return r; }) }; // แถบขั้นใน War Room: แบ่งงาน → รวมผล เมื่อผู้ช่วยกลับมาครบ
 }

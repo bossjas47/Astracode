@@ -24,13 +24,13 @@ export const ensureLive = env => schemaOnce(env, 'dexlive', SQL.join(';'), () =>
 // ---------- War Room ----------
 // ขั้นของงาน: think → split → assemble → check → done/failed · เก็บที่ idx -1 (tail = ข้อความล่าสุดของ Dex หลัก)
 export const STAGES = ['think', 'split', 'assemble', 'check', 'done', 'failed'];
-export async function stage(env, live, name, note = null) {
+export async function stage(env, live, name, note = null, from = null) { // from = เปลี่ยนเฉพาะเมื่อตอนนี้อยู่ขั้นใดในนี้
   if (!live?.task_id || !STAGES.includes(name)) return;
   await ensureLive(env);
   const now = Date.now();
   await env.DB.prepare(`INSERT INTO dex_lanes(task_id,idx,user_id,dex_id,task,status,tail,trace,started_at,updated_at) VALUES (?1,-1,?2,?3,?4,?5,?6,json_array(json_array(0,?5)),?7,?7)
-    ON CONFLICT(task_id,idx) DO UPDATE SET status=?5, task=COALESCE(?4,task), trace=json_insert(COALESCE(trace,'[]'),'$[#]',json_array(?7-started_at,?5)), updated_at=?7`)
-    .bind(live.task_id, live.user_id, live.dex_id, clip(note, 200) || null, name, null, now).run().catch(e => console.log('dex lane', e.message));
+    ON CONFLICT(task_id,idx) DO UPDATE SET status=?5, task=COALESCE(?4,task), trace=json_insert(COALESCE(trace,'[]'),'$[#]',json_array(?7-started_at,?5)), updated_at=?7 WHERE ?8 IS NULL OR instr(?8,status)>0`)
+    .bind(live.task_id, live.user_id, live.dex_id, clip(note, 200) || null, name, null, now, from).run().catch(e => console.log('dex lane', e.message));
 }
 // ทำขั้นเดิมใหม่: ล้างความคืบหน้าของรอบก่อน ไม่งั้น War Room ยังบอกว่าล้มจนกว่ารอบใหม่จะเริ่ม
 export async function clearLive(env, ids) { await ensureLive(env); await env.DB.prepare(`DELETE FROM dex_lanes WHERE task_id IN (${ids.map(Number)})`).run(); }
