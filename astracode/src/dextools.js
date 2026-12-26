@@ -10,7 +10,13 @@ export const STOCK = ['web_search', 'web_fetch', 'generate_image'];
 export const READ_KIT = ['see_page', 'check_package', 'find_fix', 'version_docs', 'match_picture', 'check_security'];
 /** ผู้ใช้ต้องเปิดเอง: use_page กดปุ่มและส่งฟอร์มจริงได้ · ask_advisor เสียเงินทุกคำถาม */
 export const OPT_IN = ['use_page', 'ask_advisor'];
-export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...OPT_IN], READS = new Set(['web_search', 'web_fetch', ...READ_KIT]);
+/** ความจำของบัญชีและแชตเก่า: มากับสวิตช์ Memory ของ Dex ไม่มีในรายการติ๊ก */
+export const MEM_KIT = ['search_chats', 'save_memory'];
+/** มาเองตามงาน ไม่ต้องติ๊ก: try_page = use_page เฉพาะหน้าที่ Dex เพิ่งเขียน (มากับสิทธิ์ดูหน้าเว็บ) · run_steps = เรียกเครื่องมืออ่านหลายตัวในโปรแกรมเดียว · start_helper = ผู้ช่วยทำงานข้าง ๆ (มากับจำนวนผู้ช่วยใน Studio) */
+export const AUTO_KIT = ['try_page', 'run_steps', 'start_helper'];
+export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_IN], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats']);
+/** ขั้นที่ทำให้ Dex ได้อ่านข้อความของคนนอก (ชนิดใน steps.js) */
+export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think'].includes(s.k));
 /** รุ่นของรายการเครื่องมือใน extra_json: 2 = ผู้ใช้เห็นครบทุกตัวแล้วตอนบันทึก รายการจึงเป็นคำตอบสุดท้าย · ไม่มี = บันทึกก่อนมีเครื่องมือใหม่ */
 export const TOOLSET = 2;
 const parse = s => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } }, uniq = a => [...new Set(a)];
@@ -19,8 +25,10 @@ const parse = s => { try { return JSON.parse(s || '{}') || {}; } catch { return 
 export const toolsOf = c => { const l = c.tools || []; return (c.toolset || 0) >= TOOLSET || !l.includes('web_fetch') ? l : uniq([...l, ...READ_KIT]); };
 /** กฎของเครื่องมือในตัว: ผู้ใช้เอาออกใน Studio แล้ว = เรียกไม่ได้ · extra = dexes.extra_json (ยังไม่เคยบันทึก = ชุดเริ่มต้น) */
 export function toolOff(extra, name) {
-  if (!TOOL_NAMES.includes(name)) return false;
   const c = typeof extra === 'string' ? parse(extra) : extra || {};
+  if (MEM_KIT.includes(name)) return !!Object.keys(c).length && !c.memoryEnabled; // ยังไม่เคยตั้งใน Studio = เปิด (dexcreative.js configOf)
+  if (name === 'try_page') name = 'see_page';
+  if (!TOOL_NAMES.includes(name)) return false;
   if (!c.tools) return OPT_IN.includes(name);
   const l = toolsOf(c); return !l.includes(name) && !(name === 'web_search' && l.includes('search'));
 }
@@ -29,16 +37,32 @@ export function toolOff(extra, name) {
 export const PAGE = /https?:\/\/|\b(?:web ?(?:sites?|pages?|apps?)|landing(?: page)?|home ?page|html|css|page|site|storefront|dashboard|ui|layout)\b|เว็บ|แลนดิ้ง|หน้าร้าน|แดชบอร์ด|เลย์เอาต์/i;
 export const CODE = /\b(?:code|coding|bugs?|debug|errors?|exception|stack ?trace|compile|npm|pnpm|yarn|pip|pypi|packages?|dependenc(?:y|ies)|librar(?:y|ies)|frameworks?|sdk|scripts?|functions?|repo(?:sitory|s)?|pull requests?|typescript|javascript|python|react|vue|svelte|next\.?js|node(?:\.?js)?|sql|programs?)\b|โค้ด|โค๊ด|บั๊ก|แพ็กเกจ|ไลบรารี|สคริปต์|โปรแกรม|ฟังก์ชัน/i;
 const SAFE = /\b(?:secur\w*|vulnerab\w*|log ?in|sign ?(?:in|up)|passwords?|payments?|checkout|uploads?|database|forms?)\b|ความปลอดภัย|ช่องโหว่|ล็อกอิน|รหัสผ่าน|จ่ายเงิน|ชำระเงิน|อัปโหลด|ฐานข้อมูล|ฟอร์ม/i;
-export const PIC_URL = /https?:\/\/\S+\.(?:png|jpe?g|webp|gif)\b/i; const NO_KIT = ['lead', 'writer', 'translator', 'character'];
+export const PIC_URL = /https?:\/\/\S+\.(?:png|jpe?g|webp|gif)\b/i;
+/** งานที่ต้องดูหลายที่หรือไล่หลายรายการ */
+export const MANY = /\b(?:compare|comparison|versus|vs|each|every|several|many|various|survey|list of|top \d+|all (?:the|of|my|our|these|those)|(?:\d{1,3}|three|four|five|six|seven|eight|nine|ten|twelve|twenty) (?:\w+ )?(?:shops?|stores?|sites?|pages?|links?|urls?|sources?|products?|packages?|companies|brands?|cities|places|papers?|articles?|repos?|items?|models?|plans?|options?))\b|เปรียบเทียบ|เทียบ|รวบรวม|สำรวจ|แต่ละ|หลาย|ทุก(?!วัน|ครั้ง|คน|เช้า|เย็น|สัปดาห์|เดือน|ชั่วโมง)|ทั้งหมด|(?:\d+|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ)\s*(?:ร้าน|เว็บ|ลิงก์|เจ้า|แห่ง|ยี่ห้อ|แบรนด์|บริษัท|แหล่ง|รายการ|อันดับ|แพ็กเกจ|รุ่น|หน้า|บทความ|เมือง|จังหวัด)/i;
+/** สั่งให้ทำหรือแก้ของ (ไม่ใช่แค่ดู): หน้าที่เขียนเสร็จจึงมีให้ลองกด */
+const MAKES = /\b(?:make|build|create|write|design|redesign|develop|code|fix|repair|change|add|update|improve|turn)\b|ทำ|สร้าง|แก้|ออกแบบ|เขียน|เพิ่ม|ปรับ|เปลี่ยน/i;
+// หน้าที่ที่มีวิธีทำงานของตัวเองได้เฉพาะที่เข้ากับหน้าที่นั้น: หัวหน้าทีมวางแผนอย่างเดียว · นักเขียนกับนักแปลส่งตัวข้อความเป็นผลงาน · ตัวละครพูดอย่างเดียว (เรื่องแต่งต้องไม่ไปอยู่ในความจำของบัญชี)
+const ROLE_KIT = { lead: ['see_page', ...MEM_KIT, 'ask_advisor'], writer: ['search_chats', 'ask_advisor'], translator: ['search_chats', 'ask_advisor'], character: [] };
 /** เครื่องมือชุดใหม่ที่เข้ากับงาน · ดูจากหน้าที่ของ Dex เป้าหมาย คำสั่ง และไฟล์ที่ส่งต่อมา ซึ่งไม่เปลี่ยนระหว่างงาน (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) */
-export function fitTools(names, d, { text = '', files = [], pictures = 0 } = {}) {
-  if (NO_KIT.includes(d.role)) return [];
-  const say = [d.goal, d.custom, text].filter(Boolean).join('\n'), html = files.some(n => /\.html?$/i.test(n)), web = html || ['site', 'design'].includes(d.role) || d.kind === 'url' || PAGE.test(say), code = files.length > 0 || d.role === 'repo' || d.kind === 'github' || CODE.test(say);
-  const fit = { see_page: web, use_page: web, match_picture: web && (pictures > 0 || PIC_URL.test(text)), check_package: code, find_fix: code, version_docs: code, check_security: code || (web && SAFE.test(say)), ask_advisor: true };
-  return KIT.filter(n => names.includes(n) && fit[n]); // ลำดับเดียวกันเสมอ
+export function fitTools(names, d, { text = '', files = [], pictures = 0, own = false, out = false, helpers = 0 } = {}) {
+  const say = [d.goal, d.custom, text].filter(Boolean).join('\n'), html = files.some(n => /\.html?$/i.test(n)), web = html || ['site', 'design'].includes(d.role) || d.kind === 'url' || PAGE.test(say), code = files.length > 0 || d.role === 'repo' || d.kind === 'github' || CODE.test(say), many = MANY.test(text);
+  // own = ผู้ใช้เป็นคนสั่งงานนี้เอง · out = คำสั่งมาพร้อมข้อความที่อ่านจากที่อื่นแล้ว: แชตเก่าเปิดไม่ได้ ข้อความแปลกปลอมจึงสั่งให้เอาเรื่องของผู้ใช้ออกไปไม่ได้ (dexrules.js กับ ai.js ตรวจซ้ำ)
+  const fit = { see_page: d.role === 'lead' ? /https?:\/\//.test(text) : web, use_page: web, match_picture: web && (pictures > 0 || PIC_URL.test(text)), check_package: code, find_fix: code, version_docs: code, check_security: code || (web && SAFE.test(say)), ask_advisor: true,
+    search_chats: own && !out, save_memory: own, try_page: web && MAKES.test(text) && !names.includes('use_page'), run_steps: many, start_helper: helpers > 0 && (many || d.role === 'research') };
+  const may = ROLE_KIT[d.role]; return KIT.filter(n => names.includes(n) && fit[n] && (!may || may.includes(n))); // ลำดับเดียวกันเสมอ
 }
+// ประโยคสั้นที่โมเดลพูดก่อนเรียกเครื่องมือ ("เดี๋ยวเปิดหน้านี้ดู") ไม่ใช่เนื้อหาของรายงาน: เอาออกเมื่อคำตอบสุดท้ายเขียนเสร็จ · มีโค้ด หัวข้อ รายการ หรือตาราง = เนื้อหา ไม่แตะ
+export const isAside = part => { const t = String(part || '').trim(); return !!t && t.length <= 400 && !/```|^\s*(?:#|[-*+|>]\s|\d+[.)]\s)|\n\s*\n[\s\S]*\n\s*\n/m.test(t); };
+export const dropAsides = (out, list) => list.reduceRight((t, [at, part]) => t.slice(at, at + part.length) === part ? t.slice(0, at) + t.slice(at + part.length).replace(/^\s+/, '') : t, out);
+/** ผู้ช่วยทำงานข้าง ๆ (dexsub.js startHelper) */
+export const helperDef = n => ({ type: 'function', function: { name: 'start_helper', description: `Start a helper that researches one part of this task on the side, with your model, while you go on with another part. It starts at once; its result arrives in a later message. Use it when two or more parts can be looked up independently: start all helpers in the same turn, then do one part yourself. A helper sees only the task you write, can search and read, and cannot change or send anything. Up to ${n} per task; not for a small question.`, parameters: { type: 'object', properties: { task: { type: 'string', description: 'One concrete part, with every fact, name and link it needs and what to bring back' } }, required: ['task'] } } });
+/** รอบนี้เข้ากับเครื่องมือไหน: อ่านจากข้อมูลที่ dex.js ส่งให้โมเดล (ใช้ทั้ง Dex เดิมและ Dex ที่ตั้งใน Studio)
+ *  ผลของขั้นก่อน ผลของตัวเฝ้า การ์ด และผลของผู้ช่วย = ข้อความที่อ่านมาจากที่อื่นแล้ว */
+export const runFit = x => ({ text: [x.text ?? x.sample, x.item?.title, x.job?.ask].filter(Boolean).join('\n'), files: x.fileNames, pictures: x.pictures?.length, own: !!x.own, helpers: x.helpers || 0,
+  out: !!(x.out || x.evidence || x.item || x.assembled || x.prior?.length || x.subs?.length) });
 /** บอกวิธีใช้ร่วมกันกับหน้าที่ Dex เขียนในคำตอบ · นิยามของแต่ละตัวบอกรายละเอียดแล้ว */
-export const kitNote = names => names.some(n => ['use_page', 'match_picture', 'check_security'].includes(n)) ? '\nTo check your own work before you finish, write the complete file in a fenced block (```html file=index.html) first, then call the checking tools: they read the files you wrote in this reply. If something is wrong, write the corrected file once more in full.' : '';
+export const kitNote = names => names.some(n => ['use_page', 'try_page', 'match_picture', 'check_security'].includes(n)) ? '\nTo check your own work before you finish, write the complete file in a fenced block (```html file=index.html) first, then call the checking tools: they read the files you wrote in this reply. If something is wrong, write the corrected file once more in full.' : '';
 
 /** ไฟล์ที่เขียนไว้ในข้อความ (บล็อกโค้ดที่มีชื่อไฟล์ หรือหน้า HTML ทั้งหน้า) ฉบับหลังแทนฉบับก่อน → Map path → ข้อความ */
 export function filesIn(text, base = []) {

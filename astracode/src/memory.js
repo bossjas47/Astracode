@@ -6,7 +6,7 @@ import { getSetting } from './billing.js';
 import { stripMarkers } from './codetools.js';
 
 export const MEM_MAX = 100, MEM_LEN = 300, MEM_DAY = 10; // จำได้กี่เรื่อง · ตัวอักษรต่อเรื่อง · AI จำเองได้วันละกี่เรื่อง
-const MEM_SYS = 4000, KINDS = new Set(['you', 'like', 'work']), BY_AI = new Set(['chat', 'code', 'cloud']); // ตัวอักษรที่ส่งไปกับทุกข้อความ (เกินนี้ส่งบางส่วน ที่เหลือ AI ค้นได้)
+const MEM_SYS = 4000, KINDS = new Set(['you', 'like', 'work']), BY_AI = new Set(['chat', 'code', 'cloud', 'dex']); // ตัวอักษรที่ส่งไปกับทุกข้อความ (เกินนี้ส่งบางส่วน ที่เหลือ AI ค้นได้)
 // auto = AI จำเอง (ค่าเริ่มต้น) · ask = เสนอให้ผู้ใช้กดก่อน · off = ไม่จำ ไม่ใช้ และไม่ค้นแชตเก่า
 export const memMode = u => u.auto_memory === 0 ? 'ask' : u.auto_memory < 0 ? 'off' : 'auto';
 export const MODES = { auto: 1, ask: 0, off: -1 };
@@ -77,20 +77,22 @@ export function memoryText(rows, { uncen = false, ids = true, from = Infinity, s
     : `\n\nWhat you know about this user from earlier chats${ids ? ' (the number is for save_memory)' : ''}. Use it when it changes the answer, without reciting it or saying that you remember; what the user says now wins over it:\n${list.map(x => (num(x) || '- ') + x.text + (x.kind === 'work' ? ` (${month(touched(x))})` : '')).join('\n')}${more ? `\n(${more} more saved facts are not listed here${ids ? '; search_chats finds them' : ''}.)` : ''}`;
   return { sys, tail: late.length ? `(Remembered about the user since this chat began: ${late.map(x => num(x) + x.text).join(' · ')})` : '' };
 }
-/** บรรทัดละเรื่อง สำหรับงานที่ไม่มีเลขอ้างอิง (Kyber Cloud, OpenDex) */
-export const memoryLines = (rows, max = 4000) => fit(rows, max).map(x => '- ' + x.text).join('\n');
-export async function memoryFor(env, uid, max) {
+/** บรรทัดละเรื่อง สำหรับงานที่ไม่ผ่าน systemFor (Kyber Cloud, OpenDex) */
+export const memoryLines = (rows, max = 4000, ids = false) => fit(rows, max).map(x => (ids ? `[${x.id}] ` : '- ') + x.text).join('\n');
+export async function memoryFor(env, uid, max, ids = false) { // ids = ใส่เลขของแต่ละเรื่อง ให้ save_memory แก้เรื่องเดิมได้
   const u = await env.DB.prepare('SELECT auto_memory FROM users WHERE id=?').bind(uid).first(); if (!u || memMode(u) === 'off') return '';
-  return memoryLines(await factRows(env, uid), max);
+  return memoryLines(await factRows(env, uid), max, ids);
 }
 
 // ---------- เครื่องมือ save_memory ----------
+// note = เรื่องเดียวกับ emit ในรูปข้อมูล: OpenDex ไม่มีคำตอบให้แปะโน้ต จึงทำเป็นบรรทัดหรือการ์ดของงานเอง (dex.js)
 export async function saveTool(env, u, cid, a, { src = 'chat', outside = false } = {}) {
   const mode = memMode(u), text = cleanFact(a.text), label = 'ความจำ', rep = +a.replaces > 0 ? +a.replaces : 0;
   if (mode === 'off') return { result: 'Error: the user turned memory off. Do not offer to remember things.', ok: false, label };
   if (!text && !rep) return { result: 'Error: text is empty.', ok: false, label };
+  if (!text && src === 'dex') return { result: 'Error: a Dex cannot delete facts. Say in your report that the user can delete it under Memory.', ok: false, label }; // ไม่มีใครเฝ้าอยู่กดเอากลับ
   if (text && secretIn(text)) return { result: 'Error: not saved. Passwords, keys, card and ID numbers are never kept in memory; tell the user so if they asked for it.', ok: false, label };
-  const offer = why => ({ result: `${why} The user sees a button to save it; it is not saved until they tap it.`, emit: `\n\n\`\`\`remember${rep ? ' ' + rep : ''}\n${text}\n\`\`\`\n`, ok: true, label: 'เสนอให้จำ' });
+  const offer = why => ({ result: `${why} The user sees a button to save it; it is not saved until they tap it.`, note: { ask: text, replaces: rep, kind: a.kind }, emit: `\n\n\`\`\`remember${rep ? ' ' + rep : ''}\n${text}\n\`\`\`\n`, ok: true, label: 'เสนอให้จำ' });
   if (text && mode === 'ask') return offer('Suggested.');
   if (text && sensitiveIn(text)) return offer('This is a personal matter, so it is only suggested.');
   if (text && (outside || linkIn(text))) return offer('This answer read outside content or the fact holds a link, so it is only suggested.');
@@ -101,7 +103,7 @@ export async function saveTool(env, u, cid, a, { src = 'chat', outside = false }
   if (r.full) return { result: `Error: memory is full (${MEM_MAX} facts). Pass the number of an outdated fact in replaces, or tell the user they can clear some under Memory.`, ok: false, label };
   if (r.busy) return offer(`The daily limit for saving by yourself (${MEM_DAY}) is reached, so it is only suggested.`);
   if (r.forgot) return { result: `Forgotten: fact ${r.id} is deleted. Do not repeat what it said.`, emit: `\n\n[[memdel:${r.id}]]\n`, send: { forgot: { id: r.id, text: r.forgot, kind: r.kind } }, ok: true, label: 'ลืมเรื่องนี้แล้ว' }; // ข้อความที่ลบไม่ถูกเก็บในแชต: ส่งให้หน้าที่เปิดอยู่ไว้กดเอากลับเท่านั้น
-  return { result: r.was ? `Updated fact ${r.id}. The user can undo it from the note under your answer.` : `Saved to memory as fact ${r.id}. The user can undo it from the note under your answer.`, emit: `\n\n[[mem:${r.id}|${r.text}]]\n`, ok: true, label: r.was ? 'แก้ความจำ' : 'บันทึกความจำ' };
+  return { result: r.was ? `Updated fact ${r.id}. The user can undo it from the note under your answer.` : `Saved to memory as fact ${r.id}. The user can undo it from the note under your answer.`, note: { id: r.id, text: r.text }, emit: `\n\n[[mem:${r.id}|${r.text}]]\n`, ok: true, label: r.was ? 'แก้ความจำ' : 'บันทึกความจำ' };
 }
 
 // ---------- ค้นแชตเก่า ----------

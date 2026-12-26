@@ -35,13 +35,13 @@ export async function stage(env, live, name, note = null) {
 // ทำขั้นเดิมใหม่: ล้างความคืบหน้าของรอบก่อน ไม่งั้น War Room ยังบอกว่าล้มจนกว่ารอบใหม่จะเริ่ม
 export async function clearLive(env, ids) { await ensureLive(env); await env.DB.prepare(`DELETE FROM dex_lanes WHERE task_id IN (${ids.map(Number)})`).run(); }
 // เลนของผู้ช่วยแต่ละตัว: สร้างพร้อมกันตอนแตกงาน (ล้างของรอบก่อนในงานเดียวกัน)
-export async function lanesStart(env, live, parts) {
+export async function lanesStart(env, live, parts, from = 0) { // from = เลนแรก (ผู้ช่วยที่เปิดด้วย start_helper ก่อนหน้านี้ในงานเดียวกันยังอยู่)
   if (!live?.task_id) return;
   await ensureLive(env);
   const now = Date.now(), DB = env.DB;
-  await DB.batch([DB.prepare('DELETE FROM dex_lanes WHERE task_id=? AND (idx>=0 OR idx<-2)').bind(live.task_id),
+  await DB.batch([DB.prepare('DELETE FROM dex_lanes WHERE task_id=? AND (idx>=? OR idx<?)').bind(live.task_id, from, -2 - from),
     ...parts.map((p, i) => DB.prepare("INSERT INTO dex_lanes(task_id,idx,user_id,dex_id,task,slot,file,status,trace,started_at,updated_at) VALUES (?,?,?,?,?,?,?,'working','[]',?,?)")
-      .bind(live.task_id, i, live.user_id, live.dex_id, clip(p.task, 300), p.slot || null, p.file || null, now, now))]).catch(e => console.log('dex lanes', e.message));
+      .bind(live.task_id, from + i, live.user_id, live.dex_id, clip(p.task, 300), p.slot || null, p.file || null, now, now))]).catch(e => console.log('dex lanes', e.message));
 }
 // ตัวเขียนความคืบหน้าแบบหน่วง: เขียน D1 ไม่ถี่กว่า TICK_MS ต่อเลน · trace = [มิลลิวินาทีจากเริ่ม, จำนวนตัวอักษร] (ใช้เล่นซ้ำใน Replay)
 export function ticker(env, live, idx) {

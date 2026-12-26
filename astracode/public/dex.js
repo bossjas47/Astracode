@@ -139,6 +139,8 @@ article{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;margin-bo
 .by{font-size:14px;margin:2px 0 5px}
 .by small{margin-left:6px}
 .dfiles{font-size:13px;margin:8px 0 0}
+.memline{margin:8px 0 0;font-size:13px}
+.memline small{overflow-wrap:anywhere}
 .dfiles button{margin-left:5px;padding:3px 8px;font-size:12px;border:1px solid currentColor;border-radius:9px}
 .dfiles a{text-decoration:underline;text-underline-offset:3px}
 .headline{font-size:26px;margin:6px 0}
@@ -411,6 +413,7 @@ dialog:has(#room){width:min(1120px,96vw)}
 .lane pre:empty,.lanes:empty{display:none}
 .result:not(:empty){margin:0 0 16px;padding:12px 14px;background:var(--wash);border-radius:12px}
 .result .runActions{margin:0}
+.result{flex-wrap:wrap}.result>b{flex:1 0 max-content;max-width:100%}
 .result .why{flex-basis:100%;margin:0}
 .away{margin:8px 0 0}
 .overview>.row{margin-top:8px;align-items:baseline}
@@ -893,7 +896,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const moodOf = d => capped(d) || !d.active ? 'sleep' : busyDex(d) ? workMood(d) : waitingFor(d.id) || d.status === 'Waiting for you' ? 'ask' : d.status === 'Run failed' ? 'fail' : justDone(d.id) ? 'done' : 'idle';
   const workMood = d => isWriter(d) && cur === d.id && !live.chars ? 'think' : 'work'; // งานเขียนรู้ว่ากำลังคิดหรือกำลังเขียน (ข้อความสด)
   const track = (v, c, color = 'var(--accent)') => `<div class="track"><i style="width:${c > 0 ? Math.min(100, v / c * 100) : 0}%;--tone:${color}"></i></div>`;
-  const waitingFor = id => D.approvals.some(a => a.dex_id === id) || D.jobs.some(j => j.lead_id === id && (j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')));
+  const waitingFor = id => D.approvals.some(a => a.dex_id === id && !a.remember) || D.jobs.some(j => j.lead_id === id && (j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap')));
 
   // คำไทยของหน้า OpenDex (เดิมเป็นอังกฤษล้วน): แปลเฉพาะข้อความที่ตรงทั้งคำ ไม่แตะข้อความของผู้ใช้ รายงาน และโค้ด · แปลก่อนหน้าจอวาด จึงไม่กะพริบ
   function speakThai(r) {
@@ -1275,6 +1278,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
+    if (a.remember) return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('spark')} ${L4('ความจำ', 'Memory')}</div><h3>${L4('ให้ Kyber จำเรื่องนี้ไหม', 'Should Kyber remember this?')}</h3><p data-notr>${esc(a.body || '')}</p><div class="actions">${btn('approve:' + a.id, 'check', L4('จำไว้', 'Remember'), 'primary') + btn('discard:' + a.id, '', L4('ไม่ต้อง', 'No'), 'small')}</div></div>`;
     if (a.publish) return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('web')} Ready to publish</div><h3>${esc(a.title)}</h3><p>${esc((a.body || '').replace(/\s*Preview: \S+/, ''))}</p><div class="actions">${a.preview ? `<a class="pill row" href="${esc(a.preview)}" target="_blank" rel="noopener">${icon('open')} Open preview</a>` : ''}${btn('approve:' + a.id, 'check', 'Publish', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Not now', 'small')}</div></div>`;
     const args = a.run_id ? (a.args?.project ? 'Project: ' + esc(a.args.project) : 'In the folder you chose in the desktop app') : Object.entries(a.args || {}).slice(0, 6).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('<br>');
     return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('lock')} Approval needed</div><h3>${esc(a.title)}</h3><p>${esc(a.body || '')}</p>${args ? `<div class="diff">${a.run_id ? icon(a.place === 'cloud' ? 'bolt' : 'computer') + ' ' : esc(a.server || '') + ' · '}${esc(a.tool || '')}<br>${args}</div>` : ''}<div class="actions">${btn('approve:' + a.id, 'check', 'Approve', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Discard', 'small')}</div></div>`;
@@ -1328,6 +1332,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
           : (j.status !== 'done' ? '<p class="small">Stopped.</p>' : n ? `<p>${L4(`จบแล้ว แต่ไม่สำเร็จ ${n} ขั้น`, `Finished, but ${n} step${n > 1 ? 's' : ''} did not work.`)}${why ? `<br><small>${text(reason(why.report))}</small>` : ''}</p>` : '<p class="good">Finished.</p>') + (n && again ? `<div class="actions">${again}</div>` : '');
     return `<section class="card plan"><div class="row kicker">${icon('spark')} ${j.lead_id ? 'Lead’s plan' : 'Team job'}</div><h3>${esc(j.title)}</h3>${rows}<footer><div class="row"><b class="grow">${j.status === 'planned' ? 'Total estimate' : 'Spent'}</b><b>${money(j.status === 'planned' ? j.est : j.spent)}</b></div><small>Stops at ${money(j.cap)} for this job</small>${foot}</footer></section>`;
   }
+  // เรื่องที่ Dex จำไว้จากงานนี้ (src/memory.js): เอาออกได้ตรงนี้ · forgot = กดไปแล้วในหน้านี้
+  const forgot = new Set(), memLines = list => (Array.isArray(list) ? list : []).map(n => { const off = forgot.has(n.id); return `<div class="row memline"><small class="grow">${off ? L4('เอาออกแล้ว', 'Removed') : L4('จำไว้แล้ว', 'Remembered')} · <span data-notr>${esc(n.text)}</span></small>${off ? '' : `<button type="button" class="pill" data-act="memundo:${+n.id}" data-text="${esc(n.text)}">${L4('เอาออก', 'Undo')}</button>`}</div>`; }).join('');
   function msg(m) {
     const by = m.who;
     if (!by && m.kind === 'handoff') return '';
@@ -1345,7 +1351,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
     const left = Array.isArray(x.files) ? x.files.filter(f => f !== x.work?.name) : []; // ตัวฉบับเปิดจากการ์ดแล้ว ไม่ซ้ำในบรรทัดไฟล์
-    return post(by, m.at, (x.work && x.task_id ? workCard(+x.task_id, x.work, m.body) : m.kind === 'report' ? prose(m.body) : text(m.body)) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && left.length ? `<p class="dfiles">Files: ${left.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions({ ...(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, dex_id: by, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }), steps: Date.now() - m.at < 14 * 864e5 ? +x.steps || 0 : 0 }) : ''));
+    return post(by, m.at, (x.work && x.task_id ? workCard(+x.task_id, x.work, m.body) : m.kind === 'report' ? prose(m.body) : text(m.body)) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && left.length ? `<p class="dfiles">Files: ${left.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions({ ...(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, dex_id: by, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }), steps: Date.now() - m.at < 14 * 864e5 ? +x.steps || 0 : 0 }) : '') + memLines(x.mem));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -1624,14 +1630,14 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
 
   // ---------- Inbox · ใช้คำขอเดิมที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ----------
   let pending = null;
-  const decisions = (id, ask = true) => btn((ask ? 'accept:' : 'handle:') + id, 'check', ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', ask ? 'Discard' : 'Dismiss', 'pill');
+  const decisions = (id, ask = true, mem = false) => btn((ask ? 'accept:' : 'handle:') + id, 'check', mem ? L4('จำไว้', 'Remember') : ask ? 'Approve' : 'Start task', 'primary') + btn((ask ? 'reject:' : 'ignore:') + id, '', mem ? L4('ไม่ต้อง', 'No') : ask ? 'Discard' : 'Dismiss', 'pill');
   function inbox() { // V1: แผนที่รอให้กดเริ่มนับเป็นเรื่องที่รอคุณด้วย (หน้าเดิมบอกว่าไม่มีอะไรรอ ทั้งที่ Lead ขึ้นว่ารอคุณ)
     const plans = UI1 ? plansDue().map(planCard).join('') : '';
     return `<div class="row"><h1 class="grow">${L4('เรื่องที่รอคุณ', 'Inbox')}</h1>${btn('notifications', 'clock', 'Notifications', 'pill')}</div>` +
       (!pending ? (loading ? skel : '<p>Could not load the inbox.</p>') : !pending.needs ? plans || (UI1 ? `<section class="calm"><canvas id="face" aria-hidden="true"></canvas><h2>${L4('ไม่มีเรื่องรออนุมัติ', 'Nothing needs you')}</h2><p>${L4('เมื่อ Dex ต้องให้คุณตัดสินใจ เช่น ส่งอีเมลหรือรวมโค้ด เรื่องจะมาอยู่ที่นี่', 'When a Dex needs your decision, such as sending an email or merging code, it shows up here.')}</p></section>` : '<p>No approvals waiting.</p>') :
         `<p>${pending.needs} awaiting approval</p>` + (pending.items || []).map(i => `<div class="card inboxCard">
           <button class="wide" data-act="inspect:${i.id}">${mark(i.dex_id)}<span class="grow"><small>${esc(i.dex_name)} · ${when(i.created_at)}</small><b>${esc(i.title)}</b></span>${icon('open')}</button>
-          <p>${text(i.body)}</p><div class="actions">${decisions(i.id)}</div></div>`).join('') + plans);
+          <p>${text(i.body)}</p><div class="actions">${decisions(i.id, true, i.remember)}</div></div>`).join('') + plans);
   }
   function clearItem() {
     if (!qs().has('item')) return;
@@ -1644,11 +1650,11 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const el = $w('#inspect');
     try {
       const i = await api('/dex/inbox/' + id);
-      const effect = i.publish ? 'Publish the preview to ' + i.args.site : i.ask ? [i.server,i.tool].filter(Boolean).join(' · ') : i.next || 'Ask this Dex to handle the finding';
+      const effect = i.remember ? L4('Kyber จำเรื่องนี้ไว้ใช้ในแชต Code และ OpenDex', 'Kyber keeps this and uses it in Chat, Code and OpenDex') : i.publish ? 'Publish the preview to ' + i.args.site : i.ask ? [i.server,i.tool].filter(Boolean).join(' · ') : i.next || 'Ask this Dex to handle the finding';
       const args = i.args && !i.publish ? Object.entries(i.args).map(([k,v]) => `<div>${esc(k)} · ${text(typeof v === 'string' ? v : JSON.stringify(v))}</div>`).join('') : '';
       el.innerHTML = `<div class="row">${mark(i.dex_id)}<b>${name(i.dex_id)}</b></div><h3>${esc(i.title)}</h3><p>${text(i.body)}</p>
         <div class="diff"><b>${i.ask ? 'On approval' : 'Next step · uses your plan'}</b><br>${text(effect || i.next || i.title)}${args}</div>
-        <div class="actions">${decisions(id, i.ask)}${btn('inthread:' + i.thread, 'chat', 'Open in thread', 'wide')}</div>`;
+        <div class="actions">${decisions(id, i.ask, i.remember)}${btn('inthread:' + i.thread, 'chat', 'Open in thread', 'wide')}</div>`;
     } catch (x) { el.textContent = x.message; clearItem(); }
   }
   async function resolveCard(b, id, action) {
@@ -1957,7 +1963,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       check_package: [L4('เช็กแพ็กเกจ', 'Check packages'), L4('ดูว่ามีจริง ยังดูแลอยู่ และไม่มีช่องโหว่', 'Checks that packages exist, are kept up and are safe')], check_security: [L4('ตรวจความปลอดภัย', 'Security check'), L4('หาคีย์ที่หลุดและจุดเสี่ยงในโค้ดที่เขียน', 'Looks for leaked keys and weak spots in its code')] }],
     [L4('รูปภาพ', 'Pictures'), { generate_image: [L4('สร้างรูป', 'Make images'), L4('สร้างรูปด้วยโมเดลรูปของคุณ', 'Creates images with your image model')], match_picture: [L4('เทียบกับรูปต้นแบบ', 'Match a picture'), L4('เทียบหน้าเว็บที่ทำกับรูปที่คุณแนบ', 'Compares its page with the picture you attach')] }],
     [L4('ตัวช่วยที่มีค่าใช้จ่าย', 'Extra help, costs more'), { ask_advisor: [L4('ถามโมเดลที่เก่งกว่า', 'Ask a stronger model'), L4('ถามเฉพาะจุดยาก ไม่เกิน 3 ครั้งต่องาน คิดเงินเท่ากับใช้โมเดลนั้นเอง ใช้กับ Dex ที่ใช้โมเดล Uncen ไม่ได้', 'Asks about hard points, up to 3 times a job. Each question is charged like using that model. Not for a Dex on an Uncen model')] }],
-  ], TOOLS = Object.assign({}, ...TOOL_SETS.map(x => x[1])), toolName = k => TOOLS[k]?.[0] || k;
+  ], TOOLS = Object.assign({}, ...TOOL_SETS.map(x => x[1])), toolName = k => TOOLS[k]?.[0] || AUTO_TOOLS[k] || k;
+  const AUTO_TOOLS = { save_memory: L4('จำเรื่องของคุณ', 'Remember facts about you'), search_chats: L4('ค้นแชตเก่า', 'Search earlier chats'), try_page: L4('ลองกดหน้าที่ตัวเองทำ', 'Try out its own page'), run_steps: L4('ค้นหลายอย่างในครั้งเดียว', 'Many look-ups at once'), start_helper: L4('เรียกผู้ช่วย', 'Start a helper') }; // มาเองตามงานและสวิตช์อื่น ไม่มีติ๊กของตัวเอง (AUTO_KIT และ MEM_KIT ใน src/dextools.js) แต่ตั้งกฎห้ามได้
   const toolTicks = (c, list) => list.map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('');
   const EVENT_NAME = { 'task.done': 'Task finished', 'task.failed': 'Task failed', 'job.planned': 'Job planned', 'job.done': 'Job finished', 'job.stopped': 'Job stopped', 'card.created': 'Card created', 'card.decided': 'Card decided', 'watch.changed': 'Watched page changed' };
   const FIELD_MSG = { custom: 'Custom instructions can be up to 8,000 characters.', personality: 'Personality can be up to 500 characters.', tone: 'Tone can be up to 80 characters.', language: 'Use a language code such as en or th, or auto.', effort: 'This model does not support that effort level. Pick another level or Default.', temperature: 'Temperature must be between 0 and 1.', subagents: 'Sub-agents must be between 0 and 4.', subEffort: 'This model does not support that helper effort. Pick another level or Same as Dex.', baseRev: 'A newer version was saved somewhere else. Studio reloaded it; make your change again.', model: 'That model is not available on your plan.', api: 'One of the chosen APIs no longer exists.', connectors: 'A connection is no longer available. Reconnect it or turn it off here.', rules: 'Each rule needs a tool name.', skills: 'One of the chosen skills is no longer available.', budget: "This Dex has used today's cap.", studio: 'Too many Studio requests. Wait a minute and try again.', prompt: 'The prompt is too long. Shorten the custom instructions.', blocked: 'The instructions contain text Kyber does not allow.', text: 'Notes are 1 to 240 characters.', memory: 'A Dex keeps up to 20 notes. Delete one first.', spec: 'Kyber could not read that spec. It must be OpenAPI 3.0 or 3.1 as JSON, up to 512 KB.', hash: 'The spec changed after the preview. Preview it again.', card: 'That is not a Dex card exported from Kyber.', name: 'Give it a name.', goal: 'Give it a goal.' };
@@ -2067,10 +2074,10 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       <h2>Model</h2><div class="pair"><label>Model${sel('model', allModels, c.model)}</label><label>Effort${sel('effort', effortOpts(c.model), c.effort, levelsOf(c.model).length ? '' : 'disabled')}</label><label>Temperature<input name="temperature" type="number" min="0" max="1" step="0.05" value="${c.temperature ?? ''}" placeholder="Default"></label></div>
       <small>${L4('แต่ละโมเดลแสดงเฉพาะระดับที่รองรับ · effort สูงขึ้น = คิดนานและแพงขึ้น', 'Effort sets how long the model thinks before it answers. Higher effort costs more. Each model lists only the levels it supports.')}</small>
       <h2>Sub-agents</h2><div class="pair"><label>Helpers per run${sel('subagents', { 0: 'Off', 1: '1', 2: '2', 3: '3', 4: '4' }, c.subagents)}</label><label>Helper effort${sel('subEffort', { ...effortOpts(c.model), '': 'Same as Dex' }, c.subEffort || '', levelsOf(c.model).length ? '' : 'disabled')}</label><label>Daily cap (฿)<input name="budget" type="number" min="1" max="100000" step="1" value="${c.budget}" required></label></div>
-      <small>${L4('ผู้ช่วยชั่วคราวใช้โมเดลและ effort เดียวกับ Dex ทำงานย่อยพร้อมกัน แล้ว Dex รวมผล ค่าใช้นับในเพดานรายวันของ Dex', 'Short-lived helpers on this Dex\'s model and effort. The Dex splits a task, the helpers work on the parts at the same time, then the Dex merges their results. Their cost counts toward this Dex\'s daily cap.')}</small>
+      <small>${L4('ผู้ช่วยชั่วคราวใช้โมเดลและ effort เดียวกับ Dex ช่วยทำงานย่อยพร้อมกัน หรือหาข้อมูลให้ระหว่างที่ Dex ทำงานอยู่ แล้ว Dex รวมผล ค่าใช้นับในเพดานรายวันของ Dex', 'Short-lived helpers on this Dex\'s model and effort. The Dex splits a task, or asks a helper to look something up while it works, then merges their results. Their cost counts toward this Dex\'s daily cap.')}</small>
       ${(dexOf(S.id)?.role || c.role) === 'lead' ? '' : `<h2>Schedule</h2>${chk('scheduled', '1', c.scheduled, 'Check on its own', c.kind === 'apps' ? 'Runs without being asked, ' + (EVERY[c.every] || 'once a day').toLowerCase() + '. Each check calls the model and counts toward its daily cap.' : 'Checks its site or repo ' + (EVERY[c.every] || '').toLowerCase() + '. No model calls.')}`}
       <h2>Run reviews</h2>${chk('retro', '1', c.retro, 'Review each run automatically', 'After each task, the Dex suggests up to 3 new instructions. Uses a little of its budget.')}
-      <h2>Memory</h2>${chk('memoryEnabled', '1', c.memoryEnabled, 'Remember notes between tasks', 'Up to 20 short notes you can read and edit under Rules and memory. The Dex also gets what Kyber remembers about you.')}
+      <h2>Memory</h2>${chk('memoryEnabled', '1', c.memoryEnabled, 'Remember notes between tasks', L4('โน้ตสั้น ๆ ได้ 20 เรื่อง อ่านและแก้ได้ในแท็บ Rules and memory · Dex รู้เรื่องที่ Kyber จำเกี่ยวกับคุณ จำเพิ่มได้ และค้นแชตเก่าของคุณได้เมื่องานพูดถึง', 'Up to 20 short notes you can read and edit under Rules and memory. The Dex also knows what Kyber remembers about you, can add to it, and can look up your earlier chats when a task mentions them.'))}
       <div class="actions sticky"><button class="primary">Save changes</button></div></form>`;
   }
   function sTools(c, d) {
@@ -2078,8 +2085,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
     const apiRows = apis.filter(a => a.status !== 'draft').map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
     const pv = S.apiPreview;
-    if (w) return `<form id="stools" class="studio"><h2>Built-in tools</h2><fieldset class="toolSet">${toolTicks(c, Object.entries(TOOL_SETS[0][1]).slice(0, 2))}</fieldset><h2>Skills</h2>${skills || empty('No skills yet.')}<div class="actions sticky"><button class="primary">Save tools</button></div></form>`;
-    return `<form id="stools" class="studio"><h2>Built-in tools</h2><p class="small">${L4('แต่ละงานได้เฉพาะเครื่องมือที่เข้ากับงานนั้น ตัวที่อ่านอย่างเดียวไม่ต้องขออนุญาต', 'Each job gets only the tools that fit it. Tools that only read never ask first.')}</p>
+    if (w) return `<form id="stools" class="studio"><h2>Built-in tools</h2><fieldset class="toolSet">${toolTicks(c, [...Object.entries(TOOL_SETS[0][1]).slice(0, 2), ...(d.role === 'character' ? [] : [['ask_advisor', TOOLS.ask_advisor]])])}</fieldset><h2>Skills</h2>${skills || empty('No skills yet.')}<div class="actions sticky"><button class="primary">Save tools</button></div></form>`;
+    return `<form id="stools" class="studio"><h2>Built-in tools</h2><p class="small">${L4('แต่ละงานได้เฉพาะเครื่องมือที่เข้ากับงานนั้น ตัวที่อ่านอย่างเดียวไม่ต้องขออนุญาต · ค้นหลายอย่างในครั้งเดียว และลองกดหน้าที่ตัวเองทำ มาให้เองเมื่องานต้องใช้', 'Each job gets only the tools that fit it. Tools that only read never ask first. Looking up many things in one go and trying out its own page come by themselves when a job needs them.')}</p>
       ${TOOL_SETS.map(([title, set]) => `<fieldset class="toolSet"><legend>${title}</legend>${toolTicks(c, Object.entries(set))}</fieldset>`).join('')}
       ${(own => own ? `<fieldset class="toolSet"><legend>${L4('เครื่องมือที่คุณสร้าง', 'Tools you made')}</legend>${own.tools.map(t => chk('own', t, !!c.connectors.find(x => x.id === own.id)?.tools.includes(t), esc(own.titles?.[t] || t))).join('')}</fieldset>` : '')((lib.connectors || []).find(s => s.own))}
       <h2>This Dex can use</h2><div id="dexAccess">${dexAccess(lib, c)}</div>
@@ -2100,7 +2107,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const notes = S.notes || [], dec = S.decisions || [];
     const rules = (c.rules || []).map((r, n) => `<div class="row item"><span class="chip">${esc(r.effect === 'allow' ? 'Does alone' : r.effect === 'deny' ? 'Never' : 'Asks first')}</span><span class="grow">${esc(toolName(r.tool || r.operation))}${r.server ? ` <small>connection ${r.server}</small>` : ''}</span>${btn('rdel:' + n, 'trash', '', '', 'Remove rule')}</div>`).join('');
     return `<h2>Rules</h2><p class="small">${L4('กฎของ Dex ตัวนี้ใช้ร่วมกับกฎของทั้ง workspace · Never ชนะเสมอ เครื่องมือในตัวรอคำตอบกลางงานไม่ได้ ตั้งให้ถามก่อน = Dex ข้ามเครื่องมือนั้น', 'Rules for this Dex add to your workspace rules. "Never" always wins. Anything irreversible still asks first unless you allow it here. A built-in tool cannot wait for an answer in the middle of a job, so "Asks first" makes the Dex skip it.')}</p>${rules || empty('No rules for this Dex yet.')}
-      <form id="srule" class="row studio-inline">${sel('effect', { ask: 'Asks first', allow: 'Does alone', deny: 'Never' }, 'ask')}<input name="tool" maxlength="120" required list="toolNames" placeholder="Tool name, for example send_email or *" aria-label="Tool name"><datalist id="toolNames">${Object.entries(TOOLS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</datalist><button class="pill">Add rule</button></form>
+      <form id="srule" class="row studio-inline">${sel('effect', { ask: 'Asks first', allow: 'Does alone', deny: 'Never' }, 'ask')}<input name="tool" maxlength="120" required list="toolNames" placeholder="Tool name, for example send_email or *" aria-label="Tool name"><datalist id="toolNames">${[...Object.entries(TOOLS).map(([k, [t]]) => [k, t]), ...Object.entries(AUTO_TOOLS)].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</datalist><button class="pill">Add rule</button></form>
       <h2>Memory</h2>${c.memoryEnabled ? '' : `<p class="small">Memory is off for this Dex. Turn it on under Behavior.</p>`}
       ${notes.map(n => `<div class="row item"><span class="grow">${esc(n.text)}<small>${esc(n.source || 'manual')}</small></span>${btn('ndel:' + n.id + ':' + n.rev, 'trash', '', '', 'Delete note')}</div>`).join('') || empty('No notes yet.')}
       ${notes.length < 20 ? `<form id="snote" class="row studio-inline"><input name="text" maxlength="240" required placeholder="Add a note this Dex should remember" aria-label="New note"><button class="pill">Add note</button></form>` : ''}
@@ -2502,6 +2509,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'del': if (!confirm(L4('ลบ Dex ตัวนี้และประวัติทั้งหมด?', 'Delete this Dex and its history?'))) return; dlg().close(); await act(() => api('/dex/' + i, { method: 'DELETE' }), 'Deleted'); return show({ cur: -1 });
       case 'view': taskView = i; render(true); return;
       case 'work': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'work' } }));
+      case 'memundo': b.disabled = true; return act(async () => { await api('/memories/' + i + '/undo', { method: 'POST', body: { text: b.dataset.text } }); forgot.add(i); }, L4('เอาออกแล้ว', 'Removed'));
       case 'dismiss': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'dismiss' } }));
       case 'approve': case 'discard': b.disabled = true; return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: a } }), a === 'approve' ? 'Approved' : 'Discarded');
       case 'jstart': case 'jraise': case 'jedit': { const j = D.jobs.find(j => j.id === i);
