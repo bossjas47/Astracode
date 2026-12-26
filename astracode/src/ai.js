@@ -15,7 +15,7 @@ import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DEV_NAMES, devTools, runDevTool } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
-import { likeness, wantsLike } from './likeness.js';
+import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
 import { filesIn, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
@@ -1460,9 +1460,9 @@ export async function runChat(env, J, send, st) {
     await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
     const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files, pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
     for (const x of (r.pics || []).filter(x => x.view === 'match')) { const at = await putImage(env, u.id, 'image/jpeg', x.b64).catch(() => ''); if (at) p.push([x.view, at]); }
-    await steps.end(S, r.ok, { q: r.q || '', ...(r.n != null && { n: r.n }), r: r.result, p }); return r;
+    await steps.end(S, r.ok, { q: r.q || '', ...(r.n != null && { n: r.n }), r: r.result, p }); if (r.score >= 0) likeAt = Math.max(likeAt ?? 0, r.score); return r;
   };
-  let ruled = false;
+  let ruled = false, likeAt = null; // likeAt = คะแนนความเหมือนที่ดีที่สุดของคำตอบนี้
   const likeDex = !!(kit?.like && env.BROWSER && J.images.length), dexEye = kit?.look ? workLook(env, kit.files, { start: q => begin('see', q), end: async (S, seen) => { const p = []; for (const x of seen?.pics || []) { const at = await putImage(env, u.id, 'image/jpeg', x.url.slice(x.url.indexOf(',') + 1)).catch(() => ''); if (at) p.push([x.view, at]); } await steps.end(S, !!seen, { n: seen?.errs.length || 0, r: seen?.errs.join('\n'), p }); } }, { match: likeDex ? matchNow : null, tryIt: kit.tryIt ? () => !msgs.some(x => x.tool_calls?.some(c => c.function?.name === 'use_page')) : null }) : null;
   const advCode = async code => { if (chatChecked || code.split('\n').length < 25) return ''; const a = await advReview(['answer'], code, code.split('\n').length); if (a) chatChecked = 2; return a; };
   // ผู้ใช้ให้รูปมาแล้วขอให้เหมือนรูป: วัดรูปให้ก่อนเริ่มเขียน (picmap.js) ทำหน้าเสร็จแล้วระบบเทียบให้เอง (likeness.js)
@@ -1714,7 +1714,8 @@ export async function runChat(env, J, send, st) {
             await steps.end(S, r.ok, { r: r.result, ...(r.ok && { n: r.errs, p: shots }) });
           }
           else if (DEV_NAMES.includes(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            if (tname === 'match_picture' && r.score >= 0) { if (likeAt != null && small(r.score - likeAt)) r.result = r.result.replace(/\n*Fix these, then call match_picture again\.[\s\S]*$/, '') + '\n\n' + ENOUGH; likeAt = Math.max(likeAt ?? 0, r.score); }
             const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
             await steps.end(S, r.ok, { ...(r.kind && { k: r.kind }), ...r.step, ...(r.q && { q: r.q }), ...(r.n != null && { n: r.n }), ...(r.sources?.length && { l: pagesOf(r.sources), hosts: hostsOf(r.sources) }), r: r.result, p: shots });
           }

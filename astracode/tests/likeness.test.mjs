@@ -18,6 +18,7 @@ test('fix rounds: stop when close, when nothing moves, or after the last round, 
   r = await run([40, 55, 70, 80, 90, 99]); assert.equal(r.seen.length, FIXES + 1); assert.equal(r.out.at(-1), null);
   r = await run([40, 72, 50]); assert.deepEqual(r.out[2], { back: 'page 2', score: 72 }); assert.equal(r.out.length, 3);
   r = await run([40, 30, 66]); assert.match(r.out[1].note, /made it worse/);
+  r = await run([79, 81]); assert.deepEqual(r.out.slice(1), [null]); r = await run([84, 88, 89]); assert.equal(r.out.length, 3); // ขึ้นไม่ถึง 3 คะแนน = หยุด ไม่กินเวลาและลิมิตของผู้ใช้ต่อ
   r = await run([{ ok: false, result: 'Error' }]); assert.deepEqual(r.out, [null]);
 });
 test('a model that compared the page itself after its last change is left alone', async () => {
@@ -54,6 +55,11 @@ test('chat: the picture is measured before the model writes, so it gets exact nu
   const r = await chat([95]); assert.deepEqual([r.m1, r.k], [1, 1]); const first = r.fm.hits[0].body.messages.at(-1); assert.equal(first.role, 'user'); assert.match(first.content[0].text, /ทำหน้าเว็บให้เหมือนรูปนี้/);
   const t = first.content.filter(x => x.type === 'text').at(-1).text; assert.match(t, /^\[Added by Kyber, not written by the user\]\nMEASURED IN THE USER'S PICTURE/); assert.match(t, /792 176 592 424 #0b1f3a r20; 48 653 308 164 #fff3d6 \(box turned -5deg/); assert.match(t, /T1 57 31 156 20 #fff3d6/); assert.equal(first.content.filter(x => x.type === 'image_url').length, 2);
   const s = r.ev.filter(e => e.step?.k === 'rule').at(-1).step; assert.deepEqual([s.st, s.n, s.of], ['ok', 4, 1]); assert.equal(s.p.length, 1); assert.ok(!/MEASURED|Added by Kyber/.test(r.text));
+});
+test('chat: a model that compares by itself is told to stop when a change barely helps, and is not measured twice', async () => {
+  const page = v => `<!doctype html><html><head><title>Zub</title></head><body><h1>v${v}</h1></body></html>`, edit = v => ({ id: 1, edits: [{ old_string: `<h1>v${v}</h1>`, new_string: `<h1>v${v + 1}</h1>` }] });
+  const r = await chat([79, 81], { plan: (n, x, b, fm) => { const c = [['match_picture', { measure: true }], ['artifact', { title: 'Zub', html: page(1) }], ['match_picture', { url: 'artifact://1' }], ['artifact', edit(1)], ['match_picture', {}]][n - 1]; return c ? toolSSE(x, ...c) : fm.sse(x, 'เสร็จแล้ว'); } }), said = i => JSON.stringify(r.fm.hits[i].body.messages.filter(m => m.role === 'tool').at(-1).content);
+  assert.equal(r.m1, 1); assert.match(said(1), /Already measured/); assert.match(said(3), /Likeness: 79 of 100/); assert.match(said(3), /call match_picture again/); assert.match(said(5), /Likeness: 81 of 100/); assert.match(said(5), /do not change the page again/); assert.ok(!/call match_picture again/.test(said(5))); assert.equal(r.k, 2); assert.equal(r.fm.hits.length, 6); assert.match(r.html.html, /v2/);
 });
 test('chat: a picture that cannot be measured does not stop the work', async () => {
   const r = await chat([95], { map: { dead: 'the picture is too small' } }); assert.equal(r.k, 1); assert.equal(r.fm.hits[0].body.messages.at(-1).content.length, 2); assert.equal(r.ev.filter(e => e.step?.k === 'rule').at(-1).step.st, 'bad'); assert.match(r.html.html, /v1/);

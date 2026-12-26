@@ -1,6 +1,9 @@
 // ผู้ใช้ส่งรูปมาแล้วขอให้ทำหน้าเว็บเหมือนรูป: ระบบทาบหน้าที่ทำเสร็จกับรูปให้เอง แล้วให้โมเดลแก้จุดที่ต่าง (วัดแล้ว: โมเดลเล็กไม่เคยเรียก match_picture เอง หน้าที่ได้จึงเหมือนรูปแค่ 36 ถึง 40 จาก 100)
 // การเทียบไม่เรียกโมเดล รอบแก้เท่านั้นที่เรียก: ไม่เกิน FIXES รอบ หยุดเมื่อใกล้พอหรือแก้แล้วแทบไม่ขยับ และถ้ารอบสุดท้ายแย่กว่าเดิมใช้ฉบับที่ดีที่สุด
 export const FIXES = 3, NEAR = 92;
+/** แก้แล้วขึ้นไม่ถึง 3 คะแนน = พอแล้ว (วัดแล้ว: 79 → 81 → 84 → 82 กินเวลาเพิ่มเกือบ 10 นาทีกับลิมิตของผู้ใช้) · แย่ลงชัด ๆ ยังให้แก้คืนได้ */
+export const small = gain => gain < 3 && gain > -2;
+export const ENOUGH = 'The last change gained less than 3 points. More rounds are not worth the time and the limit of the user: do not change the page again, finish with one or two short sentences for the user.';
 const LIKE = /เหมือน|ตาม(?:ภาพ|รูป|แบบ|ต้นฉบับ|ดีไซน์|mock ?up)|ลอก(?:แบบ|รูป|ภาพ|หน้า)|โคลน|\b(?:look(?:s|ing)? like|just like|like (?:this|the|my)|match(?:es|ing)?|same (?:as|look)|copy (?:this|the)|clone|recreate|replicate|pixel[- ]perfect|from this (?:picture|image|screenshot|design|mock-?up))\b/i, AUTO = /^ตรวจผลลัพธ์อัตโนมัติ|^\[Automatic check\]/;
 export const wantsLike = t => { const s = String(t || ''); return !AUTO.test(s) && LIKE.test(s); };
 
@@ -20,7 +23,7 @@ export function likeness({ compare, page }) {
       const own = selfMatched(msgs); if (own.fresh || n > FIXES || own.n >= FIXES || end && !best) return null;
       const r = await compare(n === 0); if (!r?.ok || !(r.score >= 0)) return best && best.score > last + 1 ? { back: best.html, score: best.score } : null;
       const now = await page(), gain = r.score - (best?.score ?? -99), prev = best; if (!best || r.score > best.score) best = { score: r.score, html: now }; last = r.score; n++;
-      if (end || r.score >= NEAR || n > FIXES || (n > 2 && gain < 2)) return prev && prev.score > r.score + 1 ? { back: prev.html, score: prev.score } : null;
+      if (end || r.score >= NEAR || n > FIXES || (n > 1 && small(gain)) || (n > 2 && gain < 2)) return prev && prev.score > r.score + 1 ? { back: prev.html, score: prev.score } : null;
       return { score: r.score, pics: r.pics || [], note: noteFor(r, n, prev, how) };
     },
   };

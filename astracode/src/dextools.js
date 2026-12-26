@@ -100,7 +100,7 @@ export function workLook(env, base = [], show = {}, { match = null, tryIt = null
       await show.end?.(S, seen);
       const back = last && (seen && seen.errs.length > last.errs || M && was != null && M.score < was - 1) ? { out: swap(out, p.html, last.html) } : null;
       if (end) return back;
-      if (last && M && was != null && !seen?.errs.length && (M.score >= NEAR || M.score - was < 2)) return back; // ใกล้พอแล้ว หรือแก้แล้วแทบไม่ขยับ
+      if (last && M && was != null && !seen?.errs.length && (M.score >= NEAR || M.score - was < 3)) return back; // ใกล้พอแล้ว หรือแก้แล้วแทบไม่ขยับ
       const near = M && M.score >= NEAR, S1 = { errs: seen?.errs || [], pics: (seen?.pics || []).filter(x => !M || near || x.view === 'phone') }, on = near ? null : M, go = n === 1 && !!tryIt?.();
       if (!S1.pics.length && !S1.errs.length && !on && !go) return null;
       at = { ...p, errs: S1.errs.length, score: M ? M.score : null, len: out.length }; return { note: askText(p, S1, { M: on, was, tryIt: go }), pics: [...(on?.pics || []).filter(x => x.view === 'match'), ...(on?.pics || []).filter(x => x.view === 'sheet')].map(x => ({ view: x.view, url: 'data:image/jpeg;base64,' + x.b64 })).concat(S1.pics), ...(go && { force: 'use_page' }) };
