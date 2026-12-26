@@ -507,6 +507,12 @@ test('helper model: cheapest text model by plan multiplier for side jobs; none c
   assert.match(agentSystem({ root: '/p', os: 'x', rules: '' }), /start 2-3 helpers in ONE reply/);
 });
 
+test('system prompt: the new code tools are named, and the text for Uncen models keeps every letter', () => {
+  const s = agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.6' }); for (const n of ['code_map', 'change_all', 'run_tests']) assert.ok(s.includes(n), n);
+  const h = m => require('crypto').createHash('sha256').update(agentSystem({ root: '/p', os: 'x', rules: '', model: m })).digest('hex').slice(0, 16);
+  assert.equal(h('deepseek-uncen-1214'), '22bfaa9be64f091d'); assert.equal(h('chatgpt-6.2-sol-uncen'), '0960043915601592');
+});
+
 test('system prompt: new visual work aims for a polished piece; "smallest change" stays for edits', () => {
   const s = agentSystem({ root: '/p', os: 'x', rules: '' });
   assert.match(s, /Visual and creative work[\s\S]*quality comes first/);

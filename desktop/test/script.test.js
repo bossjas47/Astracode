@@ -95,3 +95,11 @@ test('agent loop: plan approval and plan mode also hold inside a script', async 
   assert.equal(at(d, 'a.js'), 'let a = 1;\n'); assert.match(r.messages.find(m => m.role === 'tool').content, /call propose_plan and wait/); assert.ok(READ_ONLY.has('script'));
   assert.match((await runScript(`await tool('script', { code: '1' })`, { call: async () => 'x' })).text, /cannot be used inside a script/);
 });
+
+test('script: map, rename and tests are functions, and count as work of the job', async () => {
+  const d = dir({ 'package.json': '{"type":"commonjs","scripts":{"test":"node --test"}}', 'src/tax.js': 'function getTax(n) {\n  return n * 0.07;\n}\nmodule.exports = { getTax };\n', 'src/bill.js': "const { getTax } = require('./tax');\nfunction bill(n) {\n  return n + getTax(n);\n}\nmodule.exports = { bill };\n", 'test/bill.test.js': "const { test } = require('node:test'), assert = require('node:assert'); const { bill } = require('../src/bill');\ntest('bill adds tax', () => assert.equal(bill(100), 107));\n" });
+  const r = await go(d, `const m = await map('getTax'); const n = await rename('getTax', 'taxFor', { path: 'src/tax.js' }); const t = await tests(); return { m, n, t };`);
+  assert.equal(r.ok, true, r.text); const o = JSON.parse(r.text.split('Result:\n')[1]);
+  assert.match(o.m, /src\/tax\.js:1-3 function getTax/); assert.match(o.m, /\[bill\]/); assert.match(at(d, 'src/bill.js'), /const \{ taxFor \} = require[\s\S]*n \+ taxFor\(n\)/); assert.match(o.t, /1 passed|pass/i);
+  assert.match(r.text, /code_map 1, change_all 1, run_tests 1/);
+});

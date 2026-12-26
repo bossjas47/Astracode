@@ -1,4 +1,4 @@
-// ไฟล์จากเครื่องลูกค้าสำหรับเครื่องมือใน /v1/mcp (use_page, match_picture, check_security): โปรแกรมอย่าง Claude Code หรือ Codex รันคำสั่งเดียว ส่งโฟลเดอร์หรือรูปมาที่ /v1/up/<ลิงก์>
+// ไฟล์จากเครื่องลูกค้าสำหรับเครื่องมือใน /v1/mcp (use_page, match_picture, check_security, code_map, try_api, compare_pages …): โปรแกรมอย่าง Claude Code หรือ Codex รันคำสั่งเดียว ส่งโฟลเดอร์หรือรูปมาที่ /v1/up/<ลิงก์>
 // ลิงก์ = เลข key + เวลาหมดอายุ + ลายเซ็น: ส่งของเข้าได้อย่างเดียว อ่านอะไรไม่ได้ จึงไม่ต้องใส่ API key ในคำสั่ง · เก็บชุดล่าสุดชุดเดียวต่อ key ใช้ได้ 2 ชั่วโมงแล้วลบ
 import { limited } from './core.js';
 import { siteUrl } from './billing.js';
@@ -64,6 +64,7 @@ export async function takeUp(req, env, token) {
 }
 const read = async (env, kid, what) => { const v = await env.SLIPS?.get(key(kid, what)).then(o => o && o.json()).catch(() => null); return v && v.at > Date.now() - UP_KEEP ? v : null; };
 /** ของล่าสุดที่ key นี้ส่งมา: { files: Map | null, at, pictures } */
+export const upBefore = (env, kid) => ({ get: async () => (await read(env, kid, 'before'))?.files || null, put: files => env.SLIPS.put(key(kid, 'before'), JSON.stringify({ at: Date.now(), files }), { httpMetadata: { contentType: 'application/json' } }) }); // ฉบับก่อนแก้ของ compare_pages
 export async function upOf(env, kid) { const [f, p] = await Promise.all([read(env, kid, 'files'), read(env, kid, 'pic')]); return { files: f ? new Map(f.files) : null, at: f?.at || 0, pictures: p ? [p.pic] : [] }; }
 /** คำสั่งที่โปรแกรมต้องรันเพื่อส่งโฟลเดอร์ · รูปใช้ลิงก์เดียวกัน */
 export const upHow = (url, pic) => `cd into the folder (for a project with a build step, its build output such as dist), then run:\ntar czf - --exclude=node_modules --exclude=.git --exclude='.env*' . | curl -sS --data-binary @- '${url}'${pic ? `\nThe picture goes to the same address:\ncurl -sS --data-binary @picture.png '${url}'` : ''}\nPowerShell: tar -czf up.tgz --exclude=node_modules --exclude=.git . ; curl.exe -sS --data-binary '@up.tgz' '${url}' ; del up.tgz`;

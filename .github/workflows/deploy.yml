@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['astracode/**', 'desktop/agent.js', 'desktop/agenttools.js', 'desktop/tools.js', 'desktop/localfs.js', 'desktop/android.js', 'desktop/office.js', 'desktop/skills.js', 'desktop/hub.js', 'desktop/plugmake.js', 'desktop/swarm.js', 'desktop/script.js', 'desktop/logs.js']
+    paths: ['astracode/**', 'desktop/agent.js', 'desktop/agenttools.js', 'desktop/tools.js', 'desktop/localfs.js', 'desktop/android.js', 'desktop/office.js', 'desktop/skills.js', 'desktop/hub.js', 'desktop/plugmake.js', 'desktop/swarm.js', 'desktop/script.js', 'desktop/logs.js', 'desktop/codekit.js', 'desktop/apikit.js', 'desktop/textbits.js', 'desktop/threads.js', 'desktop/worktools.js']
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -44,9 +44,55 @@ jobs:
         with:
           name: uicheck
           path: astracode/tests/uicheck-out
+      # เครื่องคลาวด์ (Cloudflare Containers): เตรียม image ให้เสร็จก่อนขึ้นเว็บ แล้วขึ้นเว็บพร้อมเครื่องในครั้งเดียว
+      # เดิมขึ้นเว็บแบบไม่มีเครื่องก่อนแล้วค่อย build: ทุกครั้งที่ปล่อย ลูกค้าใช้เครื่องคลาวด์ไม่ได้ 5-10 นาที
+      # image ติดป้ายด้วยแฮชของไฟล์ที่ประกอบเป็น image · มีป้ายนี้ใน registry แล้ว = ไม่ build ซ้ำ · ตรวจ/ build ไม่ได้ = build ตอน deploy
+      - name: Prepare cloud agent image
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          F="desktop/agent.js desktop/clip.js desktop/clipkit.js desktop/agenttools.js desktop/tools.js desktop/localfs.js desktop/android.js desktop/office.js desktop/skills.js desktop/hub.js desktop/plugmake.js desktop/swarm.js desktop/script.js desktop/logs.js desktop/codekit.js desktop/apikit.js desktop/textbits.js desktop/threads.js desktop/worktools.js"
+          mkdir -p astracode/container/app
+          cp $F astracode/container/app/
+          cp -r desktop/vskills astracode/container/app/
+          H=$(git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16)
+          cd astracode
+          W="npx --yes wrangler@4.162.0"
+          R="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID"
+          whole() { timeout -k 10 "$1" $W containers build -p -t "kyber-agentbox:$H" container; }
+          # ชั้นหนัก (apt + npm ราว 1 GB) อยู่ในอิมเมจฐาน ส่งขึ้นคลังเดือนละครั้งหรือเมื่อแก้ Dockerfile ส่วนนั้น · รอบอื่นส่งแค่โค้ดของเรา (26 ธ.ค. ส่งทั้งก้อนใช้ 7 นาทีถึงเกิน 15 นาที)
+          heavy() { sed '/^COPY app\//,$d' container/Dockerfile; }
+          B=$( { heavy; cat container/package.json; date +%Y-%m; } | sha1sum | cut -c1-16)
+          base() { grep -q "kyber-agentbase .*$B" /tmp/images && return 0; rm -rf /tmp/agentbase; mkdir -p /tmp/agentbase && heavy > /tmp/agentbase/Dockerfile && cp container/package.json /tmp/agentbase/ && timeout -k 10 840 $W containers build -p -t "kyber-agentbase:$B" /tmp/agentbase; }
+          light() {
+            base && rm -rf /tmp/agentfast && cp -r container /tmp/agentfast && { echo "FROM $R/kyber-agentbase:$B"; sed -n '/^COPY app\//,$p' container/Dockerfile; } > /tmp/agentfast/Dockerfile \
+              && $W containers registries credentials --pull --push --expiration-minutes=30 --json > /tmp/cred.json && node -p 'JSON.parse(require("fs").readFileSync("/tmp/cred.json", "utf8")).password' | docker login --password-stdin -u "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/cred.json", "utf8")).username')" registry.cloudflare.com \
+              && timeout -k 10 420 $W containers build -p -t "kyber-agentbox:$H" /tmp/agentfast; local r=$?; rm -f /tmp/cred.json; return $r
+          }
+          # สร้างหรือส่งอิมเมจใหม่ไม่ผ่าน: ใช้อิมเมจของรุ่นล่าสุดที่อยู่ในคลังแล้ว เครื่องคลาวด์ของลูกค้าไม่หายไปทั้งรอบ
+          last() ( cd ..; git fetch -q --depth=40 origin "$GITHUB_SHA" || true; for c in $(git rev-list -n 40 "$GITHUB_SHA"); do h=$(export GIT_INDEX_FILE=/tmp/oldindex; git read-tree "$c" && git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16); if grep -q "$h" /tmp/images; then echo "$h"; exit 0; fi; done )
+          timeout 90 $W containers images list > /tmp/images 2>/dev/null || true
+          if grep -q "$H" /tmp/images; then echo "image $H already in the registry: no build"; IMG="$R/kyber-agentbox:$H"
+          elif light || { echo "the light build did not work: the whole image instead"; whole 420; }; then IMG="$R/kyber-agentbox:$H"
+          elif O=$(last) && [ -n "$O" ]; then echo "::warning::the new cloud image could not be sent: this release keeps the image $O of an earlier one"; IMG="$R/kyber-agentbox:$O"
+          else echo "could not check or build the image: building during deploy"; IMG=./container/Dockerfile; fi
+          { cat wrangler.toml; sed "s|^image = .*|image = \"$IMG\"|" wrangler.cloud.extra.toml; } > wrangler.cloud.toml
+      - uses: cloudflare/wrangler-action@v3
+        id: cloud
+        continue-on-error: true
+        timeout-minutes: 12
+        with:
+          wranglerVersion: '4.162.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: astracode
+          command: deploy --config wrangler.cloud.toml --keep-vars --var VERSION:${{ github.sha }}
+      # ขึ้นพร้อมเครื่องไม่ผ่าน: เว็บหลักต้องได้เวอร์ชันใหม่ก่อน แล้วลองเครื่องอีกครั้งแบบ build จาก Dockerfile
       # wrangler uploads the Worker, then fails reading the workers.dev subdomain because the token
       # lacks that permission. The next step decides success by asking the live site which version runs.
       - uses: cloudflare/wrangler-action@v3
+        if: steps.cloud.outcome == 'failure'
         continue-on-error: true
         with:
           wranglerVersion: '4.162.0' # wrangler 3 ข้ามค่า run_worker_first ทำให้ Worker ไม่ทำงานกับหน้าเว็บ
@@ -64,34 +110,6 @@ jobs:
           done
           echo "Live site is not running ${{ github.sha }}" >&2
           exit 1
-      # Agent บนคลาวด์: deploy ซ้ำพร้อมเครื่องเสมือน (Cloudflare Containers) · พัง = เว็บหลักยังเป็นเวอร์ชันที่ตรวจแล้วข้างบน แค่ไม่มี AGENTBOX (API ตอบ 503)
-      # image ของเครื่องเสมือน build ~4 นาที: ติดป้ายด้วยแฮชของไฟล์ที่ประกอบเป็น image · มีป้ายนี้ใน registry แล้ว (รอบนี้ไม่ได้แตะ) = ใช้ตัวเดิม ไม่ build
-      # รอบสองยัง deploy ทุกครั้ง เพราะรอบแรกไม่มี AGENTBOX · ตรวจ/ build ไม่ได้ = กลับไป build ตอน deploy แบบเดิม
-      - name: Prepare cloud agent image
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          F="desktop/agent.js desktop/clip.js desktop/clipkit.js desktop/agenttools.js desktop/tools.js desktop/localfs.js desktop/android.js desktop/office.js desktop/skills.js desktop/hub.js desktop/plugmake.js desktop/swarm.js desktop/script.js desktop/logs.js"
-          mkdir -p astracode/container/app
-          cp $F astracode/container/app/
-          cp -r desktop/vskills astracode/container/app/
-          H=$(git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16)
-          cd astracode
-          W="npx --yes wrangler@4.162.0"
-          if $W containers images list 2>/dev/null | grep -q "$H"; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          elif $W containers build -p -t "kyber-agentbox:$H" container; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          else echo "could not check or build the image: building during deploy"; IMG=./container/Dockerfile; fi
-          { cat wrangler.toml; sed "s|^image = .*|image = \"$IMG\"|" wrangler.cloud.extra.toml; } > wrangler.cloud.toml
-      - uses: cloudflare/wrangler-action@v3
-        id: cloud
-        continue-on-error: true
-        with:
-          wranglerVersion: '4.162.0'
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: astracode
-          command: deploy --config wrangler.cloud.toml --keep-vars --var VERSION:${{ github.sha }}
       # deploy ด้วย image จาก registry ไม่ผ่าน: ลองอีกครั้งแบบ build จาก Dockerfile (ทางเดิม) ไม่ปล่อยให้เว็บค้างแบบไม่มี AGENTBOX
       - name: Cloud config with Dockerfile (fallback)
         if: steps.cloud.outcome == 'failure'
@@ -100,6 +118,7 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         if: steps.cloud.outcome == 'failure'
         continue-on-error: true
+        timeout-minutes: 15
         with:
           wranglerVersion: '4.162.0'
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

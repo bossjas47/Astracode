@@ -13,6 +13,15 @@ body{background:#fdfbf7;color:var(--ink);font-family:'Inter',sans-serif}.card{ba
 const LOOK = { accent: '#e2571c', on: '#ffffff', fonts: { body: 'Inter', head: 'Inter' }, boxes: ['.card', '.btn'], bodyBg: true };
 const restyle = st => K.restyle(new Map([['index.html', HTML]]), LOOK, st, 'index.html').get('index.html') || HTML;
 
+test('Kyber Design: after a change, the page to look at is the one that was changed', () => {
+  const base = { 'index.html': '<a class="btn">x</a><script src="nav.js"></script>', 'menu.html': '<ul class="menu"><a class="btn">y</a></ul><script src="js/cart.js"></script>', 'about.html': '<h1 id="us">z</h1>', 'style.css': '.btn { color: red; }\n#us { margin: 0; }\n', 'js/cart.js': 'let a = 1;', 'nav.js': '1' };
+  const go = (change, cur = 'index.html') => K.pageFor(new Map(Object.entries(base)), new Map(Object.entries({ ...base, ...change })), cur);
+  assert.equal(go({}), 'index.html'); assert.equal(go({ 'about.html': '<h1>new</h1>' }), 'about.html'); assert.equal(go({ 'about.html': '1', 'index.html': '2' }), 'index.html');
+  assert.equal(go({ 'style.css': base['style.css'] + '.menu .btn { background: #1f6b4a; }\n' }), 'menu.html'); assert.equal(go({ 'style.css': base['style.css'].replace('red', 'blue') }), 'index.html'); assert.equal(go({ 'style.css': base['style.css'].replace('red', 'blue') }, 'menu.html'), 'menu.html');
+  assert.equal(go({ 'style.css': base['style.css'].replace('margin: 0', 'margin: 4px') }), 'about.html'); assert.equal(go({ 'js/cart.js': 'let a = 2;' }), 'menu.html'); assert.equal(go({ 'style.css': 'body { color: #222; }' }), 'index.html');
+  assert.equal(go({ 'shop.html': '<p>new page</p>' }), 'shop.html'); assert.equal(K.pageFor(new Map(), new Map([['index.html', 'x']]), 'index.html'), 'index.html');
+});
+
 test('Kyber Design: every tag of the page gets a number, scripts and comments are left alone', () => {
   const marked = K.mark(HTML), nums = [...marked.matchAll(/data-kd="(\d+)"/g)].map(m => +m[1]);
   assert.equal(new Set(nums).size, nums.length); assert.ok(nums.length >= 6); assert.match(marked, /<h1 data-kd="\d+">Hello/);

@@ -136,6 +136,8 @@ input[type=checkbox] { width: auto; min-height: 0; }
 .tw table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
 .tw th, .tw td { padding: 8px 12px; border-bottom: 1px solid var(--steel); text-align: left; white-space: nowrap; }
 .tw th { color: var(--ash); font-weight: 500; }
+.msg .b .tw :is(th, td) { min-width: 5em; white-space: normal; overflow-wrap: break-word; } /* ข้อความยาวในช่องตัดบรรทัด ไม่ถูกบังที่ขอบขวา */
+#cmsgs .tw th, #cmsgs .tw td { min-width: 5.5em; padding: 8px 6px; white-space: normal; overflow-wrap: break-word; }
 .code { background: #111114; border: 1px solid var(--hair); border-radius: 16px; margin: 0 0 12px; overflow: hidden; }
 .code-h { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; font-size: 12px; color: var(--ash); border-bottom: 1px solid var(--steel); }
 .code pre { margin: 0; border-radius: 0; }
@@ -2278,6 +2280,8 @@ body:has(.side.open) .ann-dock, body:has(.drawer) .ann-dock { display: none; } /
 .site-chart i { flex: 1; min-width: 6px; border-radius: 4px 4px 0 0; background: var(--spectrum); background-size: 100% 100%; }
 .site-vers .row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--hair); flex-wrap: nowrap; }
 .site-inbox { display: flex; flex-direction: column; gap: 8px; }
+.serrs { display: grid; gap: 12px; padding: 2px 8px 0; min-width: 0; } .serrs h3 { margin: 8px 0 0; font-size: 15px; } .serr { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--hair); min-width: 0; } .serr:first-child { border-top: 0; padding-top: 0; }
+.serr header { display: flex; gap: 8px; align-items: flex-start; } .serr header .icon-btn { flex: none; width: 44px; height: 44px; margin: -10px -8px -8px 0; } .serr header b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; } .serr p { margin: 0; font-size: 13px; overflow-wrap: anywhere; } .serr pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(var(--ov), .06); overflow-x: auto; font-size: 13px; line-height: 1.5; } .serr.old header b { font-weight: 500; }
 .site-msg { margin: 0; padding: 12px 14px; border-radius: 14px; box-shadow: none; }
 .site-msg.new { border-color: var(--accent); }
 .site-msg p { margin: 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -7523,7 +7527,7 @@ html.v1 #app .chat > .side-on { display: none; }
 }
 
 /* แชตใหม่: มาสคอต คำถาม และบรรทัดเลือก */
-html.v1 #app .msgs > .empty { position: absolute; left: var(--v-l); right: var(--v-r); top: 0; bottom: 80px; max-width: none; margin: 0; padding: 60px 24px 7vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; text-align: center; background: none; }
+html.v1 #app .msgs > .empty { position: absolute; left: var(--v-l); right: var(--v-r); width: auto; top: 0; bottom: 80px; max-width: none; margin: 0; padding: 60px 24px 7vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; text-align: center; background: none; }
 html.v1 #app .empty .empty-pet { width: 112px; height: 112px; margin: 0 0 6px; } html.v1 #app .empty .empty-pet canvas { width: 100%; height: 100%; } html.v1 #app .empty .stat { margin: 0; padding: 0 18px; font: 600 clamp(29px, 2.1vw + 14px, 43px)/1.35 var(--v-sans); letter-spacing: -.012em; color: var(--v-ink); text-wrap: balance; max-width: 22em; font-weight: 600 !important; } html.v1 #app .empty .stat::after { content: none; } html.v1 #app .empty .mode-seg { display: none; }
 html.v1 #app .v-where { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin-top: 8px; }
 html.v1 .v-pickl { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px 0 12px; border: 0; border-radius: 22px; background: none; color: var(--v-quiet); font: 400 14.5px/1.4 var(--v-sans); cursor: pointer; } html.v1 .v-pickl b { font-weight: 600; color: var(--v-ink); } @media (hover: hover) { html.v1 .v-pickl:hover { background: var(--v-fill); } }

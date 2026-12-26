@@ -744,7 +744,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
 const runTarget = (p = IDE.active || '') => /\.html?$/i.test(p) ? [p] : has('index.html') ? ['index.html'] : /\.m?js$/i.test(p) ? [null, p] : null;
 async function run(forShot) { // forShot === true: รันเพื่อจับภาพให้ AI ตรวจ (ปุ่ม Run ส่ง event มา ไม่นับ)
   await saveNow(); IDE.loading = false;
-  const p = IDE.active || '';
+  const p = (forShot === true && IDE.show) || IDE.active || '';
   IDE.logs = []; IDE.probCon = []; drawProblems(); KRUN.draw(); if (isPhone()) showRun(true);
   if (/\.py$/i.test(p)) return runPython(p);
   // ไฟล์ HTML รันตัวเอง ไฟล์อื่นรัน index.html ของโปรเจกต์ ถ้าไม่มี index.html ค่อยรัน .js เดี่ยวๆ
@@ -924,6 +924,7 @@ addEventListener('message', e => {
   const d = e.data || {};
   if (d.nodeReady) return n.onReady();
   const job = n.jobs.get(d.id); if (!job) return;
+  if (job.quiet) { if (d.out || d.err) job.text += (d.out || '') + (d.err || ''); if (d.done) { n.jobs.delete(d.id); job(d); } return; } // รันเทียบกับไฟล์ก่อนแก้: ไม่ขึ้นในเทอร์มินัล
   if (d.out || d.err) { job.streamed = true; if (d.out) termOut(d.out); if (d.err) termOut(d.err, 'err'); }
   if (d.done) { n.jobs.delete(d.id); if (!job.streamed) { termOut(d.stdout || ''); termOut(d.stderr || '', 'err'); } job(d); } // บางคำสั่งไม่ส่งผลระหว่างทาง
 });
@@ -981,7 +982,7 @@ async function cloudTerm(cmd) {
   const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
   let d; const pid0 = IDE.pid;
   try { d = await send(false); if (d.need_sync) d = await send(true); }
-  catch (x) { runSay.t = ''; termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
+  catch (x) { runSay.t = ''; termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message, away: !x.status || [402, 429].includes(x.status) || x.status >= 500 }; } // away = ไม่ได้รันเลย (เครื่องยังไม่พร้อม ครบจำนวนครั้ง เน็ตหลุด)
   if (IDE.pid !== pid0) return { code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว' }; // เปิดโปรเจกต์อื่นระหว่างรัน: ห้ามเขียนไฟล์ลงโปรเจกต์ใหม่
   IDE.tsent = new Map(all.map(f => [f.path, f.content]));
   runSay.t = '';
@@ -1000,11 +1001,11 @@ async function cloudTerm(cmd) {
 async function nodeRun(cmd) { try { return await nodeRun1(cmd); } finally { KRUN.termEnd(); } }
 async function nodeRun1(cmd) {
   if (IDE.local) return localRun(cmd);
-  if (termCloud()) return cloudTerm(cmd);
+  if (termCloud()) { const d = await cloudTerm(cmd); if (!d.away) return d; termOut(L4('เครื่องคลาวด์ยังไม่พร้อม รันในเบราว์เซอร์แทน', 'The cloud computer is not ready. Running it in the browser instead.') + '\n', 'muted'); }
   if (window.DEMO) { termOut(`$ ${cmdHead(cmd)}\nหน้าเดโมรันเทอร์มินัลไม่ได้ บนเว็บจริงใช้ได้\n`, 'err'); return { code: 1, stdout: '', stderr: 'หน้าเดโมรันเทอร์มินัลไม่ได้' }; }
   await saveNow(); showRun(true); runTab('term');
   termOut(`$ ${cmdHead(cmd)}\n`, 'cmd'); runSay.t = 'กำลังรัน...';
-  try { await nodeFrame(); } catch (x) { termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
+  try { await nodeFrame(); } catch (x) { termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message, away: true }; }
   const id = Math.random().toString(36).slice(2);
   const files = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
 
@@ -1122,17 +1123,28 @@ async function autoTest() {
   let ts = ''; try { ts = JSON.parse(IDE.files.get('package.json') || '{}').scripts?.test || ''; } catch { /* package.json พัง */ }
   if (!ts || /no test specified/.test(ts) || (IDE.round ?? 0) >= 2) return false;
   const g = IDE.gen; setStatus('กำลังรัน npm test...'); const d = await nodeRun('npm test').catch(x => ({ code: 1, stderr: x.message })); if (IDE.gen !== g) return true;
+  if (d.away) { setStatus(L4('บันทึกแล้ว · ยังรันเทสต์ไม่ได้ตอนนี้', 'Saved · tests could not run right now')); return false; } // ไม่ได้รัน ไม่ใช่เทสต์ไม่ผ่าน: ห้ามส่งให้ AI แก้
   if (d.code === 0) { setStatus('เทสต์ผ่าน ✓'); toast('npm test ผ่าน ✓', 'ok'); return true; }
+  const was = await failedBefore('npm test', d); if (IDE.gen !== g) return true; if (was.all) { setStatus('บันทึกแล้ว ✓'); toast(L4(`เทสต์ที่ไม่ผ่าน ${was.old.length} ข้อพังอยู่ก่อนแก้ครั้งนี้แล้ว`, `${was.old.length} failing ${was.old.length === 1 ? 'test was' : 'tests were'} already failing before this change`)); return true; }
   const out = (d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : ''); IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
-  await codeSend({ text: `[ผลการรันเทสต์อัตโนมัติ]\n$ npm test\n(exit ${d.code})\n${runCut(out) || '(ไม่มีผลลัพธ์)'}\n\nเทสต์ไม่ผ่าน แก้โค้ดให้ผ่าน (ห้ามแก้หรือลบเทสต์เพื่อให้ผ่าน เว้นแต่เทสต์ผิดจริง) แล้วสรุปสั้นๆ` });
+  await codeSend({ text: `[ผลการรันเทสต์อัตโนมัติ]\n$ npm test\n(exit ${d.code})\n${runCut(out) || '(ไม่มีผลลัพธ์)'}${oldNote(was)}\n\nเทสต์ไม่ผ่าน แก้โค้ดให้ผ่าน (ห้ามแก้หรือลบเทสต์เพื่อให้ผ่าน เว้นแต่เทสต์ผิดจริง) แล้วสรุปสั้นๆ` });
   return true;
 }
+// เทสต์ไม่ผ่าน: รันคำสั่งเดิมกับไฟล์ก่อนแก้ (IDE.base) เงียบ ๆ ในเบราว์เซอร์ แล้วบอก AI ว่าข้อไหนพังอยู่ก่อนแล้ว · { old: [ชื่อ], all: พังมาก่อนทุกข้อ }
+const TEST_CMD = /\bnode\b[^\n;&|]*--test\b|\bnpm\s+(?:run\s+)?t(?:est)?\b/, testFails = t => new Set(String(t).replace(/\u001b\[[\d;]*m/g, '').split('\n').map(l => /^\s*(?:✖|not ok \d+ -)\s+(?!failing tests)(.+?)(?:\s+\([\d.]+ms\))?\s*$/.exec(l)?.[1]).filter(Boolean));
+async function failedBefore(cmd, d) {
+  const now = testFails((d.stdout || '') + '\n' + (d.stderr || '')), base = IDE.base, none = { old: [], all: false }; if (!d.code || !now.size || !base?.size || !TEST_CMD.test(cmd) || IDE.local || termCloud() || !IDE.node) return none;
+  const files = [...IDE.files.keys()].filter(p => base.get(p) !== null).map(p => ({ path: p, content: base.has(p) ? base.get(p) : content(p) })); for (const [p, c] of base) if (c !== null && !IDE.files.has(p)) files.push({ path: p, content: c });
+  const id = Math.random().toString(36).slice(2), text = await new Promise(ok => { const job = x => ok(job.text || (x.stdout || '') + (x.stderr || '')); job.quiet = true; job.text = ''; IDE.node.jobs.set(id, job); setTimeout(() => { if (IDE.node?.jobs.delete(id)) ok(''); }, 20000); IDE.node.f.contentWindow.postMessage({ id, cmd, files }, '*'); });
+  const was = testFails(text), old = [...now].filter(x => was.has(x)); return { old, all: old.length === now.size };
+}
+const oldNote = b => b.old.length ? `\n\nพังอยู่ก่อนแก้ครั้งนี้แล้ว ${b.old.length} ข้อ (ไม่ได้เกิดจากงานนี้ ไม่ต้องแก้ถ้าผู้ใช้ไม่ได้ขอ): ${b.old.slice(0, 20).join(' · ')}` : '';
 async function runForAI(msg, cmds) {
   const g = IDE.gen, bad = await applyChanges(changesOf(msg.content, undefined, activeRef()), msg); if (IDE.gen !== g) return;
   if (bad.length) { drawAI(); return feedBack(bad); } // ไฟล์พัง: ไม่รันคำสั่ง ส่งกลับให้ AI แก้ก่อน
   msg.ran = true; drawAI();
   let text = '[ผลการรันคำสั่ง]';
-  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmdHead(cmd)}\n(exit ${d.code})\n${runCut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
+  for (const cmd of cmds) { const d = await nodeRun(cmd); if (IDE.gen !== g) return; const was = await failedBefore(cmd, d); text += `\n\n$ ${cmdHead(cmd)}\n(exit ${d.code})\n${runCut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}${oldNote(was)}`; if (IDE.gen !== g) return; }
   IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   if (IDE.round <= (IDE.agent ? 12 : 5)) await codeSend({ text: text + '\n\nดูผลแล้วแก้ต่อถ้ายังมีปัญหา ถ้าผ่านแล้วให้สรุปสั้นๆ' });
 }
@@ -1644,14 +1656,18 @@ function nearHint(c, msg) {
   return `\n  บรรทัดที่ใกล้ที่สุดในไฟล์ตอนนี้ (คัดลอก SEARCH จากตรงนี้ให้ตรงทุกตัวอักษร):\n${L.slice(from, to).map((l, i) => `  ${from + i + 1}| ${l}`).join('\n')}`;
 }
 async function applyChanges(ch, msg) {
-  const bad = [], g = IDE.gen;
+  const bad = [], put = [], g = IDE.gen, one = async c => { try { await apply(c, msg, false); } catch (x) { if (x.problem) bad.push(`${c.path}: ${x.message}`); else throw x; } };
+  // หลายไฟล์ลงพร้อมกันในคำขอเดียว (เปลี่ยนชื่อทั้งโปรเจกต์ 100 ไฟล์ = บันทึกครั้งเดียว) · ถ้าเซิร์ฟเวอร์ไม่รับทั้งก้อน ค่อยลงทีละไฟล์
+  const flush = async () => { const l = put.splice(0); if (l.length < 2) { for (const c of l) await one(c); return; } try { await putAll(l, msg); } catch { for (const c of l) if (IDE.gen === g && !appliedSet(msg).has(c.path)) await one(c); } };
   for (const c of ch) {
     if (IDE.gen !== g) return []; // ออกจากโปรเจกต์นี้ไปแล้ว
     if (msg && appliedSet(msg).has(c.path)) continue; // ใช้ไปแล้ว (จำไว้ในฐานข้อมูล): ไม่ทำซ้ำ ไม่แจ้งว่าแก้ไม่ได้
     if (c.error) { bad.push(`${c.path}: ${c.error}${nearHint(c, msg)}`); continue; }
     if (!needsApply(c)) { if (msg) markApplied(msg, c.path); continue; }
-    try { await apply(c, msg, false); } catch (x) { if (x.problem) bad.push(`${c.path}: ${x.message}`); else throw x; }
+    if (c.del) { await flush(); await one(c); continue; }
+    const why = problemOf(c.path, c.content, has(c.path) ? content(c.path) : null); if (why) bad.push(`${c.path}: ${why}`); else put.push(c);
   }
+  await flush(); if (IDE.gen !== g) return [];
   if (bad.length && IDE.gen === g) { msg.rejected = bad; $('#ce').textContent = 'มีไฟล์ที่ยังไม่ถูกใช้: ' + bad.length + ' ไฟล์'; drawAI(); }
   return bad;
 }
@@ -1661,18 +1677,22 @@ async function feedBack(bad) {
   IDE.round = (IDE.round ?? 0) + 1;
   await codeSend({ text: `การแก้ไขบางไฟล์ยังไม่ถูกใช้ ไม่มีอะไรถูกเขียนทับในไฟล์เหล่านี้:\n${bad.map(x => '- ' + x).join('\n')}\n\nถ้ามีบรรทัดที่ใกล้ที่สุดแนบมา คัดลอกจากตรงนั้นได้เลยไม่ต้องอ่านใหม่ ไม่งั้นอ่านไฟล์ที่เกี่ยวข้องก่อน แล้วส่งการแก้ที่ถูกต้องใหม่ (ข้อความเดิมที่จะแทนต้องตรงกับเนื้อหาจริงของไฟล์ทุกตัวอักษร ถ้าเปลี่ยนเกือบทั้งไฟล์ให้ส่งทั้งไฟล์)` });
 }
+// จำไฟล์ก่อนแก้ของข้อความนี้ (ใช้ตอน Undo และเทียบผลเทสต์)
+function noteBefore(c, msg) {
+  if (!msg) return; msg._prev ||= []; const cur = has(c.path) ? content(c.path) : null;
+  IDE.task?.touched.add(c.path); IDE.base ||= new Map(); if (!IDE.base.has(c.path)) IDE.base.set(c.path, cur);
+  if (!msg._prev.some(x => x.path === c.path)) msg._prev.push({ path: c.path, existed: cur != null, prev: cur ?? '' });
+}
+async function putAll(list, msg) {
+  const pid = IDE.pid; for (const c of list) noteBefore(c, msg); await writeFiles(list.map(c => ({ path: c.path, content: c.content })));
+  if (msg) { msg.applied = [...new Set([...appliedSet(msg), ...list.map(c => c.path)])]; saveApplied(msg); }
+  if (IDE.pid === pid) { refresh(); drawAI(); }
+}
 async function apply(c, msg, force = true) {
   if (!c.del && !force) { const why = problemOf(c.path, c.content, has(c.path) ? content(c.path) : null); if (why) throw Object.assign(new Error(why), { problem: true }); }
-  if (msg) {
-    msg._prev ||= [];
-    IDE.task?.touched.add(c.path);
-    if (!msg._prev.some(x => x.path === c.path)) msg._prev.push({ path: c.path, existed: has(c.path), prev: has(c.path) ? content(c.path) : '' });
-  }
-  const pid = IDE.pid;
-  if (c.del) {
-    if (!has(c.path)) return;
-    await delFile(c.path); if (IDE.pid === pid) dropFile(c.path);
-  } else await writeFiles([{ path: c.path, content: c.content }]);
+  if (!c.del) return putAll([c], msg);
+  noteBefore(c, msg); const pid = IDE.pid; if (!has(c.path)) return;
+  await delFile(c.path); if (IDE.pid === pid) dropFile(c.path);
   markApplied(msg, c.path); if (IDE.pid !== pid) return;
   refresh(); drawAI();
 }
@@ -1961,7 +1981,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
   const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : own ? own.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
-  if (!auto) { IDE.round = 0; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
+  if (!auto) { IDE.round = 0; IDE.base = null; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
   const t0 = auto ? '' : own ? own.text + own.block : t.value.trim(), g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
   const att = own ? { images: own.images || [], files: [] } : !auto && !resume ? takeAtt() : { images: [], files: [] }; if (!auto && !resume) window.KD?.begin(!own && att.images.length > 0); // รูป/ไฟล์ที่แนบในข้อความนี้ (ไม่เข้าโปรเจกต์)
   const files = att.files;
@@ -2092,7 +2112,7 @@ function shot(opt = {}) { // opt: ratio = ความละเอียด · t
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function check() {
-  if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
+  if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(runTarget()[0]); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
   if (!/\.py$/i.test(IDE.active || '') && !runTarget()) return; // ไม่มีอะไรให้รัน (เช่นโปรเจกต์ที่มีแต่ไลบรารี): เดิมส่งข้อความ "รันได้เฉพาะ…" ของเราไปเป็น error AI เลยสร้าง index.html ที่ไม่มีใครสั่ง
   IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || startModel();
