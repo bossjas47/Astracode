@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { short } from '@/core/compact';
 import type { Me } from '@/core/models';
@@ -34,7 +34,7 @@ const compactNote = (me: Me | null): string => me?.auto_compact === false ? L('O
 export function Slash({ text, put, onHeight }: { text: string; put: (t: string) => void; onHeight: (h: number) => void }) {
   const { c } = useTheme(), { me, conv } = useKyber(), on = usePref('skills') ?? [], advising = usePref('adv') === true, [skills, set] = useState(mine), about = useAbout(skills), q = /^\/([^\s/]*)$/.exec(text)?.[1]?.toLowerCase();
   useEffect(() => { if (q !== undefined) load().then(set, () => {}); }, [q === undefined]);
-  useEffect(() => { if (q === undefined) onHeight(0); }, [q === undefined]);
+  useLayoutEffect(() => { if (q === undefined) onHeight(0); }, [q === undefined]);
   if (q === undefined) return null;
   const cmd = L('command', 'คำสั่ง'), own: Item[] = [
     { key: 'usage', name: 'usage', kind: cmd, note: L('Your limit, Wallet and plan', 'ลิมิต Wallet และแพลนของคุณ'), run: () => { if (conv) openLimits(conv); } },

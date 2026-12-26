@@ -39,7 +39,7 @@ function Thumb({ uri, name }: { uri: string; name: string }) { const [seen, set]
 
 /** หนึ่งช่องพิมพ์ต่อหนึ่งแชต (key = conv.uid ใน Screen.tsx): ร่างของแชตหนึ่งต้องไม่ไปโผล่ในอีกแชต */
 export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, flash, ref }: Props) {
-  const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), skills = usePref('skills')?.length ?? 0, menu = useRef(0);
+  const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), skills = usePref('skills')?.length ?? 0, tall = useRef({ all: 0, menu: 0 }), size = (p: Partial<{ all: number; menu: number }>) => { Object.assign(tall.current, p); onHeight(tall.current.all - tall.current.menu); }; // เมนู / ทับเนื้อหา ไม่ดันหน้าขึ้น
   useLang(); usePref('model'); usePref('effort');
   const painting = kyber.model().provider === 'image';
   const voice = useVoice(setText);
@@ -71,7 +71,7 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     voice.drop();
     // คำสั่งของ Kyber: ทำในแอป ไม่ส่งให้ AI (เหมือนเว็บ)
     if (/^\/usage$/i.test(text.trim())) { setText(''); return openLimits(conv); }
-    const size = compactCommand(text, kyber.snapshot().me); if (size) { setText(''); return 'save' in size ? void saveShorten(size.save).catch(bad) : openShorten(size.bad); }
+    const cut = compactCommand(text, kyber.snapshot().me); if (cut) { setText(''); return 'save' in cut ? void saveShorten(cut.save).catch(bad) : openShorten(cut.bad); }
     const ask = advisorCommand(text); if (ask && ask.do !== 'task') { setText(''); return advisorDo(ask.do === 'off'); }
     const was = text, had = att, d: Draft = { text: ask ? ask.task : text.trim(), ...(ask ? { advisor: kyber.advise(true) } : {}), pictures: att.flatMap(a => a.kind === 'picture' ? [a.data] : []), files: att.flatMap(a => a.kind === 'file' ? [{ name: a.name, text: a.text }] : []), audio: att.flatMap(a => a.kind === 'sound' ? [{ name: a.name, data: a.data }] : []).slice(-1) };
     if (d.text.length > 20000) return toast(L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์'), true);
@@ -85,8 +85,8 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };
   return (
-    <View style={{ paddingHorizontal: 8 }} onLayout={e => { onHeight(e.nativeEvent.layout.height - menu.current); if (LAB && !shown.current) { shown.current = true; requestAnimationFrame(() => console.log('KYBER_LAB ' + JSON.stringify({ at: 'ready' }))); } }}>
-      <Slash text={text} put={setText} onHeight={h => { menu.current = h; }} />
+    <View style={{ paddingHorizontal: 8 }} onLayout={e => { size({ all: e.nativeEvent.layout.height }); if (LAB && !shown.current) { shown.current = true; requestAnimationFrame(() => console.log('KYBER_LAB ' + JSON.stringify({ at: 'ready' }))); } }}>
+      <Slash text={text} put={setText} onHeight={h => size({ menu: h })} />
       {queue.map((q, i) => (
         <View key={q.key} style={[s.queue, { backgroundColor: c.solid, borderColor: c.line }]}>
           <Txt kind="tiny" tone="muted">{L(`Next ${i + 1}`, `คิว ${i + 1}`)}</Txt><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{q.draft.text || L('Files', 'ไฟล์')}</Txt>
