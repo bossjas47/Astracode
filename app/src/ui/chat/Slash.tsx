@@ -62,8 +62,8 @@ function Skills({ close }: { close: () => void }) {
   return (
     <View style={{ gap: 6 }}>
       <Txt tone="body">{L('The AI follows the skills you turn on. Up to 3 at a time.', 'AI ทำตาม Skill ที่เปิดไว้ เปิดพร้อมกันได้ 3 อัน')}</Txt>
+      <Button title={L('Create or edit skills', 'สร้างหรือแก้ Skill')} icon="pen" style={{ marginVertical: 6, alignSelf: 'flex-start' }} onPress={() => { close(); openWeb('/chat?open=skills', 'Skills'); }} />
       {!list ? wait : list.length ? list.map(x => <Row key={x.id} icon="sparkles" title={x.name} note={about(x) || undefined} on={on.includes(x.id)} onPress={() => flipSkill(x.id)} testID={'skill-' + x.id} />) : <Txt kind="small" tone="muted">{L('No skills yet.', 'ยังไม่มี Skill')}</Txt>}
-      <Button title={L('Create or edit skills', 'สร้างหรือแก้ Skill')} icon="pen" style={{ marginTop: 10 }} onPress={() => { close(); openWeb('/chat?open=skills', 'Skills'); }} />
     </View>
   );
 }
