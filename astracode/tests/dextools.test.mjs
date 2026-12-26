@@ -170,3 +170,8 @@ test('the customer\'s own tools work in a job, in a saved Dex and after a yes fr
   n = 0; call = 'post_note'; const asked = await x.run(id, 'Post hi'); const card = (await x.j('')).data.approvals[0]; assert.match(card.title, /post_note|Post note/); assert.equal((await x.live(asked.id)).steps.at(-1).st, 'ask');
   assert.equal((await x.j('/item/' + card.id, 'POST', { action: 'approve' })).status, 200); assert.equal(x.raw.prepare("SELECT status FROM dex_decisions WHERE operation='post_note'").get().status, 'done');
 });
+test('a Dex that is given a page to make writes it itself: no approval for writing, no handing over what its own goal covers', async () => {
+  const { PROMPT } = await import('../src/dex.js'), d = { name: 'Tess', goal: 'Build and check web pages', role: 'custom', kind: 'connectors', watch: '' }, team = [{ name: 'Astra', role: 'custom', goal: 'Write code' }];
+  const p = PROMPT(d, { text: 'Make a page like this picture', team }); assert.match(p, /never ask for approval to write it/); assert.match(p, /Anything else that changes or sends data, and anything irreversible, needs approval/); assert.match(p, /when your goal or your tools cover it, do it yourself and finish it/);
+  assert.doesNotMatch(PROMPT(d, { text: 'Go', team, job: { title: 'T', ask: 'A' } }), /The user chose you/); assert.match(PROMPT({ ...d, alone_list: ['open issues'] }, { text: 'Go' }), /; also open issues\. Anything else/);
+});
