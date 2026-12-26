@@ -107,7 +107,7 @@ async function codeHome() {
     const r = await api('/projects', { method: 'POST', body }); delete sideCache.code; openProject(r.id, prompt);
   };
   $('#nf').onsubmit = async e => {
-    e.preventDefault(); const t = ta.value.trim(); if (!t) return ta.focus(); if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; }
+    e.preventDefault(); const t = ta.value.trim(); if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; }
     const btn = $('#ngo'); btn.disabled = true; $('#ne').textContent = '';
     try { const rp = codeRepo(); if (rp) await cloneRepo(rp, t, $('#ne')); else await create({ name: nameFor(t), template: tplFor(t) }, t); }
     catch (x) { $('#ne').textContent = x.message; btn.disabled = false; }
@@ -1359,7 +1359,7 @@ function ctxMeter() {
     const r = await api('/context?' + q).catch(() => null); if (!r) return;
     const k = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
     const pct = Number.isFinite(r.pct) ? r.pct : r.max ? r.used / r.max * 100 : 0;
-    const left = Math.max(0, 100 - Math.round(pct));
+    const left = Math.max(0, 100 - Math.round(pct)); window.acUsed = () => IDE.chatId ? r.used : 0; // หน้าตั้งค่าย่อแชต (autocompact.js)
     b.hidden = false; b.className = 'ctxm ctxh ' + (pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : ''); b.title = `AI จำบทสนทนาได้อีก ${left}% (ใช้ ${k(r.used)} จาก ${k(r.max)} token) · แตะดูรายละเอียด`;
     b.innerHTML = `<i class="ctxr" style="--p:${Math.min(100, Math.max(0, pct)).toFixed(1)}"></i><span>Context เหลือ ${left}%</span>`;
   }, 400);
@@ -1841,7 +1841,7 @@ function drawAI() {
   box.innerHTML = IDE.msgs.length ? IDE.msgs.map(aiMsgHTML).join('')
     : `<div class="empty" style="padding-top:24px"><div class="stat" style="font-size:22px">ให้ AI ช่วยเขียนโค้ด</div><div class="muted">AI อ่าน แก้ไฟล์ รัน และตรวจผลให้เองอัตโนมัติ · กด Undo ได้ทุกครั้ง</div>
       <div class="chips">${['อธิบายโค้ดไฟล์นี้', 'หาบั๊กและแก้ให้', 'เพิ่มคอมเมนต์ภาษาไทย', 'ทำให้หน้าเว็บสวยขึ้น'].map(s => `<button data-cs="${s}">${s}</button>`).join('')}</div></div>`;
-  renderRich(box); if (y != null) box.scrollTop = y; else if (IDE.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } cuUse(); bgCheck(IDE.chatId, IDE.msgs); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
+  renderRich(box); sumLine(box, IDE.msgs); if (y != null) box.scrollTop = y; else if (IDE.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } cuUse(); bgCheck(IDE.chatId, IDE.msgs); // renderRich เพิ่มความสูงของข้อความข้างบน: คืนตำแหน่งหลังจากนั้น
 }
 // การใช้ในแชตนี้: แถบสถานะใต้ช่องพิมพ์ (สดระหว่างตอบ) + แผงแยกตาม AI (รวมทีม Agent เบื้องหลังของแชตนี้ · ทีมไม่มีตัวเลข cache)
 function cuUse() {
@@ -1926,6 +1926,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   mwSeen(); const own = auto?.own ? auto : null; if (own) auto = null;
   if (IDE.busy && IDE.cloudJob) return api(`/cloud-agent/${IDE.cloudJob}/stop`, { method: 'POST' }).then(() => toast('สั่งหยุดแล้ว ไฟล์ที่ทำถึงตรงนั้นจะเข้าโปรเจกต์')).catch(() => {});
   if (!own && !auto && !IDE.busy && window.KD?.marked()) { const c = $('#ct'), x = c.value.trim(); c.value = ''; c.oninput?.(); return KD.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต
+  if (!own && !auto && acTake($('#ct').value)) { $('#ct').value = ''; $('#ct').oninput?.(); return; } // /autocompact (app.js)
   let advFirst = false; if (!own && !auto) { const c = $('#ct'), x = advTake(c.value); if (x === '') { c.value = ''; c.oninput?.(); return; } if (x && !IDE.busy) { c.value = x; advFirst = true; } } // /advisor (advisor.js)
   if (IDE.cloud && !auto && !IDE.busy) return cloudSend(null, own && own.text + own.block);
   if (IDE.busy && !auto) { // กำลังทำงาน: มีข้อความ/รูปที่พิมพ์แทรก = เข้าคิว ส่งต่อให้เองเมื่องานนี้เสร็จ · ช่องว่าง = กดหยุด
@@ -1996,7 +1997,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
             ai.doing = `${ai.doingBase} · ${Math.round((Date.now() - ai.doingAt) / 1000)} วินาที`; const el = $('#cmsgs')?.lastElementChild?.querySelector('.doing'); if (el) el.textContent = ai.doing;
           }, 1000); }
         if (d.t?.trim() && ai.doing) ai.doing = '';
-        if (d.compacted) toast(`ย่อแชตอัตโนมัติแล้ว (${d.why})`, 'ok');
+        if (d.squeeze) { const id = IDE.chatId, q = { chat_id: id, project_id: IDE.pid, model_id: $('#cmodel')?.value || '' }; sumWait(q, () => IDE.msgs, () => IDE.chatId === id, () => { sumLine($('#cmsgs'), IDE.msgs); ctxMeter(); }); } // กำลังย่อแชต: สตรีมปิดก่อนย่อเสร็จ
         if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI', 'bad');
         if (d.done && IDE.agent && document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Kyber', { body: 'AI ทำงานเสร็จแล้ว แตะเพื่อดูผล' }); } catch { /* บางเบราว์เซอร์ต้องใช้ service worker */ }
         if (d.done) { me.usage = d; setLim(d); lowWarn(d); IDE.resumeTries = 0; if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr ?? null; } if (d.ctx) ai.ctx = d.ctx; ctxMeter(); if (d.cost) ai.cost = d.cost; if (d.rounds > 1) ai.rounds = d.rounds; setStatus('บันทึกแล้ว ✓'); }

@@ -42,6 +42,7 @@
       ${row('Custom instructions', 'ส่งไปกับทุกแชต เช่น อาชีพ งานที่ทำ รูปแบบคำตอบที่ชอบ', `<textarea data-custins rows="5" maxlength="3000" aria-label="Custom instructions" placeholder="เช่น ฉันเป็นเจ้าของร้านกาแฟ ตอบเป็นข้อ ๆ พร้อมตัวอย่าง">${esc(me.instructions || '')}</textarea><div class="set-foot"><small data-cnt></small><button type="button" class="btn blue sm" data-setsave>Save</button></div>`, 'wide')}
       ${row(L4('ความจำ', 'Memory'), L4('AI จำเรื่องที่ใช้ได้นาน เช่น ชื่อ งานที่ทำ แบบที่ชอบ แล้วใช้ในทุกแชต', 'The AI remembers lasting things, such as your name, work and preferences, and uses them in every chat'), seg('auto_memory', [['1', L4('จำเอง', 'Auto')], ['0', L4('ถามก่อน', 'Ask first')], ['-1', L4('ปิด', 'Off')]], String(me.auto_memory ?? 1), L4('ความจำ', 'Memory')))}
       ${row('Auto-compact long chats', 'แชตยาวมาก: สรุปส่วนเก่าให้อัตโนมัติ คุยต่อได้ไม่สะดุด', sw('auto_compact', me.auto_compact, 'Auto-compact long chats'), '', 'label')}
+      ${row(L4('ย่อเมื่อ context ถึง', 'Shorten at'), L4('แนะนำ 400k หรือพิมพ์ /autocompact ในช่องแชต', '400k is suggested. You can also type /autocompact in a chat'), `<button type="button" class="btn out sm" data-ac>${me.compact_at ? acK(me.compact_at) : L4('ค่าปกติ', 'Standard')}</button>`)}
       <div class="set-foot"><small>บันทึกกับบัญชี ใช้ได้ทุกเครื่อง มีผลกับข้อความถัดไป</small><button type="button" class="btn out sm" data-mem>${L4('ดูสิ่งที่จำไว้', 'See what it remembers')}</button></div>`;
     const savePrefs = async () => { if (await save({ prefs: p })) me.prefs = { ...p }; };
     segPick(host, async (k, val) => {
@@ -52,7 +53,7 @@
     const ins = host.querySelector('[data-custins]'), cnt = host.querySelector('[data-cnt]'), count = () => { cnt.textContent = ins.value.length + ' / 3000'; }; ins.oninput = count; count();
     host.querySelector('[data-setsave]').onclick = async () => { if (await save({ instructions: ins.value })) { me.instructions = ins.value; toast('Saved', 'ok'); } };
     host.querySelectorAll('[data-sw]').forEach(c => { c.onchange = async () => { const k = c.dataset.sw, on = c.checked; if (await save({ [k]: on })) me[k] = on; else c.checked = !on; }; });
-    host.querySelector('[data-mem]').onclick = memorySheet;
+    host.querySelector('[data-mem]').onclick = memorySheet; host.querySelector('[data-ac]').onclick = () => acOpen();
   }
 
   // ---------- Agent (แอปคอม) : คีย์ชุดเดียวกับแผง "ทำงานกับคอม" ในหน้าแชต ----------

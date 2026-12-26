@@ -1,7 +1,7 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
-import { multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
+import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
@@ -138,7 +138,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       await DB.prepare('UPDATE users SET bg=? WHERE id=?').bind(v, u.id).run();
     }
     if ('prefs' in b) { const p = cleanPrefs(b.prefs); await DB.prepare('UPDATE users SET prefs=? WHERE id=?').bind(Object.keys(p).length ? JSON.stringify(p) : null, u.id).run(); } // สไตล์คำตอบของ AI (โทน ความยาว ภาษา ชื่อเรียก)
-    if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(b.auto_compact ? 1 : 0, u.id).run();
+    if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=CASE WHEN ?1=0 THEN 0 WHEN auto_compact>1 THEN auto_compact ELSE 1 END WHERE id=?2').bind(b.auto_compact ? 1 : 0, u.id).run(); // สวิตช์เปิดซ้ำไม่ล้างจำนวนที่ตั้งไว้
+    if ('compact_at' in b) { const n = b.compact_at === null ? 1 : Math.round(+b.compact_at); if (n !== 1 && !(n >= COMPACT_MIN && n <= COMPACT_MAX)) return err('ใส่จำนวน context ระหว่าง 50k ถึง 1M', 400); await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(n, u.id).run(); } // /autocompact · null = กลับไปใช้ค่าปกติ
     if ('cc_first' in b) await DB.prepare('UPDATE users SET cc_first=? WHERE id=?').bind(b.cc_first ? 1 : null, u.id).run(); // เครดิต Claude ที่แถม: ใช้ก่อนลิมิตหรือไม่
     if ('auto_memory' in b) await DB.prepare('UPDATE users SET auto_memory=? WHERE id=?').bind([1, 0, -1].includes(b.auto_memory) ? b.auto_memory : b.auto_memory ? 1 : 0, u.id).run(); // 1 = จำเอง · 0 = เสนอก่อน · -1 = ปิด (memory.js)
     if ('digest' in b) await DB.prepare('UPDATE users SET digest_off=? WHERE id=?').bind(b.digest ? 0 : 1, u.id).run();

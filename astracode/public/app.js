@@ -1465,13 +1465,14 @@ async function ctxSheet({ chatId, modelId, projectId, skills = [], onCompact, on
     <b style="margin-top:8px">อะไรอยู่ใน context <small class="muted">ประมาณ</small></b>
     <div class="ctxbar">${parts}</div>
     <div class="tw"><table class="tbl">${r.parts.map(p => `<tr><td><span class="dot" style="background:${CTX_COLORS[p.k] || '#888'}"></span>${esc(p.label)}${p.detail ? `<br><small class="muted">${esc(p.detail)}</small>` : ''}</td><td>${k(p.tok)}</td><td class="muted">${pm(p.tok, est)}</td></tr>`).join('')}</table></div>
-    <label class="sw-row"><span class="sw"><input type="checkbox" id="cxauto" ${me.auto_compact !== false ? 'checked' : ''}><span></span></span> ย่อแชตอัตโนมัติเมื่อ context ใกล้เต็ม</label>
+    <label class="sw-row"><span class="sw"><input type="checkbox" id="cxauto" ${me.auto_compact !== false ? 'checked' : ''}><span></span></span> ${L4('ย่อแชตยาวให้อัตโนมัติ', 'Shorten long chats automatically')}</label>
+    <button type="button" class="acs-row" id="cxat" ${me.auto_compact === false ? 'hidden' : ''}><span>${L4('ย่อเมื่อ context ถึง', 'Shorten at')}</span><b>${me.compact_at ? acK(me.compact_at) : L4('ค่าปกติ', 'Standard')}</b>${ic('right', 'sm')}</button>
     ${r.models?.length > 1 ? `<b style="margin-top:6px">ถ้าคุยต่อด้วยโมเดลอื่น</b><div class="tw"><table class="tbl"><tr><th>โมเดล</th><th>ขนาด context</th><th>เต็ม</th></tr>${r.models.map(m => { const p2 = Math.round(r.used / m.max * 1000) / 10; return `<tr ${onPickModel ? `data-pickm="${m.id}" style="cursor:pointer"` : ''} class="${m.id === r.model_id ? 'on' : ''}"><td>${esc(m.name)}${m.id === r.model_id ? ' <small class="muted">(ใช้อยู่)</small>' : ''}</td><td>${k(m.max)}</td><td class="${p2 >= 90 ? 'bad' : p2 >= 70 ? 'warn' : ''}">${p2}%</td></tr>`; }).join('')}</table></div>${onPickModel ? '<small class="muted">แตะแถวเพื่อสลับไปใช้โมเดลนั้น</small>' : ''}` : ''}
     ${agRows.length ? `<b style="margin-top:6px">Agent บนเซิร์ฟเวอร์ (งานล่าสุด · ${esc(ag.status)})</b><p class="muted" style="margin:0;font-size:12.5px">Agent ทำงานนอกแชตนี้ แต่ละตัวมี context แยกกัน · ตัวเลขจริงจากผู้ให้บริการ</p><div class="tw"><table class="tbl"><tr><th>สมาชิก</th><th>context สูงสุด</th><th>token เข้า/ออก</th></tr>${agRows.map(x => `<tr><td>${esc(x.title.slice(0, 40))}<br><small class="muted">${esc(me.models.find(m => m.id === x.model_id)?.name || '')}${x.doing ? ' · ' + esc(x.doing) : ''}</small></td><td>${x.ctx_peak ? `${k(x.ctx_peak)} / ${k(mctx(x.model_id))}<br><small class="muted">${(x.ctx_peak / mctx(x.model_id) * 100).toFixed(1)}%</small>` : '<span class="muted">ยังไม่เริ่ม</span>'}</td><td>${x.tin ? k(x.tin) + ' / ' + k(x.tout || 0) : '-'}</td></tr>`).join('')}</table></div>` : ''}
     ${chatId ? '<button type="button" class="btn blue sm" id="cxnow">ย่อแชตตอนนี้</button>' : ''}
     <p class="muted" style="margin:0;font-size:12.5px">ส่วนประกอบเป็นการประมาณจากจำนวนตัวอักษร (ภาษาไทยนับหนักกว่าอังกฤษ) · ติด cache = token ขาเข้าที่อ่านจาก cache ÷ ขาเข้าทั้งหมด ยิ่งสูงยิ่งถูกและเร็ว · ย่อแชต = สรุปข้อความเก่าเหลือ 2 ข้อความล่าสุด</p></div>`, (d, close) => {
     d.querySelectorAll('[data-pickm]').forEach(tr => tr.onclick = () => { close(); onPickModel(+tr.dataset.pickm); });
-    d.querySelector('#cxauto').onchange = async e => { try { await api('/me', { method: 'PUT', body: { auto_compact: e.target.checked } }); me.auto_compact = e.target.checked; toast(e.target.checked ? 'เปิดย่อแชตอัตโนมัติ' : 'ปิดย่อแชตอัตโนมัติ', 'ok'); } catch (x) { e.target.checked = !e.target.checked; toast(x.message, 'bad'); } };
+    d.querySelector('#cxat').onclick = () => acOpen(); d.querySelector('#cxauto').onchange = async e => { d.querySelector('#cxat').hidden = !e.target.checked; try { await api('/me', { method: 'PUT', body: { auto_compact: e.target.checked } }); me.auto_compact = e.target.checked; toast(e.target.checked ? 'เปิดย่อแชตอัตโนมัติ' : 'ปิดย่อแชตอัตโนมัติ', 'ok'); } catch (x) { e.target.checked = !e.target.checked; d.querySelector('#cxat').hidden = !e.target.checked; toast(x.message, 'bad'); } };
     const now = d.querySelector('#cxnow'); if (now) now.onclick = async () => { now.disabled = true; now.textContent = 'กำลังย่อ...'; try { const c = await api(`/chats/${chatId}/compact`, { method: 'POST' }); toast(c.ok ? 'ย่อแชตแล้ว' : 'แชตยังสั้นเกินกว่าจะย่อ', c.ok ? 'ok' : ''); close(); if (c.ok) onCompact?.(); } catch (x) { toast(x.message, 'bad'); now.disabled = false; now.textContent = 'ย่อแชตตอนนี้'; } };
   });
 }
@@ -1479,6 +1480,24 @@ async function ctxSheet({ chatId, modelId, projectId, skills = [], onCompact, on
 const lowBar = () => [...document.querySelectorAll('.compose, #cwform, .v-dock2, .v-hcap'), document.getElementById('dx')?.shadowRoot?.querySelector('#dock')].filter(e => e?.offsetHeight).map(e => e.getBoundingClientRect()).filter(r => r.top < innerHeight && r.bottom > innerHeight - 80).sort((a, b) => a.top - b.top)[0];
 // ความจำข้ามแชต (memory.js): โหลดเมื่อแชตมีโน้ตความจำ หรือเปิดหน้าจัดการ
 let memP = null; const memJs = () => window.MEM ? Promise.resolve(window.MEM) : (memP ||= loadJs('/memory.js').then(() => window.MEM, x => { memP = null; throw x; }));
+// ย่อแชตอัตโนมัติ (/autocompact · autocompact.js): คำสั่งในช่องพิมพ์ แถวในหน้า Context และเส้นบอกในแชตว่าถึงไหนที่สรุปไว้แล้ว
+const acK = n => n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : +(n / 1e3).toFixed(1) + 'k';
+let acP = null; const acJs = () => window.ACOMP ? Promise.resolve(window.ACOMP) : (acP ||= loadJs('/autocompact.js').then(() => window.ACOMP, x => { acP = null; throw x; }));
+/** โมเดลกับ context ของแชตที่เปิดอยู่ (หน้าแชตและหน้า Code) */
+const acHere = () => { const id = document.querySelector('#cmodel,#nmodel,#model')?.value, m = me?.models?.find(x => String(x.id) === id) || null; return { model: m, used: window.acUsed?.() || 0 }; };
+const acOpen = (arg = '') => acJs().then(A => A.run(arg, acHere())).catch(x => toast(x.message, 'bad'));
+/** ข้อความที่กำลังจะส่งเป็นคำสั่งนี้ไหม (ทำให้แล้ว ไม่ต้องส่งให้ AI) */
+const acTake = text => { const x = /^\/autocompact(?:\s+(.*))?$/i.exec(String(text || '').trim()); if (x) acOpen(x[1] || ''); return !!x; };
+/** เส้นใต้ข้อความสุดท้ายที่ถูกสรุป (m.sum จากเซิร์ฟเวอร์) */
+function sumLine(box, msgs) { box?.querySelector('.sumln')?.remove(); const i = msgs.findIndex(m => m.sum), el = i < 0 ? null : box?.children[i]; el?.insertAdjacentHTML('beforeend', `<div class="sumln" data-notr><span>${L4('ข้อความด้านบนถูกสรุปแล้ว AI อ่านจากฉบับสรุป', 'Messages above were summed up. The AI reads the summary')}</span></div>`); }
+/** เซิร์ฟเวอร์กำลังย่อแชตหลังตอบเสร็จ (done.squeeze): ถามเป็นระยะจนเสร็จ แล้วบอกในแชต · here = ยังเปิดแชตนี้อยู่ไหม */
+function sumWait(q, get, here, done) {
+  const idOf = m => +(m.id || m.mid) || 0, was = idOf(get().find(m => m.sum) || {}), // mid = คำตอบที่เพิ่งได้ในหน้านี้
+    gaps = [5, 8, 14, 25, 40], next = () => { const s = gaps.shift(); if (s) setTimeout(async () => {
+    if (!here()) return; const r = await api('/context?' + new URLSearchParams(q)).catch(() => null); if (!here()) return; const msgs = get(), last = r?.sum > 0 && msgs.findLast(m => idOf(m) > 0 && idOf(m) <= r.sum);
+    if (!last || idOf(last) <= was) return next(); msgs.forEach(m => { delete m.sum; }); last.sum = 1; toast(me.compact_at && r.compact_at ? L4(`ย่อแชตแล้ว ถึง ${acK(me.compact_at)} ที่ตั้งไว้`, `Chat shortened at the ${acK(me.compact_at)} you set`) : L4('ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้', 'Chat shortened. Older messages were summed up'), 'ok'); done?.(r);
+  }, s * 1000); }; next();
+}
 const memorySheet = () => memJs().then(M => M.open()).catch(x => toast(x.message, 'bad'));
 // เครื่องมือของฉัน (mytools.js): การ์ดในแชต และแท็บ Tools ของ Connectors
 let toolsP = null; const toolsJs = () => window.MYT ? Promise.resolve(window.MYT) : (toolsP ||= loadJs('/mytools.js').then(() => window.MYT, x => { toolsP = null; throw x; }));
@@ -1871,6 +1890,7 @@ async function usageSheet(tab = 'ov', range = '7') {
   });
 }
 const SLASH_BUILTIN = [{ name: 'usage', description: 'ดูการใช้งาน ลิมิต แพ็ก และสถานะโมเดล', run: () => { let t = 'ov'; try { t = localStorage.getItem('uzTab') || 'ov'; } catch { /* ไม่มีที่เก็บ */ } usageSheet(t); } }];
+SLASH_BUILTIN.push({ name: 'autocompact', get description() { return me?.auto_compact === false ? L4('ปิดอยู่: ตั้งว่าแชตยาวแค่ไหนแล้วให้สรุปส่วนเก่า', 'Off: choose when long chats are summed up') : me?.compact_at ? L4(`ย่อแชตเมื่อ context ถึง ${acK(me.compact_at)} แตะเพื่อเปลี่ยน`, `Shortens at ${acK(me.compact_at)}. Tap to change`) : L4('ตั้งว่า context ถึงเท่าไรแล้วให้ย่อแชต แนะนำ 400k', 'Choose the context size at which chats shorten. 400k is suggested'); }, run: () => acOpen() });
 function slashSkills(t, get, set) {
   const pop = document.createElement('div'); pop.className = 'slash'; pop.hidden = true; pop.setAttribute('role', 'listbox');
   (t.closest('.compose') || t.parentNode).append(pop);

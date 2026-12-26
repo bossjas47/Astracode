@@ -869,6 +869,7 @@ const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, '') + 'M' : n >=
 // แถบสถานะใต้ช่องพิมพ์: Agent รอบ/ขั้น/เวลา · ความเร็ว · token รวม + แคช · บริบท (ตัวเลขจากคำตอบจริงของแชตนี้)
 const SB = { pop: false, t: 0, cost: null };
 const sbClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+window.acUsed = () => sbData().cx?.used || 0; // หน้าตั้งค่าย่อแชต (autocompact.js)
 function sbData() {
   const as = (chat.msgs || []).filter(m => m.role === 'assistant'), sum = k => as.reduce((a, m) => a + (+m[k] || 0), 0);
   const tin = sum('tin'), tout = sum('tout'), tcr = Math.min(sum('tcr'), tin), last = as.at(-1), ag = last?.agent ? last : null;
@@ -1545,7 +1546,7 @@ function renderAll() {
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene(); bgCheck(chat.id, chat.msgs);
+  sumLine(box, chat.msgs); if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene(); bgCheck(chat.id, chat.msgs);
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length && y == null) { const pin = () => { if (box.isConnected && !isAway(box) && leftOf(box) < 400) toEnd(box); }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1738,6 +1739,7 @@ function kdLocks(said) {
 }
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null } = {}) { // own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
+  if (!own && !regenerate && !resume && !edit_id && acTake($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return; } // /autocompact (app.js)
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
   let advFirst = false; if (!own && !regenerate && !resume && !edit_id && !agentOn()) { const x = advTake($('#t').value); if (x === '') { $('#t').value = ''; $('#t').oninput?.(); return; } if (x && !chat.busy) { $('#t').value = x; advFirst = true; } } // /advisor (advisor.js)
   mwSeen();
@@ -1807,7 +1809,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
       if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
       if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
-      if (d.compacted) { toast(`ย่อแชตอัตโนมัติแล้ว (${d.why}) ข้อความเก่าถูกสรุปไว้`, 'ok'); chat.ctx = null; }
+      if (d.squeeze) { const id = chat.id, q = { chat_id: id, model_id: +curModel()?.id || '' }; sumWait(q, () => chat.msgs, () => chat.id === id, () => { chat.ctx = null; sumLine($('#msgs'), chat.msgs); head(); sbDraw(); }); } // กำลังย่อแชต: สตรีมปิดก่อนย่อเสร็จ
       if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI ลองย่อแชตหรือเปิดแชตใหม่', 'bad');
       if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); if (d.mid) ai.mid = d.mid; }
     });

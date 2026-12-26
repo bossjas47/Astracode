@@ -1,5 +1,5 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
-import { HISTORY, HISTORY_CODE, SYSTEM, SYSTEM_CODE, allowedModels, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
+import { COMPACT_MAX, HISTORY, HISTORY_CODE, HISTORY_LONG, SYSTEM, SYSTEM_CODE, allowedModels, compactSet, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
 import { familyHint, isUncenAny, nameIs, smartExecutor, stripOpenFile } from './ai.js';
 import { shortenFiles } from './attach.js';
 import { factRows, memMode, memoryText } from './memory.js';
@@ -29,7 +29,7 @@ export async function contextReport(env, u, { cid, pid, model, skill_ids = [] })
   if (cid) {
     const c = await DB.prepare('SELECT summary,summary_upto FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first();
     if (c?.summary) add('summary', 'สรุปข้อความเก่า (ย่อแชตแล้ว)', c.summary);
-    const after = c?.summary_upto || 0, hmax = pid ? HISTORY_CODE : HISTORY;
+    const after = c?.summary_upto || 0, hmax = compactSet(u) ? HISTORY_LONG : pid ? HISTORY_CODE : HISTORY;
     const n = (await DB.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=? AND id>?').bind(cid, after).first()).n;
     const rows = (await DB.prepare('SELECT role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id LIMIT -1 OFFSET ?').bind(cid, after, histStart(n, hmax)).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/⁣/g, '') }));
     while (rows.length && rows[0].role !== 'user') rows.shift();
@@ -65,7 +65,7 @@ export async function contextApi(req, env, u) {
   // context จริงล่าสุด (input + output ของรอบสุดท้ายตามผู้ให้บริการ) ใช้เป็นตัวเลขหลัก ให้ตรงกับหัวแชต · ส่วนแยกเป็นการประมาณ
   const real = cid ? (await env.DB.prepare("SELECT tctx FROM messages WHERE chat_id=? AND role='assistant' AND id>? ORDER BY id DESC LIMIT 1").bind(cid, c?.summary_upto || 0).first())?.tctx || 0 : 0; // หลังย่อแชต ใช้แค่คำตอบที่มาหลังย่อ
   if (real > 0) Object.assign(rep, { est: rep.used, used: real, real: true, pct: Math.round(real / rep.max * 1000) / 10, free: Math.max(0, rep.max - real - rep.reserve) });
-  return json({ ...rep, tokens, model: model?.name || null, model_id: model?.id || null, compacted: !!c?.summary_upto, models, byModel });
+  return json({ ...rep, tokens, model: model?.name || null, model_id: model?.id || null, compacted: !!c?.summary_upto, sum: c?.summary_upto || 0, compact_at: compactSet(u), models, byModel });
 }
 
 // ประมาณว่าข้อความถัดไปจะกินลิมิตเดือนกี่ % (แสดงข้างช่องพิมพ์ก่อนกดส่ง) · ใช้ context จริงรอบล่าสุดของแชต + ความยาวข้อความ
@@ -76,6 +76,7 @@ export async function estimateApi(req, env, u) {
   const m = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(+q.get('model_id') || 0).first();
   if (!m || ['image', 'embedding'].includes(m.provider) || m.req_cost > 0) return json({ pct: null });
   const plan = await planOf(env, u); if (!(plan?.limit_week > 0) || plan.count_req) return json({ pct: null }); // แพลนเหมา request: ไม่ขึ้นกับความยาว
+  const at = Math.min(COMPACT_MAX, +q.get('at') || 0); if (at > 0) { const k = m.long_k > 0 && at >= m.long_k * 1000; return json({ pct: Math.round(estUnits(m, at, isClaudeEco(m) ? 0.2 : 0.6) * (k ? m.long_in || 1 : 1) / plan.limit_week * 1000) / 10, name: m.name }); } // หน้าตั้งค่าย่อแชต: ข้อความหนึ่งข้อความตอนแชตยาวเท่านี้กินลิมิตเท่าไร
   const own = cid && await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first();
   const prev = own ? (await env.DB.prepare("SELECT tctx FROM messages WHERE chat_id=? AND role='assistant' AND tctx>0 ORDER BY id DESC LIMIT 1").bind(cid).first())?.tctx || 0 : 0;
   const tokIn = prev + Math.ceil(chars / 3) + 3000, cache = prev ? (isClaudeEco(m) ? 0.2 : 0.6) : 0;
