@@ -890,8 +890,21 @@ function setPane(p) {
 }
 
 // ---------- เทอร์มินัล Node.js (almostnode ใน iframe sandbox: เข้าถึง cookie / API ของผู้ใช้ไม่ได้) ----------
-const RUN_RE = /^[ \t]*RUN[ \t]+(.+)$/gm;
-const runsOf = text => [...String(text || '').replace(/```[\s\S]*?```/g, '').matchAll(RUN_RE)].map(m => m[1].trim()).slice(0, 3);
+// ข้อความนอกบล็อกโค้ด · ตัวคั่นที่มองไม่เห็น (\u2063 หน้าขั้นตอนหรือความคิดรอบใหม่) = ขึ้นบรรทัดใหม่ เดิมคำสั่งที่ตามหลังตัวคั่นไม่ถูกรันเลย
+const bareText = text => String(text || '').replace(/```[\s\S]*?```/g, '').replace(/\u2063+/g, '\n');
+// บรรทัด RUN ทุกคำสั่งในข้อความ: { at, end, cmd } · มี heredoc (<<'EOF' … EOF) = รวมบรรทัดถัดไปจนถึงตัวปิด · ยังไม่มีตัวปิด (กำลังพิมพ์) = ถึงท้ายข้อความ
+function runSpans(t) {
+  const out = [], re = /(^|\n|\u2063)[ \t]*RUN[ \t]+([^\n\u2063]+)/g;
+  for (let m; (m = re.exec(t));) {
+    let end = re.lastIndex, cmd = m[2].trim(); const h = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1/.exec(cmd);
+    if (h && t[end] === '\n') { const rest = t.slice(end + 1), x = new RegExp(`(?:^|\\n)[ \\t]*${h[2]}[ \\t]*(?=\\n|\\u2063|$)`).exec(rest), n = x ? x.index + x[0].length : rest.length; cmd += '\n' + rest.slice(0, n); end += 1 + n; }
+    out.push({ at: m.index + m[1].length, end, cmd }); re.lastIndex = end;
+  }
+  return out;
+}
+const runsOf = text => runSpans(bareText(text)).map(r => r.cmd).slice(0, 3);
+const cmdHead = c => c.includes('\n') ? c.slice(0, c.indexOf('\n')) + ' …' : c; // คำสั่งหลายบรรทัด: แสดงบรรทัดแรก
+const swapRuns = (t, f) => { let o = '', i = 0; for (const r of runSpans(t)) { o += t.slice(i, r.at) + f(r.cmd); i = r.end; } return o + t.slice(i); };
 function nodeFrame() {
   if (IDE.node) return IDE.node.ready;
   const f = document.createElement('iframe');
@@ -961,7 +974,7 @@ function termPrompt() {
 }
 async function cloudTerm(cmd) {
   await saveNow(); showRun(true); runTab('term');
-  termOut(`${IDE.tcwd ? IDE.tcwd + ' ' : ''}$ ${cmd}\n`, 'cmd'); runSay.t = IDE.tsent ? 'กำลังรันบน Kyber Cloud...' : 'กำลังเปิดเครื่องบน Kyber Cloud (ครั้งแรก ~20 วินาที)...';
+  termOut(`${IDE.tcwd ? IDE.tcwd + ' ' : ''}$ ${cmdHead(cmd)}\n`, 'cmd'); runSay.t = IDE.tsent ? 'กำลังรันบน Kyber Cloud...' : 'กำลังเปิดเครื่องบน Kyber Cloud (ครั้งแรก ~20 วินาที)...';
   const all = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
   const send = full => { const sent = full ? null : IDE.tsent; return api('/cloud-term', { method: 'POST', body: { project_id: IDE.pid, cmd, cwd: IDE.tcwd || '', full: !sent, files: sent ? all.filter(f => sent.get(f.path) !== f.content) : all, del: sent ? [...sent.keys()].filter(p => !IDE.files.has(p)) : [] } }); };
   let d; const pid0 = IDE.pid;
@@ -986,9 +999,9 @@ async function nodeRun(cmd) { try { return await nodeRun1(cmd); } finally { KRUN
 async function nodeRun1(cmd) {
   if (IDE.local) return localRun(cmd);
   if (termCloud()) return cloudTerm(cmd);
-  if (window.DEMO) { termOut(`$ ${cmd}\nหน้าเดโมรันเทอร์มินัลไม่ได้ บนเว็บจริงใช้ได้\n`, 'err'); return { code: 1, stdout: '', stderr: 'หน้าเดโมรันเทอร์มินัลไม่ได้' }; }
+  if (window.DEMO) { termOut(`$ ${cmdHead(cmd)}\nหน้าเดโมรันเทอร์มินัลไม่ได้ บนเว็บจริงใช้ได้\n`, 'err'); return { code: 1, stdout: '', stderr: 'หน้าเดโมรันเทอร์มินัลไม่ได้' }; }
   await saveNow(); showRun(true); runTab('term');
-  termOut(`$ ${cmd}\n`, 'cmd'); runSay.t = 'กำลังรัน...';
+  termOut(`$ ${cmdHead(cmd)}\n`, 'cmd'); runSay.t = 'กำลังรัน...';
   try { await nodeFrame(); } catch (x) { termOut(x.message + '\n', 'err'); return { code: 1, stdout: '', stderr: x.message }; }
   const id = Math.random().toString(36).slice(2);
   const files = [...IDE.files.keys()].map(p => ({ path: p, content: content(p) }));
@@ -997,7 +1010,10 @@ async function nodeRun1(cmd) {
   if (IDE.pid !== pid0) return d;
   termOut(`[exit ${d.code}]\n`, d.code ? 'err' : 'muted'); runSay.t = '';
   const changed = (d.files || []).filter(f => PATH_OK(f.path) && f.path !== '.env' && content(f.path) !== f.content);
-  if (changed.length) { await writeFiles(changed); termOut(`บันทึกไฟล์ที่เปลี่ยน: ${changed.map(f => f.path).join(', ')}\n`, 'muted'); }
+  const gone = (d.gone || []).filter(p => has(p)); // คำสั่งลบไฟล์ (rm / fs.rmSync) → ลบออกจากโปรเจกต์ด้วย
+  if (changed.length) await writeFiles(changed);
+  for (const p of gone) { await delFile(p).catch(() => {}); dropFile(p); } if (gone.length) refresh();
+  if (changed.length || gone.length) termOut(`บันทึกเข้าโปรเจกต์: ${[...changed.map(f => f.path), ...gone.map(p => 'ลบ ' + p)].slice(0, 12).join(', ')}\n`, 'muted');
   return d;
 }
 // ---------- โฟลเดอร์ในเครื่อง (เปิดในแอป Kyber Harness): ไฟล์ในโปรเจกต์ = ไฟล์จริงในโฟลเดอร์ · RUN รันใน terminal ของเครื่อง ----------
@@ -1026,9 +1042,9 @@ async function syncDisk(first) {
   finally { IDE.syncing = false; }
 }
 async function localRun(cmd) {
-  if (await DESK.isServer(cmd)) return localServe(cmd);
+  if (await DESK.isServer(cmd.split('\n')[0])) return localServe(cmd);
   await saveNow(); showRun(true); runTab('term');
-  termOut(`$ ${cmd}\n`, 'cmd'); runSay.t = 'กำลังรันในเครื่อง...';
+  termOut(`$ ${cmdHead(cmd)}\n`, 'cmd'); runSay.t = 'กำลังรันในเครื่อง...';
   const d = await DESK.run(lkey(), cmd, o => { if (o.out) termOut(o.out); if (o.err) termOut(o.err, 'err', true); }).catch(x => ({ code: 1, stdout: '', stderr: x.message }));
   if (d.denied) termOut(d.stderr + '\n', 'err', true);
   termOut(`[exit ${d.code}]\n`, d.code ? 'err' : 'muted');
@@ -1074,7 +1090,7 @@ const PATH_OK = p => p && !p.startsWith('node_modules/') && p.length < 200;
 // AI สั่ง RUN: ใช้การแก้ไขของข้อความนั้นก่อน แล้วรัน แล้วส่งผลกลับให้ AI
 // AI สั่งสร้างรูปด้วยบรรทัด `IMAGE <คำบรรยาย> -> images/ชื่อ.jpg` → เรียก /api/image สร้างรูป ย่อ เก็บเป็นไฟล์ในโปรเจกต์ แล้วส่งผลกลับให้ AI ใส่ลงโค้ดต่อเอง
 const IMG_LINE = /^[\u2063 \t]*IMAGE[ \t]+(.+?)[ \t]*(?:->|→)[ \t]*(\S+)[ \t]*$/gm;
-const imagesOf = text => [...String(text || '').replace(/```[\s\S]*?```/g, '').matchAll(IMG_LINE)].map(m => {
+const imagesOf = text => [...bareText(text).matchAll(IMG_LINE)].map(m => {
   let path = m[2].replace(/^[`'"]|[`'",.]+$/g, '').replace(/^\/+/, '').replace(/[^\w./-]/g, '_').replace(/\.\./g, '_');
   if (!path.includes('/')) path = 'images/' + path;
   return { prompt: m[1].trim().slice(0, 1500), path: path.replace(/\.\w+$/, '') + '.jpg' };
@@ -1112,7 +1128,7 @@ async function runForAI(msg, cmds) {
   msg.ran = true; drawAI();
   const cut = s => s.length > 6000 ? s.slice(0, 2000) + '\n…(ตัดกลาง)…\n' + s.slice(-4000) : s;
   let text = '[ผลการรันคำสั่ง]';
-  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmd}\n(exit ${d.code})\n${cut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
+  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmdHead(cmd)}\n(exit ${d.code})\n${cut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
   IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   if (IDE.round <= (IDE.agent ? 12 : 5)) await codeSend({ text: text + '\n\nดูผลแล้วแก้ต่อถ้ายังมีปัญหา ถ้าผ่านแล้วให้สรุปสั้นๆ' });
 }
@@ -1698,7 +1714,7 @@ function showDiff(c, label = 'Apply') {
 const TOOL_LABEL = { IMAGE: ['image', 'สร้างรูป'], READ: ['filetext', 'อ่านไฟล์'], GREP: ['search', 'ค้นหา'], LIST: ['folder', 'ดูโฟลเดอร์'], RUN: ['terminal', 'รันคำสั่ง'] };
 function stepsOf(text) {
   const out = [];
-  for (const m of String(text || '').replace(/```[\s\S]*?```/g, '').replace(/(\S)(READ path=)/g, '$1\n$2').matchAll(/^[\u2063 \t]*(READ|GREP|LIST|RUN|IMAGE)\b[ \t]*(?:path=)?(.*)$/gm)) {
+  for (const m of swapRuns(bareText(text), c => 'RUN ' + cmdHead(c)).replace(/(\S)(READ path=)/g, '$1\n$2').matchAll(/^[ \t]*(READ|GREP|LIST|RUN|IMAGE)\b[ \t]*(?:path=)?(.*)$/gm)) {
     const a = m[2].trim();
     out.push({ op: m[1], arg: m[1] === 'READ' || m[1] === 'LIST' ? a.match(/^[`'"]?([\w./@~-]*)/)?.[1] || a : a });
   }
@@ -1732,14 +1748,14 @@ function hideEditBlocks(t) {
   if (at >= 0 && (t.match(/```/g) || []).length % 2 === 1) { const head = t.slice(at, t.indexOf('\n', at) < 0 ? t.length : t.indexOf('\n', at)), path = head.match(/\bpath=([^\s`]+)/)?.[1]; if (path) t = t.slice(0, at) + `\n*${L4('กำลังแก้', 'Editing')} ${path}…*\n`; }
   return t;
 }
-const stripTools = text => hideEditBlocks(String(text || '')).split(/```/).map((part, idx) => idx % 2 ? part : part.replace(/(\S)(READ path=)/g, '$1\n$2').replace(/^(\u2063*)[ \t]*(?:READ|LIST)\b[ \t]*(?:path=)?[`'"]?[\w./@~-]*[`'"]?/gm, '$1').replace(/^(\u2063*)[ \t]*(?:GREP|RUN|IMAGE)\b.*$/gm, '$1')).join('```').replace(/\n{3,}/g, '\n\n').trim();
+const stripTools = text => hideEditBlocks(String(text || '')).split(/```/).map((part, idx) => idx % 2 ? part : swapRuns(part, () => 'RUN x').replace(/(^|\n|\u2063)(RUN x|[ \t]*IMAGE\b[^\n\u2063]*)([\s\u2063]*)STOP[ \t]*\.?(?=[ \t]*(?:\n|\u2063|$))/g, '$1$2$3').replace(/(\S)(READ path=)/g, '$1\n$2').replace(/([^\s\u2063])(\u2063+)(?=[ \t]*(?:READ|LIST|GREP|RUN|IMAGE)\b)/g, '$1\n$2').replace(/^(\u2063*)[ \t]*(?:READ|LIST)\b[ \t]*(?:path=)?[`'"]?[\w./@~-]*[`'"]?/gm, '$1').replace(/^(\u2063*)[ \t]*(?:GREP|RUN|IMAGE)\b[^\n\u2063]*/gm, '$1')).join('```').replace(/\n{3,}/g, '\n\n').trim();
 function stepsBar(m, i) {
   const s = stepsOf(m.content); if (!s.length) return '';
   const cnt = k => s.filter(x => x.op === k).length;
   const parts = [['READ', 'อ่าน', 'ไฟล์'], ['GREP', 'ค้นหา', 'จุด'], ['LIST', 'ดู', 'โฟลเดอร์'], ['RUN', 'รัน', 'คำสั่ง'], ['IMAGE', 'สร้าง', 'รูป']].map(([k, v, u]) => cnt(k) ? `${v} ${cnt(k)} ${u}` : '').filter(Boolean);
   return `<button type="button" class="steps-bar" data-steps="${i}">${ic('terminal', 'sm')}<span>${parts.join(', ')}</span>${ic('right', 'sm')}</button>`;
 }
-const runCard = (m, i) => { const r = runsOf(m.content); return r.length ? `<div class="changes runs"><span class="muted">AI ขอรันคำสั่ง</span>${r.map(c => `<code>${esc(c)}</code>`).join('')}${m.ran ? '<span class="muted">รันแล้ว ✓</span>' : `<button class="btn blue sm" data-runai="${i}">${ic('terminal', 'sm')} รันแล้วส่งผลให้ AI</button>`}</div>` : ''; };
+const runCard = (m, i) => { const r = runsOf(m.content); return r.length ? `<div class="changes runs"><span class="muted">AI ขอรันคำสั่ง</span>${r.map(c => `<code title="${esc(c)}">${esc(cmdHead(c))}</code>`).join('')}${m.ran ? '<span class="muted">รันแล้ว ✓</span>' : `<button class="btn blue sm" data-runai="${i}">${ic('terminal', 'sm')} รันแล้วส่งผลให้ AI</button>`}</div>` : ''; };
 const ktok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 // โหมดสิทธิ์แบบ Claude Code: Auto = แก้/รัน/ตรวจเอง · Ask = เสนอการแก้ไข ผู้ใช้กด Apply · Plan = อ่านแล้ววางแผน ยังไม่แก้ไฟล์
 const permOf = () => 'auto'; // AI ทำงานได้เต็มที่เสมอ: แก้ไฟล์ รัน และตรวจเองโดยไม่ต้องกด Apply (ตัวเลือก Ask/Plan เอาออกแล้ว)
@@ -1968,7 +1984,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
-    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
+    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
     if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy, live: !!d.live }); }
     started = true;

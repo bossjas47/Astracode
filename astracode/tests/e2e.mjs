@@ -1,9 +1,12 @@
 // เปิดทุกหน้าในเบราว์เซอร์จริง (Chromium) กับ API จำลอง: หน้าต้องวาดได้และไม่มี error ของ JavaScript
 // รัน: npm run e2e (ต้องมี playwright) · ไม่ได้แตะ Worker จริง ทดสอบเฉพาะโค้ดฝั่งหน้าเว็บ
 import { createRequire } from 'node:module';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CASES } from './noderun-cases.mjs';
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req('playwright-core'); } // CI ใช้ playwright-core กับ Chrome ของเครื่อง (CHROME_PATH)
 const { chromium } = pw;
 // หน้าเว็บส่งพร้อม CSP ตัวจริงของ Worker (บังคับใช้): สคริปต์/handler inline ที่ CSP บล็อก = หน้าพัง
@@ -164,6 +167,31 @@ const FLOWS = [
       if (errs.length) out.push(errs.join(' | ')); await page.close(); return out.map(x => `${kind} ${w} ${lang}: ${x}`);
     };
     const all = (await Promise.all([see(['chat', 390, 780, 'th']), see(['chat', 1280, 760, 'en']), see(['code', 390, 780, 'th']), see(['code', 1280, 760, 'th'])])).flat(); return [!all.length || all.join(' · ')];
+  }],
+  ['Code: a RUN line the AI writes after its steps really runs in the browser, and the result goes back to the AI by itself', async () => {
+    const M = '\u2063\u2063', sol = 'export const add = (a, b) => a + b;\n', out = [];
+    const { page, errs } = await open('/code?p=1', { init: STREAM, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'package.json', content: '{"type":"module","scripts":{"test":"node --test"}}\n' }, { path: 'solution.js', content: sol }, { path: 'old.txt', content: 'x\n' }] } });
+    const del = []; page.on('request', r => { if (r.method() === 'DELETE') del.push(r.url()); }); page.setDefaultTimeout(9000); await page.evaluate(() => { window.openAI?.(true); }); await page.fill('#ct', 'check it'); await page.press('#ct', 'Control+Enter'); await page.waitForFunction(() => __s.length === 1);
+    const say = (n, t) => page.evaluate(([n, t]) => { const s = __s[n]; s.send({ chat_id: 7 }); s.send({ t }); s.send({ done: true, mid: 9 + n }); s.end(); }, [n, t]);
+    const next = async n => { await page.waitForFunction(n => __s.length === n, n + 1, { timeout: 15000 }); return page.evaluate(n => __s[n].b.text || '', n); };
+    await say(0, "Added a check." + M + "\n```js path=test/a.test.js\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../solution.js';\ntest('adds', () => assert.equal(add(1, 2), 3));\ntest('wrong on purpose', () => assert.equal(add(1, 2), 4));\n```\n" + M + "RUN npm test\nRUN node --input-type=module - <<'EOF'\nimport fs from 'node:fs';\nimport { add } from './solution.js';\nconsole.log('sum', add(20, 22));\nfs.writeFileSync('made.txt', 'hello\\n'); fs.rmSync('old.txt');\nEOF\nSTOP");
+    const r1 = await next(1); if (!/\$ npm test\n\(exit 1\)/.test(r1) || !/wrong on purpose/.test(r1) || !/3 !== 4/.test(r1)) out.push('npm test: ' + r1.slice(0, 600)); if (!/\(exit 0\)\nsum 42/.test(r1)) out.push('script: ' + r1.slice(-400)); if (/writeFileSync/.test(r1)) out.push('the script is sent back to the AI');
+    const seen = await page.evaluate(() => ({ t: document.querySelector('#cmsgs, #amsgs, .ai-msgs, main')?.innerText || document.body.innerText, files: [...IDE.files.keys()].sort() })); if (/STOP|console\.log\('sum/.test(seen.t.replace(/^\$.*$/gm, ''))) out.push('the customer sees the script or STOP'); if (seen.files.join() !== 'made.txt,package.json,solution.js,test/a.test.js') out.push('files: ' + seen.files);
+    if (!del.some(u => /old\.txt/.test(u))) out.push('the deleted file stays on the server');
+    await say(1, 'Looping.' + M + "RUN node -e \"while (true) {}\"\nRUN node -e \"await0\"\nRUN node nope.js"); const r2 = await page.waitForFunction(() => __s.length === 3, null, { timeout: 40000 }).then(() => next(2)); if (!/\(exit 124\)/.test(r2)) out.push('endless loop: ' + r2.slice(0, 400)); if (!/await0 is not defined/.test(r2)) out.push('error text: ' + r2.slice(0, 600)); if (!/nope\.js/.test(r2)) out.push('missing file');
+    await say(2, 'All good.'); await page.waitForTimeout(400); if (await page.evaluate(() => __s.length) !== 3) out.push('asked again after the end');
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
+  ['Code: the runner in the browser prints what real Node prints and ends with the same code', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'noderun-')), norm = x => String(x).replace(/^\s+at .*$/gm, '').replace(/\n+/g, '\n').trim(), out = [];
+    const { page, errs } = await open('/code?p=1', { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'a.txt', content: 'x\n' }] } }); await page.evaluate(() => nodeFrame());
+    for (const [name, files, cmd] of CASES) {
+      const w = join(dir, name.replace(/\W/g, '-')); mkdirSync(w); for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(w, p)), { recursive: true }); writeFileSync(join(w, p), c); }
+      const real = spawnSync('bash', ['-c', cmd], { cwd: w, env: { PATH: process.env.PATH, HOME: w, NO_COLOR: '1' }, encoding: 'utf8', timeout: 15000 });
+      const mine = await page.evaluate(([cmd, files]) => new Promise(ok => { const id = 'c' + Math.random(); IDE.node.jobs.set(id, ok); IDE.node.f.contentWindow.postMessage({ id, cmd, files }, '*'); setTimeout(() => ok({ code: 'no answer', stdout: '' }), 9000); }), [cmd, Object.entries(files).map(([path, content]) => ({ path, content }))]);
+      if (mine.code !== real.status) out.push(`${name}: code ${mine.code}, Node ${real.status} ${String(mine.stderr).slice(0, 200)}`); else if (!/test/.test(cmd) && norm(mine.stdout) !== norm(real.stdout)) out.push(`${name}: ${norm(mine.stdout).slice(0, 300)} != ${norm(real.stdout).slice(0, 300)}`); // รายงานของ node --test เปลี่ยนรูปแบบตามรุ่น: เทียบรหัสจบ
+    }
+    rmSync(dir, { recursive: true, force: true }); return [!errs.length || errs.join(' | '), !out.length || out.join('\n')];
   }],
   ['/autocompact in Chat and Code: the sheet suggests 400k and one press accepts it, a typed size is set at once, wrong sizes are explained, and the chat shows what was summed up', async () => {
     const see = async (kind, w, lang) => {

@@ -8,8 +8,8 @@ const advOn = () => advGet('adv') === '1', advMax = () => Math.min(5, Math.max(1
 const advCan = m => !!m && m.provider !== 'image' && /\b(?:opus|astra)\b/i.test(m.name) && !/\b(?:fast|eco)\b/i.test(m.name) && !isUncen(m);
 const advSkip = m => !m || m.id === 'auto' ? '' : isUncen(m) ? 'uncen' : m.provider === 'image' ? 'kind' : /\b(?:opus|astra)\b/i.test(m.name) ? 'strong' : '';
 const advPick = () => { const l = (me?.models || []).filter(m => advCan(m) && !m.locked), id = +advGet('advM'); return l.find(m => m.id === id) || l.find(m => /\bastra\b/i.test(m.name)) || l[0] || null; };
-/** ส่งไปกับคำขอ · first = ข้อความนี้สั่ง /advisor นำหน้า */
-const advBody = (first = false) => advOn() || first ? { id: advPick()?.id || 0, max: advOn() ? advMax() : 1, ...(first && { first: true }) } : undefined;
+/** ส่งไปกับคำขอ · first = ข้อความนี้สั่ง /advisor นำหน้า · more = หน้า Code สั่งทำต่อเอง: บอกว่าถามไปแล้วกี่ครั้ง ลิมิตจึงนับทั้งงาน */
+const advBody = (first = false, more) => advOn() || first ? { id: advPick()?.id || 0, max: advOn() ? advMax() : 1, ...(first && { first: true }), ...(more && ADV.live?.n && { used: ADV.live.n }) } : undefined;
 const advMoney = o => o?.b > 0 ? `฿${o.b < 0.1 ? o.b.toFixed(3) : o.b.toFixed(2)}` : o?.pct > 0 ? L4(`${o.pct < 0.1 ? '<0.1' : o.pct.toFixed(1)}% ของลิมิต`, `${o.pct < 0.1 ? '<0.1' : o.pct.toFixed(1)}% of the limit`) : '';
 const ADV_WHY = {
   strong: () => L4('โมเดลที่เลือกเก่งระดับที่ปรึกษาอยู่แล้ว รอบนี้จึงไม่ถาม', 'The model you chose is already this strong, so it is not used'),
