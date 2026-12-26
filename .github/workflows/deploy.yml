@@ -59,9 +59,13 @@ jobs:
           H=$(git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16)
           cd astracode
           W="npx --yes wrangler@4.162.0"
-          build() { timeout -k 10 480 $W containers build -p -t "kyber-agentbox:$H" container; } # ปกติ 3-4 นาที · เคยค้างเกิน 17 นาที
-          if timeout 90 $W containers images list 2>/dev/null | grep -q "$H"; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          elif build || { echo "the build stopped or took too long: once more"; build; }; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
+          build() { timeout -k 10 "$1" $W containers build -p -t "kyber-agentbox:$H" container; } # ปกติ 3-4 นาที · เคยค้างเกิน 17 นาที
+          # สร้างหรือส่งอิมเมจใหม่ไม่ผ่าน: ใช้อิมเมจของรุ่นล่าสุดที่อยู่ในคลังแล้ว เครื่องคลาวด์ของลูกค้าไม่หายไปทั้งรอบ
+          last() ( cd ..; git fetch -q --depth=40 origin "$GITHUB_SHA" || true; for c in $(git rev-list -n 40 "$GITHUB_SHA"); do h=$(export GIT_INDEX_FILE=/tmp/oldindex; git read-tree "$c" && git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16); if grep -q "$h" /tmp/images; then echo "$h"; exit 0; fi; done )
+          timeout 90 $W containers images list > /tmp/images 2>/dev/null || true
+          if grep -q "$H" /tmp/images; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
+          elif build 420 || { echo "the build stopped or took too long: once more"; build 240; }; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
+          elif O=$(last) && [ -n "$O" ]; then echo "::warning::the new cloud image could not be sent: this release keeps the image $O of an earlier one"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$O"
           else echo "could not check or build the image: building during deploy"; IMG=./container/Dockerfile; fi
           { cat wrangler.toml; sed "s|^image = .*|image = \"$IMG\"|" wrangler.cloud.extra.toml; } > wrangler.cloud.toml
       - uses: cloudflare/wrangler-action@v3
