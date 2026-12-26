@@ -75,7 +75,7 @@ Worker       src/worker.js (router, CSP, cron)
 | เครื่องมือที่ลูกค้าให้ AI เขียน | `mytools.js` (ตาราง `user_tools` `user_tool_vers` `user_tool_data`, เครื่องมือ `make_tool`), `toolbox.js` (กล่องปิดที่รันโค้ด) | `mytools.js` (การ์ดและแท็บ Tools) + `chat.js` (`toolNew`) + `connectors-ui.js` |
 | Agent, Deep research, Cloud | `agent.js`, `harness.js`, `cloud.js`, `cowork.js` | `chat.js`, `cowork.js` |
 | ค้นเว็บของเราเอง | `search.js` (ตอบคำค้น), `searchindex.js` (คลัง: Durable Object `SearchIndex`), `searchbot.js` (KyberBot ตัวเก็บหน้าเว็บ), `searchlive.js` (แหล่งข้อมูลสด), `webtext.js` (อ่านหน้าเว็บ แยกคำ คัดท่อน), `searchwords.js` (คลังคำไทย), `searchsite.js` (เปิดเว็บที่คำถามเอ่ยชื่อ), `searchseeds.js` (รายชื่อเว็บ), `searchbrands.js` (ชื่อแบรนด์ → เว็บทางการ), `searchadmin.js` | หลังบ้าน › ค้นเว็บ · หน้า `/bot` (`pages.js`) |
-| OpenDex | `dex.js` (คิวและแผน), `dexwrite.js` (งานเขียน แปล ตัวละคร), `mend.js` (คำต่างภาษาที่หลุด), `dex*.js` แยกตามเรื่อง | `dex.js` (shadow root), `dexreplay.js` |
+| OpenDex | `dex.js` (คิวและแผน), `dexwrite.js` (งานเขียน แปล ตัวละคร), `mend.js` (คำต่างภาษาที่หลุด), `dextools.js` (เครื่องมือที่ Dex ใช้ได้ การเลือกให้พอดีกับงาน และการเปิดดูหน้าเว็บที่ตัวเองทำก่อนส่ง · เครื่องมือใหม่ต้องเพิ่มที่นี่และใน `TOOL_SETS` ของ `public/dex.js`), `dexlive.js` (ขั้นตอนของงานเก็บใน `dex_lanes` แถว idx ≤ -2), `dex*.js` แยกตามเรื่อง | `dex.js` (shadow root), `dexreplay.js` |
 | เว็บลูกค้า | `sites.js`, `siteapi.js`, `sitealerts.js` | `pages.js` |
 | ไฟล์ เอกสาร ประชุม | `files.js`, `canvas.js`, `meetings.js` | `chat.js`, `canvas.js`, `pages.js` |
 | หลังบ้าน ต้นทุน | `admin.js`, `runway.js`, `funds.js`, `supply.js`, `modelpnl.js`, `toolcost.js` | `admin.js` |

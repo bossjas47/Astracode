@@ -1,4 +1,5 @@
 import { json, limited, schemaOnce } from './core.js';
+import { OWN_URL } from './mytools.js';
 import { digest, fail } from './dexassets.js';
 import { DESIGN_SKILL_CHAT, CODING_SKILL_WEB, THREE_SKILL_WEB } from './skills.js';
 import { TEMPLATES, expandTemplate, publicTarget, validateCheck } from './dextpl.js';
@@ -228,9 +229,12 @@ export async function libraryApi(req, env, u, path, service) {
   const { DB } = env, uid = u.id, method = req.method;
   if (method !== 'GET' && await limited(env,'dexlibrary:' + uid,60,60000)) fail('library',429);
   const connections = async () => {
-    const servers = await rows(DB,'SELECT id,name FROM mcp_servers WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 30',uid);
+    const servers = await rows(DB,'SELECT id,name,url,tools_json FROM mcp_servers WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 30',uid);
     const selected = await connectorList(env,uid,servers);
-    return selected.map(s => ({ ...s, name:servers.find(x => x.id === s.id)?.name.split(' · ')[0] }));
+    return selected.map(s => {
+      const sv = servers.find(x => x.id === s.id), own = sv?.url === OWN_URL; // เครื่องมือที่ลูกค้าสร้างเอง: Studio ให้เลือกทีละตัวด้วยชื่อที่คนอ่าน
+      return { ...s, name:sv?.name.split(' · ')[0], ...(own && { own:true, titles:Object.fromEntries(JSON.parse(sv.tools_json || '[]').map(t => [t.name,t.title || t.name])) }) };
+    });
   };
   if (path === '/templates' && method === 'GET') return json({ items:TEMPLATES });
   const tpl = path.match(/^\/templates\/([a-z-]+)$/);
