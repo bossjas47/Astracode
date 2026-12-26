@@ -1362,7 +1362,7 @@ export async function runChat(env, J, send, st) {
   };
   const lastQ = () => msgs.slice(-6).map(x => ({ role: x.role, content: typeof x.content === 'string' ? x.content.slice(-20000) : x.content }));
   // ถามที่ปรึกษาหนึ่งครั้ง: คืนคำแนะนำ ('' = ไม่ได้คำตอบที่ใช้ได้) · คำตอบขึ้นหน้าจอสดระหว่างเขียน · คิดเงินตามโทเคนจริงของโมเดลนั้น
-  const askAdvisor = async (question, files, S, read = p => ws?.files.get(String(p).replace(/^\.?\//, ''))) => {
+  const askAdvisor = async (question, files, S, read = p => ws?.files.get(String(p).replace(/^\.?\//, '')), title = null) => {
     advN++; let txt = ''; const o = { charge: 0, units: 0 }, brief = advisorBrief({ request: qText || String(lastText || ''), msgs, files, read, question });
     for (;;) {
       let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ADV_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
@@ -1375,12 +1375,12 @@ export async function runChat(env, J, send, st) {
       const alt = !said && !st.gone && adv.next ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(adv.next).first() : null; adv.next = 0;
       if (!alt) break; adv.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
     }
-    const t = txt.trim(), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan) }); return { good, raw: t };
+    const t = txt.trim(), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan), ...(title && good && { q: title(t) }) }); return { good, raw: t };
   };
   // ก่อนจบงานที่ถามที่ปรึกษาไปแล้ว: ให้อ่านงานที่เสร็จอีกครั้ง ('' = ผ่าน หรือใช้ครบจำนวนครั้งแล้ว) · ไม่เคยถาม = งานไม่ยาก ไม่ตรวจ ไม่เสียเงิน
   const advReview = async (files, text) => {
     if (!adv?.m || !advN || advN >= adv.max || st.gone || !files.length) return '';
-    const S = await begin('adv', askTh ? 'ตรวจงานที่เขียนเสร็จ' : 'Checking the finished work', { app: adv.m.name }), { good, raw } = await askAdvisor(ADV_REVIEW, files, S, text && (() => text)), found = good && reviewFound(raw);
+    const S = await begin('adv', askTh ? 'ตรวจงานที่เขียนเสร็จ' : 'Checking the finished work', { app: adv.m.name }), { good, raw } = await askAdvisor(ADV_REVIEW, files, S, text ? () => text : undefined, t => reviewFound(t) ? askTh ? 'ตรวจงานแล้ว พบจุดที่ต้องแก้' : 'Read the work: found something to fix' : askTh ? 'ตรวจงานแล้ว ไม่พบจุดผิด' : 'Read the work: no defect found'), found = good && reviewFound(raw);
     return found ? advFix(adv.m.name, found, !!text) : '';
   };
   if (adv?.m && J.advisor.first && !st.gone) { // /advisor ตามด้วยงาน: ถามก่อนเริ่มทำ
