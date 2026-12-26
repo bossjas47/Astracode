@@ -365,10 +365,10 @@ export async function pageShot(env, pid) {
 // เปิดหน้าเว็บของโปรเจกต์บนเซิร์ฟเวอร์ (Cloudflare Browser Rendering) แล้วเก็บ error ของ JavaScript · ใช้ไฟล์ล่าสุดที่ AI แก้ (ยังไม่ลงฐานข้อมูล)
 // ทำงานแม้ผู้ใช้พับจอ/ปิดแอป · ไม่มี binding BROWSER (หรือ CF_ACCOUNT_ID + CF_BR_TOKEN) หรือเปิดไม่สำเร็จ = null (ข้ามการตรวจนี้)
 const ERR_HOOK = `<script>(function(){var L=[];function put(m){if(L.length<10)L.push(String(m).slice(0,300));var e=document.getElementById('__astra_errs');if(!e&&document.body){e=document.createElement('pre');e.id='__astra_errs';e.hidden=true;document.body.appendChild(e)}if(e)e.textContent=JSON.stringify(L)}window.addEventListener('error',function(e){put((e.message||'error')+(e.filename?' @ '+String(e.filename).split('/').pop()+':'+e.lineno:''))});window.addEventListener('unhandledrejection',function(e){put('Unhandled promise rejection: '+(e.reason&&e.reason.message||e.reason))});var ce=console.error;console.error=function(){put([].slice.call(arguments).join(' '));return ce.apply(console,arguments)};document.addEventListener('DOMContentLoaded',function(){if(L.length)put(L.pop())})})()</script>`;
-export async function pageErrors(env, files) {
+export async function pageErrors(env, files, start = null) { // start = หน้าที่จะเปิด ไม่บอก = index.html
   if (!env.BROWSER && (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN)) return null;
   try {
-    const html = bundleProject(files); if (!html) return null;
+    const html = bundleProject(files, start); if (!html) return null;
     if (env.BROWSER) return await htmlErrors(env, html);
     const page = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + ERR_HOOK) : ERR_HOOK + html;
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/browser-rendering/content`, { method: 'POST', headers: { authorization: 'Bearer ' + env.CF_BR_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ html: page, gotoOptions: { waitUntil: 'networkidle0', timeout: 15000 } }), signal: AbortSignal.timeout(25000) });

@@ -110,6 +110,10 @@ export function verifyWork(ws, touched) {
 }
 // orig = ไฟล์ก่อนคำตอบนี้ (ใช้แยกว่าอะไรเป็นของใหม่) · known = ไฟล์ที่มีจริงแต่ไม่ได้โหลด (รูป/ฟอนต์ใน repo ที่เชื่อมไว้)
 export const codeWorkspace = (rows, known = []) => ({ files: new Map(rows.map(r => [r.path, r.content])), orig: new Map(rows.map(r => [r.path, r.content])), known: new Set(known), read: new Map(), budget: 200e3 });
+// ไฟล์ที่หน้า Code แนบเนื้อหาครบมากับข้อความล่าสุดแล้ว = โมเดลเห็นแล้ว: อ่านซ้ำได้เฉพาะที่เปลี่ยน (เดิมแก้เสร็จแล้วอ่านตรวจ ได้ทั้งไฟล์อีกรอบ)
+export function seenInMessage(ws, text) {
+  const t = String(text || ''), i = t.indexOf('[เนื้อหาไฟล์'); if (i < 0) return ws; const tail = t.slice(i); for (const [p, c] of ws.files) if (c && !c.startsWith('data:') && tail.includes(`\n${p}:\n${c}`)) ws.read.set(p, { text: c, att: true }); return ws;
+}
 
 // คืน { result: ข้อความให้โมเดล, emit: ข้อความต่อท้ายคำตอบ (การแก้ไฟล์), ok, label: ป้ายให้หน้าเว็บ }
 export function codeTool(ws, name, a = {}) {
@@ -120,7 +124,7 @@ export function codeTool(ws, name, a = {}) {
     if (!F.has(path)) return fail(`file not found: ${path}. Use list_dir or glob to see the files.`, label);
     const c = F.get(path);
     if (isImg(c)) return { result: c.startsWith('data:image/') ? `${path} is an image (~${Math.round(c.length / 1365)}KB). Use it in HTML with <img src="${path}"> or in CSS with url(${path}).` : `${path} is a binary file (${c.slice(5, c.indexOf(';'))}, ~${Math.round(c.length / 1365)}KB). It cannot be read as text; refer to it by its path.`, emit: '', ok: true, label };
-    const old = ws.read.get(path); if (old && !a.offset && !a.limit && !a.full) { ws.read.set(path, { text: c, told: old.text === c }); const t = old.told && old.text === c ? '' : reread(path, old.text, c); if (t) { ws.budget -= t.length; return { result: t, emit: '', ok: true, label }; } } // เคยส่งทั้งไฟล์ให้แล้วในคำตอบนี้ · ถามซ้ำอีกครั้งทั้งที่ไม่เปลี่ยน = ส่งทั้งไฟล์
+    const old = ws.read.get(path); if (old && !a.offset && !a.limit && !a.full) { ws.read.set(path, { text: c, told: old.text === c }); let t = old.told && old.text === c ? '' : reread(path, old.text, c); if (old.att) t = t.replace(/since you read it(?: in this conversation)?/, 'since the copy in the latest message'); if (t) { ws.budget -= t.length; return { result: t, emit: '', ok: true, label }; } } // เคยส่งทั้งไฟล์ให้แล้วในคำตอบนี้ · ถามซ้ำอีกครั้งทั้งที่ไม่เปลี่ยน = ส่งทั้งไฟล์
     const L = c.split('\n'), from = Math.max(1, Math.floor(+a.offset || 1)), n = Math.min(Math.max(1, Math.floor(+a.limit || 2000)), 5000);
     let text = L.slice(from - 1, from - 1 + n).map((l, i) => `${String(from + i).padStart(6)}\t${l}`).join('\n');
     const cap = Math.max(4000, Math.min(100e3, ws.budget)); if (text.length > cap) text = text.slice(0, cap) + '\n…(cut: read the rest with offset)';

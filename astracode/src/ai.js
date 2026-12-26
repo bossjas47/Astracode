@@ -38,7 +38,7 @@ import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirec
 import { blindOverwrite, stuckHint } from './harness.js';
 import { toolArgs } from './toolargs.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
-import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
+import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, seenInMessage, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
@@ -1325,7 +1325,7 @@ export async function runChat(env, J, send, st) {
   // ไฟล์แนบในแชต: AI เปิดเองด้วย read_file / grep_files เมื่อเป็น zip ([[zipref:id]]), หลุดจากหน้าต่างประวัติแล้ว หรือส่งไปไม่ครบ (attach.js)
   const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
   let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : J.bg?.chat || cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
-  const ws = codeRows ? codeWorkspace(codeRows, ghSkip) : null;
+  const ws = codeRows ? seenInMessage(codeWorkspace(codeRows, ghSkip), lastText) : null;
   const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)
@@ -1500,8 +1500,8 @@ export async function runChat(env, J, send, st) {
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (run) return probs.every(minor) ? look() : '';
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
-      await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' }); const S = await begin('test', 'index.html');
-      const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files)).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
+      await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' }); const pg = [...touched].filter(f => /\.html?$/i.test(f) && ws.files.has(f)).at(-1) || null, S = await begin('test', pg || 'index.html'); // หน้าที่เพิ่งแก้ ไม่ใช่หน้าแรกเสมอ
+      const errs = await import('./agent.js').then(m => m.pageErrors(env, ws.files, pg)).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
       if (errs?.length) probs.push('The page shows JavaScript errors when it loads: ' + errs.slice(0, 6).join(' | '));
     }
     if (touched.size && ws && !probs.length && depTry !== edits) { depTry = edits; probs.push(...(await wrongDeps(ws.files, touched, depsAt).catch(() => []))); } // แพ็กเกจหรือลิงก์ CDN ที่ไม่มีจริง: ถาม npm / PyPI / CDN (pkgcheck.js)
