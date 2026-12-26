@@ -17,4 +17,3 @@ name: 07-cut
 - takeScreenshot: 07-finished
 - runScript: { file: check.js, env: { WANT: whole } }
 - tapOn: { id: act-copy }
-- tapOn: { id: composer }

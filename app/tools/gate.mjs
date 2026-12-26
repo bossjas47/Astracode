@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
 import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
-import { adb, busiest, dump, find, HOST, into, lab, launch, login, PKG, see, seen, sh, shot, sleep, tap, until, world } from './device.mjs';
+import { adb, busiest, dump, find, HOST, into, lab, launch, login, moved, PKG, see, seen, sh, shot, sleep, tap, until, world } from './device.mjs';
 
 const [apk, dir] = process.argv.slice(2), out = into(dir), FLOWS = fileURLToPath(new URL('../maestro/', import.meta.url)), CONTROL = 'http://127.0.0.1:8444', only = new RegExp(process.env.ONLY || '.');
 const rows = [], note = (name, ok, detail = '') => { rows.push({ name, ok, detail }); console.log(ok ? '✓' : '✗', name, detail); };
@@ -38,6 +38,15 @@ if (only.test('opens')) {
   const mid = middle(opens), of = k => middle(parts.map(p => p[k]));
   note('เปิดซ้ำจนเห็นจอและพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${of('settings')} ms · โค้ดของเราเริ่ม ${of('code')} ms · ช่องพิมพ์พร้อม ${of('ready')} ms`);
 }
+/** ปิดภาพเคลื่อนไหวแบบเดียวกับที่ผู้ใช้ปิดในการตั้งค่าเครื่อง (Remove animations): Maestro รอจอนิ่งก่อนอ่านทุกครั้ง จุดไฟที่ขยับตลอดทำให้อ่านไม่ได้จนคำตอบจบ */
+const still = on => { for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh(`settings put global ${k} ${on ? 0 : 1}`); };
+// ---------- จอขยับจริงไหม ----------
+if (only.test('motion')) {
+  const look = async (name, before) => { sh('am force-stop ' + PKG); before(); launch(); await see('#composer'); await sleep(3500); const home = await moved(); await tap('#model'); await see('#dial'); await sleep(1500); const panel = await moved(); shot('motion-' + name); return [home, panel]; }, pc = v => (v * 100).toFixed(2) + '%';
+  const plain = await look('normal', () => still(false)), saver = await look('saver', () => sh('cmd battery unplug; settings put global low_power 1')), saving = sh('settings get global low_power').trim(); sh('settings put global low_power 0; cmd battery reset');
+  const off = await look('still', () => still(true)); still(false); sh('am force-stop ' + PKG);
+  note('หน้าแรกและแผงโมเดลขยับ ทั้งปกติและโหมดประหยัดแบต และนิ่งสนิทเมื่อผู้ใช้ลดการเคลื่อนไหว', saving === '1' && [...plain, ...saver].every(v => v > 0.002) && off.every(v => v < 0.0005), `หน้าแรก/แผง: ปกติ ${plain.map(pc).join(' ')} · ประหยัดแบต ${saver.map(pc).join(' ')} · ลดการเคลื่อนไหว ${off.map(pc).join(' ')}`);
+}
 // ---------- ของที่แชร์มาจากแอปอื่น ----------
 const picture = async name => { // รูปต้องอยู่ในคลังของเครื่องก่อน ไม่งั้นตัวเลือกรูปว่าง
   adb('push', join(FLOWS, 'media/shirt.jpg'), '/sdcard/Pictures/' + name); sh('content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true');
@@ -57,14 +66,12 @@ const share = {
 };
 /** ข้อความที่แอปคัดลอกให้ต้องเท่ากับที่เซิร์ฟเวอร์เก็บ: ไม่มีบรรทัดหายหรือซ้ำหลังเน็ตหลุด */
 async function same() {
-  sh('input keyevent 279'); await sleep(1500); // วาง
+  await sleep(9000); await tap('#composer'); await sleep(800); sh('input keyevent 279'); await sleep(1500); // รอแถบคัดลอกของ Android ที่ลอยทับช่องพิมพ์หายไปก่อน แล้ววาง
   const box = [...dump().matchAll(/<node [^>]*?>/g)].map(m => m[0]).find(n => / resource-id="composer"/.test(n)) || '', got = [...(box.match(/ text="([^"]*)"/)?.[1] || '').matchAll(/บรรทัดที่ (\d+) /g)].map(m => +m[1]), kept = [...((await state()).messages.at(-1)?.text || '').matchAll(/บรรทัดที่ (\d+) /g)].map(m => +m[1]);
   const ok = got.length === 24 && got.every((n, i) => n === i + 1) && kept.join() === got.join(); note('07: คำตอบบนจอตรงกับเซิร์ฟเวอร์ครบ 24 บรรทัด', ok, `บนจอ ${got.length} · เซิร์ฟเวอร์ ${kept.length}`);
   sh('input keyevent KEYCODE_MOVE_END'); sh(`for i in 1 2 3; do input keyevent --longpress 67; done`);
 }
 
-/** ปิดภาพเคลื่อนไหวแบบเดียวกับที่ผู้ใช้ปิดในการตั้งค่าเครื่อง (Remove animations): Maestro รอจอนิ่งก่อนอ่านทุกครั้ง จุดไฟที่ขยับตลอดทำให้อ่านไม่ได้จนคำตอบจบ */
-const still = on => { for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh(`settings put global ${k} ${on ? 0 : 1}`); };
 const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true' };
 for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(f)).sort()) {
   const name = f.replace('.yaml', ''), film = spawn('adb', ['shell', `screenrecord --bit-rate 2000000 --time-limit 175 /sdcard/${name}.mp4`], { stdio: 'ignore' });

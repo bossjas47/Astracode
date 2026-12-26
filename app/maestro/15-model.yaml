@@ -10,10 +10,10 @@ name: 15-model
 - assertVisible: { id: models-all }
 - takeScreenshot: 15-auto
 - tapOn: { id: maker-openai }
-- extendedWaitUntil: { visible: { text: "On sale for a limited time" }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: "Quick replies.*" }, timeout: 20000 }
 - takeScreenshot: 15-maker
-- swipe: { from: { id: model-names }, direction: LEFT, duration: 260 }
-- extendedWaitUntil: { notVisible: { text: "On sale for a limited time" }, timeout: 10000 }
+- swipe: { start: "70%, 33%", end: "42%, 33%", duration: 300 }
+- extendedWaitUntil: { visible: { text: "On sale for a limited time|Fast mode.*" }, timeout: 10000 }
 - takeScreenshot: 15-swiped
 - tapOn: { id: effort-high }
 - takeScreenshot: 15-high
@@ -29,7 +29,7 @@ name: 15-model
 - tapOn: { id: models-find }
 - inputText: "deepseek"
 - takeScreenshot: 15-find
-- tapOn: { text: "DeepSeek|Flash.*", index: 0 }
+- tapOn: { text: "DeepSeek Flash\\. .*" }
 - takeScreenshot: 15-picked
 - tapOn: { id: maker-auto }
 - tapOn: { id: model-close }

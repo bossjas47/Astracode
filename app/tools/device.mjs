@@ -17,6 +17,12 @@ export function inked(top = 0.13) {
   for (let y = Math.round(h * top); y < h * 0.96; y += 3) for (let x = 4; x < w - 4; x += 3) { const c = b.readUInt32LE(at + (y * w + x) * 4) & 0xf8f8f8; count.set(c, (count.get(c) || 0) + 1); n++; }
   return 1 - Math.max(...count.values()) / n;
 }
+/** ส่วนของจอที่เปลี่ยนไปใน ms มิลลิวินาที (0–1) ไม่นับแถบสถานะ · ใช้ดูว่าภาพขยับจริงบนจอ */
+export async function moved(ms = 900) {
+  const grab = () => execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 1 << 28, timeout: 60e3 }), a = grab(); await sleep(ms); const b = grab(), w = a.readUInt32LE(0), h = a.readUInt32LE(4), at = a.length - w * h * 4; let n = 0, d = 0;
+  for (let y = Math.round(h * 0.06); y < h; y += 3) for (let x = 0; x < w; x += 3) { const i = at + (y * w + x) * 4; n++; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) d++; }
+  return d / n;
+}
 export const seen = () => readFileSync(join(out, 'requests.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 /** เส้นทางที่แอปเรียกถี่ที่สุดในช่วง 10 วินาทีใด ๆ · บั๊กที่วนยิงเซิร์ฟเวอร์ไม่ทำให้หน้าจอผิด ต้องนับเอง */
 export function busiest(rows, span = 10e3) {
