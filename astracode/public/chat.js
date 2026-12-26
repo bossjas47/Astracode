@@ -1393,11 +1393,11 @@ async function addFiles(list) {
       const cm = curModel(), isGen = cm?.provider === 'image';
       if (!cm?.vision && !isGen) { showErr('โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลที่อ่านรูปได้ เช่น Claude หรือโมเดลสร้างรูป (ใช้เป็นรูปอ้างอิง)'); continue; }
       if (chat.images.length >= IMG_MAX) { showErr(`แนบรูปได้สูงสุด ${IMG_MAX} รูป`); continue; }
-      try { // ย่อเป็น JPEG ไม่เกิน 1280px ก่อนส่ง (รูปอ้างอิงของโมเดลสร้างรูปเก็บละเอียดกว่า 2048px)
+      try { // ย่อไม่เกิน 1280px ก่อนส่ง (รูปอ้างอิงของโมเดลสร้างรูปเก็บละเอียดกว่า 2048px)
         const maxPx = isGen ? 2048 : 1280, bmp = await createImageBitmap(f), s = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
         const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-        chat.images.push(c.toDataURL('image/jpeg', isGen ? 0.9 : 0.85));
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height);
+        chat.images.push(isGen ? c.toDataURL('image/jpeg', 0.9) : picData(c, 0.85, chat.images.length < 3 ? f.type : 'jpeg'));
       } catch { showErr('อ่านรูปนี้ไม่ได้ ลองใช้ JPG หรือ PNG'); }
       continue;
     }

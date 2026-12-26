@@ -38,18 +38,24 @@ export function artSkipped(said, hist) {
 export const artNudge = id => `[System] That is not right: the page is saved as artifact id=${id} and you can change it. You have not tried yet. If the user asked for a change to it, do it now: call the artifact tool with that id and read=true, then call it with edits. The user has not seen your last message, so do not mention it.`;
 
 // เครื่องมือของ AI: สร้างใหม่ หรือแก้ชิ้นเดิม (id) เป็นเวอร์ชันใหม่
-// แก้บางส่วน: แทนข้อความตรงตัว (old_string ต้องเจอที่เดียว) ทีละข้อ · ไม่ผ่านข้อเดียว = ไม่แก้เลย
+// แก้บางส่วน: แทนข้อความตรงตัว (old_string ต้องเจอที่เดียว) ทีละข้อ · ข้อที่ไม่ตรงข้ามไปแล้วบอกโมเดล ข้อที่เหลือยังได้ผล (เดิมพลาดข้อเดียวทิ้งทั้งชุด โมเดลช้าเสียหลายนาทีต่อรอบ) · ตรงน้อยกว่าครึ่ง = ไม่แก้เลย
+// ช่องว่างหรือขึ้นบรรทัดต่างกันนับว่าตรง ถ้าเจอที่เดียว
+const loose = (t, o) => { if (o.trim().length < 12 || o.length > 4000) return null; const m = [...t.matchAll(new RegExp(o.trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g'))]; return m.length === 1 ? m[0][0] : null; };
 export function artEdit(html, edits) {
-  let t = html;
-  for (const [i, e] of edits.slice(0, 50).entries()) {
-    const o = String(e?.old_string ?? ''), n = o ? t.split(o).length - 1 : 0, at = edits.length > 1 ? `edit ${i + 1}: ` : '';
-    if (!o) return { error: at + 'old_string is empty' };
-    if (!n) return { error: at + 'old_string was not found in the current HTML (call artifact with read=true and copy the text exactly; nothing was changed)' };
-    if (n > 1 && !e.replace_all) return { error: at + `old_string appears ${n} times; include more surrounding text or set replace_all (nothing was changed)` };
-    t = e.replace_all ? t.split(o).join(String(e.new_string ?? '')) : t.replace(o, () => String(e.new_string ?? ''));
+  let t = html, done = 0; const miss = [], L = edits.slice(0, 50);
+  for (const [i, e] of L.entries()) {
+    let o = String(e?.old_string ?? ''), n = o ? t.split(o).length - 1 : 0; const at = L.length > 1 ? `edit ${i + 1}: ` : '';
+    if (o && !n) { const like = loose(t, o); if (like) { o = like; n = 1; } }
+    if (!o) miss.push(at + 'old_string is empty');
+    else if (!n) miss.push(at + 'old_string was not found in the current HTML');
+    else if (n > 1 && !e.replace_all) miss.push(at + `old_string appears ${n} times; include more surrounding text or set replace_all`);
+    else { t = e.replace_all ? t.split(o).join(String(e.new_string ?? '')) : t.replace(o, () => String(e.new_string ?? '')); done++; }
   }
-  return { html: t };
+  if (miss.length && done < Math.max(1, L.length / 2)) return { error: `${miss[0]} (call artifact with read=true and copy the text exactly; nothing was changed)` };
+  return { html: t, done, miss };
 }
+// บางโมเดลส่ง edits มาเป็นข้อความ JSON หรือเป็นข้อเดียวไม่ใส่วงเล็บเหลี่ยม
+const editList = v => { if (typeof v === 'string') try { v = JSON.parse(v); } catch { return []; } return Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : []; };
 // AI เห็นเนื้อหาจริงของ Artifact ก่อนแก้ (เดิมเห็นแค่ [artifact id=N] จึงต้องเขียนใหม่ทั้งหน้าจากความจำ → ของเดิมหาย/ได้หน้าโครงเปล่า วนแก้หลายสิบรอบ)
 // หน้าไม่ยาว = ส่งทั้งหน้าเสมอแม้ AI ขอทีละท่อน (เคยเปิดอ่านทีละท่อนจนครบเพดานรอบ เลยไม่เหลือรอบให้แก้)
 const ART_WHOLE = 40000;
@@ -63,15 +69,16 @@ async function artRead(env, u, id, a) {
 export async function artifactTool(env, u, cid, a) {
   const fail = m => ({ result: 'Error: ' + m, ok: false, label: 'Artifact' });
   if (a.read) { if (!+a.id) return fail('read needs the id of an artifact in this chat'); return artRead(env, u, +a.id, a); }
-  let html = String(a.html ?? '');
-  if (+a.id && Array.isArray(a.edits) && a.edits.length && !html.trim()) { // แก้บางส่วนจากเวอร์ชันล่าสุด (ไม่ต้องส่งทั้งหน้า: เร็วกว่า ไม่ชนเพดานความยาวคำตอบ ของเดิมไม่หาย)
+  let html = String(a.html ?? ''), miss = []; const edits = editList(a.edits);
+  if (edits.length && !html.trim() && !+a.id && cid) a = { ...a, id: (await env.DB.prepare('SELECT id FROM artifacts WHERE user_id=? AND chat_id=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, cid).first())?.id }; // ลืมใส่ id: หมายถึงหน้าล่าสุดของแชตนี้
+  if (+a.id && edits.length && !html.trim()) { // แก้บางส่วนจากเวอร์ชันล่าสุด (ไม่ต้องส่งทั้งหน้า: เร็วกว่า ไม่ชนเพดานความยาวคำตอบ ของเดิมไม่หาย)
     const cur = await env.DB.prepare('SELECT v.html, a.title FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(+a.id, u.id).first();
     if (!cur) return fail('no artifact with that id in this account; omit id to create a new one');
-    const r = artEdit(cur.html, a.edits); if (r.error) return fail(r.error);
-    html = r.html; a.title ||= cur.title;
+    const r = artEdit(cur.html, edits); if (r.error) return fail(r.error);
+    html = r.html; miss = r.miss; a.title ||= cur.title;
   }
   const title = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
-  if (!html.trim()) return fail('html is empty');
+  if (!html.trim()) return fail(+a.id ? `nothing to save: send edits=[{old_string, new_string}] with id=${+a.id}, or the whole page in html` : 'html is empty');
   if (html.length > ART_MAX) return fail('html is over 2,000,000 characters');
   const now = Date.now(); let id = +a.id || 0, ver = 1;
   if (id) {
@@ -88,7 +95,7 @@ export async function artifactTool(env, u, cid, a) {
     await env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, 1, html, now).run();
   }
   const broken = htmlWarning(html); // วงเล็บ/เครื่องหมายคำพูดใน <script> ไม่ครบ = ทั้งหน้าไม่ทำงาน: บอกโมเดลให้แก้ในคำตอบเดียวกัน
-  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.${broken ? ` Warning: a syntax error keeps its script from running: ${broken}. Fix it now: call artifact with id=${id} and edits.` : ''}`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
+  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.${miss.length ? ` ${edits.length - miss.length} of ${edits.length} edits were applied. Not applied: ${miss.slice(0, 6).join('; ')}. Send only those again if they still matter, with the text copied exactly from read=true.` : ''}${broken ? ` Warning: a syntax error keeps its script from running: ${broken}. Fix it now: call artifact with id=${id} and edits.` : ''}`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
 }
 
 const badge = '<div style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:12px system-ui,sans-serif;background:rgba(20,20,24,.82);color:#fff;padding:5px 10px;border-radius:999px;pointer-events:none">สร้างด้วย Kyber</div>';

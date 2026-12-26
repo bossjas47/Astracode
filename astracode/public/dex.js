@@ -1149,10 +1149,10 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
   }
   const PIC = /^image\/(?:png|jpeg|webp|gif)$/, PICS = 3;
-  async function shrinkPic(f) { // ส่งเป็น JPEG ด้านยาวไม่เกิน 1,600 พิกเซล: พอให้โมเดลอ่านรายละเอียด และไม่เกินเพดานของเซิร์ฟเวอร์
+  async function shrinkPic(f) { // ด้านยาวไม่เกิน 1,600 พิกเซล: พอให้โมเดลอ่านรายละเอียด และไม่เกินเพดานของเซิร์ฟเวอร์
     const im = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(im.width * k), height: Math.round(im.height * k) }), g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); im.close?.();
-    for (const q of [.86, .7, .5]) { const u = c.toDataURL('image/jpeg', q); if (u.length < 19e5) return u; } throw new Error(L4('รูปนี้ใหญ่เกินไป', 'This picture is too large.'));
+    for (const q of [.86, .7, .5]) { const u = picData(c, q, f.type); if (u.length < 19e5) return u; } throw new Error(L4('รูปนี้ใหญ่เกินไป', 'This picture is too large.'));
   }
   async function attachPic(f, d) {
     if (docBusy) return; if (isWriter(d)) return tell(L4(`${d.name} รับเฉพาะไฟล์ข้อความ`, `${d.name} takes text files only.`), 'bad');

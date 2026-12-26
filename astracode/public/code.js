@@ -1912,7 +1912,7 @@ function codeStop() {
 }
 // ---------- แนบรูป/ไฟล์ข้อความในข้อความถึง AI (เหมือนโหมดแชต) ----------
 const ATT_TEXT = /\.(md|markdown|txt|csv|json|html|css|js|ts|py|xml|ya?ml|log)$/i;
-const shrinkImg = f => new Promise((ok, no) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => no(new Error('เปิดรูปไม่ได้')); im.src = u; });
+const shrinkImg = f => new Promise((ok, no) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(picData(c, 0.85, f.type)); }; im.onerror = () => no(new Error('เปิดรูปไม่ได้')); im.src = u; });
 async function addAtt(list) {
   IDE.att ||= { images: [], files: [] };
   for (const f of list) {
