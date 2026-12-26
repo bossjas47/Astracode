@@ -1656,7 +1656,7 @@ export async function runChat(env, J, send, st) {
           else if (cumIn >= inMax && !WRITE_TOOLS.has(tname)) r = { result: 'Reading budget for this answer is used up. Stop reading and finish the task with what you have.', ok: false, label: tname };
           else if (EXTRA.has(tname) && !extraTools().some(t => t.function.name === tname)) r = { result: 'Error: this tool is not available here.', ok: false, label: tname };
           else if (tname === 'ask_advisor') {
-            if (advN >= adv.max) r = { result: `The ${adv.max} advisor question${adv.max > 1 ? 's' : ''} for this answer ${adv.max > 1 ? 'are' : 'is'} used up. Decide yourself and finish the work.`, ok: false, label: 'ถามที่ปรึกษาครบแล้ว' };
+            if (advN >= adv.max) { await steps.end(S, false, { full: 1 }); r = { result: `The ${adv.max} advisor question${adv.max > 1 ? 's' : ''} for this answer ${adv.max > 1 ? 'are' : 'is'} used up. Decide yourself and finish the work.`, ok: false, label: 'ถามที่ปรึกษาครบแล้ว' }; } // full = ไม่ได้ถามจริง หน้าเว็บไม่นับและบอกว่าครบแล้ว
             else { await steps.grow(S, { app: adv.m.name }, 0); const { good } = await askAdvisor(String(args.question || 'What should be done next?'), args.files, S); r = { result: good || NO_ADVICE, ok: !!good, label: 'ถามที่ปรึกษา ' + adv.m.name }; }
           }
           else if (tname === 'check_package') { const c = await checkPackages(args); r = { result: c.text, ok: c.list.length > 0, label: 'เช็กแพ็กเกจ ' + c.list.map(p => p.name).join(', ').slice(0, 60) }; await steps.end(S, r.ok, { q: c.list.map(p => p.name).join(', '), n: c.list.length, bad: c.bad, err: c.list.filter(p => p.err).length, r: c.text }); }

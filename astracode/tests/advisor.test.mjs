@@ -47,7 +47,7 @@ test('on: the model asks, the advice comes back to it, the step shows name and c
 });
 test('the number of questions is capped, and a repeated ask past the cap costs nothing', async () => {
   const w = await world((n, b, res) => { if (n <= 3) { call(res, 'ask_advisor', { question: 'Q' + n }, 'c' + n); return end(res, 'tool_calls'); } say(res, 'Done.'); end(res); }), r = await w.ask({ advisor: { max: 1 } });
-  assert.equal(r.info.max, 1); assert.equal(w.seen.adv.length, 1); assert.match(w.seen.main[2].messages.at(-1).content, /used up/);
+  assert.equal(r.info.max, 1); assert.equal(w.seen.adv.length, 1); assert.match(w.seen.main[2].messages.at(-1).content, /used up/); assert.deepEqual(r.steps.filter(s => s.k === 'adv').map(s => [s.st, s.full || 0]), [['ok', 0], ['bad', 1]]);
   const v = await world(once), big = await v.ask({ advisor: { max: 99 } }); assert.equal(big.info.max, 5, 'never more than five');
 });
 test('/advisor with a task: asked before the work, and the advice is in the instructions of the first round', async () => {
@@ -137,5 +137,6 @@ test('the page: the command is in the / menu, off until asked for, and the reque
 });
 test('the page: live count and cost of the answer add up, and a new answer starts from zero unless Code continues it', () => {
   const { c } = page({ ls: { adv: '1' } }); c.advEvent({ advisor: { id: 2, name: 'Test Opus', max: 3 } }); c.advEvent({ step: { id: 4, k: 'adv', st: 'run' } }); c.advEvent({ step: { id: 4, k: 'adv', st: 'ok', b: .4 } }); assert.deepEqual([c.ADV.live.n, c.ADV.live.b], [1, .4]);
+  c.advEvent({ step: { id: 5, k: 'adv', st: 'run' } }); c.advEvent({ step: { id: 5, k: 'adv', st: 'bad', full: 1 } }); assert.equal(c.ADV.live.n, 1, 'a question past the limit was not asked'); assert.equal(c.ADV.live.ask, 0);
   c.advEvent({ advisor: { id: 2, name: 'Test Opus', max: 3 } }, true); assert.equal(c.ADV.live.n, 1); c.advEvent({ advisor: { id: 2, name: 'Test Opus', max: 3 } }); assert.equal(c.ADV.live.n, 0);
 });

@@ -52,7 +52,7 @@ function advTake(text) {
 /** เหตุการณ์จากเซิร์ฟเวอร์ระหว่างตอบ */
 function advEvent(d, more) { // more = หน้า Code สั่งทำต่อเองจากคำตอบเดิม: นับรวมกัน
   if (d.advisor) { ADV.live = d.advisor.off ? { off: d.advisor.off } : { n: 0, b: 0, pct: 0, ...(more && ADV.live?.name && ADV.live), ...d.advisor }; return advLive(); }
-  const s = d.step; if (s?.k !== 'adv') return; const v = ADV.live ||= { n: 0, b: 0, pct: 0 }; if (s.app) v.name = s.app;
+  const s = d.step; if (s?.k !== 'adv') return; if (s.full) { if (ADV.live) ADV.live.ask = 0; return advLive(); } const v = ADV.live ||= { n: 0, b: 0, pct: 0 }; if (s.app) v.name = s.app;
   if (s.st === 'run') { if (v.ask) return; v.ask = Date.now() - 0; } else if (v.ask || s.b || s.pct) { v.ask = 0; v.n = (v.n || 0) + 1; v.b = (v.b || 0) + (s.b || 0); v.pct = (v.pct || 0) + (s.pct || 0); }
   advLive();
 }
