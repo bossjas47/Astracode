@@ -1,6 +1,7 @@
 import { CC, claudeCreditLeft } from './credits.js';
 import { MODES, memMode } from './memory.js';
 import { preload } from './prefetch.js';
+import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, logUsage } from './ai.js';
@@ -41,7 +42,7 @@ const modelCache = new WeakMap(); // แยกตามฐานข้อมู�
 const cachedModels = async (env, planId) => {
   let m = modelCache.get(env.DB); if (!m) modelCache.set(env.DB, m = new Map());
   const hit = m.get(planId); if (hit && hit.exp > Date.now()) return hit.body;
-  const body = planId === 'wallet' ? await walletModels(env) : await allowedModels(env, String(planId).includes(',') ? String(planId).split(',').map(Number) : planId); m.set(planId, { exp: Date.now() + 30e3, body }); return body;
+  const body = await withTimes(env, planId === 'wallet' ? await walletModels(env) : await allowedModels(env, String(planId).includes(',') ? String(planId).split(',').map(Number) : planId)); m.set(planId, { exp: Date.now() + 30e3, body }); return body;
 };
 async function pricingBody(env) {
     const [ms, ps, pm] = await Promise.all([
