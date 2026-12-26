@@ -99,7 +99,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, glow, flash, ref
               placeholder={busy ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก…' : 'พิมพ์คำถาม'} placeholderTextColor={c.muted} accessibilityLabel={L('Message', 'ข้อความ')} style={[s.input, { color: c.ink }]} />
             {!can || voice.on ? <IconButton name="mic" size={20} color={voice.on ? c.accent : undefined} label={voice.on ? L('Stop voice typing', 'หยุดพิมพ์ด้วยเสียง') : L('Type with your voice', 'พิมพ์ด้วยเสียง')} state={{ selected: voice.on }} onPress={() => voice.toggle(text)} testID="mic" /> : null}
             {busy && !can ? <Press label={L('Stop', 'หยุด')} testID="stop" onPress={() => void conv.stop()} style={[s.go, { backgroundColor: c.ink }]}><View style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: c.onInk }} /></Press>
-              : <Press label={busy ? L('Add to the queue', 'เข้าคิว') : L('Send', 'ส่ง')} testID="send" disabled={!can} onPress={() => void send()} style={[s.go, { backgroundColor: c.ink }]}><Icon name={busy ? 'clock' : 'up'} size={20} color={c.onInk} width={2.2} /></Press>}
+              : <Press label={busy ? L('Add to the queue', 'เข้าคิว') : L('Send', 'ส่ง')} testID="send" disabled={!can} plain onPress={() => void send()} style={[s.go, { backgroundColor: can ? c.ink : c.ink + '73' }]}><Icon name={busy ? 'clock' : 'up'} size={20} color={c.onInk} width={2.2} /></Press>}
           </View>
         </Glass>
       </View>
@@ -110,7 +110,7 @@ const openPainting = () => { const { Sizes } = require('./Plus') as typeof impor
 export function toggleSearch() { const { prefs } = require('../prefs') as typeof import('../prefs'); prefs.set('search', !prefs.get('search')); }
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 58, paddingRight: 7, paddingVertical: 7 }, input: { flex: 1, minHeight: 44, maxHeight: 168, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 8, fontFamily: 'KyberSans-Regular', fontSize: 16.5, lineHeight: 25 },
-  go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginLeft: 2 }, flag: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginBottom: 3, marginRight: 4 },
+  go: { width: 44, height: 44, borderRadius: 21.9, alignItems: 'center', justifyContent: 'center', marginLeft: 2 }, flag: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginBottom: 3, marginRight: 4 },
   atts: { gap: 10, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 2 }, att: { height: 64, minWidth: 64, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 }, pic: { width: 64, height: 64, borderRadius: 16 }, drop: { position: 'absolute', top: -7, right: -7, width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   queue: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, paddingLeft: 14, marginBottom: 6 },
 });

@@ -28,10 +28,10 @@ export function Txt({ kind = 'body', tone = 'ink', style, ...p }: TxtProps) {
 }
 
 // ---------- ปุ่ม ----------
-type PressProps = PressableProps & { label?: string; state?: AccessibilityState; style?: StyleProp<ViewStyle>; children?: ReactNode };
-export function Press({ label, state, style, children, disabled, ...p }: PressProps) {
-  const { c } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, ...state }} disabled={disabled} android_ripple={{ color: c.fill2, borderless: false, foreground: true }} {...p} style={({ pressed }) => [s.press, style, pressed && s.down, disabled && s.off]}>{children}</Pressable>;
+type PressProps = PressableProps & { /** ปุ่มที่กดไม่ได้ไม่ต้องจาง (ผู้เรียกใช้สีจางเอง) */ plain?: boolean; label?: string; state?: AccessibilityState; style?: StyleProp<ViewStyle>; children?: ReactNode };
+export function Press({ label, state, style, children, disabled, plain, ...p }: PressProps) {
+  const { c } = useTheme(), shown = useShown(); // ตัดมุมให้คลื่นตอนกด: เริ่มหลังภาพแรก (ของที่อยู่ในกรอบตัดมุมใช้ตัววาดอีกชุดของ GPU ดู live/first.ts)
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, ...state }} disabled={disabled} android_ripple={{ color: c.fill2, borderless: false, foreground: true }} {...p} style={({ pressed }) => [shown && s.press, style, pressed && s.down, disabled && !plain && s.off]}>{children}</Pressable>;
 }
 export function Button({ title, icon, main = false, quiet = false, danger = false, busy = false, onPress, disabled, style, testID }: { title: string; icon?: IconName; main?: boolean; quiet?: boolean; danger?: boolean; busy?: boolean; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { c } = useTheme(), ink = main ? c.onInk : danger ? c.red : c.ink;

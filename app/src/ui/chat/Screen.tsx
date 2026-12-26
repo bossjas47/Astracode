@@ -83,9 +83,9 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
 
       {!empty && <TopFade h={top + 66} />}
       <View pointerEvents="box-none" style={[st.top, { top, left: 8 + inset.left, right: 8 + inset.right }]}>
-        <Glass radius={24}><IconButton name="sidebar" label={inbox.count ? L(`Menu. ${inbox.count} waiting for you`, `เมนู รอคุณ ${inbox.count} เรื่อง`) : L('Menu', 'เมนู')} onPress={openMenu} badge={inbox.count > 0} testID="menu" style={st.round} /></Glass>
+        <Glass radius={22.9}><IconButton name="sidebar" label={inbox.count ? L(`Menu. ${inbox.count} waiting for you`, `เมนู รอคุณ ${inbox.count} เรื่อง`) : L('Menu', 'เมนู')} onPress={openMenu} badge={inbox.count > 0} testID="menu" style={st.round} /></Glass>
         <View style={{ flexShrink: 1, alignItems: 'center' }}><ModelButton /></View>
-        <Glass radius={24}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(leftOf(me?.usage))}%. More`, `ลิมิตเหลือ ${Math.round(leftOf(me?.usage))}% เพิ่มเติม`)} style={st.round}><Ring left={leftOf(me?.usage)} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
+        <Glass radius={22.9}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(leftOf(me?.usage))}%. More`, `ลิมิตเหลือ ${Math.round(leftOf(me?.usage))}% เพิ่มเติม`)} style={st.round}><Ring left={leftOf(me?.usage)} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
       </View>
 
       <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom, width: wide, left: (width - wide) / 2 }, dock]}>
@@ -109,6 +109,6 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
 }
 const st = StyleSheet.create({
   row: { paddingHorizontal: 18, width: '100%', maxWidth: 760, alignSelf: 'center' }, start: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 6 }, where: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 22 },
-  top: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }, round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, dock: { position: 'absolute' },
+  top: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }, round: { width: 46, height: 46, borderRadius: 22.9, alignItems: 'center', justifyContent: 'center' }, dock: { position: 'absolute' },
   working: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, marginBottom: 6 }, trouble: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 10, marginHorizontal: 8, marginBottom: 8 }, pill: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 46, borderRadius: 23, borderWidth: 1, paddingHorizontal: 14, marginHorizontal: 10, marginBottom: 8 },
 });

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withAndroidStyles, type ConfigPlugin } from 'expo/config-plugins';
 
 const HOST = 'kyber.hypatir.dev';
 const INK = '#0e1116', PAPER = '#f1f1ee', DARK = '#121311';
@@ -8,6 +9,9 @@ const INK = '#0e1116', PAPER = '#f1f1ee', DARK = '#121311';
 const build = Number(process.env.APP_BUILD) || 0;
 // ไฟล์นี้มาจาก secret ใน CI เท่านั้น ไม่มี = build ได้ แต่ไม่มีแจ้งเตือน
 const google = './google-services.json';
+
+// ช่องพิมพ์ของ Android มีภาพพื้นหลังเริ่มต้นที่เราไม่ได้ใช้ (ทำให้โปร่งอยู่แล้ว) แต่ GPU ยังต้องเตรียมตัววาดให้มันในภาพแรก: เอาออก
+const bareInput: ConfigPlugin = c => withAndroidStyles(c, m => { m.modResults = AndroidConfig.Styles.assignStylesValue(m.modResults, { add: true, parent: AndroidConfig.Styles.getAppThemeGroup(), name: 'android:editTextBackground', value: '@android:color/transparent' }); return m; });
 
 const config: ExpoConfig = {
   name: 'Kyber',
@@ -49,4 +53,4 @@ const config: ExpoConfig = {
   ],
 };
 
-export default config;
+export default bareInput(config);

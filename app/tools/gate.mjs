@@ -45,7 +45,7 @@ if (process.env.ONLY === 'stress') {
     const link = i % 2; adb('logcat', '-b', 'all', '-c'); sh('am force-stop ' + PKG); await sleep(700);
     const t = sh(link ? `am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=split&calm=1&cps=400&auto=0" ${PKG}` : `am start -W -n ${PKG}/.MainActivity`); times.push(+(t.match(/TotalTime: (\d+)/) || [])[1] || 0);
     let ok = false; for (let k = 0; k < 30 && !ok; k++) { ok = lab('ready').length > 0; if (!ok) await sleep(500); } await sleep(600);
-    const ev = adb('logcat', '-d', '-b', 'events,crash').split('\n').filter(l => l.includes(PKG) && /am_(crash|proc_died|kill|anr)|FATAL|signal/.test(l));
+    const all = adb('logcat', '-d', '-b', 'events,crash').split('\n'), from = all.findLastIndex(l => /am_proc_start/.test(l) && l.includes(PKG)), ev = all.slice(from + 1).filter(l => l.includes(PKG) && /am_(crash|proc_died|kill|anr)|FATAL|signal/.test(l)); // นับเฉพาะหลังเปิดรอบนี้ การปิดก่อนหน้าเป็นคำสั่งของสคริปต์เอง
     if (!ok || ev.length) { died.push(i); writeFileSync(join(out, `died-${i}.txt`), adb('logcat', '-d', '-b', 'main,system,crash,events')); shot('died-' + i); console.log('ครั้งที่', i, link ? 'ลิงก์' : 'หน้าแรก', ok, ev.slice(0, 4).join('\n')); }
   }
   note('เปิดแอปใหม่ 80 ครั้ง ไม่มีครั้งไหนปิดตัวเองหรือไม่ขึ้น', !died.length, `ครั้งที่มีปัญหา: ${died.join(', ') || 'ไม่มี'} · ค่ากลาง ${middle(times)} ms`);
