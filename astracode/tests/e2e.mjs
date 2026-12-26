@@ -280,6 +280,13 @@ const FLOWS = [
     if (all.filter(x => x.includes('ข้อความแทรก')).length !== 1 || !all.some(x => x.includes('สรุปให้แล้ว'))) out.push('messages: ' + all.join(' / '));
     return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
   }],
+  ['Code: a project with nothing to run on a page is not "checked" (our own message used to go to the AI as an error); once it has a page, the check still comes', async () => {
+    const { page, errs } = await open('/code?p=1', { init: STREAM, '/api/me': API(0, 1)['/api/me'], '/api/projects/1': { id: 1, name: 'Lib', instructions: '', gh: null, files: [] } }), out = []; page.setDefaultTimeout(8000); await page.evaluate(() => window.openAI?.(true));
+    const say = async (ask, path, code, n) => { await page.fill('#ct', ask); await page.press('#ct', 'Control+Enter'); await page.waitForFunction(n => __s.length === n, n); await page.evaluate(([p, c]) => { const x = __s.at(-1); x.send({ chat_id: 7 }); x.send({ t: '```js path=' + p + '\n' + c + '\n```\nDone.' }); x.send({ done: true, mid: 40 + __s.length, pct4h: 1, pctWeek: 1 }); x.end(); }, [path, code]); await page.waitForFunction(p => IDE.files.has(p), path); };
+    await say('a queue library, one file', 'queue.js', 'export class Queue {}', 1); await page.waitForFunction(() => !IDE.busy && !IDE.tail); await page.waitForTimeout(900); const extra = await page.evaluate(() => __s.slice(1).map(x => x.b.text)); if (extra.length) out.push('sent by itself: ' + extra[0].slice(0, 160));
+    if (!extra.length) { await say('a page for it', 'index.html', '<h1>Queue</h1>', 2); await page.waitForFunction(() => __s.length === 3, null, { timeout: 12000 }).catch(() => out.push('no check with a page')); }
+    return [!errs.length || errs.join(' | '), !out.length || out.join(' · ')];
+  }],
   ['background work in Code: files arrive in the editor round by round without moving the cursor, unsaved text is kept, and what the AI wrote on the server is not written twice', async () => {
     const { st, t, api } = bgMock(), page0 = { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>One</h1>\n<p>two</p>\n' }, { path: 'style.css', content: 'h1{}\n' }] }, puts = [];
     st.last = 41; st.tasks = [t(1, 'running', 'ทำหน้าร้าน')]; st.msgs = [{ id: 40, role: 'user', content: 'ทำหน้าร้าน' }, { id: 41, role: 'assistant', content: '\n[[bg:1|ทำหน้าร้าน]]\nเริ่มแล้ว', model: 'Flash' }];
