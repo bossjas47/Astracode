@@ -36,6 +36,10 @@ bucket_name = "astracode"
 [[worker_loaders]]
 binding = "LOADER"
 
+# เบราว์เซอร์จริงบนเซิร์ฟเวอร์ (src/browser.js): AI เปิดเว็บดู และตรวจหน้าที่เพิ่งเขียน · Workers Paid รวม 10 ชั่วโมงต่อเดือน เกินนั้น $0.09 ต่อชั่วโมง (มีเพดานของเราเอง)
+[browser]
+binding = "BROWSER"
+
 # [vars]  (ตั้ง ADMIN_EMAIL ใน dashboard ของ Worker แทน จะได้ไม่ถูกเขียนทับตอน deploy)
 
 # ตอบแชตต่อเบื้องหลังแม้ผู้ใช้ปิดจอ (Durable Object แบบ SQLite)
