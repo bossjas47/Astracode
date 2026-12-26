@@ -1413,6 +1413,23 @@ function meetFileSheet(file) {
     };
   });
 }
+// เผยแพร่ แต่เซิร์ฟเวอร์เจอคีย์หรือความลับในไฟล์ของเว็บ: บอกว่าอยู่ตรงไหน ให้ AI แก้หรือเผยแพร่ต่อ · คืนผลเผยแพร่ หรือ null เมื่อไม่เผยแพร่
+async function pubSafe(path, body = {}) {
+  const go = more => api(path, { method: 'POST', body: { ...body, ...more } });
+  try { return await go(); } catch (x) {
+    const l = x.data?.code === 'leak' ? x.data.leaks : null; if (!l) throw x;
+    const box = document.querySelector('#ct') || document.querySelector('#t');
+    return new Promise((ok, no) => sheet(L4('ยังไม่ได้เผยแพร่', 'Not published yet'), `<div class="sheet-form"><p class="sheet-msg">${L4('ไฟล์ของเว็บเปิดอ่านได้ทุกคน และในนั้นมีความลับอยู่', 'Anyone can read the files of a site, and these contain a secret')}</p>
+      <ul class="leaks">${l.map(x => `<li>${ic('lock', 'sm')}<div><b>${esc(L4(x.th, x.t))}</b><small>${esc(x.file)} · ${L4('บรรทัด', 'line')} ${+x.line}</small></div></li>`).join('')}</ul>
+      <p class="muted">${L4('ถ้าเป็นคีย์จริง ให้เอาออกจากโค้ด แล้วไปยกเลิกคีย์นี้กับเจ้าของบริการและสร้างใหม่', 'If the key is real, take it out of the code, then cancel it where you got it and make a new one')}</p>
+      ${box ? `<button type="button" class="btn blue" data-fix>${L4('ให้ AI แก้ให้', 'Let the AI fix it')}</button>` : ''}<button type="button" class="btn ${box ? 'out' : 'blue'}" data-back>${L4('ยังไม่เผยแพร่', 'Don’t publish')}</button><button type="button" class="btn ghost" data-sure>${L4('เผยแพร่ทั้งอย่างนี้', 'Publish anyway')}</button></div>`, (d, close) => {
+      const end = () => { mo.disconnect(); ok(null); }, mo = new MutationObserver(() => { if (!d.isConnected) end(); }); mo.observe(document.body, { childList: true });
+      d.querySelector('[data-back]').onclick = close;
+      d.querySelector('[data-sure]').onclick = async e => { e.target.disabled = true; mo.disconnect(); try { const r = await go({ sure: true }); close(); ok(r); } catch (z) { close(); no(z); } };
+      if (box) d.querySelector('[data-fix]').onclick = () => { close(); box.value = L4('ก่อนเผยแพร่เจอความลับอยู่ในไฟล์ของเว็บ: ', 'Before publishing, a secret was found in the files of the site: ') + l.map(x => `${x.file} ${L4('บรรทัด', 'line')} ${x.line} (${L4(x.th, x.t)})`).join(', ') + L4(' ช่วยเอาออกจากโค้ด แล้วบอกว่าต้องทำอะไรต่อให้เว็บยังใช้ได้', '. Take it out of the code and tell me what to do so the site still works'); box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); };
+    }));
+  }
+}
 // Kyber Sites: เผยแพร่โปรเจกต์ (หน้า Code) หรือ Artifact เป็นเว็บจริงที่ /s/<ชื่อ>/ · มีเว็บจากต้นทางนี้แล้ว = อัปเดตเวอร์ชันใหม่
 async function sitePublish({ src, src_id, title = '' }) {
   let d0; try { d0 = await api('/sites'); } catch (x) { return toast(x.message, 'bad'); }
@@ -1422,7 +1439,7 @@ async function sitePublish({ src, src_id, title = '' }) {
     <button type="button" class="btn blue" id="spu">อัปเดตเว็บเป็นเวอร์ชันล่าสุด</button><a class="btn out" href="${esc(url(ex))}" target="_blank" rel="noopener">เปิดเว็บ</a><a class="btn ghost" href="/sites">จัดการเว็บทั้งหมด</a>
     <small class="muted">ตอนนี้ v${ex.ver} · ย้อนกลับเวอร์ชันเก่าได้ที่หน้าเว็บของฉัน</small></div>`, (d, close) => {
     d.querySelector('#spc').onclick = e => copy(url(ex), e.target);
-    d.querySelector('#spu').onclick = async e => { e.target.disabled = true; try { const r = await api(`/sites/${ex.id}/publish`, { method: 'POST' }); close(); toast(`อัปเดตเว็บแล้ว (v${r.ver})`, 'ok'); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } };
+    d.querySelector('#spu').onclick = async e => { e.target.disabled = true; try { const r = await pubSafe(`/sites/${ex.id}/publish`); if (!r) return; close(); toast(`อัปเดตเว็บแล้ว (v${r.ver})`, 'ok'); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } };
   });
   const full = d0.sites.length >= d0.quota, sug = String(title).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
   sheet('เผยแพร่เป็นเว็บ', `<div class="sheet-form"><p class="sheet-msg">ได้ลิงก์ที่ใครก็เปิดได้ทันที แก้แล้วกดอัปเดตได้ตลอด</p>
@@ -1435,7 +1452,7 @@ async function sitePublish({ src, src_id, title = '' }) {
     const check = () => { clearTimeout(tm); const v = inp.value.trim().toLowerCase(); if (!v) { msg.textContent = ''; return; } tm = setTimeout(async () => { try { const r = await api('/sites/check?slug=' + encodeURIComponent(v)); msg.textContent = r.ok ? '✓ ใช้ชื่อนี้ได้' : r.error; msg.className = r.ok ? 'ok' : 'bad'; } catch { /* ลองใหม่ตอนกด */ } }, 300); };
     inp.oninput = check; check();
     btn.onclick = async () => { btn.disabled = true; btn.textContent = 'กำลังเผยแพร่…';
-      try { const r = await api('/sites', { method: 'POST', body: { slug: inp.value.trim().toLowerCase(), title: d.querySelector('#spt').value, src, src_id } }); close(); copy(url(r.site)); toast('เผยแพร่แล้ว · คัดลอกลิงก์ให้แล้ว', 'ok'); open(url(r.site), '_blank', 'noopener'); }
+      try { const r = await pubSafe('/sites', { slug: inp.value.trim().toLowerCase(), title: d.querySelector('#spt').value, src, src_id }); if (!r) return; close(); copy(url(r.site)); toast('เผยแพร่แล้ว · คัดลอกลิงก์ให้แล้ว', 'ok'); open(url(r.site), '_blank', 'noopener'); }
       catch (x) { btn.disabled = false; btn.textContent = 'เผยแพร่'; msg.textContent = x.message; msg.className = 'bad'; } };
   });
 }
