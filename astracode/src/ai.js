@@ -8,7 +8,7 @@ import { ownSearch } from './search.js';
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
-import { artPaid, artifactTool, pageIn } from './artifacts.js';
+import { artHint, artNudge, artPaid, artSkipped, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
@@ -1335,7 +1335,8 @@ export async function runChat(env, J, send, st) {
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
   const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : !sources.length && sources.note ? `[Web search: ${sources.note}]` : '', J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
-  let msgs = sources.length || tail || oldNote ? hist.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : hist, imgs = imgs0, beat = Date.now(), lastKind = '';
+  const artOn = !pid && !studio && !dexRun && toolsNow().some(x => x.function.name === 'artifact'); const told = artOn && !isUncen(m) ? hist.map(x => x.role === 'assistant' && typeof x.content === 'string' ? { ...x, content: artHint(x.content) } : x) : hist;
+  let msgs = sources.length || tail || oldNote ? told.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : told, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
     let txt = '', us = null;
@@ -1434,6 +1435,8 @@ export async function runChat(env, J, send, st) {
     if (J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
     return c || 0;
   };
+  const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
+  let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
@@ -1479,7 +1482,7 @@ export async function runChat(env, J, send, st) {
         const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1, append = studio?.append || '';
         const input = effective?.uncen && append ? msgs.map((x, i) => i === userIndex ? { ...x, content: Array.isArray(x.content) ? [...x.content, { type: 'text', text: append }] : x.content + '\n\n' + append } : x) : msgs;
         const sys = sysNow() + (append && !effective.uncen ? '\n\n' + append : '');
-        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
+        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
@@ -1553,6 +1556,7 @@ export async function runChat(env, J, send, st) {
       usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
       usage.long = L.fresh + L.read + L.write + L.out ? L : null;
     }
+    force = undefined;
     if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
     if (roundStop === 'content_filter' && part.trim() && !tcs.size && !st.gone && !studio) { const t = '\n\n' + (askTh ? CUT_BY_FILTER : 'The model\'s filter stopped this answer half way. Send it again or change the model.'); out += t; await send({ t }); break; } // เขียนไปแล้วบางส่วนแล้วตัวกรองตัดจบ: บอกตรง ๆ ไม่ปล่อยให้คำตอบขาดกลางทาง
     if (stuck >= 0 && !st.gone) {
@@ -1563,8 +1567,16 @@ export async function runChat(env, J, send, st) {
       }
       const t = (part.trim() ? '\n\n' : '') + stuckEnd(askTh ? 'ไทย' : ''); out += t; await send({ t }); break;
     }
+    if (artOn && !artAsked && !tcs.size && !st.gone && part.trim() && !artUsed()) { // บอกว่าแก้หน้าที่ทำไว้ไม่ได้ทั้งที่ยังไม่ลอง: เอาคำตอบนั้นออก แล้วให้ลงมือแก้จริง (ครั้งเดียวต่อคำตอบ)
+      const id = artSkipped(part, hist);
+      if (id) {
+        artAsked = true; await event(env, 'artskip', model.id).catch(() => {});
+        if (out.endsWith(part)) { out = out.slice(0, -part.length); await send({ cut: part.length }); }
+        holdPics(); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: artNudge(id) }]; force = 'artifact'; await send({ round: round + 2, of: round + 3 }); continue;
+      }
+    }
     if (J.bg && st.late?.() && bgCap > round) bgCap = round; // ใกล้หมดเวลาของตัวรัน: ไม่รันเครื่องมือเพิ่ม ให้เขียนผลที่มี แล้วรอบถัดไปทำต่อ (bg.js)
-    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : 5; // connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
+    const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : artUsed() ? 8 : 5; // แก้หน้าที่ทำไว้: อ่าน แก้ แก้ซ้ำเมื่อข้อความไม่ตรง · connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
       break;
