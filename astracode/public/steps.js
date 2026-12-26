@@ -32,6 +32,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   fix: ['search', 'กำลังหาวิธีแก้ error นี้', 'หาวิธีแก้ error', 'Looking up this error', 'Looked up the error', 'หาวิธีแก้ # ครั้ง', 'looked up # errors'],
   docs: ['filetext', 'กำลังเปิดคู่มือของรุ่นที่ใช้', 'อ่านคู่มือตรงรุ่น', 'Reading the docs for this version', 'Read the docs for this version', 'อ่านคู่มือ # ครั้ง', 'read docs # times'],
   use: ['monitor', 'กำลังลองใช้หน้าเว็บ', 'ลองใช้หน้าเว็บ', 'Trying the page', 'Tried the page', 'ลองใช้หน้าเว็บ # รอบ', 'tried the page # times'],
+  rule: ['image', 'กำลังวัดตำแหน่งกับขนาดจากรูป', 'วัดตำแหน่งกับขนาดจากรูป', 'Measuring your picture', 'Measured your picture', 'วัดรูป # ครั้ง', 'measured # pictures'],
   match: ['image', 'กำลังเทียบกับรูปต้นแบบ', 'เทียบกับรูปต้นแบบ', 'Comparing with your picture', 'Compared with your picture', 'เทียบกับรูป # รอบ', 'compared # times'],
   sec: ['shield', 'กำลังตรวจความปลอดภัยของโค้ด', 'ตรวจความปลอดภัยของโค้ด', 'Checking the code for security', 'Checked the code for security', 'ตรวจความปลอดภัย # รอบ', 'checked security # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
@@ -66,6 +67,7 @@ function wkInfo(m, s) {
   else if (s.k === 'adv' && !run) o.push(s.full ? L4('ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง', 'All questions used, so the model decided alone') : s.st === 'bad' ? L4('ไม่ได้คำแนะนำ โมเดลทำต่อเอง', 'No advice this time, the model went on alone') : '', typeof advMoney === 'function' ? advMoney(s) : '');
   else if (s.k === 'see' && s.st === 'ok') o.push(s.n ? L4(`หน้านี้มีข้อผิดพลาด ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'error' : 'errors'} on the page`) : '');
   else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? L4(`เช็กไม่ได้ ${s.err} ตัว`, `${s.err} could not be checked`) : s.bad ? L4(`ต้องแก้ ${s.bad} ตัว`, `${s.bad} to fix`) : L4('ใช้ได้ทุกตัว', 'All good'));
+  else if (s.k === 'rule' && s.st === 'ok') o.push(L4(`กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด`, `${s.n} shapes, ${s.of} lines of text`));
   else if (s.k === 'match' && s.st === 'ok') o.push(L4(`เหมือน ${s.n} จาก 100`, `${s.n} of 100 alike`));
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? L4(`ติดที่ขั้น ${s.halt} จาก ${s.of}`, `Stuck at step ${s.halt} of ${s.of}`) : s.held ? L4(`หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง`, `Stopped before step ${s.held}: it pays or deletes for real`) : L4(`ผ่านครบ ${s.of} ขั้น`, `All ${s.of} steps worked`));
   else if (s.k === 'sec' && s.st === 'ok') o.push(s.n ? L4(`เจอ ${s.n} จุดที่ควรแก้`, `${s.n} ${s.n === 1 ? 'thing' : 'things'} to fix`) : L4('ไม่เจอจุดเสี่ยง', 'Nothing found'));
@@ -156,7 +158,7 @@ function wkDetail(m, s) {
   const args = Object.entries(d.a || {}).map(([k, v]) => [k, /^(?:files|packages)$/.test(k) ? list(String(v)) : v]).filter(([k, v]) => !(s.k === 'adv' && k === 'question' && String(v).trim() === s.q)), isBig = ([k, v]) => /^(?:code|content|html|old_string|new_string|text|prompt|instructions|edits|query|url)$/.test(k) || String(v).length > 80, name = k => WK_A[k] ? L4(...WK_A[k]) : esc(k.replace(/_/g, ' '));
   const small = args.filter(x => !isBig(x)), large = args.filter(isBig), ask = L4('คำสั่งที่ AI ส่ง', 'What the AI asked for');
   return head
-    + (d.p?.length ? `<div class="wk-shots" data-notr>${d.p.filter(([, u]) => /^\/api\/img\//.test(u)).map(([v, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" data-v="${esc(v)}"><img src="${esc(u)}" alt="${v === 'pc' ? L4('หน้าจอบนคอม', 'On a computer') : L4('หน้าจอบนมือถือ', 'On a phone')}" loading="lazy"></a>`).join('')}</div>` : '')
+    + (d.p?.length ? `<div class="wk-shots" data-notr>${d.p.filter(([, u]) => /^\/api\/img\//.test(u)).map(([v, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" data-v="${esc(v)}"><img src="${esc(u)}" alt="${v === 'pc' ? L4('หน้าจอบนคอม', 'On a computer') : v === 'measure' ? L4('รูปต้นแบบกับกรอบที่วัดได้', 'Your picture with everything that was measured') : v === 'match' ? L4('รูปต้นแบบกับหน้าที่ทำ', 'Your picture next to the page') : L4('หน้าจอบนมือถือ', 'On a phone')}" loading="lazy"></a>`).join('')}</div>` : '')
     + (s.k === 'adv' && s.b > 0 || s.pct > 0 ? `<dl class="wk-kv"><div><dt>${L4('ค่าใช้จ่าย', 'Cost')}</dt><dd>${advMoney(s)}</dd></div></dl>` : '')
     + (small.length ? `<dl class="wk-kv">${small.map(([k, v]) => `<div><dt>${name(k)}</dt><dd data-notr>${esc(v)}</dd></div>`).join('')}</dl>` : '')
     + large.map(([k, v], i) => label(large.length === 1 && !WK_A[k] ? ask : name(k), 'a' + i, big(String(v))) + wkBox(String(v), 'a' + i)).join('')
