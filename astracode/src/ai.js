@@ -15,7 +15,7 @@ import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DEV_NAMES, devTools, runDevTool } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
-import { likeness, wantsLike } from './likeness.js';
+import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
 import { filesIn, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
@@ -1456,18 +1456,19 @@ export async function runChat(env, J, send, st) {
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
   let chatChecked = 0;
-  const dexEye = kit?.look ? workLook(env, kit.files, { start: q => begin('see', q), end: async (S, seen) => { const p = []; for (const x of seen?.pics || []) { const at = await putImage(env, u.id, 'image/jpeg', x.url.slice(x.url.indexOf(',') + 1)).catch(() => ''); if (at) p.push([x.view, at]); } await steps.end(S, !!seen, { n: seen?.errs.length || 0, r: seen?.errs.join('\n'), p }); } }) : null;
+  const matchNow = async (files, first) => { // เทียบหน้าที่ทำกับรูปของผู้ใช้ ขึ้นเป็นขั้นในหน้าเว็บ · ไม่เรียกโมเดล
+    await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
+    const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files, pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
+    for (const x of (r.pics || []).filter(x => x.view === 'match')) { const at = await putImage(env, u.id, 'image/jpeg', x.b64).catch(() => ''); if (at) p.push([x.view, at]); }
+    await steps.end(S, r.ok, { q: r.q || '', ...(r.n != null && { n: r.n }), r: r.result, p }); if (r.score >= 0) likeAt = Math.max(likeAt ?? 0, r.score); return r;
+  };
+  let ruled = false, likeAt = null; // likeAt = คะแนนความเหมือนที่ดีที่สุดของคำตอบนี้
+  const likeDex = !!(kit?.like && env.BROWSER && J.images.length), dexEye = kit?.look ? workLook(env, kit.files, { start: q => begin('see', q), end: async (S, seen) => { const p = []; for (const x of seen?.pics || []) { const at = await putImage(env, u.id, 'image/jpeg', x.url.slice(x.url.indexOf(',') + 1)).catch(() => ''); if (at) p.push([x.view, at]); } await steps.end(S, !!seen, { n: seen?.errs.length || 0, r: seen?.errs.join('\n'), p }); } }, { match: likeDex ? matchNow : null, tryIt: kit.tryIt ? () => !msgs.some(x => x.tool_calls?.some(c => c.function?.name === 'use_page')) : null }) : null;
   const advCode = async code => { if (chatChecked || code.split('\n').length < 25) return ''; const a = await advReview(['answer'], code, code.split('\n').length); if (a) chatChecked = 2; return a; };
   // ผู้ใช้ให้รูปมาแล้วขอให้เหมือนรูป: วัดรูปให้ก่อนเริ่มเขียน (picmap.js) ทำหน้าเสร็จแล้วระบบเทียบให้เอง (likeness.js)
-  let ruled = false;
   const workFiles = async () => ws ? ws.files : await chatWork(env, u.id, cid, hist, out, await openFiles()), like = env.BROWSER && model.vision && useTools && J.images.length && !dexRun && !kit && !studio && !J.bg && !J.sub && J.perm !== 'plan' && wantsLike(qText) && extraTools().some(t => t.function.name === 'match_picture') ? likeness({
     page: async () => (await workFiles()).get('index.html') || '',
-    compare: async first => {
-      await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
-      const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files: await workFiles(), pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
-      for (const x of (r.pics || []).filter(x => x.view === 'match')) { const at = await putImage(env, u.id, 'image/jpeg', x.b64).catch(() => ''); if (at) p.push([x.view, at]); }
-      await steps.end(S, r.ok, { q: r.q || '', ...(r.n != null && { n: r.n }), r: r.result, p }); return r;
-    },
+    compare: async first => matchNow(await workFiles(), first),
   }) : null;
   // ตัวอ่านคำในรูป (settings.reader_model) คิดกับลิมิตของผู้ใช้เหมือนโมเดลเสริมอื่น · ไม่ส่งรูปของคนที่ใช้ Uncen ไปโมเดลอื่น และไม่ใช้กับเครดิตเฉพาะโมเดล
   const reader = async sheets => {
@@ -1530,7 +1531,7 @@ export async function runChat(env, J, send, st) {
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
-  if (like && msgs.at(-1)?.role === 'user') await ruler();
+  if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
@@ -1713,7 +1714,8 @@ export async function runChat(env, J, send, st) {
             await steps.end(S, r.ok, { r: r.result, ...(r.ok && { n: r.errs, p: shots }) });
           }
           else if (DEV_NAMES.includes(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            if (tname === 'match_picture' && r.score >= 0) { if (likeAt != null && small(r.score - likeAt)) r.result = r.result.replace(/\n*Fix these, then call match_picture again\.[\s\S]*$/, '') + '\n\n' + ENOUGH; likeAt = Math.max(likeAt ?? 0, r.score); }
             const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
             await steps.end(S, r.ok, { ...(r.kind && { k: r.kind }), ...r.step, ...(r.q && { q: r.q }), ...(r.n != null && { n: r.n }), ...(r.sources?.length && { l: pagesOf(r.sources), hosts: hostsOf(r.sources) }), r: r.result, p: shots });
           }
@@ -1848,7 +1850,7 @@ export async function runChat(env, J, send, st) {
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
       let note = round < maxRounds + 2 ? '' : null, eyes = null; const swap = async t => { let i = 0; while (i < t.length && t[i] === out[i]) i++; const cut = out.length - i, add = t.slice(i); out = t; if (cut || add) await send({ cut, t: add }); };
       if (dexEye?.waiting) await swap(dexEye.take(out, part)); else if (note === '') note = await reviewNote(round, part) || await chatCheck(part, round);
-      if (note === '' && dexEye && !st.gone) { eyes = await dexEye.look(out, !!model.vision); if (eyes?.out) await swap(eyes.out); note = eyes?.note || ''; } // Dex ที่ทำหน้าเว็บดูงานตัวเองก่อนส่ง (dextools.js)
+      if (note === '' && dexEye && !st.gone && !late()) { eyes = await dexEye.look(out, !!model.vision); if (eyes?.out) await swap(eyes.out); note = eyes?.note || ''; if (eyes?.force) force = eyes.force; } // Dex ที่ทำหน้าเว็บดูงานตัวเองก่อนส่ง (dextools.js)
       if (!note) { // วางหน้าเว็บทั้งหน้าเป็นโค้ดทั้งที่มีเครื่องมือ Artifact: เก็บเป็น Artifact ให้ แล้วแทนบล็อกโค้ดในคำตอบด้วยการ์ด
         const page = !pid && !ws && !J.local && !dexRun && !st.gone && toolsNow().some(t => t.function.name === 'artifact') ? pageIn(lastPart, qText, hist.slice(0, -1)) : null, from = page ? out.lastIndexOf(lastPart) : -1;
         if (from >= 0) {

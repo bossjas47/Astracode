@@ -11,7 +11,8 @@ import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
-import { fitTools, kitNote, LOOK_FOR, picNames, READ_KIT, seeWork } from './dextools.js';
+import { fitTools, kitNote, LOOK_FOR, picNames, READ_KIT, seeWork, wantsTry } from './dextools.js';
+import { wantsLike } from './likeness.js';
 import { asks, clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
@@ -232,7 +233,8 @@ export async function askModel(env, d, u, extra, draft = null) {
   // เครื่องมือชุดใหม่ของรอบนี้: Studio เลือกมาแล้ว (compileDex) · Dex ที่ยังไม่เคยตั้งใช้ตัวอ่านที่เข้ากับงาน · ปุ่ม Test ทำจริงเฉพาะตัวอ่าน
   const noKit = extra.lead || extra.summary || extra.revision, names = noKit ? [] : compiled ? compiled.studio.kit.filter(n => !draft || READ_KIT.includes(n)) : fitTools(READ_KIT, d, { text: [extra.text, extra.item?.title, extra.job?.ask].filter(Boolean).join('\n'), files: extra.fileNames, pictures: extra.pictures?.length });
   const files = [...(extra.prior || []), ...(extra.assembled ? [{ list: extra.assembled.files }] : [])].flatMap(p => (p.list || []).map(f => [f.name, f.content])), look = !draft && !noKit && !extra.assembled && (compiled ? compiled.studio.look : !isWriter(d));
-  if (names.length || look) ctx.dexKit = { names, look, files, asked: extra.asked || 0, pictures: extra.sees ? [] : extra.pictures || [] };
+  const ask = [extra.text, extra.item?.title, extra.job?.ask].filter(Boolean).join('\n');
+  if (names.length || look) ctx.dexKit = { names, look, files, asked: extra.asked || 0, pictures: extra.sees ? [] : extra.pictures || [], like: look && !!extra.sees && !!extra.pictures?.length && names.includes('match_picture') && wantsLike(ask), tryIt: look && names.includes('use_page') && wantsTry(ask) };
   const pics = [...(extra.sees ? extra.pictures || [] : []), ...(extra.shots || [])];
   const brain = await brainOf(env, d.model);
   let status = 'ok', text = '', model = brain === 'auto' ? 'auto' : +brain;
