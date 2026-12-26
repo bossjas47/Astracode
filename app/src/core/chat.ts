@@ -2,7 +2,7 @@
 import { ApiError, BASE, call, type Fetch } from './api.ts';
 import { troubleFrom, troubleOf, type Trouble } from './errors.ts';
 import { allowedText, autoSaid, paintable, parseImage, PICTURE, saidOf, type PictureSize } from './marks.ts';
-import type { Effort, ModelId, Usage } from './models.ts';
+import type { Effort, Lane, ModelId, Usage } from './models.ts';
 import { readWork, type Step } from './steps.ts';
 import { applyEvent, newAnswer, Pacer, SseReader, type Answer, type Forgot, type Note, type Todo } from './stream.ts';
 
@@ -36,7 +36,7 @@ export type Message = {
 export type Attached = { name: string; text: string };
 /** ข้อความที่จะส่ง · pictures = data URL ที่ย่อแล้ว (ไม่เกิน 1.5 MB ต่อรูป) */
 export type Draft = { text: string; pictures?: string[]; files?: Attached[]; audio?: { name: string; data: string }[] };
-export type Choice = { model: ModelId; effort: Effort | null; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize };
+export type Choice = { model: ModelId; effort: Effort | null; /** ช่องพิเศษของโมเดล */ lane?: Lane; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize };
 export type Queued = { key: string; draft: Draft };
 export type Phase = 'idle' | 'sending' | 'answering' | 'reconnecting';
 export type Snapshot = {
@@ -195,7 +195,7 @@ export class Conversation {
   /** ตัวเลือกล่าสุดของหน้าจอ ใช้กับข้อความในคิวและการตอบใหม่ */
   use(choice: Choice): void { this.choice = choice; }
   private wire(c: Choice): Record<string, unknown> {
-    return { model_id: c.model, effort: c.effort, search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}) };
+    return { model_id: c.model, effort: c.effort, ...(c.lane ? { lane: c.lane } : {}), search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}) };
   }
 
   async regenerate(choice: Choice = this.choice): Promise<void> {

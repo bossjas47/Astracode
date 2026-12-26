@@ -47,7 +47,7 @@ export async function world({ via = 'reverse', control = '', plain = false } = {
   writeFileSync(at('ext'), `subjectAltName=DNS:${HOST}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
   ssl('x509', '-req', '-in', at('tls.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-days', '2', '-extfile', at('ext'), '-out', at('tls.pem'));
   const port = via === 'host' ? '443' : '8443', ip = via === 'host' ? '10.0.2.2' : '127.0.0.1';
-  const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...(plain ? { PLAIN: '1' } : {}) } });
+  const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), at('tls.pem'), at('tls.key'), join(out, 'requests.log'), port, control], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, MAKERS: '1', ...(plain ? { PLAIN: '1' } : {}) } });
   const real = await new Promise((ok, no) => { server.stdout.on('data', d => { const m = /ready (\d+)/.exec(d); if (m) ok(m[1]); }); server.on('exit', c => no(new Error('เซิร์ฟเวอร์ทดสอบปิดไป ' + c))); }); process.on('exit', () => server.kill());
 
   for (let i = 0; ; i++) { try { adb('root'); await sleep(3000); adb('wait-for-device'); if (sh('id -u').trim() === '0') break; } catch (e) { if (i > 5) throw e; } await sleep(4000); } // เครื่องที่เพิ่งเปิดเสร็จตัดสายได้ช่วงแรก

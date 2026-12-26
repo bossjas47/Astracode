@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["DotsModule"] },
+  "android": { "modules": ["dev.hypatir.kyber.dots.DotsModule", "dev.hypatir.kyber.dots.FieldModule", "dev.hypatir.kyber.dots.EdgeModule"] }
+}

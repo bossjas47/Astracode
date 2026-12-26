@@ -1,13 +1,13 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Conversation, Message } from '@/core/chat';
 import { Follow } from '@/core/follow';
-import { leftOf } from '@/core/models';
+import { leftOf, POWER } from '@/core/models';
 import { rowsOf, workOf, type ListRow } from '@/core/rows';
 import { now as doingNow } from '@/core/steps';
 import { L, lang, useLang } from '@/i18n';
@@ -52,6 +52,13 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   useEffect(() => receive(() => box.current), []);
   useEffect(() => { void leftover().then(got => { if (got.length) void box.current?.attach(async () => got); }); }, []);
   useEffect(() => { const t = setTimeout(() => void offerUpdate(), 6000); return () => clearTimeout(t); }, []);
+  // เริ่มแชต: แสงเต็มจอดูดกลับเข้าช่องพิมพ์ แล้วกลายเป็นไฟรอบขอบ
+  const [spread, setSpread] = useState(empty), [flash, setFlash] = useState(0);
+  useEffect(() => { if (empty) { setSpread(true); return; } if (!spread) return; const t = setTimeout(() => { setSpread(false); setFlash(n => n + 1); }, 1050); return () => clearTimeout(t); }, [empty]);
+  // แสงเว้นรอบตัวหนังสือและผลึก
+  const [spots, setSpots] = useState<Record<string, [number, number, number, number]>>({});
+  const spot = (k: string, e: LayoutChangeEvent) => { const { x, y, width: w, height: h } = e.nativeEvent.layout; setSpots(m => { const o = m[k]; return o && Math.abs(o[0] - x) + Math.abs(o[1] - y) + Math.abs(o[2] - w) + Math.abs(o[3] - h) < 2 ? m : { ...m, [k]: [x, y, w, h] }; }); };
+  const quiet = useMemo(() => { const { title: t, where: o, pet: p } = spots; if (!t || !o) return []; const x = Math.min(t[0], o[0]), r = Math.max(t[0] + t[2], o[0] + o[2]); return [x, t[1], r - x, Math.max(20, o[1] + o[3] - t[1] - 6), 30, 4, 104, ...(p ? [p[0] + 16, p[1] + 18, p[2] - 32, p[3] - 24, 40, 4, 70] : [])]; }, [spots]);
   const began = useRef(0);
   useEffect(() => { if (busy) { began.current = Date.now(); return; } if (began.current && Date.now() - began.current > 15e3) void offer(); began.current = 0; }, [busy]); // คำตอบแรกที่นาน: ตอนนี้ผู้ใช้เข้าใจแล้วว่าแจ้งเตือนมีไว้ทำอะไร
   useEffect(() => { if (s.id) void clearFor(s.id); }, [s.id, s.messages.length]);
@@ -60,12 +67,12 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   const wide = Math.min(760, width - inset.left - inset.right), low = height < 520, top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
   return (
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
-      {empty && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} />}
+      {(empty || spread) && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} lit={empty} quiet={quiet} />}
       {empty ? (
         <Animated.View style={[st.start, lift, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
-          {!low && <Pet size={104} />}
-          <Txt kind="start" style={{ textAlign: 'center' }} accessibilityRole="header">{HELLO()[hello]}</Txt>
-          <Press onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
+          {!low && <View onLayout={e => spot('pet', e)}><Pet size={104} power={POWER[kyber.effort()]} /></View>}
+          <Txt kind="start" onLayout={e => spot('title', e)} style={{ textAlign: 'center' }} accessibilityRole="header">{HELLO()[hello]}</Txt>
+          <Press onLayout={e => spot('where', e)} onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
         </Animated.View>
       ) : (
         <FlashList key={conv.uid} ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} onScrollBeginDrag={() => { tail.drag(); rate.scroll.onScrollBeginDrag(); }} onContentSizeChange={onGrow} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
@@ -85,7 +92,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
         {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { tail.end(); setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
         {inbox.items[0] && !busy && <Press onPress={() => router.push('/jobs')} testID="waiting" label={L(`${inbox.count} waiting for your answer`, `รอคำตอบจากคุณ ${inbox.count} เรื่อง`)} style={[st.pill, { backgroundColor: c.solid, borderColor: c.accent }]}><Icon name="hand" size={17} color={c.accentText} /><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{L(`${inbox.items[0].from} asks: ${inbox.items[0].action}`, `${inbox.items[0].from} ขอ: ${inbox.items[0].action}`)}</Txt>{inbox.count > 1 && <Txt kind="small" tone="muted">+{inbox.count - 1}</Txt>}<Icon name="right" size={15} color={c.muted} /></Press>}
         <TasksLine tasks={s.tasks} />
-        {busy && <View style={st.working} accessible accessibilityLiveRegion="polite" accessibilityLabel={s.phase === 'reconnecting' ? L('Connecting again', 'กำลังต่อใหม่') : L('The AI is working', 'AI กำลังทำงาน')}><Pet size={42} mood={live && !doing && live.content ? 'work' : 'think'} /><Strip effort={kyber.effort()} /><Txt kind="small" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{s.phase === 'reconnecting' ? L('Connection dropped, connecting again…', 'สายหลุด กำลังต่อใหม่…') : doing || (live?.content ? L('Writing…', 'กำลังเขียน…') : L('Reading your question…', 'กำลังอ่านคำถาม…'))}</Txt></View>}
+        {busy && <View style={st.working} accessible accessibilityLiveRegion="polite" accessibilityLabel={s.phase === 'reconnecting' ? L('Connecting again', 'กำลังต่อใหม่') : L('The AI is working', 'AI กำลังทำงาน')}><Pet size={42} mood={live && !doing && live.content ? 'work' : 'think'} power={POWER[kyber.effort()]} /><Strip effort={kyber.effort()} /><Txt kind="small" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{s.phase === 'reconnecting' ? L('Connection dropped, connecting again…', 'สายหลุด กำลังต่อใหม่…') : doing || (live?.content ? L('Writing…', 'กำลังเขียน…') : L('Reading your question…', 'กำลังอ่านคำถาม…'))}</Txt></View>}
         {s.trouble && <View testID="trouble" accessibilityLiveRegion="assertive" style={[st.trouble, { backgroundColor: c.solid, borderColor: c.line }]}>
           <View style={{ flexDirection: 'row', gap: 10 }}><Icon name="alert" size={19} color={c.red} /><Txt kind="small" style={{ flex: 1 }}>{troubleText(s.trouble)}</Txt><IconButton name="x" size={16} label={L('Close', 'ปิด')} onPress={() => conv.dismiss()} style={{ marginTop: -10, marginRight: -8 }} /></View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -95,7 +102,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
             {s.trouble.code === 'gone' && <Button title={L('New chat', 'แชตใหม่')} icon="newchat" onPress={() => kyber.open(null)} />}
           </View>
         </View>}
-        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} />
+        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} glow={!empty && !spread} flash={flash} />
       </Animated.View>
     </View>
   );

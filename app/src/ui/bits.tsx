@@ -1,12 +1,16 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type AccessibilityState, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, PixelRatio, Platform, Pressable, StyleSheet, Text, View, type AccessibilityState, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { POWER, type Effort } from '@/core/models';
-import { PET, type Mood } from './art';
-import { field, hash, ramp, type Layer } from './dots';
+import type { Mood } from './art';
+import { ember, field, type Layer } from './dots';
 import { fall } from './fall';
 import { Icon, type IconName } from './Icon';
+import { Edge, Field } from './live/board';
+import { PetArt } from './live/crystal';
+import { Live, useStill } from './live/Live';
+import { StripArt } from './live/strip';
 import { usePref } from './usePref';
 import { F, useTheme } from './theme';
 
@@ -75,27 +79,11 @@ export function Glass({ radius = 22, open = false, style, children }: { radius?:
 }
 
 // ---------- ผลึก ----------
-const paths = new Map<string, { color: string; d: string }[]>();
-function petPaths(mood: Mood, i: number) {
-  const key = mood + i, got = paths.get(key);
-  if (got) return got;
-  const out = PET[mood][i]!.map(([color, cells]) => { let d = ''; for (let k = 0; k < cells.length; k += 2) d += `M${cells.charCodeAt(k) - 65 + 0.08} ${cells.charCodeAt(k + 1) - 65 + 0.08}h.84v.84h-.84z`; return { color, d }; });
-  paths.set(key, out);
-  return out;
-}
-const BEAT: Record<Mood, number> = { idle: 0, think: 620, work: 220, ask: 700, done: 320, sleep: 1400, fail: 0 };
-export const Pet = memo(function Pet({ mood = 'idle', size = 92 }: { mood?: Mood; size?: number }) {
-  const calm = useReducedMotion(), shown = usePref('pet') !== false, quiet = usePref('calm') === true, [frame, set] = useState(0), n = PET[mood].length;
-  useEffect(() => {
-    set(0);
-    if (calm || quiet || !shown || n < 2) return;
-    if (BEAT[mood]) { const t = setInterval(() => set(f => (f + 1) % n), BEAT[mood]); return () => clearInterval(t); }
-    let open: ReturnType<typeof setTimeout>; // ว่างอยู่: กะพริบตาเป็นครั้งคราว
-    const t = setInterval(() => { set(1); open = setTimeout(() => set(0), 140); }, 4200);
-    return () => { clearInterval(t); clearTimeout(open); };
-  }, [mood, calm, quiet, shown, n]);
-  if (!shown) return null;
-  return <Svg width={size} height={size} viewBox="0 0 26 26" aria-hidden>{petPaths(mood, Math.min(frame, n - 1)).map(p => <Path key={p.color} fill={p.color} d={p.d} />)}</Svg>;
+/** ผลึกที่ขยับแบบเดียวกับเว็บ (live/crystal.ts) */
+export const Pet = memo(function Pet({ mood = 'idle', size = 92, power = 0.46 }: { mood?: Mood; size?: number; power?: number }) {
+  const shown = usePref('pet') !== false, art = useMemo(() => new PetArt(size, PixelRatio.get()), [size]);
+  useMemo(() => art.set(mood, power), [art, mood, power]);
+  return shown ? <Live art={art} w={size} h={size} cap={720} /> : null;
 });
 
 // ---------- แสง ----------
@@ -120,18 +108,36 @@ export const Dots = memo(function Dots({ layers, w, h }: { layers: Layer[]; w: n
   if (!useLit()) return null;
   return <View pointerEvents="none" style={{ width: w, height: h }}>{layers.map((l, i) => <Breath key={i} layer={l} w={w} h={h} wait={i * 700} low={i ? 0.25 : 1} />)}</View>;
 });
-/** แสงเต็มจอตอนเริ่ม · dock = ระยะจากขอบล่างถึงกลางช่องพิมพ์ */
-export const LightField = memo(function LightField({ w, h, dock, effort, wide = w }: { w: number; h: number; dock: number; effort: Effort; wide?: number }) {
+/** ปลุกแสงเต็มจอ: ผู้ใช้พิมพ์หรือแตะอยู่ (ไม่มีใครแตะ 20 วินาทีแสงจะนิ่งเพื่อประหยัดแบต) */
+let stirred = 0; const stirs = new Set<(n: number) => void>();
+export const stir = (): void => { const now = Date.now(); if (now - stirred < 400) return; stirred = now; stirs.forEach(f => f(now % 1e9)); };
+const ints = (stops: readonly string[]): number[] => stops.map(x => parseInt(x.slice(1), 16));
+type FieldProps = { w: number; h: number; dock: number; effort: Effort; wide?: number; /** false = แสงดูดกลับเข้าช่องพิมพ์ */ lit?: boolean; /** ที่ต้องเว้นแสง: x, y, กว้าง, สูง, มุม, เว้นรอบ, ระยะจาง ต่อกันไป */ quiet?: number[] };
+const NONE: number[] = [];
+/** แสงเต็มจอตอนเริ่ม · dock = ระยะจากขอบล่างถึงกลางช่องพิมพ์ · Android ขยับเองในเครื่อง (modules/kyber-dots) */
+export const LightField = memo(function LightField(p: FieldProps) { return Field ? <LiveField {...p} /> : <CalmField {...p} />; });
+function LiveField({ w, h, dock, effort, wide = w, lit = true, quiet = NONE }: FieldProps) {
+  const { c } = useTheme(), still = useStill(), [n, set] = useState(0), F = Field!, stops = useMemo(() => ints(c.ember), [c]), source = useMemo(() => [(w - wide) / 2 + 8, h - dock - 29, wide - 16, 58, 29], [w, h, wide, dock]);
+  useEffect(() => { stirs.add(set); return () => { stirs.delete(set); }; }, []);
+  return <F pointerEvents="none" style={StyleSheet.absoluteFill} stops={stops} haze={parseInt(c.haze.slice(1), 16)} dark={c.dark} source={source} quiet={quiet} power={POWER[effort]} lit={lit} still={still} stir={n} ripple={0} />;
+}
+/** ไฟรอบขอบช่องพิมพ์: ถ่านนิ่งข้างปุ่มส่งสว่างตามลิมิตที่เหลือ · AI ทำงาน = วิ่งรอบขอบ · w h = ขนาดช่องพิมพ์ */
+export const EdgeLight = memo(function EdgeLight({ w, h, effort, left, busy, flash = 0 }: { w: number; h: number; effort: Effort; left: number; busy: boolean; flash?: number }) {
+  const { c } = useTheme(), still = useStill(), stops = useMemo(() => ints(c.ember), [c]), layers = useMemo(() => Edge ? null : ember(w, h, c.ember), [w, h, c]), at = { position: 'absolute' as const, left: -12, top: -12 };
+  if (Edge) return <Edge pointerEvents="none" style={[at, { width: w + 24, height: h + 24 }]} stops={stops} dark={c.dark} power={POWER[effort]} left={left} busy={busy} still={still} flash={flash} />;
+  return <View pointerEvents="none" style={at}><Dots layers={layers!} w={w + 24} h={h + 24} /></View>;
+});
+function CalmField({ w, h, dock, effort, wide = w, lit = true }: FieldProps) {
   const { c } = useTheme(), power = POWER[effort], on = useLit(), late = useRef(!on);
   const layers = useMemo(() => on ? field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power) : null, [on, w, h, wide, dock, c, power]);
-  if (!layers) return null;
+  if (!layers || !lit) return null;
   return (
     <Animated.View pointerEvents="none" style={StyleSheet.absoluteFill} entering={late.current ? FadeIn.duration(320) : undefined}>
       <Svg width={w} height={h} style={StyleSheet.absoluteFill} aria-hidden><Defs><RadialGradient id="haze" cx={w * 0.7} cy={h - dock} rx={w * 0.95} ry={h * 0.34} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.haze} stopOpacity={c.dark ? 0.34 : 0.3} /><Stop offset="1" stopColor={c.haze} stopOpacity={0} /></RadialGradient></Defs><Rect width={w} height={h} fill="url(#haze)" /></Svg>
       <Dots layers={layers} w={w} h={h} />
     </Animated.View>
   );
-});
+}
 /** เนื้อหาที่เลื่อนผ่านใต้เกาะบนค่อย ๆ จางเข้าพื้น ตัวหนังสือจึงไม่ชนกับปุ่ม */
 export const TopFade = memo(function TopFade({ h }: { h: number }) {
   const { c } = useTheme();
@@ -139,14 +145,8 @@ export const TopFade = memo(function TopFade({ h }: { h: number }) {
 });
 /** แถบไฟตอน AI ทำงาน */
 export const Strip = memo(function Strip({ effort = 'medium', width = 76 }: { effort?: Effort; width?: number }) {
-  const { c } = useTheme(), calm = useReducedMotion(), quiet = usePref('calm') === true, [t, set] = useState(0), C = Math.floor(width / 5), p = Math.max(0.12, POWER[effort]);
-  useEffect(() => { if (calm || quiet) return; const i = setInterval(() => set(x => x + 1), 110); return () => clearInterval(i); }, [calm, quiet]);
-  const by = new Map<number, string>(); let off = '';
-  for (let x = 0; x < C; x++) for (let r = 0; r < 3; r++) {
-    const now = t * 0.11, w = 0.5 + 0.5 * Math.sin(x * 0.42 - now * (3 + 3 * p) + Math.sin(now * 0.9 + r) * 0.8), v = Math.min(1, Math.max(0, w * w * (0.35 + 0.9 * p) - hash(x, r) * (1 - p) * 0.55)), d = `M${x * 5 + 0.75} ${r * 5 + 0.75}h3.5v3.5h-3.5z`;
-    if (v > 0.06) { const k = Math.round(v * 6); by.set(k, (by.get(k) ?? '') + d); } else off += d;
-  }
-  return <Svg width={C * 5} height={15} aria-hidden><Path d={off} fill={c.off} />{[...by].map(([k, d]) => <Path key={k} d={d} fill={ramp(c.ember, 0.15 + 0.75 * k / 6)} />)}</Svg>;
+  const { c } = useTheme(), art = useMemo(() => new StripArt(width, c.ember, c.dim, POWER[effort]), [width, c, effort]);
+  return <Live art={art} w={Math.floor(width / 5) * 5} h={15} cap={80} />;
 });
 /** จุดเก้าจุดบนปุ่มเลือกระดับ ติดตามระดับการคิด */
 export const Nine = memo(function Nine({ effort }: { effort: Effort }) {

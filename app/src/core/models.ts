@@ -2,12 +2,12 @@
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
 export type Model = {
   id: number; name: string; provider: string; effort: string; effort_levels: string | null; vision?: number; audio?: number; note?: string; cats?: string | null; multiplier?: number; ctx_k?: number | null;
-  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; fast_id?: number | null; lax_id?: number | null;
+  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null;
 };
 export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
 export type Me = {
-  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null };
-  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
+  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null; free_models?: number[] };
+  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; claude_credit?: { usd: number | string } | null; next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
   subs?: ({ id: number; name: string; primary?: boolean; expires: number } & Usage)[] | null;
 };
 export const AUTO = 'auto' as const;
@@ -55,6 +55,21 @@ const chats = (m: Model) => m.provider !== 'image' && m.provider !== 'embedding'
 export const chatModels = (me: Me): Model[] => me.models.filter(chats);
 export const imageModel = (me: Me): Model | undefined => me.models.find(m => m.provider === 'image' && !m.locked);
 export const modelOf = (me: Me | null, id: ModelId): Model => id === AUTO ? autoModel : me?.models.find(m => m.id === id) ?? autoModel;
+/** รุ่นใหม่ที่ผู้ใช้ยังไม่เคยเห็นขึ้นก่อน (ตรงกับ pickOrder ของเว็บ) */
+export const pickOrder = (ms: Model[], seen: readonly number[], now = Date.now()): Model[] => { const fresh = (m: Model): boolean => (m.new_until ?? 0) > now && !seen.includes(m.id); return [...ms.filter(fresh), ...ms.filter(m => !fresh(m))]; };
+/** ใช้ลิมิตเร็วแค่ไหน 1–5: เฉลี่ยของราคาโมเดลกับระดับการคิด · 0 = Auto ไม่แสดง (ตรงกับหน้าเลือกโมเดลของเว็บ) */
+export function drain(m: Model, e: Effort): number {
+  if (!m.id) return 0;
+  const x = +(m.multiplier ?? 0) || 0, own = x <= 0.15 ? 1 : x <= 0.6 ? 2 : x <= 1.6 ? 3 : x <= 4 ? 4 : 5, step = { '': 0, minimal: 1, on: 3, low: 2, medium: 3, high: 4, xhigh: 5, max: 5 }[e];
+  return effortsOf(m).length ? Math.min(5, Math.max(1, Math.round((Math.max(1, step) + own) / 2))) : own;
+}
+/** ช่องพิเศษของโมเดล: เร็วขึ้น หรือปฏิเสธน้อยลง · มีเฉพาะบางรุ่น คิดลิมิตตามตัวคูณของช่องนั้น */
+export type Lane = 'fast' | 'lax';
+export const LANES: readonly [Lane, string][] = [['fast', 'Ultra fast'], ['lax', 'Fewer refusals']];
+export const lanesOf = (m: Model): [Lane, string][] => LANES.filter(([k]) => !!m[`${k}_id`]) as [Lane, string][];
+export const laneOf = (m: Model, saved: Lane | undefined): Lane | undefined => saved && m[`${saved}_id`] ? saved : undefined;
+const tagged = (m: Model, tag: string): boolean => (m.cats ?? '').split(',').some(x => x.trim().toLowerCase() === tag);
+export const pricey = (m: Model): boolean => tagged(m, 'pricey');
 /** ตระกูลโมเดล = คำแรกของชื่อ · เรียงตามที่เซิร์ฟเวอร์ส่งมา */
 export function families(list: Model[]): { name: string; models: Model[] }[] {
   const by = new Map<string, Model[]>();

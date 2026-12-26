@@ -5,6 +5,7 @@ import { ApiError, call, type Fetch } from '../src/core/api.ts';
 import { Conversation, type Choice, type Deps, type Snapshot } from '../src/core/chat.ts';
 import { Inbox, type Item } from '../src/core/inbox.ts';
 import { sourcesOf } from '../src/core/marks.ts';
+import { autoModel, laneOf, lanesOf, type Me } from '../src/core/models.ts';
 import { readFileSync } from 'node:fs';
 import { makeWorld, WEB } from '../tools/world.mjs';
 
@@ -177,4 +178,13 @@ test('อนุญาตเครื่องมือจากหน้าง�
 
 test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {
   const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
+});
+
+test('ช่องพิเศษของโมเดล: ข้อความไปแถวของช่องนั้น คิดลิมิตตามแถวนั้น · รุ่นที่ไม่มีช่องไม่ส่งไป', async () => {
+  w.db.prepare('UPDATE models SET fast_id=? WHERE id=?').run(w.models[3]!, w.models[1]!);
+  try {
+    const me = await call<Me>(line().fetch, '/api/me', { token: w.token }), m = me.models.find(x => x.id === w.models[1])!, plain = me.models.find(x => x.id === w.models[0])!;
+    assert.deepEqual(lanesOf(m).map(x => x[0]), ['fast']); assert.ok(+m.fast_mult! > 0); assert.equal(laneOf(m, 'fast'), 'fast'); assert.equal(laneOf(m, 'lax'), undefined); assert.equal(laneOf(plain, 'fast'), undefined); assert.equal(laneOf(autoModel, 'fast'), undefined);
+    const c = talk(line()); await c.send({ text: 'ช่วยร่างอีเมล' }, pick({ lane: 'fast' })); await settled(c); assert.equal(s(c).trouble, null); assert.equal(last(c).model, 'River Flash'); c.close();
+  } finally { w.db.prepare('UPDATE models SET fast_id=NULL WHERE id=?').run(w.models[1]!); }
 });

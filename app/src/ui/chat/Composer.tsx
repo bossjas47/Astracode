@@ -1,11 +1,11 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { Conversation, Draft, Queued } from '@/core/chat';
+import { leftOf } from '@/core/models';
 import { Kept } from '@/core/kept';
 import { L, useLang } from '@/i18n';
 import { LAB } from '@/lab/flag';
-import { Button, Dots, Glass, IconButton, Press, Txt } from '../bits';
-import { ember } from '../dots';
+import { Button, EdgeLight, Glass, IconButton, Press, stir, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber } from '../kyber';
 import { bad } from '../load';
@@ -19,7 +19,7 @@ import { useVoice } from '../voice';
 import { Busy } from './Busy';
 
 export type ComposerRef = { put(text: string, replace?: boolean): void; attach(work: () => Promise<Attachment[]>): Promise<void>; focus(): void; text(): string };
-type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () => void; onHeight(h: number): void; ref?: Ref<ComposerRef> };
+type Props = { conv: Conversation; busy: boolean; queue: Queued[]; onPlus: () => void; onHeight(h: number): void; /** ไฟรอบขอบ: มีเมื่อแสงเต็มจอไม่อยู่ */ glow: boolean; flash: number; ref?: Ref<ComposerRef> };
 
 /** ของแนบที่ยังไม่ส่งของแต่ละแชต อยู่จนปิดแอปหรือออกจากระบบ (ข้อความร่างอยู่ใน cache และอยู่ข้ามการปิดแอป) */
 const owner = (): number | null => session.state.at === 'in' ? session.state.user.id : null;
@@ -32,11 +32,11 @@ const attOf = (d: Draft): Attachment[] => [...(d.pictures ?? []).map(p => ({ key
 function Thumb({ uri, name }: { uri: string; name: string }) { const [seen, set] = useState(false); return <Image source={{ uri }} accessibilityLabel={name} testID={seen ? 'attached-picture' : 'picture-loading'} onLoad={() => set(true)} style={s.pic} />; }
 
 /** หนึ่งช่องพิมพ์ต่อหนึ่งแชต (key = conv.uid ใน Screen.tsx): ร่างของแชตหนึ่งต้องไม่ไปโผล่ในอีกแชต */
-export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
+export function Composer({ conv, busy, queue, onPlus, onHeight, glow, flash, ref }: Props) {
   const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search');
-  useLang(); usePref('model');
+  useLang(); usePref('model'); usePref('effort');
   const painting = kyber.model().provider === 'image';
-  const voice = useVoice(setText), glow = useMemo(() => box.w ? ember(box.w, box.h, c.ember) : null, [box.w, box.h, c]);
+  const voice = useVoice(setText);
   // ร่างต่อแชต: ปิดแอปแล้วเปิดใหม่ยังอยู่ · แชตใหม่ที่เพิ่งได้เลข ร่างที่พิมพ์ต่อย้ายตามไป
   const ready = useRef(false), shown = useRef(false), gone = useRef(false), now = useRef({ text, att, draft });
   const save = (key: string, t: string) => void kyber.cache?.put(key, t || null).catch(() => {});
@@ -83,7 +83,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
         </View>
       ))}
       <View onLayout={e => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 1 || Math.abs(h - box.h) > 1) setBox({ w, h }); }}>
-        {glow && <View pointerEvents="none" style={{ position: 'absolute', left: -12, top: -12 }}><Dots layers={glow} w={box.w + 24} h={box.h + 24} /></View>}
+        {box.w > 0 && glow && <EdgeLight w={box.w} h={box.h} effort={kyber.effort()} left={leftOf(kyber.snapshot().me?.usage) / 100} busy={busy} flash={flash} />}
         <Glass radius={29}>
           {att.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.atts}>{att.map(a => (
             <View key={a.key} style={[s.att, { backgroundColor: c.fill }, a.kind === 'picture' && { paddingHorizontal: 0, width: 64 }]}>
@@ -95,7 +95,7 @@ export function Composer({ conv, busy, queue, onPlus, onHeight, ref }: Props) {
             <IconButton name="plus" size={22} label={L('Attach files and tools', 'แนบไฟล์และเครื่องมือ')} onPress={onPlus} testID="plus" style={{ marginLeft: 4 }} />
             {painting && <Press label={L('Creating pictures. Size, or turn it off', 'โหมดสร้างภาพ เลือกขนาดหรือปิด')} onPress={() => openPainting()} testID="painting" style={[s.flag, { backgroundColor: c.wash }]}><Icon name="brush" size={17} color={c.accentText} /></Press>}
             {search && !painting && <Press label={L('Web search is on. Tap to turn it off', 'เปิดค้นเว็บอยู่ แตะเพื่อปิด')} onPress={() => toggleSearch()} style={[s.flag, { backgroundColor: c.wash }]}><Icon name="globe" size={17} color={c.accentText} /></Press>}
-            <TextInput ref={input} testID="composer" value={text} onChangeText={setText} multiline {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
+            <TextInput ref={input} testID="composer" value={text} onChangeText={t => { setText(t); stir(); }} multiline {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
               placeholder={busy ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก…' : 'พิมพ์คำถาม'} placeholderTextColor={c.muted} accessibilityLabel={L('Message', 'ข้อความ')} style={[s.input, { color: c.ink }]} />
             {!can || voice.on ? <IconButton name="mic" size={20} color={voice.on ? c.accent : undefined} label={voice.on ? L('Stop voice typing', 'หยุดพิมพ์ด้วยเสียง') : L('Type with your voice', 'พิมพ์ด้วยเสียง')} state={{ selected: voice.on }} onPress={() => voice.toggle(text)} testID="mic" /> : null}
             {busy && !can ? <Press label={L('Stop', 'หยุด')} testID="stop" onPress={() => void conv.stop()} style={[s.go, { backgroundColor: c.ink }]}><View style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: c.onInk }} /></Press>

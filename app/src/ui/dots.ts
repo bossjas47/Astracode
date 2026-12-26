@@ -58,16 +58,3 @@ export function ember(w: number, h: number, stops: string[], pad = 12, pitch = 6
   return layers.map(by => [...by].map(([step, p]) => ({ color: ramp(stops, step / TONES), d: p.join('') })));
 }
 
-/** ช่องไฟ 4 แถวของแถบเลือกระดับการคิด · ช่องไหนติด ขึ้นกับตำแหน่งปุ่มและระดับ */
-export function dial(columns: number, knob: number, hot: number, stops: string[], pitch = 5): { on: Layer; off: string } {
-  const by = new Map<number, string[]>(), off: string[] = [], floor = clamp((hot - 0.3) / 0.5);
-  for (let c = 0; c < columns; c++) for (let r = 0; r < 4; r++) {
-    if ((c === 0 || c === columns - 1) && (r === 0 || r === 3)) continue;
-    const f = clamp((c + 0.5) / Math.max(1, knob)), lit = hot > 0.04 && c + 0.5 < knob && hash(c, r) < lerp(floor, 1, f ** 1.7) * clamp(hot * 3.2), p = square(c * pitch + 0.75, r * pitch + 0.75, 3.5);
-    if (!lit) { off.push(p); continue; }
-    const step = Math.round(clamp(0.14 + 0.72 * f * (0.45 + 0.55 * hot) + (hash(r + 9, c) - 0.5) * 0.22) * TONES);
-    if (!by.has(step)) by.set(step, []);
-    by.get(step)!.push(p);
-  }
-  return { on: [...by].map(([step, p]) => ({ color: ramp(stops, step / TONES), d: p.join('') })), off: off.join('') };
-}

@@ -1,0 +1,36 @@
+# หน้าเลือกโมเดล: แตะค่าย ปัดชื่อรุ่น ลากแถบความคิด ลากเลนส์ ช่องพิเศษ ค้นหา และชื่อบนแคปซูลเปลี่ยนตาม
+appId: dev.hypatir.kyber
+name: 15-model
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: model }
+- extendedWaitUntil: { visible: { id: dial }, timeout: 15000 }
+- assertVisible: { id: maker-openai }
+- assertVisible: { id: models-all }
+- takeScreenshot: 15-auto
+- tapOn: { id: maker-openai }
+- extendedWaitUntil: { visible: { text: "On sale for a limited time" }, timeout: 20000 }
+- takeScreenshot: 15-maker
+- swipe: { from: { id: model-names }, direction: LEFT, duration: 260 }
+- extendedWaitUntil: { notVisible: { text: "On sale for a limited time" }, timeout: 10000 }
+- takeScreenshot: 15-swiped
+- tapOn: { id: effort-high }
+- takeScreenshot: 15-high
+- tapOn: { id: maker-gemini }
+- extendedWaitUntil: { visible: { id: lane-fast }, timeout: 10000 }
+- tapOn: { id: lane-fast }
+- extendedWaitUntil: { visible: { text: "Ultra fast · .*" }, timeout: 10000 }
+- takeScreenshot: 15-lane
+- tapOn: { id: lane-fast }
+- tapOn: { id: models-all }
+- extendedWaitUntil: { visible: { id: models-find }, timeout: 10000 }
+- takeScreenshot: 15-all
+- tapOn: { id: models-find }
+- inputText: "deepseek"
+- takeScreenshot: 15-find
+- tapOn: { text: "DeepSeek|Flash.*", index: 0 }
+- takeScreenshot: 15-picked
+- tapOn: { id: maker-auto }
+- tapOn: { id: model-close }
+- extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }
