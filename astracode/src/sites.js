@@ -9,7 +9,7 @@ import { artPaid, artifactTool } from './artifacts.js';
 import { notify } from './billing.js';
 import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
 import { scan } from './seccheck.js';
-import { errShim, errorCounts, siteError, siteErrorsApi, wipeSiteErrors } from './siteerrs.js';
+import { errShim, errorCounts, ownScripts, siteError, siteErrorsApi, wipeSiteErrors } from './siteerrs.js';
 
 export const SITE_DEFAULT = 3, SITE_VERS = 5, SITE_FILES = 300, SITE_FILE_MAX = 10e6, SITE_TOTAL = 25e6, FORM_MAX = 10e3, SITE_REPORT_ALERT = 3;
 export const SITE_TABLES = [
@@ -316,7 +316,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   const h = { 'content-type': mimeOf(hit), 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'referrer-policy': 'strict-origin-when-cross-origin', 'cache-control': 'public, max-age=60' };
   if (/\.html?$/i.test(hit)) {
     if (status === 200 && M === 'GET' && !(req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') === 'same-origin')) ctx?.waitUntil?.(countView(env, meta.id)); // ภาพตัวอย่างในหน้าเว็บของฉันไม่นับเป็นคนเข้าดู
-    let html = await obj.text(); const b = badge(slug, meta.dex);
+    let html = ownScripts(await obj.text(), slug); const b = badge(slug, meta.dex);
     html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
     const body = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, b + '</body>') : html + b;
     return new Response(M === 'HEAD' ? null : body, { status, headers: h });
