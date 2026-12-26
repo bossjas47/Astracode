@@ -91,6 +91,11 @@ for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`
   for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, /When the user asks you to build a page/, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
   assert.match(got.program.sys, /When the user asks you to write a program/); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, /When the user asks you to/, k);
 });
+test('normal models: with the SQL tool on offer the prompt sends SQL questions there, and says nothing about SQL without it; Uncen keeps its text', async () => {
+  const { chatPrompt } = await import('../src/prompts.js'), have = n => new Set(['run_python', ...n]);
+  assert.match(chatPrompt({ day: 'd', have: have(['try_sql']) }), /call try_sql/); assert.doesNotMatch(chatPrompt({ day: 'd', have: have([]) }), /SQL:/);
+  assert.equal(chatPrompt({ day: 'd', have: have(['try_sql']), uncen: true }), chatPrompt({ day: 'd', have: have([]), uncen: true }));
+});
 test('normal models: a provider that refuses tools half way gets the typed instructions instead', async () => {
   const noTools = (q, res, b) => { if (b.tools) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: 'tools are not supported by this model' } })); } res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' } }] }) + '\n\n'); res.end('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 2 } }) + '\n\ndata: [DONE]\n\n'); };
   const chat = await capture(SCENES.plain, NORMAL, noTools), code = await capture(SCENES.code, NORMAL, noTools);

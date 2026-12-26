@@ -441,6 +441,13 @@ window.KDK = (() => {
       } catch (x) { if (d.re) back({ error: String(x && x.message || x) }); }
     });
   }
+  /** หน้าที่ควรเปิดดูหลังแก้งาน: หน้าที่เปิดอยู่ถ้างานนี้แก้มัน · ไม่อย่างนั้นหน้าที่ถูกแก้ · แก้แต่ CSS หรือสคริปต์: หน้าที่ใช้ของที่เพิ่งแก้ */
+  function pageFor(old, now, cur) {
+    const html = [...now.keys()].filter(p => /\.html?$/i.test(p)), diff = p => old.get(p) !== now.get(p), hit = html.filter(diff); if (html.length < 2 || !html.includes(cur) || hit.includes(cur)) return cur; if (hit.length) return hit[0];
+    const names = new Set(), files = []; for (const [p, s] of now) { if (!diff(p) || !/\.(?:css|m?js)$/i.test(p)) continue; if (/js$/i.test(p)) { files.push(p.split('/').pop()); continue; } const had = new Set(String(old.get(p) || '').split('\n')); for (const l of s.split('\n')) if (!had.has(l)) for (const m of l.replace(/\{[^}]*\}?/g, ' ').matchAll(/[.#]([a-z_][\w-]*)/gi)) names.add(m[1]); }
+    const score = p => { const h = now.get(p), has = new Set([...h.matchAll(/\b(?:class|id)\s*=\s*["']([^"']*)/gi)].flatMap(m => m[1].split(/\s+/))); return [...names].filter(n => has.has(n)).length + files.filter(f => h.includes(f)).length; };
+    return html.reduce((a, p) => score(p) > score(a) ? p : a, cur);
+  }
   const script = () => `<script>(${kdIn})()<\/script>`;
-  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, mend, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
+  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
 })();
