@@ -69,7 +69,7 @@ function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; w
   const kin = useMemo(() => list.filter(x => makerKey(x.name) === key && (!x.locked || x.id === m.id)), [list, key, m.id]);
   const slots = useMemo(() => { const a = [...new Set(list.filter(x => !x.locked).map(x => makerKey(x.name)))].slice(0, 6); if (!a.includes(key)) a[a.length > 5 ? 5 : a.length] = key; return a; }, [list, key]);
   const about = (x: Model): string => { const ok = q[x.id]?.ok; if (!x.id) return L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม'); if (ok != null && ok < 90) return L(`Unstable right now: ${ok}% success over 7 days`, `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${ok}%`); return words(x.note ?? '') || [x.wallet && L('Paid from Wallet', 'จ่ายจาก Wallet'), x.vision && L('Reads images', 'อ่านรูปได้')].filter(Boolean).join(' · ') || makerName(x.name); };
-  const [said, say] = useState(''), line = said || about(m);
+  const [said, say] = useState(''), line = said || about(m), [lines, setLines] = useState({ id: m.id, h: 44 }); // สูงเท่าคำอธิบายที่ยาวสุดของรุ่นนี้: ลากแถบอยู่แล้วข้อความสั้นลง แถบต้องไม่ขยับหนีนิ้ว
 
   // ---------- โลโก้ ----------
   const hero = side ? wide * 0.45 : wide, tall = side ? Math.min(room, 300) : HERO, look = useMemo(() => ({ stops: c.ember, mode: c.dark ? 'dark' as const : 'light' as const, off: parseInt(c.dim.slice(1), 16) }), [c]), size = side ? 120 : 146, mid = side ? tall / 2 - 26 : 126;
@@ -108,7 +108,7 @@ function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; w
   const dialW = (side ? wide - hero : wide) - 28;
   const rest = (
     <View style={side ? { flex: 1, justifyContent: 'center', paddingTop: 44 } : null}>
-      <Animated.View key={line} entering={still ? undefined : FadeIn.duration(200)} accessibilityLiveRegion="polite" style={{ minHeight: 44, paddingHorizontal: 18 }}><Txt kind="small" tone="body" testID="model-note" style={{ textAlign: side ? 'left' : 'center' }}>{line}</Txt></Animated.View>
+      <View style={{ minHeight: lines.id === m.id ? lines.h : 44, paddingHorizontal: 18 }}><Animated.View key={line} entering={still ? undefined : FadeIn.duration(200)} accessibilityLiveRegion="polite" onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setLines(o => { const had = o.id === m.id ? o.h : 44; return h > had ? { id: m.id, h } : o; }); }}><Txt kind="small" tone="body" testID="model-note" style={{ textAlign: side ? 'left' : 'center' }}>{line}</Txt></Animated.View></View>
       <View style={{ paddingHorizontal: 14, paddingTop: 6 }}>
         {levels.length > 1 ? <Dial levels={levels} value={effort} width={dialW} onPick={e => { kyber.think(e); say(L(EFFORTS[e].en, EFFORTS[e].th)); }} />
           : <View style={{ height: side ? 60 : 94, justifyContent: 'center' }}><Txt kind="small" tone="muted" style={{ textAlign: 'center' }}>{levels.length ? L(`This model always thinks at ${effortName(levels[0]!)}`, `โมเดลนี้คิดที่ระดับ ${effortName(levels[0]!)} เสมอ`) : L('This model has no effort levels', 'โมเดลนี้ไม่มีระดับความคิดให้ปรับ')}</Txt></View>}

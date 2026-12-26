@@ -69,6 +69,10 @@ if (only.test('motion')) {
     sh('input keyevent KEYCODE_BACK'); await sleep(500);
   };
   const plain = await look('normal', () => still(false)); await clip('motion-light');
+  { // เปลี่ยนระดับการคิดแล้วแถบต้องไม่ขยับหนีนิ้ว (คำอธิบายยาวสั้นไม่เท่ากัน)
+    await tap('#model'); await tap('#maker-openai'); await sleep(1800); const y = async () => (await see('#dial')).y, a = await y(); await tap('#effort-low'); await sleep(900); const b = await y(); await tap('#effort-high'); await sleep(900); const c = await y();
+    note('เปลี่ยนระดับการคิดแล้วแถบอยู่ที่เดิม', a === b && b === c, `${a} → ${b} → ${c}`); await tap('#maker-auto'); await sleep(1200); sh('input keyevent KEYCODE_BACK'); await sleep(500);
+  }
   const saver = await look('saver', () => sh('cmd uimode night yes; cmd battery unplug; settings put global low_power 1')), saving = sh('settings get global low_power').trim(); await clip('motion-dark-saver'); sh('settings put global low_power 0; cmd battery reset; cmd uimode night no');
   const off = await look('still', () => still(true)); still(false); sh('am force-stop ' + PKG);
   note('หน้าแรกและแผงโมเดลขยับ ทั้งปกติและโหมดประหยัดแบต และนิ่งสนิทเมื่อผู้ใช้ลดการเคลื่อนไหว', saving === '1' && [...plain, ...saver].every(v => v > 0.002) && off.every(v => v < 0.0005), `หน้าแรก/แผง: ปกติ ${plain.map(pc).join(' ')} · ประหยัดแบต ${saver.map(pc).join(' ')} · ลดการเคลื่อนไหว ${off.map(pc).join(' ')}`);
