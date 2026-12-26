@@ -39,7 +39,7 @@ export async function lanesStart(env, live, parts) {
   if (!live?.task_id) return;
   await ensureLive(env);
   const now = Date.now(), DB = env.DB;
-  await DB.batch([DB.prepare('DELETE FROM dex_lanes WHERE task_id=? AND idx>=0').bind(live.task_id),
+  await DB.batch([DB.prepare('DELETE FROM dex_lanes WHERE task_id=? AND (idx>=0 OR idx<-2)').bind(live.task_id),
     ...parts.map((p, i) => DB.prepare("INSERT INTO dex_lanes(task_id,idx,user_id,dex_id,task,slot,file,status,trace,started_at,updated_at) VALUES (?,?,?,?,?,?,?,'working','[]',?,?)")
       .bind(live.task_id, i, live.user_id, live.dex_id, clip(p.task, 300), p.slot || null, p.file || null, now, now))]).catch(e => console.log('dex lanes', e.message));
 }
@@ -69,6 +69,34 @@ export function mainTicker(env, live, keep = TAIL) {
   return t => { text += t; const now = Date.now(); if (now - last < TICK_MS) return; last = now; const s = shownOf(text); env.DB.prepare('UPDATE dex_lanes SET chars=?, tail=?, updated_at=? WHERE task_id=? AND idx=-1').bind(s.length, s.slice(-keep), now, live.task_id).run().catch(() => {}); };
 }
 
+// ขั้นตอนจริงของเครื่องมือ (steps.js) เก็บเป็นแถวของตัวเองในตารางเดียวกัน: idx -2 = Dex หลัก · -(3+i) = ผู้ช่วยตัวที่ i · text = JSON ของทุกขั้น
+const STEP_MAX = 120, STEP_LOG = 120000, stepIdx = lane => lane == null ? -2 : -(3 + lane), SKIP = new Set(['think', 'words', 'swap', 'pass']);
+/** ตัวจดขั้นของงานหนึ่ง (หลายรอบของโมเดลต่อกันเป็นรายการเดียว) · onStep = เหตุการณ์ { step } จากแชต · adv = จำนวนครั้งที่ถามที่ปรึกษาจริง */
+export function recorder(env, live, lane = null) {
+  const all = [], t0 = Date.now(); let base = 0, from = 0, last = 0, busy = null, dirty = false;
+  const save = async () => {
+    let l = all, s = JSON.stringify(l); for (const x of all) { if (s.length <= STEP_LOG) break; if (x.r || x.a) { l = l.map(y => y.id === x.id ? { ...y, r: undefined, a: undefined } : y); s = JSON.stringify(l); } }
+    const now = Date.now(); await env.DB.prepare(`INSERT INTO dex_lanes(task_id,idx,user_id,dex_id,status,text,started_at,updated_at) VALUES (?1,?2,?3,?4,'steps',?5,?6,?7) ON CONFLICT(task_id,idx) DO UPDATE SET text=?5, updated_at=?7`).bind(live.task_id, stepIdx(lane), live.user_id, live.dex_id, s, t0, now).run().catch(e => console.log('dex steps', e.message));
+  };
+  const put = () => { dirty = true; if (!live?.task_id || busy || Date.now() - last < TICK_MS) return; last = Date.now(); dirty = false; busy = save().finally(() => { busy = null; }); };
+  const set = (id, s) => { const i = all.findIndex(x => x.id === id), x = { ...s, id, r: s.r == null ? undefined : String(s.r).slice(0, 2500), g: undefined }; for (const k of Object.keys(x)) if (x[k] === undefined) delete x[k]; if (i < 0) { if (all.length >= STEP_MAX) return; all.push(x); } else Object.assign(all[i], x); put(); };
+  return {
+    all, get asked() { return all.filter(s => s.k === 'adv' && !s.full).length; },
+    round() { base = all.at(-1)?.id || 0; from = Date.now() - t0; }, // เรียกโมเดลรอบใหม่: เลขขั้นเริ่มที่ 1 อีกครั้ง
+    onStep(s) { if (!SKIP.has(s.k)) set(base + s.id, { ...s, at: from + (s.at || 0) }); },
+    /** ขั้นที่ dex.js ทำเอง (เปิดดูไฟล์ที่ประกอบแล้ว) */
+    start(k, q) { const id = (all.at(-1)?.id || 0) + 1; set(id, { k, q, st: 'run', at: Date.now() - t0 }); return id; },
+    end(id, ok, more = {}) { const s = all.find(x => x.id === id); if (s) set(id, { ...s, ...more, st: ok ? 'ok' : 'bad', ms: Date.now() - t0 - s.at }); },
+    /** รอเขียนให้จบ · ขั้นที่ค้างอยู่ = ถูกหยุดกลางทาง */
+    async flush(end = false) { if (end) for (const s of all) if (s.st === 'run') { s.st = 'off'; dirty = true; } await busy; if (dirty && live?.task_id) { dirty = false; last = Date.now(); await save(); } },
+  };
+}
+const lightStep = ({ r, a, l, ...s }) => ({ ...s, ...((r || a || l) && { more: 1 }) });
+export async function stepsOf(env, uid, taskId) { // รายละเอียดเต็มของทุกขั้น: หน้าเว็บขอเมื่อผู้ใช้เปิดดู
+  await ensureLive(env); const rows = (await env.DB.prepare('SELECT idx,text FROM dex_lanes WHERE task_id=? AND user_id=? AND idx<-1').bind(taskId, uid).all()).results;
+  return Object.fromEntries(rows.map(r => [r.idx === -2 ? 'main' : -r.idx - 3, parse(r.text, [])]));
+}
+
 // รั้วโค้ด ```lang ที่โมเดลเขียนครอบไว้ ไม่ใช่โค้ดจริง
 export const unfence = s => String(s ?? '').replace(/^\s*```[\w-]*[ \t]*\n?/, '').replace(/\n?```\s*$/, '');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -77,12 +105,12 @@ export async function liveView(env, uid, taskId) {
   const t = await env.DB.prepare("SELECT id, dex_id, title, status, started_at, done_at, created_at, job_id, rev_of, report, hold_until FROM dex_items WHERE id=? AND user_id=? AND kind='task'").bind(taskId, uid).first();
   if (!t) return null;
   const rows = (await env.DB.prepare('SELECT * FROM dex_lanes WHERE task_id=? AND user_id=? ORDER BY idx').bind(taskId, uid).all()).results, now = Date.now();
-  const head = rows.find(r => r.idx === -1);
+  const head = rows.find(r => r.idx === -1), steps = i => parse(rows.find(r => r.idx === stepIdx(i))?.text, []).map(lightStep);
   return {
     task: { id: t.id, dex_id: t.dex_id, title: t.title, status: t.status, started_at: t.started_at, done_at: t.done_at, job_id: t.job_id, rev_of: t.rev_of, held: t.status === 'queued' && t.hold_until > now, why: ['failed', 'stopped'].includes(t.status) ? clip(t.report, 400) || null : null }, // why = เหตุที่ล้มหรือหยุด
     stage: t.status === 'queued' ? 'queued' : head?.status || (t.status === 'working' ? 'think' : t.status === 'done' ? 'done' : t.status === 'failed' ? 'failed' : 'queued'),
-    stages: parse(head?.trace, []), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd(), note: head.task || null } : null,
-    lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at })),
+    stages: parse(head?.trace, []), steps: steps(null), main: head ? { chars: head.chars, tail: shownOf(String(head.tail || '')).trimEnd(), note: head.task || null } : null,
+    lanes: rows.filter(r => r.idx >= 0).map(r => ({ idx: r.idx, task: r.task, slot: r.slot, file: r.file, status: r.status, chars: r.chars, tail: unfence(r.tail), ms: (r.status === 'working' ? now : r.updated_at) - r.started_at, steps: steps(r.idx) })),
     now
   };
 }

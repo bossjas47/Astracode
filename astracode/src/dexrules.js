@@ -7,6 +7,7 @@ import { connectorFetch } from './dexconn.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 import { OWN_URL } from './mytools.js';
+import { READS, TOOL_NAMES, toolOff } from './dextools.js';
 
 const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
       exec_id TEXT,call_id TEXT,step_id INTEGER,approval_id INTEGER UNIQUE,card_id INTEGER,kind TEXT,operation TEXT,target TEXT,
@@ -95,7 +96,7 @@ export function decide(ctx, meta, args) {
   const allow = rules.find(r => r.effect === 'allow' && r.server === meta.server && r.tool === operation && r.channel === args.channel && r.binding && r.binding === meta.binding);
   if (allow && meta.verified && meta.public === false && operation === 'post_message' && typeof args.text === 'string' &&
       Object.keys(args).every(k => ['text','channel'].includes(k))) return result('allow', 'Verified private channel', allow);
-  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview'].includes(operation)) return result('allow', 'Built-in action');
+  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','ask_advisor'].includes(operation)) return result('allow', 'Built-in action');
   return meta.read === true ? result('allow', 'Verified read') : result('ask', 'Unverified effect');
 }
 
@@ -107,7 +108,7 @@ async function policy(env, ctx) {
   const stopped = ctx.step && !await env.DB.prepare(`SELECT 1 FROM dex_items i JOIN dex_jobs j ON j.id=i.job_id AND j.user_id=i.user_id
     WHERE i.user_id=? AND i.dex_id=? AND i.id=? AND j.status='running' AND i.status IN ('working','waiting')`).bind(ctx.uid, ctx.dexId, ctx.step).first();
   return { rules: cfg.rules || [], workspaceRules: JSON.parse(d.rules_json || '[]'), rev: d.rev, workspaceRev: d.workspace_rev || 0,
-    connectors: cfg.connectors, tools: cfg.tools, denied: !d.active || stopped || (ctx.rev != null && ctx.rev !== d.rev) };
+    connectors: cfg.connectors, off: name => toolOff(cfg, name), denied: !d.active || stopped || (ctx.rev != null && ctx.rev !== d.rev) };
 }
 
 async function inspect(env, ctx, server, name, args) {
@@ -300,9 +301,7 @@ export async function rulesApi(req, env, uid, path) {
 // Built-in tools without a resumable approval adapter fail closed on an ask.
 export async function beginNative(env, ctx, operation, args, schema) {
   const p = await policy(env, ctx);
-  const read = ['web_search','web_fetch'].includes(operation);
-  const scoped = read || operation === 'generate_image';
-  const denied = scoped && p.tools && !p.tools.includes(operation) && !(operation === 'web_search' && p.tools.includes('search'));
+  const read = READS.has(operation), denied = TOOL_NAMES.includes(operation) && !!p.off?.(operation);
   const r = await recordDecision(env, { ...ctx, callId: crypto.randomUUID() }, p,
     { kind: 'native', operation, public: false, read, schema, denied }, args);
   if (r.effect === 'ask') await completeNative(env, ctx, r, 'blocked');
