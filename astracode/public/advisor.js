@@ -7,7 +7,7 @@ const advOn = () => advGet('adv') === '1', advMax = () => Math.min(5, Math.max(1
 /** กฎเดียวกับ canAdvise / advSkip ฝั่งเซิร์ฟเวอร์ */
 const advCan = m => !!m && m.provider !== 'image' && /\b(?:opus|astra)\b/i.test(m.name) && !/\b(?:fast|eco)\b/i.test(m.name) && !isUncen(m);
 const advSkip = m => !m || m.id === 'auto' ? '' : isUncen(m) ? 'uncen' : m.provider === 'image' ? 'kind' : /\b(?:opus|astra)\b/i.test(m.name) ? 'strong' : '';
-const advPick = () => { const l = (me?.models || []).filter(m => advCan(m) && !m.locked), id = +advGet('advM'); return l.find(m => m.id === id) || l.find(m => /\bopus\b/i.test(m.name)) || l[0] || null; };
+const advPick = () => { const l = (me?.models || []).filter(m => advCan(m) && !m.locked), id = +advGet('advM'); return l.find(m => m.id === id) || l.find(m => /\bastra\b/i.test(m.name)) || l[0] || null; };
 /** ส่งไปกับคำขอ · first = ข้อความนี้สั่ง /advisor นำหน้า */
 const advBody = (first = false) => advOn() || first ? { id: advPick()?.id || 0, max: advOn() ? advMax() : 1, ...(first && { first: true }) } : undefined;
 const advMoney = o => o?.b > 0 ? `฿${o.b < 0.1 ? o.b.toFixed(3) : o.b.toFixed(2)}` : o?.pct > 0 ? L4(`${o.pct < 0.1 ? '<0.1' : o.pct.toFixed(1)}% ของลิมิต`, `${o.pct < 0.1 ? '<0.1' : o.pct.toFixed(1)}% of the limit`) : '';

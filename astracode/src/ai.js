@@ -1412,7 +1412,7 @@ export async function runChat(env, J, send, st) {
   // ตรวจงานก่อนจบคำตอบ (โหมด Code): ไฟล์ที่แก้ในคำตอบนี้ + รายการงานล่าสุด · ให้ทำต่อตราบที่ของที่เหลือน้อยลง (งาน 8 ข้อทำทีละข้อก็จบได้ในคำตอบเดียว)
   // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
   const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
-  let depTry = -1, advSeen = -1, advLines = 0; /* บรรทัดโค้ดที่เขียนในคำตอบนี้ */ const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
+  let depTry = -1, advSeen = -1, advLines = 0, fixing = false; /* advLines = บรรทัดโค้ดที่เขียนในคำตอบนี้ · fixing = กำลังแก้ตามที่ที่ปรึกษาเจอ */ const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
   const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
     const open = openTodo();
@@ -1426,7 +1426,7 @@ export async function runChat(env, J, send, st) {
     }
     if (touched.size && ws && !probs.length && depTry !== edits) { depTry = edits; probs.push(...(await wrongDeps(ws.files, touched, depsAt).catch(() => []))); } // แพ็กเกจหรือลิงก์ CDN ที่ไม่มีจริง: ถาม npm / PyPI / CDN (pkgcheck.js)
     // สถิติการตรวจ (หลังบ้าน → คุณภาพ): selfcheck = เจอปัญหา, selfcheck_ok = ตรวจซ้ำหลังให้แก้แล้วผ่าน, selfcheck_same = ให้แก้แล้วเหลือเท่าเดิม จึงจบ
-    if (!probs.length && !open.length && ws && edits !== advSeen) { advSeen = edits; const a = await advReview([...touched].slice(-6), '', advLines); if (a) return a; }
+    if (!probs.length && !open.length && ws && edits !== advSeen) { advSeen = edits; const a = await advReview([...touched].slice(-6), '', advLines); fixing = !!a; if (a) return a; }
     if (!probs.length && !open.length) { if (checks) await event(env, 'selfcheck_ok', model.id, String(checks)).catch(() => {}); return ''; }
     const n = probs.length + open.length;
     if (n < fewest) stale = 0; else if (edits === editsAt || ++stale > 2) { await event(env, 'selfcheck_same', model.id, String(checks)).catch(() => {}); return ''; }
@@ -1764,6 +1764,8 @@ export async function runChat(env, J, send, st) {
       const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
+        // แก้ทีละจุดและยังมีข้อค้าง (รายการงาน หรือจุดที่ที่ปรึกษาเจอ): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง
+        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || openTodo().length)) continue;
         const note = await reviewNote(round, part); if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }

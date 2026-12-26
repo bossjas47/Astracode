@@ -11,7 +11,8 @@ const STRONG = /\b(?:opus|astra)\b/i, CHAT = m => !['image', 'embedding', 'video
 export const canAdvise = m => !!m && CHAT(m) && STRONG.test(m.name) && !/\b(?:fast|eco)\b/i.test(m.name) && !isUncenAny(m);
 /** เหตุผลที่โมเดลหลักตัวนี้ไม่ใช้ที่ปรึกษา · '' = ใช้ได้ */
 export const advSkip = m => isUncenAny(m) ? 'uncen' : STRONG.test(m?.name || '') ? 'strong' : !CHAT(m || {}) ? 'kind' : '';
-export const pickAdvisor = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bopus\b/i.test(x.name)) || l[0] || null; };
+/** ไม่ได้เลือกเอง = Astra ก่อน: วัดจริง 26 ธ.ค. ตอบทุกครั้ง ใน 20-30 วิ และสั้น · Opus โดนตัวกรองของผู้ให้บริการเกือบครึ่ง และค่าต่อคำถามสูงกว่าหลายเท่า */
+export const pickAdvisor = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bastra\b/i.test(x.name)) || l[0] || null; };
 
 /** ที่ปรึกษาตัวนี้เงียบหรือโดนตัวกรองของผู้ให้บริการ 3 ครั้งขึ้นไปใน 1 ชั่วโมงล่าสุด */
 export const mute = async (env, id) => { const r = await env.DB.prepare("SELECT COUNT(*) n FROM events WHERE model_id=? AND kind='advmute' AND created_at>?").bind(id, Date.now() - 3600e3).first().catch(() => null); return (r?.n || 0) >= 3; };
