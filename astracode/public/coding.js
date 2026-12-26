@@ -80,7 +80,7 @@ PAGES.coding = async () => {
   const stepsHTML = () => [s1(), s2(), s3(), s4()].join('');
 
   // ── ราคา ──
-  const WANT = [/^claude sonnet 5\.5$/i, /^claude opus 5\.5$/i, /^chatgpt 6\.2 sol$/i, /^chatgpt 6 luna$/i, /^gemini 3\.8 flash$/i, /^deepseek 4\.1 flash/i], rows = WANT.map(r => pr.models.find(m => r.test(m.name))).filter(m => m?.out > 0), cur = v => curSign() + money(toCur(v));
+  const WANT = [/^claude sonnet 5\.6$/i, /^claude opus 5\.6$/i, /^claude sonnet 5\.5$/i, /^claude opus 5\.5$/i, /^chatgpt 6\.2 sol$/i, /^chatgpt 6 luna$/i, /^gemini 3\.8 flash$/i, /^deepseek 4\.1 flash/i], rows = WANT.map(r => pr.models.find(m => r.test(m.name))).filter(m => m?.out > 0), cur = v => curSign() + money(toCur(v));
   const cell = (m, k, label) => `<td data-l="${label}">${cur(m[k])}${m.official?.[k] > 0 ? ` <s><span class="sr-only">${L('ราคาทางการ', 'Official')} </span>${cur(m.official[k] * usdRate())}</s>` : ''}</td>`;
   const less = m => { const o = m.official; if (!(o?.in > 0 && o?.out > 0 && o?.cache > 0)) return ''; const p = Math.round((1 - job(m) / (job(o) * usdRate())) * 100); return p > 0 ? `<small>${L(`ถูกกว่า ${p}%`, `${p}% less`)}</small>` : ''; };
   const priceRow = m => `<tr><th scope="row"><span>${V1.vlogo(m.name)}<b>${esc(m.name)}</b></span><small>${esc(m.note || '')}</small></th>${cell(m, 'in', 'Input')}${cell(m, 'out', 'Output')}${cell(m, 'cache', 'Cache')}<td class="job" data-l="${L('งานตัวอย่าง', 'Sample job')}"><b>${cur(job(m))}</b>${less(m)}</td></tr>`;

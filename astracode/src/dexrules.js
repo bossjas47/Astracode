@@ -7,7 +7,8 @@ import { connectorFetch } from './dexconn.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 import { OWN_URL } from './mytools.js';
-import { READS, TOOL_NAMES, toolOff } from './dextools.js';
+import { READS, toolOff } from './dextools.js';
+import { LOG_MORE, squeezeOut } from './logs.js';
 
 const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
       exec_id TEXT,call_id TEXT,step_id INTEGER,approval_id INTEGER UNIQUE,card_id INTEGER,kind TEXT,operation TEXT,target TEXT,
@@ -85,7 +86,7 @@ export function decide(ctx, meta, args) {
       JSON.stringify(args).length > 20000) return result('deny', 'Unavailable tool or invalid arguments');
   const operation = meta.operation || meta.name;
   const matches = r => (!r.server || r.server === meta.server) && (!r.channel || r.channel === args.channel) &&
-    ([operation, '*', ...(operation === 'web_search' ? ['search'] : [])].includes(r.operation || r.tool) ||
+    ([operation, '*', ...(operation === 'web_search' ? ['search'] : operation === 'try_page' ? ['use_page'] : [])].includes(r.operation || r.tool) ||
       (r.operation === 'publish' && meta.public !== false && r.effect === 'deny'));
   const rules = [ctx.rules, ctx.workspaceRules].flatMap(rs => (rs || []).filter(matches).sort((a,b) => String(a.id).localeCompare(String(b.id))));
   const deny = rules.find(r => r.effect === 'deny');
@@ -96,7 +97,7 @@ export function decide(ctx, meta, args) {
   const allow = rules.find(r => r.effect === 'allow' && r.server === meta.server && r.tool === operation && r.channel === args.channel && r.binding && r.binding === meta.binding);
   if (allow && meta.verified && meta.public === false && operation === 'post_message' && typeof args.text === 'string' &&
       Object.keys(args).every(k => ['text','channel'].includes(k))) return result('allow', 'Verified private channel', allow);
-  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','ask_advisor'].includes(operation)) return result('allow', 'Built-in action');
+  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','try_page','ask_advisor','save_memory','run_steps','start_helper'].includes(operation)) return result('allow', 'Built-in action');
   return meta.read === true ? result('allow', 'Verified read') : result('ask', 'Unverified effect');
 }
 
@@ -111,6 +112,9 @@ async function policy(env, ctx) {
     connectors: cfg.connectors, off: name => toolOff(cfg, name), denied: !d.active || stopped || (ctx.rev != null && ctx.rev !== d.rev) };
 }
 
+/** เครื่องมือของแอปที่เรารู้แน่ว่าอ่านอย่างเดียว: ทำได้เลยโดยไม่ถาม · เครื่องมือของฉันแบบอ่าน: กล่องปิดส่งได้แค่ GET ไปโดเมนที่ผู้ใช้กดยอมแล้ว */
+export const sureRead = (sv, name) => (sv.url === GOOGLE_URL && ['drive_read','drive_search','sheets_read','calendar_list','gmail_search','gmail_read'].includes(name)) ||
+  (sv.url === OWN_URL && JSON.parse(sv.tools_json || '[]').some(t => t.name === name && t.ro === true));
 async function inspect(env, ctx, server, name, args) {
   const p = await policy(env, ctx);
   const { map } = await connTools(env, ctx.uid, { ids: p.connectors?.map(s => s.id), strict: true, selected: p.connectors });
@@ -118,8 +122,7 @@ async function inspect(env, ctx, server, name, args) {
   if (!live || p.denied) return { p, meta: { denied: true, operation: name } };
   const { sv, schema, permission } = live;
   const google = sv.url === GOOGLE_URL && GOOGLE_TOOLS.find(t => t.name === name);
-  const read = (!!google && ['drive_read','drive_search','sheets_read','calendar_list','gmail_search','gmail_read'].includes(name)) ||
-    (sv.url === OWN_URL && JSON.parse(sv.tools_json || '[]').some(t => t.name === name && t.ro === true)); // เครื่องมือของฉันแบบอ่าน: กล่องปิดส่งได้แค่ GET ไปโดเมนที่ผู้ใช้กดยอมแล้ว
+  const read = sureRead(sv, name);
   const exactPost = name === 'post_message' && typeof args?.channel === 'string' && /^[CG][A-Z0-9]+$/.test(args.channel) &&
     typeof args.text === 'string' && Object.keys(args).every(k => ['text','channel'].includes(k));
   const dest = exactPost && JSON.stringify(args).length <= 20000 && valid(args, schema)
@@ -151,12 +154,12 @@ export async function dispatchConnector(env, ctx, cid, original, raw) {
   const r = await recordDecision(env, ctx, p, meta, args, resource, () => askApproval(env, ctx.uid, cid, live, args, true));
   if (r.effect !== 'allow') return r;
   let result, status = 'done';
-  try { result = String(await connCall(env, live.sv, live.name, args, false, connectorFetch(env))).slice(0, 20000); }
+  try { result = squeezeOut(String(await connCall(env, live.sv, live.name, args, false, connectorFetch(env))), /log/i.test(live.name) ? 2 : 1, { more: LOG_MORE }).slice(0, 20000); }
   catch (e) { status = 'failed'; result = live.sv.url === OWN_URL ? 'Error: ' + String(e.message).slice(0, 500) : 'Connector failed'; } // เครื่องมือของลูกค้าเอง: โมเดลต้องรู้ว่าค่าไหนผิดจึงแก้ได้
   await env.DB.batch([
     env.DB.prepare('UPDATE dex_decisions SET status=? WHERE user_id=? AND id=?').bind(status, ctx.uid, r.id),
-    env.DB.prepare("INSERT INTO dex_msgs(user_id,dex_id,who,kind,body,data,created_at) VALUES(?,?,?,'note',?,?,?)")
-      .bind(ctx.uid, ctx.thread || ctx.dexId, ctx.dexId, live.name + ' · ' + status + (r.ruleId ? ' · ' + r.ruleId : ''), JSON.stringify({ decisionId: r.id, ruleId: r.ruleId }), Date.now())
+    ...(ctx.quiet ? [] : [env.DB.prepare("INSERT INTO dex_msgs(user_id,dex_id,who,kind,body,data,created_at) VALUES(?,?,?,'note',?,?,?)")
+      .bind(ctx.uid, ctx.thread || ctx.dexId, ctx.dexId, live.name + ' · ' + status + (r.ruleId ? ' · ' + r.ruleId : ''), JSON.stringify({ decisionId: r.id, ruleId: r.ruleId }), Date.now())]) // quiet = เรียกจากใน run_steps: นับเป็นขั้นเดียว ไม่ขึ้นบรรทัดในเธรดทีละครั้ง
   ]);
   return { ...r, result, status };
 }
@@ -301,7 +304,7 @@ export async function rulesApi(req, env, uid, path) {
 // Built-in tools without a resumable approval adapter fail closed on an ask.
 export async function beginNative(env, ctx, operation, args, schema) {
   const p = await policy(env, ctx);
-  const read = READS.has(operation), denied = TOOL_NAMES.includes(operation) && !!p.off?.(operation);
+  const read = READS.has(operation), denied = !!p.off?.(operation);
   const r = await recordDecision(env, { ...ctx, callId: crypto.randomUUID() }, p,
     { kind: 'native', operation, public: false, read, schema, denied }, args);
   if (r.effect === 'ask') await completeNative(env, ctx, r, 'blocked');

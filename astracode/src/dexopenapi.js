@@ -4,6 +4,7 @@
 import { err, json, sha, schemaOnce } from './core.js';
 import { seal, unseal } from './projects.js';
 import { publicFetch, publicUrl } from './dexnet.js';
+import { LOG_MORE, squeezeOut } from './logs.js';
 
 export const SPEC_MAX = 512 * 1024, OPS_MAX = 40, REQ_MAX = 32 * 1024, RES_MAX = 256 * 1024, OUT_MAX = 8000, CALLS_MAX = 10, SPECS_MAX = 10;
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
@@ -235,7 +236,7 @@ export async function invoke(env, spec, op, args, opt = {}) {
       if (new TextEncoder().encode(text).length > RES_MAX) throw new Error('Response too large');
       return { ok: true, http: res.status, data: parsed ? JSON.parse(text) : text };
     }
-    const text = redact(res.text, secret);
+    const text = squeezeOut(redact(res.text, secret), 1, { min: OUT_MAX, max: OUT_MAX - 1500, more: LOG_MORE });
     return { ok: res.status >= 200 && res.status < 300, http: res.status, text: `HTTP ${res.status}${res.cut ? ' (response cut at 256 KiB)' : ''}\n` + clip(text, OUT_MAX) + (text.length > OUT_MAX ? '\n…[clipped]' : '') };
   } catch (e) {
     if (opt.site) return { ok: false, http: null, data: null };
