@@ -1,4 +1,4 @@
-import { BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, err, esc, json, limited, rand, unlimit } from './core.js';
+import { BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, roundFull, err, esc, json, limited, rand, unlimit } from './core.js';
 import { SSE, callModel, ensureImgTable, downCheck, runChat } from './ai.js';
 import { reapAgentJobs, runAgent } from './agent.js';
 import { afterRun, cleanBg, needsAfter } from './bg.js';
@@ -41,7 +41,9 @@ export async function cron(env) {
   await step('renew', async () => { if (await multiOn(env)) return renewSubs(env, now, log); for (const u of (await DB.prepare('SELECT u.*,p.price,p.price_year,p.name pname,p.days pdays FROM users u JOIN plans p ON p.id=u.plan_id WHERE COALESCE(p.once,0)=0 AND u.auto_renew=1 AND u.banned=0 AND u.plan_expires BETWEEN ? AND ?').bind(now, now + DAY).all()).results) {
     const year = u.plan_period === 'year' && u.price_year, price = year ? u.price_year : u.price;
     // หักเงินกับขยายวันใน statement เดียว (atomic) · เงื่อนไขช่วง plan_expires ทำให้รันซ้ำ/cron ซ้อนกันก็หักได้ครั้งเดียว เพราะหลังขยายแล้วหลุดช่วง
-    const took = u.balance >= price && await DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4), plan_expires=plan_expires+?2 WHERE id=?3 AND balance>=?1 AND plan_expires BETWEEN ?4 AND ?5 RETURNING balance').bind(price, (year ? 365 : u.pdays || 30) * DAY, u.id, now, now + DAY).first();
+    // ลิมิตเดือนเต็มอยู่ (รอบเริ่มช้ากว่าวันซื้อ จึงจบหลังแพลนหมด): จ่ายแล้วเริ่มรอบใหม่เลย ไม่ใช่รอรอบเก่าจบ
+    const fresh = u.balance >= price && await roundFull(env, u, await DB.prepare('SELECT * FROM plans WHERE id=?').bind(u.plan_id).first()).catch(() => 0);
+    const took = u.balance >= price && await DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4), plan_expires=plan_expires+?2${fresh ? ', usage_reset_at=?4, sess_start=NULL, week_start=NULL' : ''} WHERE id=?3 AND balance>=?1 AND plan_expires BETWEEN ?4 AND ?5 RETURNING balance`).bind(price, (year ? 365 : u.pdays || 30) * DAY, u.id, now, now + DAY).first();
     if (took) {
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'renew', u.pname, now).run();
       await DB.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,period,created_at,approved_at) VALUES (?,?,?,'wallet','approved','plan',?,?,?)").bind(u.id, u.plan_id, price, year ? 'year' : 'month', now, now).run();
