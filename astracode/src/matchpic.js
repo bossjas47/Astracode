@@ -137,7 +137,7 @@ async function picture(a, ctx) {
     try { const r = await fetch(u, { headers: { accept: 'image/*', 'user-agent': 'KyberBot/1.0 (+https://kyber.hypatir.dev/bot)' }, signal: AbortSignal.timeout(12e3) }); if (!safeUrl(r.url || u.href)) return { why: 'Error: this address leads to one that is not public.' }; const m = (r.headers.get('content-type') || '').split(';')[0], b = new Uint8Array(await r.arrayBuffer()); if (!r.ok || !/^image\/(?:png|jpe?g|webp|gif|avif)$/.test(m)) return { why: `Error: there is no picture at this address (HTTP ${r.status}, ${m || 'no type'}).` }; if (b.length > 8e6) return { why: 'Error: the picture is larger than 8 MB.' }; let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return { pic: `data:${m};base64,${btoa(s)}` }; } catch { return { why: 'Error: the picture could not be downloaded.' }; }
   }
   if (!l.length) return { why: 'Error: no picture to compare with. The user attaches one, or give picture_url.' };
-  const n = Math.round(+a.picture) || l.length; return l[n - 1] ? { pic: l[n - 1] } : { why: `Error: there ${l.length === 1 ? 'is 1 picture' : `are ${l.length} pictures`} attached, no number ${n}.` };
+  const n = l.length === 1 ? 1 : Math.round(+a.picture) || l.length; /* แผ่นวัดที่ระบบแนบให้ทำให้โมเดลนับรูปเกิน (เจอจริงในหน้า Code) มีรูปเดียวจึงใช้รูปนั้นเสมอ */ return l[n - 1] ? { pic: l[n - 1] } : { why: `Error: there are ${l.length} pictures attached, no number ${n}.` };
 }
 export async function matchPicture(a, ctx) {
   const { env, who, paid, sees } = ctx, no = result => ({ ok: false, result, label: 'compare with the picture', q: String(a.url || a.part || '').slice(0, 80) });
