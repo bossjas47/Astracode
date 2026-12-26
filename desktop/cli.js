@@ -8,7 +8,7 @@ const os = require('os');
 const fs = require('fs');
 const { runAgent } = require('./agent');
 const { formatUsage, fetchUsage } = require('./usagecli');
-const { AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap } = require('./agenttools');
+const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap } = require('./agenttools');
 
 const SITE = process.env.KYBER_SITE || process.env.ASTRA_SITE || 'https://kyber.hypatir.dev'; // โดเมนเดิม astracode.panderx.xyz ยังใช้ได้
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
@@ -35,11 +35,11 @@ const q = s => new Promise(ok => rl.question(s, ok));
     if (a === 'a' && !r.danger && !r.outside) allow.add(r.kind);
     return a === 'y' || a === 'a';
   };
-  const ws = new Workspace(root, { ask, hooks: await projectHooks(root), onTodos: t => console.log(dim(t.map(x => (x.status === 'completed' ? '☑ ' : x.status === 'in_progress' ? '▶ ' : '☐ ') + x.content).join('\n'))),
+  const ws = new Workspace(root, { ask, kyber: { site: SITE, key }, hooks: await projectHooks(root), onTodos: t => console.log(dim(t.map(x => (x.status === 'completed' ? '☑ ' : x.status === 'in_progress' ? '▶ ' : '☐ ') + x.content).join('\n'))),
     search: async query => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ query }) }); return (await r.json()).results || []; } });
   if (ws.hooks) { const a = (await q(yellow(`โปรเจกต์นี้มี hook: ${[ws.hooks.after_edit && 'หลังแก้ไฟล์ ' + ws.hooks.after_edit, ws.hooks.before_bash && 'ก่อนรันคำสั่ง ' + ws.hooks.before_bash].filter(Boolean).join(' · ')}\nอนุญาตให้รันเอง? [y/n]: `))).trim(); if (a !== 'y') ws.hooks = null; }
   const pmap = await projectMap(root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน
-  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text }) }];
+  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text, old: oldRules(model) }) }];
   let ac = null; process.on('SIGINT', () => { if (ac) { ac.abort(); ws.stopAll(); console.log(red('\n(หยุดแล้ว)')); } else process.exit(0); });
   const run = async text => {
     if (/^\/mode\s+(ask|edits|auto|plan|yolo)$/.test(text)) { mode = text.split(/\s+/)[1]; return console.log(dim('โหมด: ' + mode)); }

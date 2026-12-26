@@ -3,7 +3,8 @@
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
-import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
+import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
+import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
 import { htmlErrors, htmlShot } from './browser.js';
@@ -205,7 +206,11 @@ async function runResearch(env, J, u, plan, m) {
     if (await stop()) { status = 'stopped'; throw new Error('หยุดแล้ว'); }
     if (await full()) { status = 'limit'; report = topics.map((t, i) => `## ${t.title}\n\n${notes[i]}`).join('\n\n'); throw new Error('ลิมิตเต็ม ส่งบันทึกของแต่ละหัวข้อแทนรายงาน'); }
     report = await ask(env, u, plan, m, J.id, RESEARCH_REPORT, `[คำถาม]\n${J.prompt}\n\n${topics.map((t, i) => `[บันทึกหัวข้อ: ${t.title}]\n${notes[i]}`).join('\n\n')}`, 4000, J.effort);
-    log.push('เขียนรายงานแล้ว');
+    log.push('เขียนรายงานแล้ว'); await setJob(env, J.id, { log: log.join('\n') });
+    if (worthChecking(report, sources)) try { // เปิดหน้าที่อ้างแล้วเช็กตัวเลขในรายงาน · ไม่ตรง = แก้เฉพาะประโยคนั้น (citecheck.js)
+      const r = await checkCites(report, sources, opener(readLinks, { env, uid: u.id, src: 'agent' }), { have: new Map(sources.map(x => [x.url, `${x.title}\n${x.content || ''}`])), max: 24 }), f = r.wrong.length && !await stop() ? await fixCites(report, sources, r, (sys, q) => ask(env, u, plan, m, J.id, sys, q, 3000, J.effort)) : { text: report, fixed: 0, left: [], dead: r.dead };
+      report = f.text + citeNote(f, /[\u0e00-\u0e7f]/.test(J.prompt)); log.push(`เปิดแหล่งที่อ้าง ${r.urls.length} หน้า เช็กตัวเลข ${r.nums} ตัว${r.wrong.length ? ` · ไม่ตรง ${r.wrong.length} จุด แก้แล้ว ${f.fixed}` : ' · ตรงทั้งหมด'}`);
+    } catch (x) { console.log('cite', String(x.message).slice(0, 120)); }
   } catch (x) { if (status === 'done') status = 'failed'; log.push(String(x.message).slice(0, 200)); }
   const body = (report || `ทำรายงานไม่สำเร็จ: ${log.at(-1)}`) + (sources.length ? `\n\n**แหล่งที่มา**\n${sources.map((x, i) => `[${i + 1}] [${x.title.replace(/[[\]]/g, '')}](${x.url})`).join('\n')}` : '');
   const chat = await DB.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').bind(J.user_id, ('🔎 ' + J.prompt).slice(0, 40), Date.now()).first();

@@ -3,6 +3,7 @@
 // ทุกแหล่งเปิดให้อ่านฟรีไม่ต้องมี key · แหล่งไหนล่มหรือช้าเกินเวลาก็ข้ามไป คำตอบจากคลังยังอยู่
 // แหล่งที่ข้อมูลชุดเดียวตอบได้ทุกคำถาม (ดู FIXED) แยกเป็น get = อ่านจากต้นทาง, say = เรียบเรียงให้ตรงคำถาม งานทุกนาทีจึงอ่านเตรียมไว้ได้
 import { grab, indexCall } from './searchbot.js';
+import { TALK, talkWords, talks } from './threads.js';
 import { matcher, normText, pageFacts, parseQuery, unent, words } from './webtext.js';
 
 const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -183,6 +184,7 @@ export const LIVE = [
   ['quake', Q => /แผ่นดินไหว|earthquake/i.test(Q.text) && /วันนี้|ล่าสุด|เมื่อ|ตอนนี้|ที่ไหน|กี่ริกเตอร์|ไหม|มั้ย|today|latest|now|recent|last/i.test(Q.text) && !oldYear(Q.text) && !/รับมือ|ป้องกัน|สาเหตุ|เกิดจาก|ประกัน|วิธี|insurance|how to/i.test(Q.text), kept('quake', quake)],
   ['versions', Q => VERSION.test(Q.text), versions],
   ['papers', Q => PAPER.test(Q.text) && !/paper ?(?:size|craft|cut|mario|plane)|wallpaper|กระดาษ/i.test(Q.text), papers],
+  ['talks', Q => TALK.test(Q.text) && !Q.site.length && !/ราคาทอง|หวย|ข่าว/.test(Q.text) && talkWords(Q).length > 0, talks],
   ['wiki', Q => !Q.fresh && !Q.site.length && Q.hard.length > 0 && Q.hard.length <= 10, wiki],
 ];
 // คำถามนี้ถามค่าที่แหล่งสดของเราตอบตรง ๆ (ไม่นับวิกิพีเดีย รุ่นซอฟต์แวร์ งานวิจัย และงานเขียนหรือเขียนโค้ดที่แค่พูดถึง) → แชตเริ่มค้นให้ตั้งแต่ก่อนโมเดลคิด

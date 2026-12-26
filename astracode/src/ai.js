@@ -5,7 +5,8 @@ import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.j
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
-import { ownSearch } from './search.js';
+import { ownSearch, remember } from './search.js';
+import { readThread, shutSite, threadOf } from './threads.js';
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
@@ -13,6 +14,8 @@ import { artHint, artNudge, artPaid, artSkipped, artifactTool, pageIn } from './
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
+import { openErrors } from './siteerrs.js';
 import { DEV_NAMES, devTools, runDevTool, TRY_PAGE } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
@@ -35,7 +38,7 @@ import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirec
 import { blindOverwrite, stuckHint } from './harness.js';
 import { toolArgs } from './toolargs.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
-import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
+import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
@@ -893,6 +896,8 @@ const openLinks = async (text, meta, steps) => {
   const S = await Promise.all(urls.map(u => { const t = toolStep('web_fetch', { url: u }); return steps.start(t.k, t.q, { a: { url: u } }); })), l = await readLinks(text, meta).catch(() => []);
   for (const [i, u] of urls.entries()) { const p = l.find(x => x.url === u); await steps.end(S[i], !!p, { r: p?.text }); } return l;
 };
+/** เปิดหน้าไม่ได้: บอกโมเดลว่าเพราะอะไรและควรทำอะไรต่อ */
+export const noPage = url => shutSite(url) || 'could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.';
 const linksIn = text => [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
 export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0 } = {}) {
   const urls = linksIn(text);
@@ -901,6 +906,7 @@ export async function readLinks(text, { env = null, uid, src, max = 20000, start
     let u; try { u = new URL(url); } catch { return null; }
     if (!/^https?:$/.test(u.protocol) || /^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname) || u.port) return null;
     let title = '', body = '';
+    if (threadOf(url)) { const t = await remember('thread', url, v => (v.text ? 600 : 0), async () => (await readThread(url, { env: env || {}, ms: 9000 })) || {}); if (t.text) return cut(url, t.title, t.text); } // กระทู้: โพสต์เต็มกับทุกคำตอบ จาก API ของเว็บนั้น
     const get = (at = u, accept = 'text/html,text/plain,application/json,application/pdf', ms = 12000) => fetch(at, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept, 'accept-language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(ms) }).catch(() => null);
     let r = await get(); if (r && r.status >= 500 && r.status !== 501) { r.body?.cancel().catch(() => {}); await new Promise(f => setTimeout(f, 500)); r = await get(); } // เว็บสะดุด: ลองอีกครั้งเดียว
     const ct = r?.headers.get('content-type') || '';
@@ -1290,7 +1296,7 @@ export async function runChat(env, J, send, st) {
   const canLook = mine ? mine.includes('search_chats') : useTools && !studio && !J.dex && !J.sub && memMode(u) !== 'off', canSave = mine ? mine.includes('save_memory') : canLook && !J.eph && !J.bg && J.perm !== 'plan'; let outside = !!J.bgTurn || !!J.dexKit?.out; // outside = คำตอบนี้อ่านข้อความจากคนนอกแล้ว (เว็บ Connector) หน้าเว็บปลอมจึงสั่งให้จำเองไม่ได้
   const memP = studio || memMode(u) === 'off' ? Promise.resolve({ sys: '', tail: '' }) : factRows(env, u.id).then(rows => memoryText(rows, { uncen: isUncenAny(m), ids: mine ? canSave : canLook && !J.eph && !J.bg, from: J.since0 || Infinity, seen: t => hist.some(x => String(x.content).includes(t)) }));
   const selfRead = useTools && !!J.dexPolicy; // งานของ Dex ที่โมเดลใช้เครื่องมือได้: ค้นและเปิดลิงก์เองเมื่อต้องใช้ (เดิม Dex ที่ไม่เคยตั้งใน Studio ค้นเว็บก่อนทุกงาน แม้งานที่ไม่ต้องค้น และทุกงานจึงนับว่าอ่านข้อความของคนนอกแล้ว)
-  const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt] = await Promise.all([
+  const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt, siteErrs] = await Promise.all([
     !pid && canSearch(env).then(async on => {
       if (!studio && on && useTools && !J.search && hist.length <= 1 && qText.length <= 120 && await autoSearch(env, lastText)) spec = webSearch(env, qText, false, webMeta);
       return on;
@@ -1304,6 +1310,7 @@ export async function runChat(env, J, send, st) {
     !studio && !pid && !selfRead && !J.bgTurn ? openLinks(lastText, webMeta, steps) : [],
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
+    pid && useTools ? openErrors(env, u.id, pid).catch(() => 0) : 0,
   ]);
   if (sources.length) await send({ sources: sources.map(({ title, url }) => ({ title, url })) });
   if (sources.down) await send({ mcp: { server: 'เว็บ', tool: SEARCH_DOWN_LABEL, ok: false } });
@@ -1333,10 +1340,10 @@ export async function runChat(env, J, send, st) {
   const inSteps = kit?.names.includes('run_steps') && J.dexPolicy && toolsOn(env) ? [...webTools(searchOn).map(t => t.function.name).filter(n => !studio || studio.tools.includes(n)), ...STEP_READS.slice(2).filter(n => kit.names.includes(n)), ...[...mcpMap].filter(([, v]) => sureRead(v.sv, v.name)).map(([n]) => n).slice(0, 16), ...(studio?.apiTools || []).filter(t => !/needs the user's approval\]/.test(t.function.description)).map(t => t.function.name).slice(0, 16)] : [];
   const dead = new Set(), asides = [], helpers = [], helpMemo = {}, maxHelp = kit?.names.includes('start_helper') && kit.helper ? kit.helper.max : 0;
   const dexExtra = () => !kit ? [] : [...(adv?.m ? [advisorTool(adv.name, adv.max, false)] : []), ...(env.BROWSER && kit.names.includes('see_page') ? [seeTool] : []), ...(kit.names.includes('check_package') ? [pkgTool] : []), ...devTools(env, kit.names), ...MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? mine && canSave : mine && canLook), ...(env.BROWSER && kit.names.includes('try_page') ? [TRY_PAGE] : []), ...(inSteps.length ? [stepsDef(inSteps)] : []), ...(maxHelp ? [helperDef(maxHelp)] : [])];
-  let fitted; const extraTools = () => !useTools ? [] : dexRun ? dexExtra() : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool, ...devTools(env, fitted ||= fitChat({ hist, images: J.images, code: !!pid, kind }))], EXTRA = new Set(['ask_advisor', 'see_page', 'check_package', 'try_page', 'run_steps', 'start_helper', ...DEV_NAMES]);
+  let fitted; const extraTools = () => !useTools ? [] : dexRun ? dexExtra() : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool, ...devTools(env, fitted ||= fitChat({ hist, images: J.images, code: !!pid, kind, files: ws && ws.orig, live: siteErrs }))], DEV = new Set(['try_page', ...DEV_NAMES.filter(n => !(ws && CODE_TOOL_NAMES.has(n)))]), EXTRA = new Set(['ask_advisor', 'see_page', 'check_package', 'run_steps', 'start_helper', ...DEV]);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
-  const toolsNow = () => studio ? (!useTools ? [] : studio.draft ? extraTools() : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || []), ...extraTools()]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : []), ...extraTools()];
+  const toolsNow = () => studio ? (!useTools ? [] : studio.draft ? extraTools() : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || []), ...extraTools()]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : hasTests(ws.orig) && !J.bg ? [...CODE_TOOLS, TEST_TOOL] : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : []), ...extraTools()];
   // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
   const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
   const buildSystem = native => {
@@ -1407,7 +1414,7 @@ export async function runChat(env, J, send, st) {
         ok = true; return found.map(f => ({ title: f.title, url: f.url, text: String(f.content || '').slice(0, 2500) }));
       }
       if (name === 'web_fetch') {
-        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: PAGE_ALL, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error('could not open this page');
+        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: PAGE_ALL, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error(noPage(args.url));
         if (!links.some(x => x.url === pg.url)) links.push({ url: pg.url, title: pg.title, text: '' }); const page = pageOut(pg); ok = true; return page;
       }
       if (name === 'check_package') { const c = await checkPackages(args); ok = c.list.length > 0; if (!ok) throw new Error(c.text); return c.text; }
@@ -1580,7 +1587,7 @@ export async function runChat(env, J, send, st) {
     return c || 0;
   };
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
-  let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
+  const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
@@ -1771,8 +1778,8 @@ export async function runChat(env, J, send, st) {
             if (h.error) r = { result: 'Error: ' + h.error, ok: false, label: 'ผู้ช่วย' };
             else { const me = { n: helpers.length + 1, task, res: null, told: false }; me.p = h.run.then(x => { me.res = x; }, e => { me.res = { text: '', status: String(e?.message || e).slice(0, 200) }; }); helpers.push(me); r = { result: `Helper ${me.n} is working on it. Go on with your own part now; do not do this part yourself. The result arrives in a later message. When you have nothing else to do, end this turn with one short line: Kyber waits for the helpers and brings you their results.`, ok: true, label: 'ผู้ช่วยคนที่ ' + me.n }; }
           }
-          else if (tname === 'try_page' || DEV_NAMES.includes(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; if (!/^(?:try_page|check_security)$/.test(tname)) outside = true; // สองตัวนี้ดูแต่ของที่ตัวเองทำ
+          else if (DEV.has(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
+            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, pid, before: ws?.orig, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security|try_sql|try_api|page_speed)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; if (!/^(?:try_page|check_security|code_map|try_sql|try_api|compare_pages)$/.test(tname)) outside = true; if (r.save && ws && !noWrite) { const w = codeTool(ws, 'write_file', { path: r.save.path, content: r.save.text }); if (w.ok) { r.emit = w.emit; touched.add(r.save.path); H.read.add(r.save.path); live?.dirty.add(r.save.path); edits++; } else r.result += '\n(The test file was not saved: ' + w.result + ')'; } else if (r.save) r.result += `\n\nThere is no project to save it in. Give the user the file if they want it:\n\`\`\`js file=${r.save.path}\n${r.save.text}\n\`\`\``; // สองตัวนี้ดูแต่ของที่ตัวเองทำ
             if (dexRun && !r.ok && /^Error: there (?:is no page|are no project files) here/.test(r.result)) r.result = 'Error: you have not written any file yet, so there is nothing to look at. Do not call this tool again until the work exists. Write the complete file now, in this reply, as a fenced block that starts with ```html file=index.html (or the language and name it needs). The tool reads it from there.';
             if (tname === 'match_picture' && r.score >= 0) { if (likeAt != null && small(r.score - likeAt)) r.result = r.result.replace(/\n*Fix these, then call match_picture again\.[\s\S]*$/, '') + '\n\n' + ENOUGH; likeAt = Math.max(likeAt ?? 0, r.score); }
             const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
@@ -1792,8 +1799,9 @@ export async function runChat(env, J, send, st) {
             const p0 = String(args.path || '').replace(/^\.?\//, '');
             // เขียนทับทั้งไฟล์ที่มีอยู่แล้วโดยยังไม่ได้อ่านในคำตอบนี้ = ไม่ยอม (กันทับงานเดิมของผู้ใช้) · edit_file ต้องรู้ข้อความเดิมอยู่แล้วจึงผ่านได้
             if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, live ? live.mine() : touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
+            else if (tname === 'change_all' && args.action === 'move' && !J.bg && runNeeds(out, String(args.from || '').replace(/^\.?\//, ''))) r = { result: 'Kept for now: your RUN line needs that file and runs after this reply. Move it in the next reply.', emit: '', ok: false, label: 'เก็บไว้ก่อน' };
             else if (tname === 'delete_file' && ws.files.has(p0) && !J.bg && runNeeds(out, p0)) r = { result: `Kept for now: your RUN line needs ${p0} and runs after this reply. Delete it in the next reply, when you have the output.`, emit: '', ok: true, label: 'เก็บไว้ก่อน ' + p0 }; // ลบไฟล์ทดสอบในคำตอบเดียวกับที่สั่งรัน: หน้าเว็บใช้การแก้ไฟล์ก่อนรันเสมอ คำสั่งจึงหาไฟล์ไม่เจอ
-            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; if (ADV_CODE.test(p0)) advLines += String(args.content ?? args.new_string ?? '').split('\n').length; live?.dirty.add(p0); } }
+            else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; if (ADV_CODE.test(p0)) advLines += String(args.content ?? args.new_string ?? '').split('\n').length; live?.dirty.add(p0); } for (const x of r.ok && r.paths || []) { touched.add(x); H.read.add(x); live?.dirty.add(x); } if (r.paths && r.ok) edits++; }
             if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
@@ -1802,16 +1810,16 @@ export async function runChat(env, J, send, st) {
             const q = String(args.query || '').slice(0, 400), pre = spec; spec = null; // ผลค้นล่วงหน้าใช้กับการค้นครั้งแรกเท่านั้น
             let found = pre ? await pre : [];
             if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, { ...webMeta, see: hs => steps.grow(S, { hosts: hs }, 250) }); if (again.length || !found.length) found = again; }
-            for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
+            if (found.length) srcSets.push([...found]); for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
             await steps.end(S, found.length > 0, { n: found.length, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const page = String(args.url || '').trim(), again = dexRun && dead.has(page), pg = again ? null : studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
-            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
+            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: ' + noPage(args.url), ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
-          await steps.end(S, r.ok, { r: r.result }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
+          await steps.end(S, r.ok, { r: r.result, ...(r.n != null && { n: r.n }) }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
@@ -1942,6 +1950,15 @@ export async function runChat(env, J, send, st) {
     await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
     holdPics(); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
+  }
+  // เปิดลิงก์ที่คำตอบอ้างแล้วดูว่าตัวเลขอยู่ในหน้านั้นจริง (citecheck.js) · ไม่ตรง = ให้โมเดลแก้เฉพาะประโยคนั้นครั้งเดียว ที่ยังยืนยันไม่ได้บอกไว้ท้ายคำตอบ
+  const srcs = Object.assign([...sources], { sets: srcSets });
+  if (!pid && useTools && !st.gone && !timeCut && !late() && roundsOut !== true && worthChecking(out, srcs)) {
+    await send({ round: round_ + 1, of: round_ + 1, doing: 'เปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข' }); const S = await steps.start('cite', '', { g: out.split(SEG).length - 1 }), have = new Map(); for (const x of [...sources, ...srcSets.flat(), ...links]) if (x.url) have.set(x.url, `${have.get(x.url) || ''}\n${x.title || ''}\n${x.content || x.text || ''}`);
+    const r = await checkCites(out, srcs, opener(readLinks, { env, ...webMeta }), { have }).catch(() => null); let f = { text: out, fixed: 0, left: r?.wrong || [], dead: r?.dead || [] };
+    if (r?.wrong.length && !st.gone && !J.free && !J.mc && !J.cc) f = await fixCites(out, srcs, r, (sys, q) => sideCall(model, [{ role: 'user', content: q }], sys, 3000, false, { effort: model.effort && model.effort !== 'none' ? 'low' : null, signal: AbortSignal.timeout(60e3) }));
+    await steps.end(S, !!r, r ? { n: f.left.length + f.dead.length, of: r.nums, ...(f.fixed && { fx: f.fixed }), l: r.urls.slice(0, 12).map(u => [srcs.find(s => s.url === u)?.title || links.find(s => s.url === u)?.title || u, u]), r: r.wrong.map(w => `${w.miss.join(', ')} · ${w.text.slice(0, 200)}`).join('\n') } : {});
+    const t = f.text + citeNote(f, askTh); let i = 0; while (i < t.length && t[i] === out[i]) i++; if (t !== out) { await send({ cut: out.length - i, t: t.slice(i) }); out = t; } if (r) await event(env, 'chatcheck', model.id, `cite:${r.wrong.length}:${f.fixed}:${r.dead.length}`).catch(() => {});
   }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
   if (timeCut) await event(env, 'timeup', model.id, `${studio ? 'dex' : pid ? 'code' : 'chat'} round ${round_}`).catch(() => {});

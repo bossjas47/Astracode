@@ -7,13 +7,13 @@ const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): �
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
 const HARD_STATUS = new Set([400, 402, 403, 404]), HARD_RE = /insufficient[ _]?(credit|balance|funds)|out of credit|credit (exhausted|balance)|quota exceeded|unavailable on the selected|model (is )?(not available|unavailable|not found|does not exist)|no available channel/i;
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
-const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
+const READ_TOOLS = new Set(['read_file', 'code_map', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
 const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'make_document']);
 const NO_SPILL = new Set(['read_file', 'read_document', 'task', 'ask_user']); // ผลที่โมเดลขอดูเต็ม ๆ (เนื้อไฟล์ที่จะแก้ / รายงานผู้ช่วย): ไม่เก็บลงไฟล์
 const STUCK_N = 3;
 // คำสั่งสำรวจเครื่อง / error ที่มาจากเครื่องไม่พร้อม (ไม่ใช่โค้ดของงาน)
 const ENV_CMD_RE = /^\s*(which|command -v|type|ls|find|whereis|echo|cat|env|printenv|npm\s+ls|pip\s+(show|list)|uname)\b/;
-const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist|Looks like Playwright|playwright install|Cannot find module '(playwright|puppeteer)|ms-playwright|EAI_AGAIN|ENOTFOUND|getaddrinfo|Could not resolve host|permission denied.*\/(usr|opt|root)\//i;
+const ENV_ERR_RE = /command not found|not found in PATH|Executable doesn't exist|Looks like Playwright|playwright install|Cannot find module '(playwright|puppeteer)|ms-playwright|not a git repository|EAI_AGAIN|ENOTFOUND|getaddrinfo|Could not resolve host|permission denied.*\/(usr|opt|root)\//i;
 // ตรวจงานก่อนจบ: ไฟล์โค้ด · คำสั่งที่นับว่า "ตรวจแล้ว" (เทสต์/บิลด์/lint/รันสคริปต์) · ข้อความที่อ้างว่าผ่าน
 const CODE_RE = /\.(m?[jt]sx?|cjs|py|go|rs|java|kt|cs|cpp|cc|c|h|rb|php|swift|vue|svelte|sh|sql|html?|css|scss|lua|luau|svg)$/i;
 const WEB_RE = /\.(html?|css|scss|vue|svelte|jsx|tsx|svg)$/i; // หน้าเว็บ: ตรวจด้วย check_page (เปิดเบราว์เซอร์จริง)
@@ -24,6 +24,7 @@ const CLAIM_RE = /(tests?|เทสต์|ทดสอบ|build|บิลด์|
 
 const { runScript } = require('./script');
 const { cmdOf, isLog, squeezeOut } = require('./logs');
+const { reread } = require('./codekit');
 const sleep = (ms, signal) => new Promise((ok, no) => {
   if (signal?.aborted) return no(new Error('หยุดแล้ว'));
   const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('หยุดแล้ว')); }, { once: true });
@@ -234,7 +235,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       // ตรวจงานก่อนจบ (ครั้งเดียว): แก้โค้ดแล้วยังไม่ได้รันเทสต์/บิลด์หลังแก้ครั้งล่าสุด หรืออ้างว่า "ผ่าน" ทั้งที่ไม่ได้รันอะไรเลย → ให้ตรวจจริงก่อน
       const unverified = state.codeEditRound >= 0 && state.verifyRound < state.codeEditRound, claim = CLAIM_RE.test(msg.content || '') && state.verifyRound < 0;
-      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
+      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page|run_tests|try_api):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
       if (verifyGate && depth === 0 && (state.badGates || 0) < 2 && stillBad && state.verifyRound >= 0 && round < maxRounds - 1) {
         state.badGates = (state.badGates || 0) + 1; stats.gated = (stats.gated || 0) + 1;
         let adv = null; if (advisor?.unstuck) { onEvent({ type: 'info', text: 'ตรวจไม่ผ่าน: ถามที่ปรึกษา…' }); adv = await Promise.resolve(advisor.unstuck(messages)).catch(() => null); } // เรียกโมเดลแรงตอนที่ช่วยได้จริง
@@ -307,6 +308,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       out = maskSecrets(out);
       const ok = !out.startsWith('Error');
       if (!ok) { stats.toolErrors++; stats.perTool[name].errors++; }
+      if (ok && name === 'read_file' && !args.full && args.offset == null && args.limit == null) { const t = again(messages, args.path, out); if (t) { stats.rereads = (stats.rereads || 0) + 1; stats.rereadSaved = (stats.rereadSaved || 0) + out.length - t.length; out = t; } }
       // ผลยาว: เก็บเต็มลงไฟล์ ส่งแค่หัว/ท้าย (ประหยัด context และให้โมเดลเจาะอ่านเฉพาะบรรทัดที่ต้องการ)
       if (out.length > SPILL_AT && spill && !NO_SPILL.has(name)) {
         const p = await Promise.resolve(spill(out, { name, id: tc.id })).catch(() => null);
@@ -414,7 +416,7 @@ function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล
   }
   return n;
 }
-const openErrors = s => [...s.errors.keys()].some(k => /^(bash|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
+const openErrors = s => [...s.errors.keys()].some(k => /^(bash|run_tests|try_api|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
 const snapshot = s => ({ todos: s.todos, changed: [...s.changed], errors: [...s.errors.values()], verified: s.verifyRound >= s.codeEditRound });
 // เก็บสถานะงานจากผลเครื่องมือ: todo ล่าสุด · ไฟล์ที่แก้สำเร็จ · error ที่ยังไม่หาย (หายเมื่อเครื่องมือเดียวกันกับไฟล์/คำสั่งเดียวกันสำเร็จ)
 function track(state, name, args, out, ok) {
@@ -422,26 +424,35 @@ function track(state, name, args, out, ok) {
   const target = String(args.path || args.command || args.url || '').slice(0, 200), k = name + ':' + target;
   if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
+  if (name === 'change_all' && ok) state.codeEditRound = state.round;
   if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
   const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
   if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
   if (name === 'check_page') state.pageRound = state.round;
-  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page') state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
+  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page' || ((name === 'run_tests' || name === 'try_api') && ok)) state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
   if (name === 'roblox' && ok) { // Roblox Studio: แก้ = write/edit/create/set/delete/run · ตรวจ = play (ใช้ระบบเตือนให้จบเหมือนงานโค้ดปกติ)
     if (['write', 'edit', 'create', 'set', 'delete', 'run'].includes(args.op)) state.codeEditRound = state.round;
     if (args.op === 'play') { state.verifyRound = state.round; state.pageBad = /\[error\]/.test(out); }
   } // check_page = เปิดหน้าเว็บจริงตรวจ
   if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง|พบปัญหาการจัดวาง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
-  const failed = !ok || (name === 'bash' && !envOnly && /^exit [1-9]\d*/.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
+  const failed = !ok || (name === 'bash' && !envOnly && /^exit [1-9]\d*/.test(out)) || (name === 'run_tests' && /^(?:\d+ new failures?:|It stopped with an error:)/m.test(out)) || (name === 'try_api' && /^\d+\. WRONG:/m.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);
   if (!failed && name === 'bash' && VERIFY_RE.test(String(args.command || ''))) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:') && VERIFY_RE.test(key.slice(5))) state.errors.delete(key); // รันตรวจใหม่ผ่าน (เช่น npm test หลัง npm test -- --foo พัง): error เก่าของคำสั่งตรวจไม่ค้างตีกลับ
+  if (!failed && name === 'bash' && state.codeEditRound < 0 && !state.changed.size) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:')) state.errors.delete(key); // ยังไม่ได้แก้ไฟล์ = กำลังสำรวจ: คำสั่งก่อนหน้าที่เขียนผิดแล้วลองใหม่ได้ ไม่ใช่งานที่พัง
   if (state.errors.size > 8) state.errors.delete(state.errors.keys().next().value);
 }
 
 // ย่อบทสนทนาเมื่อยาวเกิน: ให้โมเดลสรุปงานส่วนเก่า แล้วเก็บ system + สรุป + สถานะงานที่บังคับคง (todo / ไฟล์ที่แก้ / error ค้าง) + 4 รอบล่าสุดเต็มข้อความ
 // usage ของทุกผู้ให้บริการเป็นรูปเดียว · ไม่มีข้อความ (เหตุการณ์ถูกเก็บและดึงซ้ำ ต้องเล็ก) · astra (ลิมิต/เงินที่หักจริง) ส่งต่อตามเดิม
 const usageOf = (u = {}) => ({ prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0, cached_tokens: u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? u.prompt_cache_hit_tokens ?? 0, ...(u.astra ? { astra: u.astra } : {}) });
+
+// อ่านไฟล์เดิมซ้ำ: ถ้าเนื้อหาเต็มที่เคยส่งยังอยู่ในบทสนทนา (ไม่ถูกย่อหรือตัด) ส่งเฉพาะบรรทัดที่เปลี่ยน · ถามซ้ำอีกทั้งที่ไม่เปลี่ยน = ให้ทั้งไฟล์
+const LINE_NO = /^ *\d+\t/, plainOf = t => { const l = String(t).split('\n'); return l.length > 1 && l.every(x => LINE_NO.test(x)) ? l.map(x => x.replace(LINE_NO, '')).join('\n') : null; };
+function again(messages, p, out) {
+  const now = plainOf(out); if (now === null) return ''; const norm = x => String(x || '').replace(/^\.[\\/]/, ''), ids = new Set(); for (const m of messages) for (const c of m.role === 'assistant' && m.tool_calls || []) if (c.function?.name === 'read_file') { let a; try { a = JSON.parse(c.function.arguments || '{}'); } catch { continue; } if (norm(a.path) === norm(p) && a.offset == null && a.limit == null) ids.add(c.id); }
+  let told = false; for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]; if (m.role !== 'tool' || !ids.has(m.tool_call_id) || typeof m.content !== 'string') continue; if (/ has not changed since you read it /.test(m.content.slice(0, 400))) { told = true; continue; } const was = plainOf(m.content); if (was === null) continue; return told && was === now ? '' : reread(norm(p), was, now); } return '';
+}
 
 async function compact({ post, model, messages, onEvent, state = null, pinned = null }) {
   const sys = messages[0]?.role === 'system' ? messages[0] : null, body = messages.slice(sys ? 1 : 0);
@@ -494,4 +505,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
 
 // ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400 invalid request): เก็บตัวหลังสุด
 function uniqueTools(list) { const m = new Map(); for (const t of list) m.set(t.function?.name ?? t.name, t); return m.size === list.length ? list : [...m.values()]; }
-module.exports = { usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, again, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

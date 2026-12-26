@@ -6,6 +6,7 @@ import { crawlTick, grab, indexCall, junk } from './searchbot.js';
 import { liveFacts } from './searchlive.js';
 import { findByName, partsOf, rareName, saysName, splitName } from './searchname.js';
 import { anchors, isTop, namedSites, officialOf, readSite, topSite, wantsSite, without } from './searchsite.js';
+import { readThread, threadOf } from './threads.js';
 import { bareHost, factsOf, hash53, hostOf, inEnglish, isMd, isThai, lost, matcher, mdOf, pageId, parseQuery, passages, slugText, stem, words } from './webtext.js';
 
 // รอทุกหน้าไม่ได้: พอได้ min หน้าแล้วรอที่เหลืออีกไม่เกิน grace · หน้าที่ช้ากว่านั้นใช้คำโปรยจากคลังแทน
@@ -56,7 +57,8 @@ export async function remember(kind, key, ttl, make) {
 }
 // links = เอาลิงก์ในหน้ามาด้วย (readSite ใช้เดินต่อ)
 export const openPage = (url, timeout = 2300, links = false) => remember(links ? 'walk' : 'page', url, 1200, async () => {
-  const t0 = Date.now(), r = await grab(url, { timeout, max: 1200000 }); if (r.status === 404 || r.status === 410) return { gone: true }; if (r.status !== 200 || r.wall || !/html|text\/(?:plain|markdown)/i.test(r.type) || r.text.length < 200) return null;
+  const t0 = Date.now(), talk = threadOf(url); if (talk && !links) { const t = await readThread(url, { ms: timeout }); if (t) return { title: t.title, text: t.text, at: t.at, mod: t.at, talk: 1 }; if (Date.now() - t0 > timeout - 500) return null; timeout -= Date.now() - t0; } // กระทู้: โพสต์เต็มกับทุกคำตอบ
+  const r = await grab(url, { timeout, max: 1200000 }); if (r.status === 404 || r.status === 410) return { gone: true }; if (r.status !== 200 || r.wall || !/html|text\/(?:plain|markdown)/i.test(r.type) || r.text.length < 200) return null;
   let f = factsOf(r); const left = timeout - (Date.now() - t0), few = f.text.length < (r.big ? 20000 : 300) && left > 400;
   if (few && r.big) { const y = await grab(url, { timeout: left, max: 3000000 }); if (y.status === 200) f = factsOf(y); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่ (laravel.com หน้าละ 2.3 MB)
   else if (few && /<script\b/i.test(r.text) && mdOf(r.url || url)) { const y = await grab(mdOf(r.url || url), { timeout: left, max: 1200000, accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }); if (y.status === 200 && isMd(y.type, y.url, y.text)) f = factsOf(y, url); } // หน้าเป็นแอป JS: อ่านฉบับ .md

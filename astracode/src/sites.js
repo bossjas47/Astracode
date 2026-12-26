@@ -9,6 +9,7 @@ import { artPaid, artifactTool } from './artifacts.js';
 import { notify } from './billing.js';
 import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
 import { scan } from './seccheck.js';
+import { errShim, errorCounts, siteError, siteErrorsApi, wipeSiteErrors } from './siteerrs.js';
 
 export const SITE_DEFAULT = 3, SITE_VERS = 5, SITE_FILES = 300, SITE_FILE_MAX = 10e6, SITE_TOTAL = 25e6, FORM_MAX = 10e3, SITE_REPORT_ALERT = 3;
 export const SITE_TABLES = [
@@ -150,7 +151,7 @@ export async function sitePublish(env, u, siteId) {
 async function wipe(env, site) {
   const vers = (await env.DB.prepare('SELECT ver, files FROM site_versions WHERE site_id=?').bind(site.id).all()).results;
   for (const o of vers) { const keys = JSON.parse(o.files || '[]').map(p => `sites/${site.id}/${o.ver}/${p}`); if (keys.length) await env.SLIPS.delete(keys).catch(() => {}); }
-  await dropPreview(env, site).catch(() => {});
+  await dropPreview(env, site).catch(() => {}); await wipeSiteErrors(env, site.id).catch(() => {});
   await env.DB.batch(['site_versions', 'site_forms', 'site_views', 'site_data'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE site_id=?`).bind(site.id)).concat(env.DB.prepare('DELETE FROM sites WHERE id=?').bind(site.id)));
   await dropMeta(site.slug);
 }
@@ -202,7 +203,7 @@ export async function sitesApi(req, env, u, path, M, url) {
   if (path === '/api/sites' && M === 'GET') {
     const plan = await planOf(env, u);
     const list = (await env.DB.prepare('SELECT s.*, (SELECT COUNT(*) FROM site_forms f WHERE f.site_id=s.id AND f.seen IS NULL) unread FROM sites s WHERE s.user_id=? ORDER BY s.updated_at DESC').bind(u.id).all()).results;
-    return json({ sites: list.map(view), quota: await siteQuota(env, u, plan), paid: artPaid(plan) });
+    const errs = await errorCounts(env, list).catch(() => ({})); return json({ sites: list.map(s => ({ ...view(s), errs: errs[s.id] || 0 })), quota: await siteQuota(env, u, plan), paid: artPaid(plan) });
   }
   if (path === '/api/sites/check' && M === 'GET') {
     const c = slugOk(url.searchParams.get('slug')); if (c.error) return json({ ok: false, error: c.error });
@@ -210,11 +211,12 @@ export async function sitesApi(req, env, u, path, M, url) {
     return json({ ok: !taken, slug: c.slug, error: taken ? 'ชื่อนี้มีคนใช้แล้ว' : null });
   }
   if (path === '/api/sites' && M === 'POST') return publishSource(env, u, await body());
-  const m = path.match(/^\/api\/sites\/(\d+)(\/publish|\/rollback|\/forms(?:\/(\d+))?|\/forms\/seen|\/app|\/apis(?:\/log)?|\/data(?:\/\d+)?)?$/); if (!m) return err('not found', 404);
+  const m = path.match(/^\/api\/sites\/(\d+)(\/publish|\/rollback|\/forms(?:\/(\d+))?|\/forms\/seen|\/app|\/apis(?:\/log)?|\/errors(?:\/\d+)?|\/data(?:\/\d+)?)?$/); if (!m) return err('not found', 404);
   const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!site) return err('ไม่พบเว็บ', 404);
   const sub = m[2] || '';
   if (sub === '/apis' || sub === '/apis/log') return import('./siteapi.js').then(a => a.siteApiOwner(req, env, u, site, M, sub));
+  if (sub.startsWith('/errors')) return siteErrorsApi(env, site, M, +sub.split('/')[2] || 0);
   if (/^\/(app|data)/.test(sub)) { const r = await siteAppOwner(req, env, u, site, sub, M, url); if (r) return r; }
   if (!sub && M === 'GET') {
     const vers = (await env.DB.prepare("SELECT ver, size, created_at FROM site_versions WHERE site_id=? AND files<>'[]' ORDER BY ver DESC").bind(site.id).all()).results;
@@ -279,7 +281,7 @@ async function siteMeta(env, slug) {
   if (s) {
     const owner = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(s.user_id).first();
     const paid = owner && !owner.banned && artPaid(await planOf(env, owner));
-    meta = { id: s.id, ver: s.live_ver || s.ver, status: s.status, paid: !!paid, dex: !!s.dex_made, ai: !!s.ai_on };
+    meta = { id: s.id, ver: s.live_ver || s.ver, status: s.status, paid: !!paid, dex: !!s.dex_made, ai: !!s.ai_on, uid: s.user_id };
   }
   if (cache) await cache.put(ck, new Response(JSON.stringify(meta), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=30' } })).catch(() => {});
   return meta;
@@ -298,6 +300,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (!meta.paid) return page(402, 'เว็บนี้ปิดชั่วคราว', 'แพลนของเจ้าของเว็บหมดอายุ');
   if (rest === '/__form' && M === 'OPTIONS') return new Response(null, { status: 204, headers: cors }); // เว็บอยู่ใน sandbox (origin null): fetch แบบ JSON ต้องถามสิทธิ์ก่อน
   if (rest === '/__form' && M === 'POST') return siteForm(req, env, meta, slug, url);
+  if (rest === '/__err' && M === 'POST') return siteError(req, env, meta, slug, ctx); // error จากหน้าเว็บที่คนกำลังใช้
   if (rest.startsWith('/__api/')) return import('./siteapi.js').then(a => a.siteProxy(req, env, meta.id, slug, rest, cors, { ctx }));
   if (rest === '/__ai' || rest.startsWith('/__db/')) return siteAppApi(req, env, ctx, meta, rest, M, url);
   if (M !== 'GET' && M !== 'HEAD') return new Response('Method not allowed', { status: 405 });
@@ -314,7 +317,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (/\.html?$/i.test(hit)) {
     if (status === 200 && M === 'GET' && !(req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') === 'same-origin')) ctx?.waitUntil?.(countView(env, meta.id)); // ภาพตัวอย่างในหน้าเว็บของฉันไม่นับเป็นคนเข้าดู
     let html = await obj.text(); const b = badge(slug, meta.dex);
-    html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
+    html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
     const body = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, b + '</body>') : html + b;
     return new Response(M === 'HEAD' ? null : body, { status, headers: h });
   }
@@ -424,10 +427,7 @@ export async function sitesAdmin(req, env, path, M) {
 
 // ---------- แอป AI: kyber.ai() / kyber.db ในเว็บที่เผยแพร่ ----------
 // ไลบรารีที่แทรกให้ทุกหน้า HTML · เรียก /s/<ชื่อ>/__ai และ __db/<ตาราง> (origin ทึบ → CORS * · ไม่มี cookie)
-export const sdk = slug => `<script>(()=>{const B='/s/${slug}/';const call=async(p,o)=>{const r=await fetch(B+p,o);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d};
-window.kyber={ai:async(prompt,o={})=>{const d=await call('__ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:String(prompt),system:o.system,json:!!o.json,history:o.history})});return o.json?d.data:d.text},
-api:(spec,operationId,args={})=>call('__api/'+encodeURIComponent(spec)+'/'+encodeURIComponent(operationId),{method:'POST',credentials:'omit',referrerPolicy:'no-referrer-when-downgrade',headers:{'content-type':'application/json'},body:JSON.stringify(args)}),
-db:{add:(c,item)=>call('__db/'+encodeURIComponent(c),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(item)}),list:(c,o={})=>call('__db/'+encodeURIComponent(c)+'?limit='+(o.limit||50)).then(d=>d.items)}};})()</script>`;
+export const sdk = slug => `<script>(()=>{const B='/s/${slug}/';const call=async(p,o)=>{const r=await fetch(B+p,o);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d};window.kyber={ai:async(prompt,o={})=>{const d=await call('__ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:String(prompt),system:o.system,json:!!o.json,history:o.history})});return o.json?d.data:d.text},api:(spec,operationId,args={})=>call('__api/'+encodeURIComponent(spec)+'/'+encodeURIComponent(operationId),{method:'POST',credentials:'omit',referrerPolicy:'no-referrer-when-downgrade',headers:{'content-type':'application/json'},body:JSON.stringify(args)}),db:{add:(c,item)=>call('__db/'+encodeURIComponent(c),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(item)}),list:(c,o={})=>call('__db/'+encodeURIComponent(c)+'?limit='+(o.limit||50)).then(d=>d.items)}};})()</script>`;
 const COLL_RE = /^[a-zA-Z0-9_-]{1,40}$/;
 const pub = s => { try { return JSON.parse(s.db_public || '[]'); } catch { return []; } };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', 'cache-control': 'no-store' };

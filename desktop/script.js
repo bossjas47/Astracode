@@ -5,10 +5,10 @@
 const { spawn } = require('child_process');
 
 const S = d => ({ type: 'string', description: d });
-const SCRIPT_TOOL = { type: 'function', function: { name: 'script', description: `Do many steps in ONE call: write a short JavaScript program that calls the tools as functions and returns only what you need to see. One script replaces many rounds, and only its result enters the conversation. Use it when the next steps need no decision from you in between: search then read the matches, the same change in many files, several edits then the tests.
-Functions (await them): read(path, {offset, limit}) → text; grep(regex, {path, glob, ignore_case}) → [{path, line, text}]; glob(pattern, folder) → [path]; ls(folder) → [name]; edit(path, old, new, {all}) replaces exact text and throws if it is not there; write(path, text); sh(command, {timeout_s}) → {code, out}; tool(name, args) → text of any other tool; print(value).
+const SCRIPT_TOOL = { type: 'function', function: { name: 'script', description: `Do many steps in ONE call: write a short JavaScript program that calls the tools as functions and returns only what you need to see. One script replaces many rounds, and only its result enters the conversation. Use it when the next steps need no decision from you in between: search then read the matches, several edits then the tests.
+Functions (await them): read(path, {offset, limit}) → text; grep(regex, {path, glob, ignore_case}) → [{path, line, text}]; glob(pattern, folder) → [path]; ls(folder) → [name]; map(name, {path}) → text: where a function, class or route is defined and which function uses it on which line (better than grep for callers); rename(from, to, {path}) → text: a function, class or variable renamed in the whole project, imports followed, what is left is listed; tests({files, all}) → text: only the tests that belong to the changes, with the new failures named; edit(path, old, new, {all}) replaces exact text and throws if it is not there; write(path, text); sh(command, {timeout_s}) → {code, out}; tool(name, args) → text of any other tool; print(value).
 No require, fs or fetch. It stops at the first error and reports the line and the steps already done.
-Example: const files = [...new Set((await grep('oldName', {glob: '*.js'})).map(h => h.path))]; for (const p of files) await edit(p, 'oldName', 'newName', {all: true}); const t = await sh('npm test'); return {files, code: t.code, tail: t.out.slice(-1500)};`,
+Example: await rename('getTax', 'taxFor', {path: 'src/tax.js'}); await edit('src/bill.js', 'rate = 7', 'rate = 10'); return await tests();`,
 parameters: { type: 'object', properties: { title: S('What the script does, 3-6 words in the user\'s language'), code: S('The program. Top-level await and return work') }, required: ['code'] } } };
 
 // ---------- ฝั่งในกล่อง (ข้อความล้วน ส่งให้โปรเซสลูกด้วย -e) ----------
@@ -25,6 +25,9 @@ const PRELUDE = `(() => { 'use strict';
     grep: (pattern, o) => call('grep', { pattern: pattern instanceof RegExp ? pattern.source : str(pattern, 'pattern'), path: o?.path, glob: o?.glob, ignore_case: o?.ignore_case ?? (pattern instanceof RegExp && pattern.ignoreCase) }),
     glob: (pattern, path) => call('glob', { pattern: str(pattern, 'pattern'), path: typeof path === 'string' ? path : path?.path }),
     ls: path => call('ls', { path: path || '.' }),
+    map: (name, o) => call('map', name && typeof name === 'object' ? { find: name.find || name.name, path: name.path } : { find: name, path: typeof o === 'string' ? o : o?.path }),
+    rename: (from, to, o) => call('rename', { from: str(from, 'from'), to: str(to, 'to'), path: typeof o === 'string' ? o : o?.path }),
+    tests: o => call('tests', Array.isArray(o) ? { files: o } : { files: o?.files, all: o?.all }),
     edit: (path, old, neu, o) => { if (typeof neu !== 'string') throw new TypeError('edit(path, old, new): new must be a string'); return call('edit', { path: str(path, 'path'), old: str(old, 'old'), neu, all: !!o?.all }); },
     write: (path, text) => { if (typeof text !== 'string') throw new TypeError('write(path, text): text must be a string'); return call('write', { path: str(path, 'path'), text }); },
     sh: (command, o) => call('sh', { command: str(command, 'command'), timeout_s: o?.timeout_s, background: o?.background }),
@@ -57,6 +60,7 @@ const NODE_FLAG = (() => { const [a, b] = process.versions.node.split('.').map(N
 const isErr = o => typeof o === 'string' && o.startsWith('Error');
 const textOf = o => typeof o === 'string' ? o : String(o?.text ?? '');
 const SYN = /\[syntax error[\s\S]*/;
+const only = (a, l) => Object.fromEntries(l.filter(k => a[k] != null).map(k => [k, a[k]]));
 const DENY = new Set(['script', 'propose_plan', 'todo_write']); // ซ้อนกันไม่ได้ · แผนกับรายการงานเป็นเรื่องที่ผู้ใช้ต้องเห็นตรง ๆ
 // call(name, args) = เครื่องมือจริงของงาน (คืนข้อความ หรือ { raw } เมื่อขอ raw) · onStep({ name, args }) = ให้หน้าจอเห็นแต่ละขั้น
 // คืน { ok, text, steps, images } โดย text คือสิ่งที่โมเดลเห็น
@@ -64,7 +68,7 @@ async function runScript(code, { call, signal, onStep = () => {}, isRead = () =>
   const steps = [], changed = new Set(), notes = [], images = []; let queue = Promise.resolve();
   const one = async (name, args) => {
     if (signal?.aborted) throw new Error('หยุดแล้ว'); if (steps.length >= maxSteps) throw new Error(`more than ${maxSteps} steps in one script: split the work`);
-    const st = { name, on: String(args.path || args.command || args.pattern || args.url || args.query || '').split('\n')[0].slice(0, 100), ok: false }; steps.push(st); onStep({ name, args });
+    const st = { name, on: String(args.path || args.command || args.pattern || args.url || args.query || args.find || args.from || '').split('\n')[0].slice(0, 100), ok: false }; steps.push(st); onStep({ name, args });
     const o = await call(name, args); if (isErr(o)) throw new Error(o.replace(/^Error:?\s*/, '')); st.ok = true; if (o?.images?.length) images.push(...o.images);
     const syn = SYN.exec(textOf(o)); if (syn) notes.push(syn[0].slice(0, 600)); return o;
   };
@@ -73,6 +77,9 @@ async function runScript(code, { call, signal, onStep = () => {}, isRead = () =>
     grep: async a => (await one('grep', { pattern: a.pattern, ...(a.path ? { path: a.path } : {}), ...(a.glob ? { glob: a.glob } : {}), ignore_case: !!a.ignore_case, raw: true }))?.raw ?? [],
     glob: async a => (await one('glob', { pattern: a.pattern, ...(a.path ? { path: a.path } : {}), raw: true }))?.raw ?? [],
     ls: async a => textOf(await one('list_dir', { path: a.path })).split('\n').filter(x => x && x !== '(ว่าง)').map(x => x.startsWith('[dir] ') ? x.slice(6) + '/' : x),
+    map: async a => textOf(await one('code_map', only(a, ['find', 'path']))),
+    rename: async a => textOf(await one('change_all', { action: 'rename', ...only(a, ['from', 'to', 'path']) })),
+    tests: async a => textOf(await one('run_tests', only(a, ['files', 'all']))),
     // แก้ด้วยข้อความเดิมที่ต้องตรงทุกตัว จึงไม่ใช่การเดา: อ่านให้เองก่อน ไม่ต้องให้สคริปต์เรียก read ซ้ำ
     edit: async a => { await call('read_file', { path: a.path, raw: true }); const o = await one('edit_file', { path: a.path, old_string: a.old, new_string: a.neu, ...(a.all ? { replace_all: true } : {}) }); changed.add(a.path); return textOf(o).split('\n')[0]; },
     write: async a => { const o = await one('write_file', { path: a.path, content: a.text }); changed.add(a.path); return textOf(o).split('\n')[0]; },
@@ -85,7 +92,7 @@ async function runScript(code, { call, signal, onStep = () => {}, isRead = () =>
     tool: async a => { if (DENY.has(a.name)) throw new Error(`${a.name} cannot be used inside a script: call it directly`); const o = textOf(await one(a.name, a.args && typeof a.args === 'object' ? a.args : {})); if (a.args?.path && /^(write_file|edit_file|multi_edit|make_document)$/.test(a.name)) changed.add(a.args.path); return o; },
     sleep: ({ ms }) => new Promise(ok => setTimeout(() => ok(null), Math.min(60000, Math.max(0, ms)))),
   };
-  const serial = (f, a) => !(['read', 'grep', 'glob', 'ls', 'sleep'].includes(f) || (f === 'tool' && isRead(a.name)));
+  const serial = (f, a) => !(['read', 'grep', 'glob', 'ls', 'map', 'sleep'].includes(f) || (f === 'tool' && isRead(a.name)));
   const end = await new Promise(done => {
     const ch = spawn(process.execPath, [NODE_FLAG, '--no-warnings', '--max-old-space-size=256', '-e', RUNNER], { env: { ELECTRON_RUN_AS_NODE: '1', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let buf = '', err = '', busy = 0, idle, over = false;
