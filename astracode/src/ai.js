@@ -1770,8 +1770,8 @@ export async function runChat(env, J, send, st) {
       const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
-        // แก้ทีละจุดและยังมีข้อค้าง (รายการงาน หรือจุดที่ที่ปรึกษาเจอ): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง
-        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || openTodo().length)) continue;
+        // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม
+        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || adv?.m && openTodo().length)) continue;
         const note = await reviewNote(round, part); if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
