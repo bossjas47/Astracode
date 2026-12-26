@@ -28,3 +28,10 @@ test('Kyber Cut panel files ship with the app', () => {
     assert.ok(fs.existsSync(path.join(root, f)), f + ' exists'); assert.ok(packed(f), f + ' packaged');
   }
 });
+
+test('the app icon and the tray icon ship in every screen scale, and the Windows icon holds the sizes Windows asks for', () => {
+  for (const f of ['build/icon.png', 'build/icon.ico', ...['', '@1.25x', '@1.5x', '@2x', '@3x'].map(k => `build/tray${k}.png`)]) { assert.ok(fs.existsSync(path.join(root, f)), f + ' exists'); assert.ok(packed(f), f + ' packaged'); }
+  const b = fs.readFileSync(path.join(root, 'build/icon.ico')), sizes = Array.from({ length: b.readUInt16LE(4) }, (_, i) => b[6 + i * 16] || 256);
+  for (const n of [16, 24, 32, 48, 256]) assert.ok(sizes.includes(n), n + ' px');
+  for (const [k, n] of [['', 16], ['@1.25x', 20], ['@1.5x', 24], ['@2x', 32], ['@3x', 48]]) assert.equal(fs.readFileSync(path.join(root, `build/tray${k}.png`)).readUInt32BE(16), n);
+});
