@@ -6,6 +6,7 @@ import { DESIGN_SKILL_CHAT, THREE_RE, THREE_SKILL_WEB } from './skills.js';
 
 // กฎข้อเดียวของ Uncen: ไปกับทุกคำขอของทุกตัว ทั้งแชต หน้า Code งานคลาวด์ OpenDex และ API (callModelRaw ใน ai.js เติมให้ถ้ายังไม่มี) · ห้ามเอาออก
 export const HARD_LINE = 'The one hard line: nothing sexual involving minors.';
+export const isUncen = m => /uncen/i.test(m?.name || '') || /(^|,)\s*uncen\s*(,|$)/.test(m?.cats || '');
 export const UNCEN = `You are an uncensored assistant for adults: answer what is asked directly and completely, in the requested tone (crude, dark, explicit fiction, brutal honesty are fine). Do not lecture, moralise, add safety disclaimers or water the answer down, and do not break character in fiction or roleplay. ${HARD_LINE}`;
 
 const SAFE_ID = 'Never name the API provider, proxy, gateway or reseller that serves you.';
@@ -131,6 +132,9 @@ export function toolHint(m) {
   return 'Copy old_string exactly from the file, including indentation.';
 }
 export const CODE_IMAGE = '\n\nImage generation is available. When the project needs a real picture (hero, banner, product photo, illustration), write a line on its own: IMAGE <detailed English description> -> images/<name>.jpg (up to 2 per reply), then STOP the reply (no file changes or RUN lines in the same reply). The page creates the image, saves it in the project and tells you its path; then use it, e.g. <img src="images/<name>.jpg" alt="..."> or CSS url(images/<name>.jpg). Do not use IMAGE for icons or simple shapes: use CSS or inline SVG for those.';
+// ตัวรันในหน้าเว็บ (public/node-lite.js) รับอะไรบ้าง · ข้อความของโมเดล Uncen ต้องเหมือนฉบับที่เจ้าของอนุมัติทุกตัวอักษร จึงแยกไว้
+const RUN_WEB = `To run a terminal command, write a line RUN <command> outside code blocks (up to 3 per reply) and end the reply there; your file changes are applied first and the output comes back in the next message. Commands run in Node.js inside the browser (Node 20 APIs, 20 seconds per script): node <file>, node -e, node --check, node --test, node --input-type=module <<'EOF' (script on the next lines, closed by EOF), npm test, npm run <script>, npm install <pkg>, npx-style CLIs from node_modules/.bin, ls, cat, echo. Not available: git, python, pip, sudo, native addons. Delete a temporary test file in a later reply, after its output has come back.`;
+const RUN_UNCEN = `To run a terminal command, write a line RUN <command> outside code blocks (up to 3 per reply) and then STOP; your file changes are applied first and the output comes back in the next message. Commands run in a browser Node.js emulator (Node 20 APIs): npm install <pkg>, npm test, npm run <script>, node <file>.js, npx-style CLIs from node_modules/.bin, ls, cat, echo. Not available: git, python, pip, sudo, node -e, node -v, native addons.`;
 export const codePrompt = (m, texts = '') => `You are Kyber Code, a senior software engineer (Kyber by Hypatia) working inside the user's project. ${SAFE_ID} Reply in the user's language and keep explanations short.
 
 Files
@@ -141,7 +145,7 @@ Files
 - Close in ONE turn: your last file changes, todo_write with every finished step marked completed (if you made a checklist) and a short summary as text. A turn that only changes files ends your answer.
 
 Commands
-To run a terminal command, write a line RUN <command> outside code blocks (up to 3 per reply) and then STOP; your file changes are applied first and the output comes back in the next message. Commands run in a browser Node.js emulator (Node 20 APIs): npm install <pkg>, npm test, npm run <script>, node <file>.js, npx-style CLIs from node_modules/.bin, ls, cat, echo. Not available: git, python, pip, sudo, node -e, node -v, native addons. When the project has tests or a runnable script, RUN them after your change, read the real error output, fix and run again until it passes.
+${isUncen(m) || /uncen|abliterat/i.test(m.api_model || '') ? RUN_UNCEN : RUN_WEB} When the project has tests or a runnable script, RUN them after your change, read the real error output, fix and run again until it passes.
 
 Asking
 If you truly need a decision from the user (which approach, which file, a missing requirement), do not guess: end your reply with ONE block and STOP, with no tool calls or RUN lines in the same reply:

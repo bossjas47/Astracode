@@ -102,3 +102,20 @@ test('deleting a project also deletes its file history, checkpoints and its proj
   assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM file_versions WHERE project_id=?').get(id).n, 0);
   assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM chats WHERE id=?').get(chat).n, 0);
 });
+
+test('a tool call the model types as plain text is carried out instead of ending the work with raw JSON on the page', async () => {
+  const { lostCall } = await import('../src/ai.js'), { CODE_TOOLS } = await import('../src/codetools.js');
+  assert.equal(lostCall('{"todos":[{"content":"Look","status":"in_progress"}],"_pad":""}\u2063\u2063', CODE_TOOLS).function.name, 'todo_write');
+  assert.equal(JSON.parse(lostCall('{"todos":[],"_pad":""}', CODE_TOOLS).function.arguments)._pad, undefined);
+  for (const t of ['{"path":"a.js"}', '{"name":"x"}', '{}', 'Here: {"todos":[]}', '{"todos":[]', '[1]', '']) assert.equal(lostCall(t, CODE_TOOLS), null, t); // เข้าได้หลายเครื่องมือ ไม่รู้จัก หรือไม่ใช่ JSON ล้วน = ข้อความธรรมดา
+  let n = 0; const sent = [], put = (res, o) => res.write('data: ' + JSON.stringify(o) + '\n\n');
+  const m = await fakeModel((req, res, body) => { sent.push(body); n++; res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (n === 1) put(res, { choices: [{ delta: { content: '{"todos":[{"content":"Write it","status":"in_progress"}],"_pad":""}' } }] });
+    else if (n === 2) put(res, { choices: [{ delta: { tool_calls: [{ index: 0, id: 'w', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'a.js', content: 'export const a = 1;\n' }) } }, { index: 1, id: 't', type: 'function', function: { name: 'todo_write', arguments: JSON.stringify({ todos: [{ content: 'Write it', status: 'completed' }] }) } }] } }] });
+    else put(res, { choices: [{ delta: { content: 'The file a.js is written and exports the value you asked for, nothing else was changed.' } }] });
+    put(res, { choices: [{ delta: {}, finish_reason: n === 2 ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 50, completion_tokens: 9 } }); res.end('data: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k' }), mod = addModel(t.DB, { base_url: m.url, name: 'Small One', api_model: 'small-one' }), plan = addPlan(t.DB, { models: [mod.id], price: 100 }), u = await t.user(); await t.json('/api/version');
+  t.DB.raw.prepare("UPDATE models SET tools='on' WHERE id=?").run(mod.id); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 864e5, u.id);
+  const pid = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'P' } })).data.id, ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: mod.id, text: 'make a.js', project_id: pid, search: false } })); m.close?.();
+  const full = ev.reduce((s, e) => e.cut ? s.slice(0, -e.cut) : s + (e.t || ''), ''); assert.doesNotMatch(full, /todos/); assert.match(full, /path=a\.js/); assert.ok(ev.some(e => e.todo?.length)); assert.ok(ev.at(-1).done || ev.some(e => e.done));
+});

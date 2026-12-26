@@ -6,6 +6,7 @@ import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, e
 import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, runTools, toolReqs, webSearch } from './ai.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
+import { htmlErrors, htmlShot } from './browser.js';
 import { event, getSetting, getSettings, mail, mailBox, siteUrl } from './billing.js';
 import { notifyLater } from './supply.js';
 import { FILE_LIMIT, FILES_PER_PROJECT, PATH_RE, PROJECT_LIMIT, snapshot } from './projects.js';
@@ -344,24 +345,26 @@ async function diffStats(env, pid, paths, since) {
     const [a, d] = lineDiff(old?.content || '', cur); return `${p} (+${a} −${d})${old ? '' : ' ใหม่'}`;
   }));
 }
-// ภาพหน้าจอผ่าน Cloudflare Browser Rendering (REST) · ไม่ได้ตั้งค่า/ถ่ายไม่สำเร็จ = null (งานเดินต่อแบบไม่มีภาพ)
+// ภาพหน้าจอผ่านเบราว์เซอร์บนเซิร์ฟเวอร์ (browser.js · ไม่มี binding ใช้ REST แบบเดิม) · ไม่ได้ตั้งค่า/ถ่ายไม่สำเร็จ = null (งานเดินต่อแบบไม่มีภาพ)
 export async function pageShot(env, pid) {
-  if (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN) return null;
+  if (!env.BROWSER && (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN)) return null;
   try {
     const rows = (await env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=?').bind(pid).all()).results;
     const html = bundleProject(new Map(rows.map(f => [f.path, f.content]))); if (!html) return null;
+    if (env.BROWSER) return await htmlShot(env, html);
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/browser-rendering/screenshot`, { method: 'POST', headers: { authorization: 'Bearer ' + env.CF_BR_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ html, viewport: { width: 390, height: 844 }, screenshotOptions: { type: 'jpeg', quality: 60 } }), signal: AbortSignal.timeout(45e3) });
     if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) { console.log('shot', r.status, (await r.text().catch(() => '')).slice(0, 200)); return null; }
     return 'data:image/jpeg;base64,' + b64(new Uint8Array(await r.arrayBuffer()));
   } catch (e) { console.log('shot', e.message); return null; }
 }
 // เปิดหน้าเว็บของโปรเจกต์บนเซิร์ฟเวอร์ (Cloudflare Browser Rendering) แล้วเก็บ error ของ JavaScript · ใช้ไฟล์ล่าสุดที่ AI แก้ (ยังไม่ลงฐานข้อมูล)
-// ทำงานแม้ผู้ใช้พับจอ/ปิดแอป · ไม่ได้ตั้ง CF_ACCOUNT_ID + CF_BR_TOKEN หรือเปิดไม่สำเร็จ = null (ข้ามการตรวจนี้)
+// ทำงานแม้ผู้ใช้พับจอ/ปิดแอป · ไม่มี binding BROWSER (หรือ CF_ACCOUNT_ID + CF_BR_TOKEN) หรือเปิดไม่สำเร็จ = null (ข้ามการตรวจนี้)
 const ERR_HOOK = `<script>(function(){var L=[];function put(m){if(L.length<10)L.push(String(m).slice(0,300));var e=document.getElementById('__astra_errs');if(!e&&document.body){e=document.createElement('pre');e.id='__astra_errs';e.hidden=true;document.body.appendChild(e)}if(e)e.textContent=JSON.stringify(L)}window.addEventListener('error',function(e){put((e.message||'error')+(e.filename?' @ '+String(e.filename).split('/').pop()+':'+e.lineno:''))});window.addEventListener('unhandledrejection',function(e){put('Unhandled promise rejection: '+(e.reason&&e.reason.message||e.reason))});var ce=console.error;console.error=function(){put([].slice.call(arguments).join(' '));return ce.apply(console,arguments)};document.addEventListener('DOMContentLoaded',function(){if(L.length)put(L.pop())})})()</script>`;
 export async function pageErrors(env, files) {
-  if (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN) return null;
+  if (!env.BROWSER && (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN)) return null;
   try {
     const html = bundleProject(files); if (!html) return null;
+    if (env.BROWSER) return await htmlErrors(env, html);
     const page = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + ERR_HOOK) : ERR_HOOK + html;
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/browser-rendering/content`, { method: 'POST', headers: { authorization: 'Bearer ' + env.CF_BR_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ html: page, gotoOptions: { waitUntil: 'networkidle0', timeout: 15000 } }), signal: AbortSignal.timeout(25000) });
     if (!r.ok) { console.log('page check', r.status); return null; }

@@ -95,6 +95,9 @@ test('chat: an empty answer is asked again once on the same model before the bac
   assert.match(await ask(['text']), /from main/); assert.deepEqual(hits, ['main'], 'four declined requests do not send everyone to the backup');
   { plan = ['refusal', 'text']; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); assert.deepEqual(ev.find(e => e.fallback), { fallback: 'Backup', declined: true }); assert.ok(ev.some(e => e.step?.k === 'pass' || e.w?.k === 'pass' || JSON.stringify(e).includes('"k":"pass"'))); }
   assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
+  // ตัวสำรองใช้ผู้ให้บริการเดียวกันแล้วโดนตัวกรองซ้ำ (26 ธ.ค. "สวัสดี" ขึ้น error เพราะตัวสำรองไม่มีตัวต่อไป): ต้องไล่ถึงตัวที่สาม
+  { const c = addModel(t.DB, { name: 'Third', provider: 'anthropic', api_model: 'third', base_url: fm.url }); t.DB.raw.prepare('UPDATE models SET fallback_id=? WHERE id=?').run(c.id, b.id); plan = ['refusal', 'refusal', 'text']; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } }));
+    assert.deepEqual(hits, ['main', 'backup', 'third']); assert.ok(!ev.some(e => e.error)); assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /from third/); assert.deepEqual(ev.filter(e => e.fallback).map(e => e.fallback), ['Backup', 'Third']); }
   fm.close();
 });
 
@@ -447,6 +450,13 @@ test('ultra fast: fast:true sends the request to the fast lane row and bills by 
   assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'no lane', model_id: fast.id, lane: 'lax' } })).status, 403, 'a model without that lane says so instead of answering on the normal lane');
   t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(only.id, u.id);
   const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, fast: true } });
-  fm.close();
   assert.equal(r.status, 403);
+  // จ่ายจาก Wallet ทั้งสองแถว (ไม่มีในแพลน): หน้าเว็บมีสวิตช์ให้ กดแล้วต้องใช้ได้ และตัด Wallet ตามราคาของช่องเร็ว
+  const w = await t.user({ balance: 50 }); const pays = async body => { await readSSE(await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { model_id: slow.id, ...body } })); return t.DB.raw.prepare('SELECT model_id, charge FROM usage WHERE user_id=? ORDER BY id DESC LIMIT 1').get(w.id); };
+  const paid = await pays({ text: 'fast please', lane: 'fast' }); assert.equal(paid.model_id, fast.id); assert.ok(paid.charge >= 0);
+  // หน้า Code ใช้ช่องเดียวกันได้
+  t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(both.id, u.id); const pid = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'p', empty: true } })).data.id;
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, lane: 'fast', project_id: pid } })); assert.equal(hits.filter(h => /^g-/.test(h)).at(-1), 'g-fast');
+  t.DB.raw.prepare('UPDATE models SET public=0 WHERE id=?').run(fast.id); assert.equal((await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { text: 'hidden', model_id: slow.id, lane: 'fast' } })).status, 403, 'a lane that is not public stays closed for Wallet users');
+  fm.close();
 });
