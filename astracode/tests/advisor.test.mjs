@@ -47,7 +47,7 @@ test('on: the model asks, the advice comes back to it, the step shows name and c
 });
 test('the number of questions is capped, and a repeated ask past the cap costs nothing', async () => {
   const w = await world((n, b, res) => { if (n <= 3) { call(res, 'ask_advisor', { question: 'Q' + n }, 'c' + n); return end(res, 'tool_calls'); } say(res, 'Done.'); end(res); }), r = await w.ask({ advisor: { max: 1 } });
-  assert.equal(r.info.max, 1); assert.equal(w.seen.adv.length, 1); assert.match(w.seen.main[2].messages.at(-1).content, /used up/); assert.deepEqual(r.steps.filter(s => s.k === 'adv').map(s => [s.st, s.full || 0]), [['ok', 0], ['bad', 1]]);
+  assert.equal(r.info.max, 1); assert.equal(w.seen.adv.length, 1); assert.match(w.seen.main[2].messages.at(-1).content, /used up/); assert.deepEqual(r.steps.filter(s => s.k === 'adv').map(s => [s.st, s.full || 0]), [['ok', 0], ['bad', 1], ['bad', 1]]);
   const v = await world(once), big = await v.ask({ advisor: { max: 99 } }); assert.equal(big.info.max, 5, 'never more than five');
 });
 test('/advisor with a task: asked before the work, and the advice is in the instructions of the first round', async () => {
