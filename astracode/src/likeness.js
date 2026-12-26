@@ -16,11 +16,11 @@ export function likeness({ compare, page }) {
   return {
     get rounds() { return n; },
     /** → { note, pics } ให้โมเดลแก้ต่อ · { back: ฉบับที่ดีที่สุด, score } · null = พอแล้ว */
-    async next({ msgs, how = 'the artifact tool' }) {
-      const own = selfMatched(msgs); if (own.fresh || n > FIXES || own.n >= FIXES) return null;
+    async next({ msgs, how = 'the artifact tool', last: end = false }) { // end = เวลาของคำตอบใกล้หมด: ไม่ให้แก้อีก แค่ดูว่าต้องกลับไปฉบับที่ดีกว่าไหม
+      const own = selfMatched(msgs); if (own.fresh || n > FIXES || own.n >= FIXES || end && !best) return null;
       const r = await compare(n === 0); if (!r?.ok || !(r.score >= 0)) return best && best.score > last + 1 ? { back: best.html, score: best.score } : null;
       const now = await page(), gain = r.score - (best?.score ?? -99), prev = best; if (!best || r.score > best.score) best = { score: r.score, html: now }; last = r.score; n++;
-      if (r.score >= NEAR || n > FIXES || (n > 2 && gain < 2)) return prev && prev.score > r.score + 1 ? { back: prev.html, score: prev.score } : null;
+      if (end || r.score >= NEAR || n > FIXES || (n > 2 && gain < 2)) return prev && prev.score > r.score + 1 ? { back: prev.html, score: prev.score } : null;
       return { score: r.score, pics: r.pics || [], note: noteFor(r, n, prev, how) };
     },
   };
