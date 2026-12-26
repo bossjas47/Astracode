@@ -8,7 +8,7 @@ export const makerKey = (name: string): string => { const raw = (name.trim().spl
 const NAMES: Record<string, string> = { auto: 'Auto', openai: 'OpenAI', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', x: 'xAI', meta: 'Meta', kimi: 'Kimi', zhipu: 'GLM' };
 export const makerName = (name: string): string => NAMES[makerKey(name)] ?? (name.trim().split(/\s+/)[0] || 'Kyber');
 /** ชื่อรุ่นโดยไม่ซ้ำชื่อค่าย (ตรงกับ short ของเว็บ) */
-export const shortName = (name: string): string => { const w = name.trim().split(/\s+/); return w.length > 1 && !/^(auto|อัตโนมัติ)$/i.test(w[0]!) && w.slice(1).join(' ').length > 1 ? w.slice(1).join(' ') : name; };
+export const shortName = (name: string): string => { const w = name.trim().split(/\s+/); return w.length > 1 && !/^(auto|อัตโนมัติ)$/i.test(w[0]!) && w.slice(1).join(' ').length > 1 && /\p{L}/u.test(w.slice(1).join(' ')) ? w.slice(1).join(' ') : name; };
 
 type Cell = { u: number; v: number; c: number; e: number; h: number };
 type Figure = { n: number; pet: boolean; cells: Cell[] };

@@ -70,9 +70,9 @@ test('makers: logos and names the same as the website', () => {
   const app = web('app.js'), svg = JSON.parse(/const VENDOR_SVG = (\{.*?\});/s.exec(app)![1]!) as Record<string, string>;
   assert.deepEqual(Object.keys(LOGO), Object.keys(svg), 'เว็บเพิ่มค่าย: รัน node tools/logos.mjs');
   for (const k in svg) { assert.equal(LOGO[k]![0], [...svg[k]!.matchAll(/ d="([^"]+)"/g)].map(m => m[1]).join('')); assert.ok(figure(k).cells.length > 60, k); }
-  const v1 = web('v1.js'), cut = (n: string) => { const m = new RegExp(`const ${n} = (.*?);\\n`).exec(v1); assert.ok(m, n); return m[1]!; }, box: Record<string, any> = {};
+  const v1 = web('v1.js'), cut = (n: string) => { const m = new RegExp(`const ${n} = (.*?);(?:[ \\t]*//[^\\n]*)?\\n`).exec(v1); assert.ok(m, n); return m[1]!; }, box: Record<string, any> = {};
   vm.runInNewContext(`${/const VENDOR_ALIAS = \{.*?\};/s.exec(app)![0]} const vendorOf = ${/const vendorOf = (.*?);\n/.exec(app)![1]}; const vendorKey = ${cut('vendorKey')}; const maker = ${cut('maker')}; const short = ${cut('short')}; out.k = vendorKey; out.m = maker; out.s = short;`, { out: box });
-  for (const n of ['Auto', 'อัตโนมัติ', 'ChatGPT 6 Luna', 'Claude Small', 'Gemini 4 Flash', 'GLM 5', 'Grok 5', 'ASHBORN 1 LAW', 'Nova 5', 'Nova 5 Mini', 'Solo']) { assert.equal(makerKey(n), box.k(n)); assert.equal(makerName(n), box.m(n)); assert.equal(shortName(n), box.s(n)); }
+  for (const n of ['Auto', 'อัตโนมัติ', 'ChatGPT 6 Luna', 'Claude Small', 'Gemini 4 Flash', 'GLM 5', 'Grok 5', 'Grok 4.7', 'ASHBORN 1 LAW', 'Nova 5', 'Nova 5 Mini', 'Solo']) { assert.equal(makerKey(n), box.k(n)); assert.equal(makerName(n), box.m(n)); assert.equal(shortName(n), box.s(n)); }
 });
 test('native light uses the same noise table as the website', () => {
   const kt = readFileSync(new URL('../modules/kyber-dots/android/src/main/java/dev/hypatir/kyber/dots/Blue.kt', import.meta.url), 'utf8'); assert.equal(/decode\("([^"]+)"/.exec(kt)![1], /atob\('([^']+)'\)/.exec(web('v1.js'))![1]);
