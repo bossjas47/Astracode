@@ -187,7 +187,7 @@ function k4Bar() {
 const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
 const laneKey = () => $('#cmodel, #nmodel') ? 'clane' : 'lane'; // หน้า Code จำแยกจากแชต: เปิดในแชตแล้วไปเขียนโค้ดต้องไม่เสียเพิ่มโดยไม่ได้กดเอง
 const laneOf = m => { const l = localStorage.getItem(laneKey()); return l && m?.[l + '_id'] ? l : ''; };
-const laneUse = (m, k) => { const th = window.LANG !== 'en'; return m.wallet ? th ? 'จ่ายตามราคาของช่องนี้' : 'billed at its own price' : !(m[k + '_x'] > 0) ? th ? 'ใช้ลิมิตมากกว่าปกติ' : 'uses more of your limit' : th ? `ใช้ลิมิตราว\u00a0${m[k + '_x']}\u00a0เท่าของปกติ` : `about\u00a0${m[k + '_x']}×\u00a0normal limit use`; }; // เท่าที่หักจริง (src/lanex.js) ไม่ใช่ multiplier
+const laneUse = (m, k) => { const th = window.LANG !== 'en'; return m.wallet ? th ? 'จ่ายตามราคาของช่องนี้' : 'billed at its own price' : !(m[k + '_x'] > 0) ? th ? 'ใช้ลิมิตมากกว่าปกติ' : 'uses more of your limit' : th ? `ใช้ลิมิตราว\u00a0${m[k + '_x']}\u00a0เท่า` : `~${m[k + '_x']}×\u00a0limit use`; }; // เท่าที่หักจริง (src/lanex.js) ไม่ใช่ multiplier
 const laneId = m => m?.[laneOf(m) + '_id'] || m?.id; // แถวที่ใช้จริง: งานคลาวด์และการประมาณค่าใช้คิดจากแถวนี้
 function laneSet(k, m) { // เปิด ปิด หรือสลับช่องของโมเดล m · ทีละช่อง
   const key = laneKey(), was = laneOf(m);
