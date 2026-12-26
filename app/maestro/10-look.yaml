@@ -10,7 +10,7 @@ name: 10-look
 - tapOn: { id: model-close }
 - tapOn: { id: menu }
 - tapOn: { id: nav-me }
-- scrollUntilVisible: { element: { id: theme-dark } }
+- scrollUntilVisible: { element: { id: theme-dark }, centerElement: true } # แท็บเล็ตมีแถบแอปของระบบทับขอบล่าง
 - tapOn: { id: theme-dark }
 - tapOn: { id: lang-th }
 - takeScreenshot: 10-you-dark
@@ -24,6 +24,6 @@ name: 10-look
 - takeScreenshot: 10-answer-dark
 - tapOn: { id: menu }
 - tapOn: { id: nav-me }
-- scrollUntilVisible: { element: { id: theme-system } }
+- scrollUntilVisible: { element: { id: theme-system }, centerElement: true }
 - tapOn: { id: theme-system }
 - tapOn: { id: lang-en }

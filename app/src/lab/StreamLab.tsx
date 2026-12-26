@@ -1,6 +1,7 @@
 // หน้าทดสอบเฟส 0: แชต 300 ข้อความ + คำตอบ 20,000 ตัวอักษรที่ไหลเข้ามา · ผ่านตัวอ่านสตรีมตัวจริงทุกขั้น ยกเว้นเครือข่าย
 // สั่งจากลิงก์ได้: dev.hypatir.kyber://lab?mode=split&cps=400&auto=1 · ผลออกทาง console เป็นบรรทัด KYBER_LAB {json}
-import { FlashList } from '@shopify/flash-list';
+import { Follow } from '@/core/follow';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -44,7 +45,7 @@ export function StreamLab() {
   const [mode, setMode] = useState<Mode>(q.mode === 'whole' ? 'whole' : 'split');
   const [live, setLive] = useState<Live | null>(null);
   const [status, setStatus] = useState('idle');
-  const stop = useRef<(() => void) | null>(null), pace = useRef<Pacer | null>(null), rate = useStreamRate(pace), calm = q.calm !== '0';
+  const stop = useRef<(() => void) | null>(null), pace = useRef<Pacer | null>(null), tail = useMemo(() => new Follow(), []), list = useRef<FlashListRef<Item>>(null), rate = useStreamRate(pace, tail), calm = q.calm !== '0';
   const cps = Math.max(20, Number(q.cps) || 400), count = Math.min(2000, Math.max(0, Number(q.n ?? 300)));
 
   const past = useMemo<Item[]>(() => history(count).flatMap((m): Item[] => m.role === 'user' ? [{ key: m.id, kind: 'user', text: m.text }]
@@ -64,7 +65,7 @@ export function StreamLab() {
       }
       if (Date.now() - t > 8) slowFlush++;
     };
-    const pacer = new Pacer(draw, 20), meter = frameMeter(), t0 = Date.now(); pace.current = calm ? pacer : null; rate.start();
+    const pacer = new Pacer(draw, 20), meter = frameMeter(), t0 = Date.now(); pace.current = calm ? pacer : null; rate.start(); tail.end(); list.current?.scrollToEnd({ animated: false }); // ตามท้ายแบบเดียวกับหน้าแชตจริง (ui/chat/Screen.tsx) ไม่งั้นวัดคนละอย่างกัน
     let i = 0;
     const timer = setInterval(() => {
       const target = (Date.now() - t0) / 1000 * cps;
@@ -106,7 +107,7 @@ export function StreamLab() {
         {button('Play', status === 'streaming', play)}
         <Text testID="lab-status" style={{ color: c.muted, fontSize: 13, flex: 1, textAlign: 'right' }}>{`${status} ${live?.chars ?? 0}`}</Text>
       </View>
-      <FlashList key={mode} data={data} renderItem={renderItem} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} contentContainerStyle={{ padding: 16, paddingBottom: inset.bottom + 24 }} />
+      <FlashList ref={list} key={mode} data={data} renderItem={renderItem} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={e => { const n = e.nativeEvent; tail.scroll(n.contentSize.height, n.layoutMeasurement.height, n.contentOffset.y); rate.scroll.onScroll(e); }} onScrollBeginDrag={() => { tail.drag(); rate.scroll.onScrollBeginDrag(); }} onContentSizeChange={(_, h) => { if (tail.grew(h) && status === 'streaming') list.current?.scrollToEnd({ animated: false }); }} contentContainerStyle={{ padding: 16, paddingBottom: inset.bottom + 24 }} />
     </View>
   );
 }

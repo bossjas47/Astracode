@@ -35,6 +35,17 @@ name: 15-model
 - takeScreenshot: 15-find
 - tapOn: { text: "DeepSeek Flash\\. .*" }
 - takeScreenshot: 15-picked
+# เลือกจากหน้าทุกโมเดลแล้วแผงเคยว่างเป็นบางครั้ง (ภาพที่ค่อย ๆ ปรากฏค้าง): ทำซ้ำขณะคีย์บอร์ดเปิดอยู่
+- repeat:
+    times: 6
+    commands:
+      - extendedWaitUntil: { visible: { id: models-all }, timeout: 10000 }
+      - tapOn: { id: models-all }
+      - extendedWaitUntil: { visible: { id: models-find }, timeout: 10000 }
+      - tapOn: { id: models-find }
+      - inputText: "deepseek"
+      - tapOn: { text: "DeepSeek Flash\\. .*" }
+      - extendedWaitUntil: { visible: { id: maker-auto }, timeout: 10000 }
 - tapOn: { id: maker-auto }
 - tapOn: { id: model-close }
 - extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }

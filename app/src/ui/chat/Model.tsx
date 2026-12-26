@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useKeyboardState } from 'react-native-keyboard-controller';
-import Animated, { cancelAnimation, Easing, FadeIn, interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { AUTO, autoModel, chatModels, drain, EFFORTS, effortsOf, laneOf, lanesOf, pickOrder, POWER, pricey, unlaned, type Lane, type Model } from '@/core/models';
 import { L, useLang } from '@/i18n';
+import { Appear } from '../Appear';
 import { Glass, IconButton, Nine, Press, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber, useKyber } from '../kyber';
@@ -58,9 +59,9 @@ function Panel({ close, closing }: { close: () => void; closing: boolean }) {
   const locked = () => { close(); toast(L('This model needs credit (from ฿1), then you pay for what you use.', 'โมเดลนี้ต้องเติมเครดิต (ขั้นต่ำ ฿1) แล้วจ่ายตามที่ใช้จริง')); openWeb('/plans?topup=1', L('Top up', 'เติมเงิน')); };
   return (
     <Pop close={close} closing={closing} at={{ top: inset.top + 6, left: (width - wide) / 2 }} width={wide}>
-      <Animated.View key={all ? 'all' : 'home'} entering={first.current ? undefined : FadeIn.duration(220)}>
+      <Appear key={all ? 'all' : 'home'} ms={220} on={!first.current}>
         {all ? <All list={list} height={Math.min(640, room)} back={() => setAll(false)} close={close} locked={locked} /> : <Home list={list} wide={wide} side={side} room={room} close={close} all={() => setAll(true)} locked={locked} />}
-      </Animated.View>
+      </Appear>
     </Pop>
   );
 }
@@ -112,7 +113,7 @@ const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' 
   const dialW = (side ? wide - hero : wide) - 28;
   const rest = (
     <View style={side ? { flex: 1, justifyContent: 'center', paddingTop: 44 } : null}>
-      <View style={{ minHeight: lines.id === m.id ? lines.h : 44, paddingHorizontal: 18 }}><Animated.View key={line} entering={still ? undefined : FadeIn.duration(200)} accessibilityLiveRegion="polite" onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setLines(o => { const had = o.id === m.id ? o.h : 44; return h > had ? { id: m.id, h } : o; }); }}><Txt kind="small" tone="body" testID="model-note" style={{ textAlign: side ? 'left' : 'center' }}>{line}</Txt></Animated.View></View>
+      <View style={{ minHeight: lines.id === m.id ? lines.h : 44, paddingHorizontal: 18 }}><Appear key={line} accessibilityLiveRegion="polite" onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setLines(o => { const had = o.id === m.id ? o.h : 44; return h > had ? { id: m.id, h } : o; }); }}><Txt kind="small" tone="body" testID="model-note" style={{ textAlign: side ? 'left' : 'center' }}>{line}</Txt></Appear></View>
       <View style={{ paddingHorizontal: 12 }}><Lanes m={m} on={on} onFlip={k => void lane(k)} width={(side ? wide - hero : wide) - 24} /></View>
       <View style={{ paddingHorizontal: 14, paddingTop: 6 }}>
         {levels.length > 1 ? <Dial levels={levels} value={effort} width={dialW} onPick={e => { kyber.think(e); say(L(EFFORTS[e].en, EFFORTS[e].th)); }} />

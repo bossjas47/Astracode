@@ -6,9 +6,9 @@ name: 16-advisor
 - extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
 # Auto อาจเลือกโมเดลเก่งซึ่งไม่ต้องถามที่ปรึกษา: เลือกรุ่นธรรมดาเอง
 - tapOn: { id: model }
-- extendedWaitUntil: { visible: { id: maker-gemini }, timeout: 15000 }
-- tapOn: { id: maker-gemini }
-- extendedWaitUntil: { visible: { id: lane-fast }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: maker-claude }, timeout: 15000 }
+- tapOn: { id: maker-claude }
+- extendedWaitUntil: { visible: { text: "Fast and cheap · everyday chat.*|Claude Small" }, timeout: 15000 }
 - tapOn: { id: model-close }
 - extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }
 - tapOn: { id: composer }
