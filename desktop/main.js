@@ -20,7 +20,7 @@ const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -451,7 +451,7 @@ async function runTask(o = {}, sender) {
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt, type = 'explore') => { // ผู้ช่วยตามหน้าที่ (แบบ Claude Code): explore ค้นเร็ว · plan ออกแบบแผน · general ค้นทั่วไป · บริบทแยกจากตัวหลัก
-        const sub = [{ role: 'system', content: agentSystem({ root: a.ws.root, os: process.platform, rules: '' }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt }];
+        const sub = [{ role: 'system', content: agentSystem({ root: a.ws.root, os: process.platform, rules: '', old: oldRules((type === 'plan' && a.strong) || a.subModel || a.helper || a.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt }];
         await runAgent({ base: SITE + '/v1', key: settings.key, model: (type === 'plan' && a.strong) || a.subModel || a.helper || a.model, agent: { id: 'helper-' + (a.helpers = (a.helpers || 0) + 1), name: title, role: 'helper' }, messages: sub, tools: AGENT_TOOLS.filter(t => SUB_TOOLS.has(t.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? a.ws.call(n, x) : 'Error: ผู้ช่วยใช้ได้แค่อ่าน/ค้น', onEvent: d => { if (d.type === 'tool') tell({ type: 'sub', title, name: d.name, args: d.args }); if (d.type === 'usage') tell(d); }, signal: a.ac?.signal, maxRounds: 25, depth: 1, spill: (t, i) => a.ws.spill(t, i) });
         return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
       } });
