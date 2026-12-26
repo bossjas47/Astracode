@@ -18,6 +18,10 @@ name: 09-ask-jobs
 - takeScreenshot: 09-jobs
 - tapOn: { id: allow }
 - extendedWaitUntil: { notVisible: { id: allow }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: remember }, timeout: 20000 }
+- takeScreenshot: 09-remember
+- tapOn: { id: remember }
+- extendedWaitUntil: { notVisible: { id: remember }, timeout: 20000 }
 - tapOn: { id: back }
 - tapOn: { id: menu }
 - tapOn: { text: "ราคาเสื้อยืดงานรุ่น", index: 0 }
@@ -31,5 +35,6 @@ name: 09-ask-jobs
 - scrollUntilVisible: { element: { id: memory } }
 - tapOn: { id: memory }
 - extendedWaitUntil: { visible: "ทำร้านเสื้อยืดสั่งทำ.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "ร้านส่งของทุกวันจันทร์.*", timeout: 20000 }
 - takeScreenshot: 09-memory
 - tapOn: { id: sheet-close }

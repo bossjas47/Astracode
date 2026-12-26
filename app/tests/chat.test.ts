@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, call, type Fetch } from '../src/core/api.ts';
 import { Conversation, type Choice, type Deps, type Snapshot } from '../src/core/chat.ts';
-import { Inbox, type Item } from '../src/core/inbox.ts';
+import { Inbox, reversible, type Item } from '../src/core/inbox.ts';
 import { sourcesOf } from '../src/core/marks.ts';
 import { autoModel, laneOf, lanesOf, type Me } from '../src/core/models.ts';
 import { rowsOf } from '../src/core/rows.ts';
@@ -175,6 +175,14 @@ test('อนุญาตเครื่องมือจากหน้าง�
   const inbox = new Inbox(async <T>(path: string) => { calls.push(path); if (calls.length > 1) throw new ApiError(409, 'http', 'ทำไปแล้ว'); return { status: 'done', server: 'Gmail', tool: 'send_email', result: 'sent' } as T; });
   const r = await inbox.answer(item(1), true); assert.equal(r.result, 'done'); assert.equal(r.tell, '[ผลจากเครื่องมือที่อนุญาต]\nGmail · send_email\nsent'); assert.deepEqual(await inbox.answer(item(2), true), { result: 'taken', text: 'ทำไปแล้ว' });
   const far = talk(l, { id }), sent = far.tell(r.tell!, pick()); void far.open(); assert.equal(await sent, true); await until('จบ', () => far.settled); assert.deepEqual(stored(id).map(m => m.role), ['user', 'assistant', 'user', 'assistant']); assert.deepEqual(s(far).messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant']); far.close();
+});
+
+test('Dex เสนอให้จำ: ลบได้ภายหลัง จึงไม่ใช่งานที่ย้อนไม่ได้ · ชื่อเหมือนอย่างเดียวไม่นับ · ความจำเต็ม การ์ดยังอยู่ให้ตัดสินใหม่', async () => {
+  const card: Item = { id: 'dex:7', kind: 'dex', from: 'Scout', app: 'Kyber', action: 'Remember', detail: 'ชอบคำตอบสั้น', remember: true, chat_id: null, url: '/dex?item=7', at: 0, expires: null, allow: { path: '/api/dex/item/7', body: { action: 'approve' } }, deny: { path: '/api/dex/item/7', body: { action: 'discard' } } };
+  assert.equal(reversible(card), true); assert.equal(reversible({ ...card, remember: undefined }), false);
+  let full = true; const sent: unknown[] = [], inbox = new Inbox(async <T>(path: string, o?: { body?: unknown }) => { if (path === '/api/app/inbox') return { items: [card] } as T; sent.push([path, o?.body]); if (full) throw new ApiError(409, 'http', 'ความจำเต็มแล้ว ลบเรื่องเก่าในหน้าความจำก่อน'); return { ok: true } as T; });
+  await inbox.refresh(); assert.equal((await inbox.answer(card, true)).result, 'full'); assert.equal(inbox.snapshot().count, 1);
+  full = false; assert.deepEqual(await inbox.answer(card, true), { result: 'done' }); await inbox.refresh(); assert.equal(inbox.snapshot().count, 0); assert.deepEqual(sent.at(-1), ['/api/dex/item/7', { action: 'approve' }]); inbox.close();
 });
 
 test('แชตถูกลบจากเครื่องอื่น: บอก ไม่ค้าง', async () => {

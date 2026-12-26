@@ -285,6 +285,18 @@ test('inbox: OpenDex approvals appear once, with plans that wait to start', asyn
   const no = r.items.find(x => x.kind === 'dex').deny; assert.equal((await t.json(no.path, { method: 'POST', ...as(token), body: no.body })).status, 200); assert.ok(!(await t.json('/api/app/inbox', as(token))).data.items.some(x => x.kind === 'dex'));
 });
 
+test('inbox: a fact a Dex suggests is marked as one, saved once when allowed, and a tool that only borrows the name is not', async () => {
+  const t = await makeEnv(), p = addPlan(t.DB, { price: 100 }), u = await t.user({ plan_id: p.id }), token = await login(t, u), now = Date.now(), raw = t.DB.raw, get = async () => (await t.json('/api/app/inbox', as(token))).data.items;
+  raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, now + DAY, u.id); raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  await t.json('/api/dex', { cookie: u.cookie }); await t.json('/api/connectors/approve/1', { cookie: u.cookie }); await t.json('/api/memories', { cookie: u.cookie });
+  const d = raw.prepare("INSERT INTO dexes (user_id,name,goal,created_at) VALUES (?,'Scout','g',?) RETURNING id").get(u.id, now).id, a = raw.prepare("INSERT INTO tool_approvals (user_id,server_id,server,tool,args_json,created_at) VALUES (?,1,'Kyber','Remember','{}',?) RETURNING id").get(u.id, now).id;
+  raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,approval_id,created_at) VALUES (?,?,'card','Not a fact','new',?,?)").run(d, u.id, a, now);
+  raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,body,key,status,created_at) VALUES (?,?,'card','Remember','Ships orders on Mondays','mem:0:work:ab12','new',?)").run(d, u.id, now);
+  const list = await get(), m = list.find(x => x.remember); assert.equal(list.length, 2); assert.equal(list.filter(x => x.remember).length, 1); assert.deepEqual([m.kind, m.from, m.detail, m.expires], ['dex', 'Scout', 'Ships orders on Mondays', null]);
+  assert.equal((await t.json(m.allow.path, { method: 'POST', ...as(token), body: m.allow.body })).status, 200); assert.equal((await t.json(m.allow.path, { method: 'POST', ...as(token), body: m.allow.body })).status, 409);
+  assert.ok(!(await get()).some(x => x.remember)); assert.ok(JSON.stringify((await t.json('/api/memories', { cookie: u.cookie })).data).includes('Ships orders on Mondays'));
+});
+
 // ---------- ผู้ใช้หนึ่งคนไม่เห็นของอีกคน ----------
 test('no new endpoint shows or changes anything of another user', async () => {
   const t = await makeEnv(), a = await t.user(), b = await t.user(), mark = 'ONLY-A-SEES-THIS', now = Date.now(), tb = await login(t, b, { v: '34'.repeat(32) });
