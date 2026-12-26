@@ -219,6 +219,7 @@ test('server page check: JavaScript errors are read back from the rendered page;
   try {
     const errs = await pageErrors({ CF_ACCOUNT_ID: 'a', CF_BR_TOKEN: 'b' }, files);
     assert.deepEqual(errs, ['ReferenceError: makeSea is not defined @ index.html:1']); assert.match(sentHtml, /__astra_errs/, 'the error hook is injected');
+    await pageErrors({ CF_ACCOUNT_ID: 'a', CF_BR_TOKEN: 'b' }, new Map([...files, ['menu.html', '<html><head></head><body>MENU</body></html>']]), 'menu.html'); assert.match(sentHtml, /MENU/, 'the page that was edited is the one that is opened');
   } finally { globalThis.fetch = real; }
 });
 
