@@ -4,13 +4,12 @@
 // แต่ตรวจกับไฟล์จริงก่อน (ข้อความเดิมต้องพบที่เดียว) ผิดก็บอกโมเดลให้แก้ในคำตอบเดียวกัน ไม่ต้องให้ผู้ใช้ส่งข้อความตามอีกรอบ
 import { applyEdits, codeWarning, findBlock, problemOf } from './edits.js';
 import { FILE_LIMIT, PATH_RE } from './projects.js';
-import { changeAll, codeMap, isTest, lineDiff, reread, testCommands, testsFor } from './codekit.js';
+import { MAP_TOOL, changeAll, codeMap, isTest, lineDiff, reread, testCommands, testsFor } from './codekit.js';
 
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
 
 // สองตัวนี้ใช้ข้อความเดียวกันทุกที่ (หน้า Code, แอปคอม, Kyber Cloud, /v1/mcp, OpenDex) · ตัวทำงานอยู่ใน codekit.js
-export const MAP_TOOL = fn('code_map', 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', { find: S('Name to look for'), path: S('File or folder (narrows find)') });
 export const CHANGE_TOOL = fn('change_all', 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', { action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: B('replace: from is a regular expression ($1 works in to)') }, ['action', 'from', 'to']);
 
 export const TEST_TOOL = fn('run_tests', 'Run only the tests that belong to the files you changed, found through the imports. They run after this reply; the next message has the result and, when known, which tests were failing before your change.', { files: { type: 'array', items: { type: 'string' }, description: 'Other files whose tests to run' } });

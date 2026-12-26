@@ -107,6 +107,7 @@ async function tryApi(ws, a, plan) {
     const send = async o => { const t = Date.now(); try { const r = await fetch(base + o.path, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: AbortSignal.timeout(20e3) }), x = await r.text(); return { status: r.status, type: r.headers.get('content-type') || '', text: x.slice(0, 200000), ms: Date.now() - t, cookies: r.headers.getSetCookie?.() || [] }; } catch (e) { return { err: e.name === 'TimeoutError' ? 'no answer after 20 seconds' : 'no answer: ' + (e.cause?.code || e.message) }; } };
     const r = await api.runReqs(plan.list, send, { probe: a.probe !== false, until: t0 + 170e3 }), bad = r.out.filter(x => x.bad?.length).length, good = r.out.filter(x => !x.skip && !x.bad.length).map(x => plan.list[r.out.indexOf(x)]); let kept = '';
     if (a.save && good.length) { const p = api.testPath(a.save), w = await ws.call('write_file', { path: p, content: api.apiTest(good, { start: plan.start || '', port: +new URL(base).port || port }) }); kept = /^Error/.test(typeof w === 'string' ? w : '') ? `\n\nThe test was not saved: ${w}` : `\n\nSaved ${good.length} request${good.length > 1 ? 's' : ''} as a test: ${p}. Run it with: node --test ${p}`; }
+    if (srv && (bad || r.odd.length)) await new Promise(ok => setTimeout(ok, 200)); // บันทึกของเซิร์ฟเวอร์อาจมาช้ากว่าคำตอบ
     return api.apiText(r, { how: srv ? `started with ${srv.line}, stopped again` : base, logs: srv && (bad || r.odd.length) ? srv.log.t.slice(-2500) : '' }) + kept;
   } finally { await srv?.stop(); }
 }

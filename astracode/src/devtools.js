@@ -4,8 +4,7 @@
 // ctx = { env, who: ตัวนับลิมิต เช่น 'u12' หรือ 'k34', uid, paid, sees: โมเดลอ่านรูปได้, files: Map path → ข้อความ (โปรเจกต์หรือไฟล์ที่ AI ทำ) หรือ null, pictures: [dataURL] รูปที่ผู้ใช้แนบ เก่าไปใหม่,
 //         before: ไฟล์ก่อนแก้ (compare_pages), store: { get, put } เก็บฉบับก่อนแก้ข้ามการเรียก, pid: โปรเจกต์ที่เปิดอยู่ }
 import { checkSources } from './citecheck.js';
-import { codeMap } from './codekit.js';
-import { MAP_TOOL } from './codetools.js';
+import { MAP_TOOL, codeMap } from './codekit.js';
 import { findFix } from './findfix.js';
 import { matchPicture } from './matchpic.js';
 import { comparePages, pageSpeed } from './pagecheck.js';

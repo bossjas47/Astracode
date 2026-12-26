@@ -272,4 +272,6 @@ function failuresOf(raw) {
 }
 /** เทียบกับผลก่อนแก้: เหลือเฉพาะที่เพิ่งพัง */
 function newFailures(before, after) { const was = new Set(before.map(x => x.name)); const now = new Set(after.map(x => x.name)); return { fresh: after.filter(x => !was.has(x.name)), old: after.filter(x => was.has(x.name)), fixed: before.filter(x => !now.has(x.name)).map(x => x.name) }; }
-module.exports = { kindOf, wordRe, codeOnly, readCode, readAll, resolveImport, importers, usesOf, codeMap, changeAll, lineDiff, reread, isTest, testsFor, testCommands, failuresOf, newFailures };
+/** นิยามเครื่องมือ code_map: แชต หน้า Code และแอปคอมใช้ข้อความเดียวกัน */
+const MAP_TOOL = { type: 'function', function: { name: 'code_map', description: 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', parameters: { type: 'object', properties: { find: { type: 'string', description: 'Name to look for' }, path: { type: 'string', description: 'File or folder (narrows find)' } }, required: [] } } };
+module.exports = { kindOf, wordRe, codeOnly, readCode, readAll, resolveImport, importers, usesOf, codeMap, changeAll, lineDiff, reread, isTest, testsFor, testCommands, failuresOf, newFailures, MAP_TOOL };

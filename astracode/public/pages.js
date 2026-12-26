@@ -504,7 +504,7 @@ PAGES.sites = async () => {
   });
   app.querySelectorAll('[data-app]').forEach(b => b.onclick = () => siteAppSheet(find(b.dataset.app)));
   app.querySelectorAll('[data-errs]').forEach(b => b.onclick = () => siteErrSheet(find(b.dataset.errs)));
-  { const e = curl().searchParams.get('e'), x = e && find(e); if (x) { history.replaceState(null, '', '/sites'); siteErrSheet(x); } } // จากการแจ้งเตือน
+  { const e = qs().get('e'), x = e && find(e); if (x) { history.replaceState(null, '', '/sites'); siteErrSheet(x); } } // จากการแจ้งเตือน
   const apiSite = location.hash.match(/^#apis-(\d+)$/);
   if (apiSite && find(apiSite[1])) siteAppSheet(find(apiSite[1]), true);
   app.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => {
