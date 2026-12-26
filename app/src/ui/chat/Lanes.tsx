@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { lanesOf, type Lane, type Model } from '@/core/models';
-import { L } from '@/i18n';
+import { lanesOf, laneUse, type Lane, type Model } from '@/core/models';
+import { L, lang } from '@/i18n';
 import { Press, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { DashArt } from '../live/dash';
@@ -10,12 +10,12 @@ import { Live, useStill } from '../live/Live';
 import { useTheme } from '../theme';
 
 const SPRING = { mass: 0.7, damping: 15, stiffness: 190 }, H = 60;
-/** สวิตช์ใต้คำอธิบายรุ่น: Ultra fast / Fewer refusals (lanes() ใน astracode/public/v1.js) · บอกตัวคูณก่อนกดเสมอ */
+/** สวิตช์ใต้คำอธิบายรุ่น: Ultra fast / Fewer refusals (lanes() ใน astracode/public/v1.js) · บอกก่อนกดเสมอว่าใช้ลิมิตกี่เท่า */
 export function Lanes({ m, on, onFlip, width }: { m: Model; on: Lane | undefined; onFlip: (k: Lane) => void; width: number }) {
   const have = lanesOf(m), two = have.length > 1, one = two ? (width - 8) / 2 : width;
   if (!have.length) return null;
-  const x = (k: Lane) => `${m.multiplier}×\u00a0→\u00a0${m[`${k}_mult`]}×`, what = { fast: L('Faster answers', 'ตอบเร็วขึ้น'), lax: L('Declines less often', 'ปฏิเสธน้อยลง') };
-  return <View style={{ flexDirection: 'row', gap: 8, paddingTop: 12 }}>{have.map(([k, name]) => <One key={k} k={k} name={name} on={on === k} two={two} width={one} label={`${name}. ${what[k]}. ${x(k)}`} sub={two ? x(k) : `${what[k]} · ${m.wallet ? L('billed at its own price', 'จ่ายตามราคาของช่องนี้') : `${L('limit use', 'ใช้ลิมิต')} ${x(k)}`}`} onPress={() => onFlip(k)} />)}</View>;
+  const x = (k: Lane) => laneUse(m, k, lang() === 'th'), what = { fast: L('Faster', 'ตอบเร็วขึ้น'), lax: L('Declines less often', 'ปฏิเสธน้อยลง') };
+  return <View style={{ flexDirection: 'row', gap: 8, paddingTop: 12 }}>{have.map(([k, name]) => <One key={k} k={k} name={name} on={on === k} two={two} width={one} label={`${name}. ${what[k]}. ${x(k)}`} sub={two ? x(k) : `${what[k]} · ${x(k)}`} onPress={() => onFlip(k)} />)}</View>;
 }
 const One = memo(function One({ k, name, sub, label, on, two, width, onPress }: { k: Lane; name: string; sub: string; label: string; on: boolean; two: boolean; width: number; onPress: () => void }) {
   const { c } = useTheme(), still = useStill(), [h, setH] = useState(H), dash = useMemo(() => new DashArt(width, h, c.accent), [width, h, c]), at = useSharedValue(on ? 1 : 0), knob = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * 20 }] })), side = two ? 34 : 40;

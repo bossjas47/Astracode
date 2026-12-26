@@ -2,7 +2,7 @@
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
 export type Model = {
   id: number; name: string; provider: string; effort: string; effort_levels: string | null; vision?: number; audio?: number; note?: string; cats?: string | null; multiplier?: number; ctx_k?: number | null;
-  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null;
+  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null; /** ช่องนี้ใช้ลิมิตจริงกี่เท่าของช่องปกติ (คิดจากการใช้จริง ไม่ใช่ multiplier) ไม่มี = ยังไม่รู้ */ fast_x?: number | null; lax_x?: number | null;
 };
 export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
 export type Me = {
@@ -69,6 +69,11 @@ export type Lane = 'fast' | 'lax';
 export const LANES: readonly [Lane, string][] = [['fast', 'Ultra fast'], ['lax', 'Fewer refusals']];
 export const lanesOf = (m: Model): [Lane, string][] => LANES.filter(([k]) => !!m[`${k}_id`]) as [Lane, string][];
 export const laneOf = (m: Model, saved: Lane | undefined): Lane | undefined => saved && m[`${saved}_id`] ? saved : undefined;
+/** ช่องนี้ใช้ลิมิตเท่าไร ตามที่หักจริง (laneUse ใน astracode/public/chat.js) */
+export function laneUse(m: Model, k: Lane, th: boolean): string {
+  const x = m[`${k}_x`]; if (m.wallet) return th ? 'จ่ายตามราคาของช่องนี้' : 'billed at its own price';
+  return !(x && x > 0) ? th ? 'ใช้ลิมิตมากกว่าปกติ' : 'uses more of your limit' : th ? `ใช้ลิมิตราว\u00a0${x}\u00a0เท่า` : `~${x}×\u00a0limit use`;
+}
 /** แถวที่เปิดได้จากสวิตช์ของอีกรุ่น ไม่ขึ้นซ้ำเป็นอีกรุ่น (ยกเว้นตัวที่เลือกอยู่) */
 export const unlaned = (ms: Model[], now: ModelId): Model[] => { const at = new Set(ms.flatMap(m => [m.fast_id, m.lax_id].filter(x => x && x !== m.id))); return ms.filter(m => m.id === now || !at.has(m.id)); };
 const tagged = (m: Model, tag: string): boolean => (m.cats ?? '').split(',').some(x => x.trim().toLowerCase() === tag);

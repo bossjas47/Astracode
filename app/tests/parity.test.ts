@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import * as marks from '../src/core/marks.ts';
 import { adviserOf, advisorCommand, advisorSkip, canAdvise, maxOf, money } from '../src/core/advisor.ts';
 import { compactCommand, parseSize, short } from '../src/core/compact.ts';
-import { EFFORTS, effortFor, effortsOf, unlaned, type Effort, type Model } from '../src/core/models.ts';
+import { EFFORTS, effortFor, effortsOf, laneUse, unlaned, type Effort, type Model } from '../src/core/models.ts';
 import { FIELDS, KINDS, allRows, info, now, partsOf, span, summary, word, type Step, type Working } from '../src/core/steps.ts';
 import { codeOf } from '../src/core/errors.ts';
 import { applyEvent, newAnswer, type StreamEvent } from '../src/core/stream.ts';
@@ -91,6 +91,7 @@ test('ที่ปรึกษาและจุดย่อแชต: เลื
 test('สวิตช์ช่องพิเศษ: แถวที่เปิดได้จากสวิตช์ไม่ขึ้นซ้ำเป็นอีกรุ่น ยกเว้นตัวที่เลือกอยู่', () => {
   const M = (id: number, o: object = {}): Model => ({ id, name: 'M' + id, provider: 'openai', effort: 'openai', effort_levels: null, ...o }), l = [M(1, { fast_id: 2, lax_id: 3 }), M(2), M(3), M(4, { fast_id: 4 })];
   assert.deepEqual(unlaned(l, 'auto').map(m => m.id), [1, 4]); assert.deepEqual(unlaned(l, 2).map(m => m.id), [1, 2, 4]);
+  const x = M(9, { fast_id: 2, fast_x: 5.3 }); assert.deepEqual([laneUse(x, 'fast', true), laneUse(x, 'fast', false), laneUse(x, 'lax', false), laneUse({ ...x, wallet: true }, 'fast', false)], ['ใช้ลิมิตราว\u00a05.3\u00a0เท่า', '~5.3×\u00a0limit use', 'uses more of your limit', 'billed at its own price']);
 });
 test('สตรีมที่มีขั้นตอน: ข้อความและความคิดตรงกับเว็บทุกตัว', () => {
   const ev: StreamEvent[] = [{ step: { id: 1, k: 'search', q: 'x', g: 0, st: 'run', at: 0 } }, { mcp: { server: 'เว็บ', tool: 'ค้นเว็บ x', ok: true } }, { step: { id: 1, k: 'search', q: 'x', g: 0, st: 'ok', at: 0, ms: 5 } }, { t: 'ก่อน' }, { t: '\u2063\u2063' }, { step: { id: 2, k: 'think', g: 1, st: 'run', at: 9 } }, { th: 'คิด' }, { th: 'ต่อ' }, { step: { id: 2, k: 'think', q: 'คิดต่อ', g: 1, st: 'ok', at: 9, ms: 3 } }, { t: 'วน วน วน' }, { cut: 7 }, { t: 'จบ' }, { done: true, mid: 5 }];
