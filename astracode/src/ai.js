@@ -1106,8 +1106,8 @@ export async function chat(req, env, u, ctx) {
   const laneCol = LANES[b.lane] || (b.fast ? LANES.fast : null), laneId = laneCol && mRow?.[laneCol]; // ช่องพิเศษ: Ultra fast / ปฏิเสธน้อยลง · ทีละช่อง (แถวหนึ่ง = ช่องหนึ่ง)
   if (laneCol && mRow && !laneId) return err('โมเดลนี้ไม่มีช่องที่เลือก', 403);
   if (laneId && laneId !== mRow.id) { // สลับไปแถวของช่องนั้น คิดลิมิตตามตัวคูณของแถวนั้น · ช่องปิดหรือไม่อยู่ในแพลน = บอกตรง ๆ ไม่แอบหัก Wallet
-    const f = await modelQ(laneId);
-    if (!f || !(await env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, f.id).first())) return err('ช่องนี้ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403);
+    const f = await modelQ(laneId), has = id => env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, id).first();
+    if (!f || !(await has(f.id)) && !(f.public && u.balance >= WALLET_MIN && !(await has(mRow.id)))) return err('ช่องนี้ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403); // โมเดลเดิมจ่ายจาก Wallet อยู่แล้ว (นอกแพลนทั้งคู่) = ช่องนี้ก็จ่ายจาก Wallet ได้
     mRow = f; b.model_id = f.id;
   }
   if (mRow && plan?._subs?.length) plan = await pickBucket(env, u, plan, mRow.id, b.sub_id); // หลายแพลน: หักจากใบที่ผู้ใช้เลือก/ใบหลัก/ใบที่ว่าง

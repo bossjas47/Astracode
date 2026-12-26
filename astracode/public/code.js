@@ -1159,6 +1159,7 @@ function codeEnvDraw(pickSel, badgeSel, set, inProject) {
   }, '', codeCloudOk);
 }
 const codeEnvRedraw = () => codeEnvDraw('#cpick', '#cenvw', on => { IDE.cloud = on; localStorage.setItem('ccloud', on ? '1' : '0'); cUI(); }, true);
+const cloudModel = () => laneId(me.models.find(m => m.id === +$('#cmodel')?.value)) || 0; // งานคลาวด์รับเฉพาะ id: เปิด Ultra fast ไว้ก็ส่ง id ของช่องนั้น
 function cUI() {
   codeEnvRedraw();
   const m = me.models.find(x => x.id === +$('#cmodel').value) || me.models[0];
@@ -1288,7 +1289,7 @@ async function cloudSend(job, own) {
   const t = $('#ct'), text = job ? job.prompt : own || t.value.trim(); if (!text) return;
   const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
-    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: +$('#cmodel')?.value || 0, effort: $('#ceffort')?.value || null } }); if (!own) t.value = ''; }
+    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) t.value = ''; }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
   IDE.msgs.push({ role: 'user', content: text }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
@@ -1325,7 +1326,7 @@ function cloudSheet() {
       + (jobs.length ? jobs.map(j => optHTML(j.id, `${CL_LABEL[j.status] || j.status} · ${esc(j.prompt.slice(0, 60))}`, esc(j.model || '') + (j.error ? ' · ' + esc(j.error.slice(0, 80)) : ''))).join('') : '<p class="muted">ยังไม่มีงาน</p>');
     box.querySelector('#clf')?.addEventListener('submit', async e => {
       e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
-      try { await saveNow(); const r = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: e.target.prompt.value, model_id: +$('#cmodel')?.value || 0 } }); view = r.id; was = 'running'; draw(d); } catch (x) { toast(x.message, 'bad'); b.disabled = false; }
+      try { await saveNow(); const r = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: e.target.prompt.value, model_id: cloudModel() } }); view = r.id; was = 'running'; draw(d); } catch (x) { toast(x.message, 'bad'); b.disabled = false; }
     });
     box.querySelectorAll('.opt[data-v]').forEach(o => o.onclick = () => { view = +o.dataset.v; was = ''; draw(d); });
   };
@@ -1986,7 +1987,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
-    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
+    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, lane: laneOf(m) || undefined, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
     if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy, live: !!d.live }); }
     started = true;
