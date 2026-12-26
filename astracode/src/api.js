@@ -2,6 +2,7 @@ import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClau
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { takeUp } from './upfiles.js';
 import { squeezeRaw, squeezeTools } from './logs.js';
 import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
@@ -127,6 +128,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (path === '/v1/dex/openapi.json' && req.method === 'GET') { const { DEX_OPENAPI } = await import('./dexspec.js'); return out(DEX_OPENAPI, 200, { 'cache-control': 'public, max-age=300' }); } // สเปก OpenDex Public API: ไม่ต้องใช้ key
+  if (path.startsWith('/v1/up/')) return takeUp(req, env, path.slice(7)); // ไฟล์ที่ Claude Code, Codex ฯลฯ ส่งให้เครื่องมือใน MCP: ลิงก์มีลายเซ็น ไม่ใช้ key (upfiles.js)
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);

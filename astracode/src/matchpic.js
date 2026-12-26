@@ -101,7 +101,7 @@ async function overlay(x, O) {
   await S.quiet(pg.evaluate(async h => { for (let y = 0; y < Math.min(h, document.documentElement.scrollHeight); y += innerHeight * .8) { scrollTo(0, y); await new Promise(r => setTimeout(r, 90)); } scrollTo(0, 0); await document.fonts.ready; }, H0), 6000); await nap(300); // เลื่อนผ่านหนึ่งรอบ ให้ของที่โผล่ตอนเลื่อนขึ้นมาครบ
   const p = await pg.evaluate(O_PARTS, O.part || ''); if (!p) return { dead: `nothing on the page matches ${O.part}` };
   const W = O.part ? Math.round(p.w) : W0, H = Math.min(6000, Math.round(ph * W / pw)), one = O.part ? pg.locator(O.part).first() : null, shot = await (one ? one.screenshot({ type: 'png', animations: 'disabled', timeout: 12000 }) : pg.screenshot({ type: 'png', fullPage: p.h > S.h0 || true, animations: 'disabled', timeout: 15000, clip: { x: 0, y: 0, width: W, height: Math.min(H, Math.max(p.h, 1)) } })).then(b64);
-  const shotH = O.part ? Math.round(p.h) : Math.min(H, p.h); await x.page.goto('about:blank').catch(() => {}); const r = await x.page.evaluate(O_COMPARE, { pic: O.pic, shot: 'data:image/png;base64,' + shot, W, H, shotW: W, shotH, els: p.els });
+  const shotH = O.part ? Math.round(p.h) : Math.min(H, p.h); await x.page.goto('about:blank').catch(() => {}); await x.page.evaluate('globalThis.__name = f => f'); const r = await x.page.evaluate(O_COMPARE, { pic: O.pic, shot: 'data:image/png;base64,' + shot, W, H, shotW: W, shotH, els: p.els });
   await ctx.close().catch(() => {}); return { ...r, W, H, pw, ph, tall: p.h, wide: p.wide, phone, errs: S.log.errs.map(e => e.s) };
 }
 const code = O => remote(overlay, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_PARTS', () => `(${parts.toString()})`).replace('O_COMPARE', () => `(${compare.toString()})`);
