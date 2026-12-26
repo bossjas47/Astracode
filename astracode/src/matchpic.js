@@ -1,9 +1,10 @@
 // เครื่องมือ match_picture: เอาหน้าเว็บที่ AI ทำมาทาบกับรูปที่ผู้ใช้อยากได้ แล้วบอกว่าต่างตรงไหน ชิ้นไหนเลื่อนไปกี่พิกเซล สีอะไรผิด
 // ทุกอย่างคำนวณในเบราว์เซอร์บนเซิร์ฟเวอร์ (ไม่เรียกโมเดล): ถ่ายหน้าเว็บที่ความกว้างเดียวกับรูป → เทียบเป็นช่องเล็ก ๆ → หาว่าชิ้นไหนของหน้าอยู่ตรงไหนในรูป
-/* global document, Image, getComputedStyle, scrollX, scrollY, scrollTo, innerWidth, innerHeight, Buffer, O_OPEN, O_PARTS, O_COMPARE */ // ของฝั่งเบราว์เซอร์
+/* global document, Image, getComputedStyle, scrollX, scrollY, scrollTo, innerWidth, innerHeight, Buffer, O_OPEN, O_PARTS, O_COMPARE, O_SURVEY, O_FIT */ // ของฝั่งเบราว์เซอร์
 import { limited } from './core.js';
 import { CAP_SEE, PHONE_UA, blockedSite, browserMs, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
+import { SHEET, fitWidth, measurePicture, measured, survey } from './picmap.js';
 import { HOME, openPage, remote, serveSet } from './usepage.js';
 
 export const MATCH_HOUR = 40, MATCH_FREE = 6;
@@ -108,23 +109,21 @@ async function compare(o) {
   const s = Math.min(1, 760 / W, 1500 / H), gw = Math.round(W * s), gh = Math.round(H * s), c = document.createElement('canvas'), pad = 26; c.width = gw * 2 + 12; c.height = gh + pad; const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height); g.font = '600 15px sans-serif'; g.fillStyle = '#fff'; g.fillText('PICTURE', 8, 18); g.fillText('YOUR PAGE', gw + 20, 18); g.imageSmoothingQuality = 'high'; g.drawImage(A.c, 0, pad, gw, gh); g.drawImage(B.c, gw + 12, pad, gw, gh);
   top.forEach((t, i) => { for (const [ox, q] of [[0, t.box], [gw + 12, t.own || t.box]]) { if (!q) continue; const [x, y, w, h] = q; g.strokeStyle = '#ff2d55'; g.lineWidth = 2; g.strokeRect(ox + x * s, pad + y * s, Math.max(6, w * s), Math.max(6, h * s)); g.fillStyle = '#ff2d55'; const lx = Math.min(ox + gw - 22, Math.max(ox, ox + x * s)), ly = Math.max(pad, pad + y * s - 16); g.fillRect(lx, ly, 22, 16); g.fillStyle = '#fff'; g.font = '700 12px sans-serif'; g.fillText(String(i + 1), lx + (i > 8 ? 4 : 7), ly + 12); } });
   // รูปต้นแบบซีกซ้ายและขวาขยายใหญ่ ไม่มีกรอบทับ: โมเดลที่ตาไม่ดีอ่านตัวหนังสือเล็กในรูปเต็มผิด
-  const near = []; if (o.near) { const nw = P.naturalWidth, nh = Math.min(P.naturalHeight, Math.round(nw * H / W)), cols = nw / nh > .8 ? 2 : 1, tall = cols === 1 ? Math.min(nh, nw * 1.6) : nh; for (let i = 0; i < 2; i++) { const sw = cols === 2 ? nw * .515 : nw, sx = cols === 2 ? i * (nw - sw) : 0, sy = cols === 2 ? 0 : i * tall; if (nh - sy < 40) break; const sh = Math.min(tall, nh - sy), z = Math.min(2, 1500 / sw, 2000 / sh), q = document.createElement('canvas'); q.width = Math.round(sw * z); q.height = Math.round(sh * z); const y = q.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(P, sx, sy, sw, sh, 0, 0, q.width, q.height); near.push(q.toDataURL('image/jpeg', .85).split(',')[1]); } }
-  return { frame, near, score, items: top.map(t => ({ kind: t.kind, s: t.s })), more: Math.max(0, items.length - top.length), side: c.toDataURL('image/jpeg', .8).split(',')[1], els: main.length, hit: ok.filter(f => f.v >= .62).length };
+  return { frame, score, items: top.map(t => ({ kind: t.kind, s: t.s })), more: Math.max(0, items.length - top.length), side: c.toDataURL('image/jpeg', .8).split(',')[1], els: main.length, hit: ok.filter(f => f.v >= .62).length };
 }
 async function overlay(x, O) {
   const b64 = b => { if (typeof Buffer !== 'undefined') return Buffer.from(b).toString('base64'); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
   const size = await x.page.evaluate(src => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.onerror = () => r(null); i.src = src; }), O.pic).catch(() => null); if (!size || size[0] < 40 || size[1] < 40) return { dead: 'the picture cannot be read' };
-  // รูปจับจอจากมือถือหรือจอ retina ละเอียดกว่าขนาดหน้าจริง 2 ถึง 3 เท่า
-  const [pw, ph] = size, tall = ph / pw, fit = O.part ? 0 : O.width || (tall > 1.6 && tall < 2.6 && pw >= 640 && pw <= 1500 ? Math.round(pw / (pw >= 1080 ? 3 : 2)) : pw > 2100 ? Math.round(pw / 2) : pw < 300 ? 390 : pw), phone = !!fit && fit < 600, W0 = fit || 1280, H0 = Math.round(ph * W0 / pw);
+  const [pw, ph] = size, tall = ph / pw, fit = O.part ? 0 : O.width || O_FIT(pw, ph), phone = !!fit && fit < 600, W0 = fit || 1280, H0 = Math.round(ph * W0 / pw);
   const S = await O_OPEN(x, { ...O, view: { width: W0, height: phone ? Math.min(H0, 932) : tall > 1.1 ? 900 : Math.min(H0, 1200) }, phone, still: true }); if (S.err && !/^HTTP/.test(S.err)) return { dead: S.err };
   const { pg, ctx } = S, nap = ms => new Promise(r => setTimeout(r, ms));
   await S.quiet(pg.evaluate(async h => { for (let y = 0; y < Math.min(h, document.documentElement.scrollHeight); y += innerHeight * .8) { scrollTo(0, y); await new Promise(r => setTimeout(r, 90)); } scrollTo(0, 0); await document.fonts.ready; }, H0), 6000); await nap(300); // เลื่อนผ่านหนึ่งรอบ ให้ของที่โผล่ตอนเลื่อนขึ้นมาครบ
   const p = await pg.evaluate(O_PARTS, O.part || ''); if (!p) return { dead: `nothing on the page matches ${O.part}` };
   const W = O.part ? Math.round(p.w) : W0, H = Math.min(6000, Math.round(ph * W / pw)), one = O.part ? pg.locator(O.part).first() : null, shot = await (one ? one.screenshot({ type: 'png', animations: 'disabled', timeout: 12000 }) : pg.screenshot({ type: 'png', fullPage: p.h > S.h0 || true, animations: 'disabled', timeout: 15000, clip: { x: 0, y: 0, width: W, height: Math.min(H, Math.max(p.h, 1)) } })).then(b64);
-  const shotH = O.part ? Math.round(p.h) : Math.min(H, p.h); await x.page.goto('about:blank').catch(() => {}); await x.page.evaluate('globalThis.__name = f => f'); const r = await x.page.evaluate(O_COMPARE, { pic: O.pic, shot: 'data:image/png;base64,' + shot, W, H, shotW: W, shotH, els: p.els, near: O.near });
-  await ctx.close().catch(() => {}); return { ...r, W, H, pw, ph, tall: p.h, wide: p.wide, phone, errs: S.log.errs.map(e => e.s) };
+  const shotH = O.part ? Math.round(p.h) : Math.min(H, p.h); await x.page.goto('about:blank').catch(() => {}); await x.page.evaluate('globalThis.__name = f => f'); const r = await x.page.evaluate(O_COMPARE, { pic: O.pic, shot: 'data:image/png;base64,' + shot, W, H, shotW: W, shotH, els: p.els }), map = O.near ? await x.page.evaluate(O_SURVEY, { pic: O.pic, W, sheets: 2 }).catch(() => null) : null;
+  await ctx.close().catch(() => {}); return { ...r, map, W, H, pw, ph, tall: p.h, wide: p.wide, phone, errs: S.log.errs.map(e => e.s) };
 }
-const code = O => remote(overlay, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_PARTS', () => `(${parts.toString()})`).replace('O_COMPARE', () => `(${compare.toString()})`);
+const code = O => remote(overlay, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_PARTS', () => `(${parts.toString()})`).replace('O_COMPARE', () => `(${compare.toString()})`).replace('O_SURVEY', () => `(${survey.toString()})`).replaceAll('O_FIT', () => `(${fitWidth.toString()})`);
 
 /** รูปที่จะเทียบ → data URL · จากที่แนบมา หรือจากลิงก์ */
 async function picture(a, ctx) {
@@ -139,19 +138,25 @@ export async function matchPicture(a, ctx) {
   const { env, who, paid, sees } = ctx, no = result => ({ ok: false, result, label: 'compare with the picture', q: String(a.url || a.part || '').slice(0, 80) });
   if (!env.BROWSER) return no('Error: the browser is not available now.');
   const p = await picture(a, ctx); if (p.why) return no(p.why); if (p.pic.length > 11e6) return no('Error: the picture is too large. Ask for one under 8 MB.');
+  if (a.measure === true) { // วัดรูปอย่างเดียว ก่อนเริ่มสร้างหน้า
+    const M = await measurePicture({ env, who, paid, pic: p.pic, limit: [MATCH_HOUR, MATCH_FREE] }).catch(() => null); if (!M) return { ...no('Error: this picture could not be measured now. Build from what you see in it.'), kind: 'rule' };
+    return { ok: true, result: M.text, label: 'measured the picture', q: '', n: M.n, kind: 'rule', step: { of: M.of }, pics: M.pics };
+  }
   const o = { home: HOME, pic: p.pic, near: !!ctx.near && !!sees, part: String(a.part || '').slice(0, 200), width: Math.min(1920, Math.max(0, Math.round(+a.width) || 0)), ua: PHONE_UA }; let name = '';
   if (/^https?:\/\//i.test(String(a.url || '')) || (a.url && !ctx.files?.size)) { const u = safeUrl(/^https?:\/\//i.test(a.url) ? a.url : 'https://' + a.url); if (!u) return no('Error: this is not a public web address. A page that runs only on this computer needs a tunnel first, for example: cloudflared tunnel --url http://localhost:3000'); if (await blockedSite(u.hostname)) return no('Error: this site is on the filter for adult content or malware, so the browser does not open it.'); o.url = u.href; name = u.host + u.pathname.replace(/\/$/, ''); }
   else { const s = serveSet(ctx.files, a.url); if (s.why) return no(s.why); Object.assign(o, { files: s.files, start: s.start }); name = s.start; }
   if (who && await limited(env, 'match:' + who, paid ? MATCH_HOUR : MATCH_FREE, 3600e3)) return no(`Error: limit reached (${paid ? MATCH_HOUR : MATCH_FREE} comparisons an hour). Go on with what you have.`);
   if (await browserMs(env) > CAP_SEE) return no('Error: the browser has used its time for this month.');
   const r = await runBrowser(env, code(o), { timeout: 60e3 }), d = r.result; if (!d || d.dead) return no(`Error: the comparison did not work: ${String(d?.dead || r.error || 'no answer').slice(0, 200)}`);
+  const map = d.map && !d.map.dead && d.map.boxes.length + d.map.texts.length > 3 ? d.map : null;
   const text = [`Likeness: ${d.score} of 100. The picture is ${d.pw}x${d.ph}, compared at ${d.W}x${d.H}${d.phone ? ' (phone)' : ''}.`,
     !o.part && Math.abs(d.tall - d.H) > 24 && (d.tall > d.H ? `The page is ${d.tall} px tall and the picture shows ${d.H} px of it.` : `The page is only ${d.tall} px tall, ${d.H - d.tall} px shorter than the picture.`), !o.part && d.wide > d.W + 2 && `The page is wider than the screen (${d.wide} px), so it scrolls sideways.`,
     d.frame && `Side margins: in the picture the content runs from x ${d.frame[0]} to x ${d.frame[1]}, on the page from x ${d.frame[2]} to x ${d.frame[3]}. Set the width and side padding of the page to that first, it moves everything else.`,
     d.items.length ? `What is different, biggest first:\n${d.items.map((x, i) => `${i + 1}. ${x.s}`).join('\n')}${d.more ? `\n(${d.more} smaller ones not listed)` : ''}` : 'No single difference stands out.',
     d.errs.length && `JavaScript errors on the page:\n${d.errs.slice(0, 5).map(x => '- ' + x).join('\n')}`,
-    sees ? 'The picture after this shows both side by side with the same numbers: look at it, because fonts, icons, spacing and missing parts are easier to see than to measure.' + (d.near?.length ? ` The ${d.near.length === 1 ? 'one after it is' : 'two after it are'} the user's picture enlarged, without marks: read every word there letter by letter and correct the texts of the page.` : '') : '',
+    sees ? 'The picture after this shows both side by side with the same numbers: look at it, because fonts, icons, spacing and missing parts are easier to see than to measure.' : '',
     d.score < 40 && 'The layout itself is different: build the main blocks from the picture first (order, columns, sizes, background), then compare again.',
+    map && `${measured(map)}\n\n${SHEET(map.sheets.length)}`,
     d.score >= 93 ? 'This is close. Stop here unless the user wants more.' : 'Fix these, then call match_picture again. Stop at 93 or when two tries in a row gain less than 2. A different font alone keeps the number below 100.'].filter(Boolean).join('\n\n');
-  return { ok: true, result: text, label: `${d.score} of 100 alike`, q: name, n: d.score, score: d.score, pics: [...(d.side ? [{ view: 'match', b64: d.side }] : []), ...(d.near || []).map(b64 => ({ view: 'near', b64 }))] };
+  return { ok: true, result: text, label: `${d.score} of 100 alike`, q: name, n: d.score, score: d.score, pics: [...(d.side ? [{ view: 'match', b64: d.side }] : []), ...(map?.sheets || []).map(b64 => ({ view: 'sheet', b64 }))] };
 }

@@ -6,7 +6,7 @@ export const wantsLike = t => { const s = String(t || ''); return !AUTO.test(s) 
 
 /** โมเดลเทียบเองหลังแก้ครั้งสุดท้ายแล้ว = ไม่ต้องเทียบซ้ำ · นับจำนวนครั้งที่เทียบเองด้วย */
 export function selfMatched(msgs) {
-  let n = 0, fresh = false; for (const m of msgs) for (const c of m.tool_calls || []) { const f = c.function?.name; if (f === 'match_picture') { n++; fresh = true; } else if (/^(?:artifact|write_file|edit_file|delete_file|rename_file)$/.test(f) && !/"read"\s*:\s*true/.test(c.function.arguments || '')) fresh = false; }
+  let n = 0, fresh = false; for (const m of msgs) for (const c of m.tool_calls || []) { const f = c.function?.name; if (f === 'match_picture' && !/"measure"\s*:\s*true/.test(c.function.arguments || '')) { n++; fresh = true; } else if (/^(?:artifact|write_file|edit_file|delete_file|rename_file)$/.test(f) && !/"read"\s*:\s*true/.test(c.function.arguments || '')) fresh = false; }
   return { n, fresh };
 }
 
