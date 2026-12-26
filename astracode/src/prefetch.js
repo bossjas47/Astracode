@@ -13,7 +13,7 @@ export const v1Path = p => { // …/v1/v1/… (Base URL ลงท้าย /v1 �
   while (p.startsWith('/v1/v1/')) p = p.slice(3);
   return p.length > 4 ? p.replace(/\/+$/, '') : p;
 };
-export const KEY_SQL = 'SELECT k.id kid, k.memory kmem, k.boost kboost, k.flex kflex, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=?1 AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?2)';
+export const KEY_SQL = 'SELECT k.id kid, k.memory kmem, k.boost kboost, k.flex kflex, k.full_log kfull, k.budget, k.models kmodels, k.use_plan, k.spent, k.spent_month, k.ip_allow, k.name kname, u.* FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=?1 AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?2)';
 const CALL = /^\/v1\/(chat\/completions|messages|responses|embeddings|images\/(generations|edits))$/;
 const WHO = '(SELECT user_id FROM api_keys WHERE key_hash=?1 AND revoked=0)'; // เจ้าของ key: ทุกคำสั่งหาเองได้ จึงไม่ต้องรออ่าน key ก่อน
 const off = new WeakMap(); // สวิตช์ปิดอยู่: จำ 30 วินาที ไม่ต้องอ่านทิ้งทุกคำขอ

@@ -23,6 +23,7 @@ const PROMISE_RE = /(ไม่ถามแล้ว|ทำเลย|จะ(ท�
 const CLAIM_RE = /(tests?|เทสต์|ทดสอบ|build|บิลด์|รัน)[^.\n]{0,40}(pass|ผ่าน|สำเร็จ|succeed|green|เรียบร้อย)/i; // เรียกเครื่องมือเดิมด้วย argument เดิม / error เดิม ติดกันเท่านี้ = วนซ้ำ
 
 const { runScript } = require('./script');
+const { cmdOf, isLog, squeezeOut } = require('./logs');
 const sleep = (ms, signal) => new Promise((ok, no) => {
   if (signal?.aborted) return no(new Error('หยุดแล้ว'));
   const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('หยุดแล้ว')); }, { once: true });
@@ -309,7 +310,9 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       // ผลยาว: เก็บเต็มลงไฟล์ ส่งแค่หัว/ท้าย (ประหยัด context และให้โมเดลเจาะอ่านเฉพาะบรรทัดที่ต้องการ)
       if (out.length > SPILL_AT && spill && !NO_SPILL.has(name)) {
         const p = await Promise.resolve(spill(out, { name, id: tc.id })).catch(() => null);
-        if (p) out = `${out.slice(0, 6000)}\n\n…(ตัดกลาง: ผลเต็ม ${out.length.toLocaleString()} ตัวอักษร ${out.split('\n').length.toLocaleString()} บรรทัด เก็บไว้ที่ ${p} · อ่านเฉพาะส่วนด้วย read_file (offset/limit) หรือ grep)…\n\n${out.slice(-3000)}`;
+        const lv = isLog(cmdOf(name, args)), log = p && lv ? squeezeOut(out, lv, { more: `Everything is in ${p}: read parts of it with read_file (offset/limit) or grep.` }) : out; // ผลเทสและ build: error กลาง log ต้องไม่ถูกตัด
+        if (p && log.length < out.length) out = log;
+        else if (p) out = `${out.slice(0, 6000)}\n\n…(ตัดกลาง: ผลเต็ม ${out.length.toLocaleString()} ตัวอักษร ${out.split('\n').length.toLocaleString()} บรรทัด เก็บไว้ที่ ${p} · อ่านเฉพาะส่วนด้วย read_file (offset/limit) หรือ grep)…\n\n${out.slice(-3000)}`;
       }
       if (out.length > TOOL_OUT_MAX) out = out.slice(0, TOOL_OUT_MAX / 2) + '\n…(ตัดกลาง เหลือ ' + TOOL_OUT_MAX + ' ตัวอักษร)…\n' + out.slice(-TOOL_OUT_MAX / 2);
       track(state, name, args, out, ok);

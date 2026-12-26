@@ -25,10 +25,10 @@ export function toolOff(extra, name) {
 }
 
 // ---------- งานนี้ต้องใช้อะไร ----------
-const PAGE = /https?:\/\/|\b(?:web ?(?:sites?|pages?|apps?)|landing(?: page)?|home ?page|html|css|page|site|storefront|dashboard|ui|layout)\b|เว็บ|แลนดิ้ง|หน้าร้าน|แดชบอร์ด|เลย์เอาต์/i;
-const CODE = /\b(?:code|coding|bugs?|debug|errors?|exception|stack ?trace|compile|npm|pnpm|yarn|pip|pypi|packages?|dependenc(?:y|ies)|librar(?:y|ies)|frameworks?|sdk|scripts?|functions?|repo(?:sitory|s)?|pull requests?|typescript|javascript|python|react|vue|svelte|next\.?js|node(?:\.?js)?|sql|programs?)\b|โค้ด|โค๊ด|บั๊ก|แพ็กเกจ|ไลบรารี|สคริปต์|โปรแกรม|ฟังก์ชัน/i;
+export const PAGE = /https?:\/\/|\b(?:web ?(?:sites?|pages?|apps?)|landing(?: page)?|home ?page|html|css|page|site|storefront|dashboard|ui|layout)\b|เว็บ|แลนดิ้ง|หน้าร้าน|แดชบอร์ด|เลย์เอาต์/i;
+export const CODE = /\b(?:code|coding|bugs?|debug|errors?|exception|stack ?trace|compile|npm|pnpm|yarn|pip|pypi|packages?|dependenc(?:y|ies)|librar(?:y|ies)|frameworks?|sdk|scripts?|functions?|repo(?:sitory|s)?|pull requests?|typescript|javascript|python|react|vue|svelte|next\.?js|node(?:\.?js)?|sql|programs?)\b|โค้ด|โค๊ด|บั๊ก|แพ็กเกจ|ไลบรารี|สคริปต์|โปรแกรม|ฟังก์ชัน/i;
 const SAFE = /\b(?:secur\w*|vulnerab\w*|log ?in|sign ?(?:in|up)|passwords?|payments?|checkout|uploads?|database|forms?)\b|ความปลอดภัย|ช่องโหว่|ล็อกอิน|รหัสผ่าน|จ่ายเงิน|ชำระเงิน|อัปโหลด|ฐานข้อมูล|ฟอร์ม/i;
-const PIC_URL = /https?:\/\/\S+\.(?:png|jpe?g|webp|gif)\b/i, NO_KIT = ['lead', 'writer', 'translator', 'character'];
+export const PIC_URL = /https?:\/\/\S+\.(?:png|jpe?g|webp|gif)\b/i; const NO_KIT = ['lead', 'writer', 'translator', 'character'];
 /** เครื่องมือชุดใหม่ที่เข้ากับงาน · ดูจากหน้าที่ของ Dex เป้าหมาย คำสั่ง และไฟล์ที่ส่งต่อมา ซึ่งไม่เปลี่ยนระหว่างงาน (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) */
 export function fitTools(names, d, { text = '', files = [], pictures = 0 } = {}) {
   if (NO_KIT.includes(d.role)) return [];
