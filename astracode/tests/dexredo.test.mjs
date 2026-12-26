@@ -44,7 +44,7 @@ test('the first save in Studio keeps the tools and connected apps the Dex alread
   const x = await setup(tt), id = await x.mk({ name: 'Rae', role: 'research', model: String(x.m.id) }), run = () => x.j(`/${id}/run`, 'POST', { text: 'Compare three shops' });
   x.raw.prepare("INSERT INTO mcp_servers (user_id,name,url,enabled,tools_json,created_at) VALUES (?,'Mail','https://mail.example/mcp',1,?,1)").run(x.u.id, JSON.stringify([{ name: 'read_mail', description: 'Read mail', inputSchema: { type: 'object', properties: {} } }]));
   await run(); const before = tools(x.seen.at(-1)); assert.deepEqual(before, ['generate_image', 'web_fetch', 'web_search']);
-  const s = (await x.j(`/${id}/studio`)).data; assert.deepEqual([...s.config.tools].sort(), before, 'Studio ticks what is in use');
+  const s = (await x.j(`/${id}/studio`)).data; assert.deepEqual(s.config.tools.filter(n => before.includes(n)).sort(), before, 'Studio ticks what is in use');
   assert.equal((await x.j(`/${id}/studio`, 'PUT', { baseRev: s.rev, config: { tone: 'warm' } })).status, 200);
   const mail = b => (b.tools || []).some(t => /read_mail/.test(t.function?.name)); assert.ok(mail(x.seen.at(-1)));
   await run(); assert.deepEqual(tools(x.seen.at(-1)), before); assert.ok(mail(x.seen.at(-1)), 'and can still be used');

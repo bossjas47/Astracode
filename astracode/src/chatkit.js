@@ -1,0 +1,40 @@
+// เครื่องมือของคนเขียนโค้ดและทำเว็บ (devtools.js) ในแชตและหน้า Code: เสนอตัวไหน และไฟล์กับรูปที่เครื่องมือเปิดได้มาจากไหน
+// เสนอเฉพาะที่เข้ากับบทสนทนา: ดูจากข้อความที่มีแต่จะยาวขึ้น เสนอแล้วจึงไม่หายไปกลางแชต (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) · OpenDex มีกติกาของตัวเองใน dextools.js
+import { loadImage } from './ai.js';
+import { CODE, PAGE, PIC_URL, filesIn } from './dextools.js';
+
+const PIC = /\[แนบรูป \d+ รูป\]|\(รูปที่แนบ\)|!\[รูปที่แนบ\]\(\/api\/img\//, ART = /\[\[art:(\d+)\|/g, HTML = /```html|<!doctype html|\[\[art:\d+\|/i, SRC = /```[\w+#-]+|\[\[file:[^\]\n]+\.(?:m?[jt]sx?|py|php|rb|go|java|cs|rs|sql|vue|svelte|html?|env|ya?ml|json)\]\]/i;
+const plain = x => typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content : []).filter(p => p?.type === 'text').map(p => p.text).join('\n'), pic = x => Array.isArray(x.content) && x.content.some(p => p?.type === 'image_url');
+
+/** ชื่อเครื่องมือที่เข้ากับบทสนทนานี้ · code = อยู่ในโปรเจกต์ (หน้า Code) · kind = งานที่ผู้ใช้สั่ง (buildKind) */
+export function fitChat({ hist, images = [], code = false, kind = '' }) {
+  const mine = hist.filter(x => x.role === 'user').map(plain), asked = mine.join('\n'), all = hist.map(plain).join('\n'), pics = images.length > 0 || hist.some(x => x.role === 'user' && (pic(x) || PIC.test(plain(x)))) || PIC_URL.test(asked);
+  if (code) return ['find_fix', 'version_docs', 'use_page', ...(pics ? ['match_picture'] : []), 'check_security'];
+  const page = kind === 'visual' || HTML.test(all), src = SRC.test(all), work = page || src || !!kind || CODE.test(asked);
+  return [...(work ? ['find_fix', 'version_docs'] : []), ...(page || /https?:\/\//i.test(asked) && PAGE.test(asked) ? ['use_page'] : []), ...(pics && (page || PAGE.test(asked)) ? ['match_picture'] : []), ...(page || src ? ['check_security'] : [])];
+}
+
+const EXT = { js: 'js', javascript: 'js', mjs: 'js', ts: 'ts', typescript: 'ts', tsx: 'tsx', jsx: 'jsx', py: 'py', python: 'py', php: 'php', sql: 'sql', go: 'go', java: 'java', ruby: 'rb', rb: 'rb', csharp: 'cs', cs: 'cs', rust: 'rs', vue: 'vue', svelte: 'svelte', env: 'env', yaml: 'yml', yml: 'yml' };
+/** ไฟล์ที่เครื่องมือเปิดได้ในแชต: ไฟล์ที่แนบ โค้ดในบทสนทนา และ Artifact ฉบับล่าสุด (= index.html) → Map */
+export async function chatWork(env, uid, cid, hist, out, attached = {}) {
+  let files = new Map(Object.entries(attached).filter(([, t]) => typeof t === 'string')), n = 0; const said = [...hist.map(plain), out];
+  for (const t of said) {
+    files = filesIn(t, files);
+    for (const m of t.matchAll(/```([\w+#-]+)[ \t]*\n([\s\S]*?)```/g)) { const e = EXT[m[1].toLowerCase()]; if (e && m[2].split('\n').length > 3) files.set(e === 'env' ? '.env' : `snippet-${++n}.${e}`, m[2]); }
+  }
+  // Artifact ใหม่กว่าโค้ดที่พิมพ์ในแชตเสมอ ยกเว้นคำตอบนี้พิมพ์หน้าเว็บไว้หลังการ์ด
+  const at = Math.max(out.lastIndexOf('```html'), out.search(/```[^\n]*\n\s*<!doctype html/i)), ids = said.flatMap(t => [...t.matchAll(ART)].map(m => +m[1]));
+  if (at < 0 || out.lastIndexOf('[[art:') > at) {
+    const q = 'SELECT v.html FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.user_id=? AND ', row = await (ids.length ? env.DB.prepare(q + 'a.id=?').bind(uid, ids.at(-1)) : cid ? env.DB.prepare(q + 'a.chat_id=? ORDER BY a.updated_at DESC LIMIT 1').bind(uid, cid) : null)?.first().catch(() => null);
+    if (row?.html) files.set('index.html', row.html);
+  }
+  return files;
+}
+
+/** ที่อยู่รูปที่ผู้ใช้แนบไว้ทั้งแชต เก่าไปใหม่ (เรียกก่อน withPastImages ซึ่งเปลี่ยนที่อยู่เป็นป้าย) */
+export const picRefs = (uid, hist) => hist.filter(x => x.role === 'user' && typeof x.content === 'string').flatMap(x => [...x.content.matchAll(/!\[รูปที่แนบ\]\(\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)\)/g)].filter(m => +m[1] === uid).map(m => [m[2], m[3]])).slice(-8);
+/** รูปทั้งหมดที่เทียบได้ เก่าไปใหม่ (data URL) · now = รูปของข้อความล่าสุด (อยู่ท้ายเสมอ) */
+export async function picturesOf(env, uid, refs, now) {
+  const old = await Promise.all((refs || []).slice(0, now.length ? -now.length : undefined).map(([k, e]) => loadImage(env, uid, k, e).catch(() => null)));
+  return [...old.filter(Boolean), ...now];
+}

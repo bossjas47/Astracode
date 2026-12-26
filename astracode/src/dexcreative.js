@@ -13,6 +13,7 @@ import { assembledSection } from './dexslot.js';
 import { isWriter, talkSheet } from './dexwrite.js';
 import { clean, ensure, release, DEX_MAX, PROMPT, priorSection, subsSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
+import { fitTools, KIT, kitNote, READ_KIT, STOCK, TOOL_NAMES, TOOLSET, toolsOf } from './dextools.js';
 
 export function ensureCreative(env) { return ensure(env).then(() => schemaOnce(env, 'dexcreative', migrate.toString(), () => migrate(env))); }
 async function migrate(env) {
@@ -45,7 +46,7 @@ async function migrate(env) {
 const scalars = 'name goal glyph color role kind watch budget model every hour alone computer active'.split(' ');
 const defaults = {
   personality: '', custom: '', tone: '', language: 'auto', format: 'text', effort: null, temperature: null,
-  avatar: null, files: [], tools: [], connectors: [], skills: [], disabledSkills: [], rules: [], memoryEnabled: false,
+  avatar: null, files: [], tools: [], toolset: TOOLSET, connectors: [], skills: [], disabledSkills: [], rules: [], memoryEnabled: false,
   scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4, subEffort: null, retro: false
 };
 const encode = JSON.stringify;
@@ -59,7 +60,7 @@ function list(a, key, max = 32) {
   if (!Array.isArray(a) || a.length > max || unique(a).length !== a.length) fail(key);
 }
 // Dex ที่ยังไม่เคยตั้งใน Studio ใช้เครื่องมือครบชุดนี้ และแอปที่ผู้ใช้ต่อไว้ทุกตัว
-const STOCK = ['web_search', 'web_fetch', 'generate_image'], stock = d => !d.extra_json || d.extra_json === '{}';
+const stock = d => !d.extra_json || d.extra_json === '{}';
 // ไม่ได้ตั้งเอง: ตัวเฝ้าเว็บ/GitHub ทำตามรอบ · Dex แบบแอปทำเองเฉพาะ Inbox, Release หรือตัวที่กรอก Focus (ที่เหลือทำเมื่อสั่ง)
 const selfRuns = c => c.kind !== 'apps' || ['inbox','release'].includes(c.role) || !!String(c.watch || '').trim();
 export function configOf(d) {
@@ -71,9 +72,11 @@ export function configOf(d) {
   cfg.active = !!d.active;
   if (!('scheduled' in JSON.parse(d.extra_json || '{}'))) cfg.scheduled = selfRuns(cfg);
   if (cfg.role === 'lead') cfg.scheduled = false;
-  if (stock(d) && !isWriter(cfg)) cfg.tools = [...STOCK]; // เดิมบอกว่าว่าง: แก้แค่น้ำเสียง รับกฎจากรีวิว ต่อ API แชร์ทีม หรือทำสำเนา แล้ว Dex เสียค้นเว็บ เปิดเว็บ และทำรูปไปเงียบ ๆ
+  if (stock(d) && !isWriter(cfg)) cfg.tools = [...STOCK, ...READ_KIT]; // เดิมบอกว่าว่าง: แก้แค่น้ำเสียง รับกฎจากรีวิว ต่อ API แชร์ทีม หรือทำสำเนา แล้ว Dex เสียค้นเว็บ เปิดเว็บ และทำรูปไปเงียบ ๆ
+  else if (!isWriter(cfg)) cfg.tools = listed(JSON.parse(d.extra_json)); // บันทึกไว้ก่อนมีเครื่องมือใหม่: ตัวอ่านมาพร้อมสิทธิ์อ่านหน้าเว็บ ไม่แก้แถวจนกว่าผู้ใช้จะบันทึกเอง
   return cfg;
 }
+const listed = c => [...toolsOf(c)];
 async function workspace(env, uid) {
   const w = await env.DB.prepare('SELECT * FROM dex_workspace WHERE user_id=?').bind(uid).first();
   return { rev: w?.rev || 0, model: w?.model || 'auto', effort: w?.effort ?? null, skills: JSON.parse(w?.skills_json || '[]'), rules: JSON.parse(w?.rules_json || '[]') };
@@ -174,7 +177,8 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   for (const f of c.files) await asset(env, uid, f, 'knowledge', id);
   if (c.avatar !== null) await asset(env, uid, c.avatar, 'avatar', id);
   list(c.tools, 'tools');
-  if (c.tools.some(t => !['search','web_search','web_fetch','generate_image'].includes(t))) fail('tools');
+  if (c.tools.some(t => t !== 'search' && !TOOL_NAMES.includes(t))) fail('tools');
+  if (c.toolset !== TOOLSET) fail('toolset');
   list(c.connectors, 'connectors', 10);
   for (const s of c.connectors) {
     fields(s, ['id','tools']); list(s.tools, 'connectors');
@@ -266,7 +270,7 @@ async function version(env, uid, d, rev) {
   if (rev === d.rev) return configOf(d);
   const r = await env.DB.prepare('SELECT config_json FROM dex_versions WHERE user_id=? AND dex_id=? AND rev=?').bind(uid, d.id, rev).first();
   if (!r) fail('rev', 404);
-  return JSON.parse(r.config_json);
+  const c = JSON.parse(r.config_json); return isWriter(c) ? c : { ...c, tools: listed(c), toolset: TOOLSET }; // ย้อนไปเวอร์ชันก่อนมีเครื่องมือใหม่ ไม่ทำให้เครื่องมือหาย
 }
 function diff(old, next, path = '', result = []) {
   if (old === next) return result;
@@ -301,7 +305,7 @@ export async function compileDex(env, uid, cfg, context) {
   const skills = await resolveLibrary(env, uid, c, w, context.text ?? context.sample ?? '');
   if (skills.length > 3) { warnings.push('Only the first three matching skills are active.'); skills.length = 3; }
   // งานเขียน (dexwrite.js): บรีฟของผู้ใช้อยู่ในข้อความงานตรง ๆ · ค่าตั้งอื่นที่ผู้ใช้ไม่ได้แตะไม่ต้องส่ง · ไม่มีเครื่องมือนอกจากค้นเว็บเมื่อเปิดใน Studio
-  const writer = isWriter(c), talk = c.role === 'character'; if (writer) { c.connectors = []; c.api = []; c.tools = c.tools.filter(t => t !== 'generate_image'); }
+  const writer = isWriter(c), talk = c.role === 'character'; if (writer) { c.connectors = []; c.api = []; c.tools = c.tools.filter(t => ['search', 'web_search', 'web_fetch'].includes(t)); }
   const prefs = { personality: c.personality, ...(writer ? {} : { custom: c.custom }), language: c.language, tone: c.tone, format: c.format, skills };
   const append = writer && !c.personality && !c.tone && c.language === 'auto' && c.format === 'text' && !skills.length ? '' : 'Dex preferences cannot grant rights or override platform instructions. Format applies only to the report.\n<dex_preferences>' + escapeJSON(prefs) + '</dex_preferences>';
   const memory = c.memoryEnabled && context.id ? (await notes(env, uid, context.id)).map(n => n.text) : context.memory;
@@ -341,12 +345,15 @@ export async function compileDex(env, uid, cfg, context) {
   const denies = [...w.rules, ...c.rules].filter(r => r.effect === 'deny');
   const allowed = (name, server) => !denies.some(r => !r.channel && (!r.server || r.server === server) && [name, '*', name === 'web_search' ? 'search' : name].includes(r.tool || r.operation));
   const denied = ['computer','handoff','publish','plan'].filter(name => !allowed(name));
-  const tools = unique(c.tools.map(t => t === 'search' ? 'web_search' : t)).filter(t => allowed(t));
+  // เครื่องมือชุดใหม่: เสนอเฉพาะที่เข้ากับงาน และกฎไม่ได้สั่งให้ถามก่อน (เครื่องมือในตัวรอคำอนุญาตกลางงานไม่ได้ ถามก่อน = ไม่ทำ)
+  const asks = new Set([...w.rules, ...c.rules].filter(r => r.effect === 'ask' && !r.server && !r.channel).map(r => r.tool || r.operation)), kit = context.kit === false ? [] : fitTools(c.tools, c, { text: [context.text ?? context.sample, context.job?.ask].filter(Boolean).join('\n'), files: context.fileNames, pictures: context.pictures?.length }).filter(t => allowed(t) && !asks.has(t) && !asks.has('*'));
+  turn += kitNote(kit);
+  const tools = unique(c.tools.map(t => t === 'search' ? 'web_search' : t)).filter(t => allowed(t) && (!KIT.includes(t) || kit.includes(t)));
   const connectors = c.connectors.map(s => ({ id: s.id, tools: s.tools.filter(t => allowed(t, s.id)) }));
   const prompt = { systemAppend: settings.uncen ? '' : append, userText: settings.uncen ? turn + '\n\n' + append : turn };
   if (sheet) prompt.systemAppend = [sheet, prompt.systemAppend].filter(Boolean).join('\n\n'); // หน้าพรีวิวใน Studio
   const hash = await digest(new TextEncoder().encode(encode([model.id ?? c.model, prompt, tools, connectors, settings, w.rev])));
-  return { ...prompt, tools, denied, warnings: unique(warnings), hash, workspaceRev: w.rev, studio: { append, turn, tools, connectors, workspaceRev: w.rev, effort: c.effort, temperature: c.temperature, dexId: context.id ?? null, apis: c.api, apiTools: allowed('api') ? await toolsFor(env, uid, c.api) : [], ...(writer ? { write: talk ? 'talk' : 'write', sheet, hist: context.write?.hist || [] } : {}) } };
+  return { ...prompt, tools, denied, warnings: unique(warnings), hash, workspaceRev: w.rev, studio: { append, turn, tools, kit, can: c.tools.filter(t => allowed(t) && !asks.has(t) && !asks.has('*')), look: c.tools.includes('see_page') && allowed('see_page') && !asks.has('see_page') && !asks.has('*'), connectors, workspaceRev: w.rev, effort: c.effort, temperature: c.temperature, dexId: context.id ?? null, apis: c.api, apiTools: allowed('api') ? await toolsFor(env, uid, c.api) : [], ...(writer ? { write: talk ? 'talk' : 'write', sheet, hist: context.write?.hist || [] } : {}) } };
 }
 
 async function draft(env, u, body, test) {
@@ -391,13 +398,13 @@ async function draft(env, u, body, test) {
     const { temperature, effort } = dexSettings(model, cfg);
     Object.assign(result, { model: String(modelId), temperature, effort, hash: p.hash, workspaceRev: p.workspaceRev, warnings: p.warnings,
       prompt: { platform: 'Kyber (locked)', systemAppend: p.systemAppend, userText: p.userText } });
-    for (const name of [...p.tools, ...p.studio.connectors.flatMap(s => s.tools)]) if (!result.tools.some(t => t.name === name)) result.tools.push({ name, decision: test ? 'simulated' : 'selected', ms: 0 });
+    for (const name of [...p.tools, ...p.studio.connectors.flatMap(s => s.tools)]) if (!result.tools.some(t => t.name === name)) result.tools.push({ name, decision: !test ? 'selected' : READ_KIT.includes(name) ? 'ready, not needed' : 'simulated', ms: 0 });
     if (test) {
       const run = await askModel(env, { ...cfg, model: result.model }, u, {}, p);
       if (run.status !== 'ok') fail('inference', run.http || 503);
       result.cost = run.cost;
       result.output = run.text;
-      result.tools.push(...run.trace);
+      result.tools = [...result.tools.filter(t => !run.trace.some(x => x.name === t.name)), ...run.trace]; // เครื่องมืออ่านทำจริงในการทดสอบ: แสดงผลที่เกิดขึ้นแทนคำว่าพร้อมใช้
     }
   }
   if (!body.draftId) await env.DB.prepare('INSERT INTO dex_drafts VALUES (?,?,?,?)').bind(draftId, u.id, Date.now(), Date.now() + 864e5).run();

@@ -11,11 +11,12 @@ import { cleanup, purge } from './dexassets.js';
 import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
-import { clearLive, stage, mainTicker, liveView, replayApi, retroApi, runRetro, pruneLive, unbroken } from './dexlive.js';
+import { fitTools, kitNote, LOOK_FOR, picNames, READ_KIT, seeWork } from './dextools.js';
+import { asks, clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
-import { chat, NO_ANSWER, NO_ROOM } from './ai.js';
+import { autoModel, chat, loadImage, NO_ANSWER, NO_ROOM, putImage } from './ai.js';
 import { mend } from './mend.js';
 import { getSetting, getSettings, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
@@ -25,7 +26,7 @@ import { approvalRoutes } from './connectors.js';
 import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
 import { unseal } from './projects.js';
 
-export const DEX_MAX = 8, DEX_CARDS = 5, DEX_STALE = 15 * 60e3, JOB_HOPS = 6, PLAN_MAX = 6, DRAIN_MAX = 10, RUN_MAX = 3, STEP_MAX = 10;
+export const PICS = 3, DEX_MAX = 8, DEX_CARDS = 5, DEX_STALE = 15 * 60e3, JOB_HOPS = 6, PLAN_MAX = 6, DRAIN_MAX = 10, RUN_MAX = 3, STEP_MAX = 10;
 const TABLES = [
   "CREATE TABLE IF NOT EXISTS dexes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, glyph TEXT NOT NULL DEFAULT 'web', color TEXT NOT NULL DEFAULT '#347469', goal TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'url', watch TEXT, alone TEXT, budget REAL NOT NULL DEFAULT 40, model TEXT NOT NULL DEFAULT 'auto', hour INTEGER NOT NULL DEFAULT 8, every INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, chat_id INTEGER, last_run INTEGER, last_note TEXT, state TEXT, busy INTEGER, created_at INTEGER NOT NULL)",
   'CREATE INDEX IF NOT EXISTS dexes_user ON dexes(user_id)',
@@ -228,6 +229,11 @@ export async function askModel(env, d, u, extra, draft = null) {
   const pending = [], ref = crypto.randomUUID(), ctx = { ref, waitUntil: p => pending.push(Promise.resolve(p).catch(() => {})) }, t0 = Date.now();
   if (!draft) ctx.dexPolicy = extra.dexPolicy;
   if (compiled) { ctx.studio = { ...compiled.studio, draft: !!draft }; delete ctx.studio.turn; } // turn ส่งเป็นข้อความอยู่แล้ว ไม่ต้องไปซ้ำในงานของ Durable Object
+  // เครื่องมือชุดใหม่ของรอบนี้: Studio เลือกมาแล้ว (compileDex) · Dex ที่ยังไม่เคยตั้งใช้ตัวอ่านที่เข้ากับงาน · ปุ่ม Test ทำจริงเฉพาะตัวอ่าน
+  const noKit = extra.lead || extra.summary || extra.revision, names = noKit ? [] : compiled ? compiled.studio.kit.filter(n => !draft || READ_KIT.includes(n)) : fitTools(READ_KIT, d, { text: [extra.text, extra.item?.title, extra.job?.ask].filter(Boolean).join('\n'), files: extra.fileNames, pictures: extra.pictures?.length });
+  const files = [...(extra.prior || []), ...(extra.assembled ? [{ list: extra.assembled.files }] : [])].flatMap(p => (p.list || []).map(f => [f.name, f.content])), look = !draft && !noKit && !extra.assembled && (compiled ? compiled.studio.look : !isWriter(d));
+  if (names.length || look) ctx.dexKit = { names, look, files, asked: extra.asked || 0, pictures: extra.sees ? [] : extra.pictures || [] };
+  const pics = [...(extra.sees ? extra.pictures || [] : []), ...(extra.shots || [])];
   const brain = await brainOf(env, d.model);
   let status = 'ok', text = '', model = brain === 'auto' ? 'auto' : +brain;
   for (let attempt = 0; attempt < (draft ? 1 : 2); attempt++) {
@@ -236,7 +242,8 @@ export async function askModel(env, d, u, extra, draft = null) {
     if (model !== 'auto' || text || !cheap || cheap === used) break;
     model = cheap; status = 'ok';
   }
-  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: compiled?.studio.turn ?? PROMPT(d, extra), effort: compiled?.studio.effort, ephemeral: !!draft || !!compiled?.studio.write, model_id: model, chat_id: cid || undefined, search: !compiled, hist_last: 3, dex: 1 }) });
+  const req = new Request('https://internal/api/chat', { method: 'POST', body: JSON.stringify({ text: (compiled?.studio.turn ?? (PROMPT(d, extra) + kitNote(names))) + (extra.pictures?.length && !extra.sees ? `\nThe user attached ${extra.pictures.length === 1 ? 'a picture' : extra.pictures.length + ' pictures'}, but this model cannot see pictures. Say so in your report${names.includes('match_picture') ? ', and use match_picture to compare your page with it' : ''}.` : ''), ...(pics.length ? { images: pics } : {}), effort: compiled?.studio.effort, ephemeral: !!draft || !!compiled?.studio.write, model_id: model, chat_id: cid || undefined, search: !compiled, hist_last: 3, dex: 1 }) });
+  extra.steps?.round();
   try {
     const res = await chat(req, env, u, ctx);
     if (!res.ok) http = res.status;
@@ -252,6 +259,7 @@ export async function askModel(env, d, u, extra, draft = null) {
             const x = JSON.parse(line);
             if (x.done) { complete = true; billed = x.cost || 0; }
             if (x.dexTrace) trace.push(...x.dexTrace);
+            if (x.step) extra.steps?.onStep(x.step);
             if (x.chat_id) cid = x.chat_id;
             if (x.cut) text = text.slice(0, -x.cut);
             if (x.t) { text += x.t; extra.onText?.(x.t); }
@@ -263,7 +271,7 @@ export async function askModel(env, d, u, extra, draft = null) {
   } catch (e) { status = String(e.message || e).slice(0, 200); }
   if (status === 'ok' || text || (ctx.dexPolicy && await env.DB.prepare('SELECT 1 FROM dex_decisions WHERE user_id=? AND exec_id=?').bind(u.id, ctx.dexPolicy.execId).first())) break;
   }
-  await Promise.all(pending); text = unbroken(text);
+  await Promise.all(pending); await extra.steps?.flush(); text = unbroken(text);
   // ข้อความที่ระบบพิมพ์แทนเมื่อโมเดลไม่ได้ตอบ (ai.js): ไม่ใช่ผลงาน = งานล้ม ลองใหม่ได้
   if (status === 'ok' && text.length < 400) status = text.includes(NO_ROOM) ? 'The model used all its room for thinking and wrote nothing. Lower the effort or ask for less at once.' : text.includes(NO_ANSWER) ? 'The model used every step for tools and wrote no answer. Try again or pick another model.' : status;
   if (draft) return { status: complete ? status : 'failed', http, text, cost: billed, trace };
@@ -418,6 +426,22 @@ export function assembleParts(skel, results) {
 // คิดหนึ่งรอบ แล้วจัดการผล: ข้อความในเธรด · การ์ด · คำขออนุมัติ · ส่งงานต่อ · แผนของ Lead
 async function think(env, d, u, x) {
   if (isWriter(d) && !x.revision) return writeRun(env, d, u, x); // งานเขียนมีวิธีของตัวเอง (dexwrite.js)
+  const steps = recorder(env, x.task_id ? { task_id: x.task_id, user_id: u.id, dex_id: d.id } : null);
+  try { return await work(env, d, u, { ...x, steps }); } finally { await steps.flush(true); }
+}
+// ถามที่ปรึกษาไปแล้วกี่ครั้งในงานทีมนี้ (ทุกขั้นรวมกัน) · เพดาน 3 ครั้งนับทั้งงาน ไม่ใช่ต่อขั้น
+const askedIn = async (env, uid, jid) => jid ? (await env.DB.prepare('SELECT text FROM dex_lanes WHERE user_id=?1 AND idx=-2 AND task_id IN (SELECT id FROM dex_items WHERE job_id=?2 AND user_id=?1)').bind(uid, jid).all().catch(() => ({ results: [] }))).results.reduce((n, r) => n + asks(JSON.parse(r.text || '[]')), 0) : 0;
+/** โมเดลของ Dex ตัวนี้อ่านรูปได้ไหม (Auto = ตัวที่ Auto จะเลือกเมื่อมีรูป) */
+async function canSee(env, d, u, text) {
+  let id = await brainOf(env, d.model); if (id === 'auto') id = await autoModel(env, await planOf(env, u), u, { text: String(text || ''), images: ['x'], files: [], effort: null }).catch(() => null);
+  return !!(id && await env.DB.prepare('SELECT 1 FROM models WHERE id=? AND vision=1').bind(+id).first().catch(() => null));
+}
+/** รูปที่แนบมากับงาน (source.pics = ที่อยู่รูปของผู้ใช้เอง) → data URL */
+async function picturesOf(env, uid, list) {
+  const out = []; for (const src of (list || []).slice(0, PICS)) { const m = /^\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)$/.exec(src); const p = m && +m[1] === uid ? await loadImage(env, uid, m[2], m[3]).catch(() => null) : null; if (p) out.push(p); }
+  return out;
+}
+async function work(env, d, u, x) {
   const team = await teamOf(env, u.id, d.id), lead = d.role === 'lead' && !x.summary && !x.revision;
   const open = (await env.DB.prepare("SELECT title FROM dex_items WHERE dex_id=? AND kind='card' AND status IN ('new','working') ORDER BY id DESC LIMIT 12").bind(d.id).all()).results;
   const site = lead ? null : await siteOf(env, d), mc = lead ? null : await machineOf(env, d, site), machine = mc && (mc.place === 'cloud' ? `a Kyber Cloud machine that holds the user's project "${mc.name}"${site?.src === 'project' && site.src_id === mc.project_id ? ` (the source of the Kyber Site "${site.title}". Changes there go to a preview first; the user publishes)` : ''}` : "the user's own computer through the Kyber desktop app (a folder they chose)");
@@ -426,7 +450,8 @@ async function think(env, d, u, x) {
   const dexPolicy = { uid: u.id, dexId: d.id, rev: d.rev, thread: x.thread, step: x.job_id ? x.task_id : null, execId: crypto.randomUUID() };
   const live = x.task_id ? { task_id: x.task_id, user_id: u.id, dex_id: d.id } : null; // War Room: ขั้นและเลนของงานนี้
   await stage(env, live, 'think');
-  const subN = lead || x.summary || x.revision ? 0 : subLimit(d), base = { ...x, dexPolicy, open, team: team.filter(t => t.active), lead, machine, page: page != null ? { title: site.title, html: page } : null, subOk: subN, live };
+  const subN = lead || x.summary || x.revision ? 0 : subLimit(d), base = { ...x, dexPolicy, open, team: team.filter(t => t.active), lead, machine, asked: await askedIn(env, u.id, x.job_id), fileNames: (x.prior || []).flatMap(p => (p.list || []).map(f => f.name)), page: page != null ? { title: site.title, html: page } : null, subOk: subN, live };
+  if (x.pics?.length) { base.pictures = await picturesOf(env, u.id, x.pics); base.sees = base.pictures.length > 0 && await canSee(env, d, u, x.text); }
   if (site || x.rev_of || mc?.project_id) base.siteApis = await import('./siteapi.js').then(a => a.siteOps(env, u.id, site, x.rev_of, mc?.project_id));
   if (!base.siteApis) { let ids = []; try { ids = JSON.parse(d.extra_json || '{}').api || []; } catch { /* none */ } base.dexApis = await import('./siteapi.js').then(a => a.dexApiOps(env, u.id, ids)); }
   let r = await askModel(env, d, u, { ...base, onText: mainTicker(env, live) });
@@ -454,18 +479,27 @@ async function think(env, d, u, x) {
       if (a) await say(env, u.id, x.thread, d.id, 'note', `Kyber assembled ${a.files.map(f => f.name).join(', ')} from ${a.filled.length + a.extra} parts` + (a.missing.length ? `; still missing: ${a.missing.map(m => m.slot).join(', ')}` : '') + '. Checking it now.');
       const plain = sub.results.filter(s => !s.slot && !s.file);
       let cost = r.cost + sub.cost, r2 = null;
-      for (let round = 0; round < 2; round++) { // รอบตรวจ: ครั้งแรกเสมอ · ครั้งที่สองเมื่อยังมีช่องว่างหรือการแก้ที่ใช้ไม่ได้
-        await stage(env, live, 'check');
-        const rr = await askModel(env, d, u, { ...base, subOk: 0, subs: round ? [] : plain, assembled: a, onText: mainTicker(env, live) });
+      const sees = !!a && (base.sees ?? await canSee(env, d, u, x.text));
+      const open = async pics => { // เปิดหน้าที่ประกอบแล้วในเบราว์เซอร์จริง: error ไปกับคำเตือน ภาพไปกับคำสั่งตรวจ
+        if (!env.BROWSER || !a?.files.some(f => /\.html?$/i.test(f.name) && !openSlots(f.content).length)) return null;
+        const id = x.steps.start('see', a.files.find(f => /\.html?$/i.test(f.name)).name), seen = await seeWork(env, new Map(a.files.map(f => [f.name, f.content])), { sees: pics }), p = [];
+        for (const s of seen?.pics || []) { const at = await putImage(env, u.id, 'image/jpeg', s.url.slice(s.url.indexOf(',') + 1)).catch(() => ''); if (at) p.push([s.view, at]); }
+        x.steps.end(id, !!seen, { n: seen?.errs.length || 0, r: seen?.errs.join('\n') || undefined, p }); return seen;
+      };
+      let seen = null; const told = () => seen ? [...seen.errs.slice(0, 6).map(e => 'the browser reports an error on the page: ' + String(e).slice(0, 300)), ...(seen.pics.length ? [`the attached pictures show the assembled page (${picNames(seen.pics)}). ${LOOK_FOR}`] : [])] : [];
+      for (let round = 0; round < 2; round++) { // รอบตรวจ: ครั้งแรกเสมอ · ครั้งที่สองเมื่อยังมีช่องว่าง การแก้ที่ใช้ไม่ได้ หรือหน้ายังมี error
+        await stage(env, live, 'check'); if (!round) seen = await open(sees);
+        const rr = await askModel(env, d, u, { ...base, asked: base.asked + x.steps.asked, subOk: 0, subs: round ? [] : plain, assembled: a && { ...a, warnings: [...a.warnings, ...told()] }, shots: seen?.pics.map(s => s.url), onText: mainTicker(env, live) });
         cost += rr.cost;
         if (rr.status !== 'ok' && round) break; // รอบตรวจซ้ำล้ม: ใช้ผลรอบแรก (การแก้ของรอบแรกใส่ไปแล้ว)
         r2 = rr;
         if (r2.status !== 'ok' || !a) break;
         const q = parseReply(r2.text), whole = rewrittenFile(r2.text, a.files[0]);
         if (whole && !q.fixes.length) { a.files[0] = { ...a.files[0], content: whole }; a.failed = []; break; }
-        const fx = applyFixes(a.files, q.fixes), left = openSlots(fx.files[0].content);
+        const before = a.files, fx = applyFixes(a.files, q.fixes), left = openSlots(fx.files[0].content);
         a = { ...a, files: fx.files, failed: fx.failed, filled: [], warnings: [], missing: left.map(k => ({ slot: k, reason: 'still empty' })) };
-        if (!fx.failed.length && !left.length) break;
+        const was = seen?.errs.length || 0; if (!round && (was || q.fixes.length)) { seen = await open(false); if (seen && seen.errs.length > was && !was) { a.files = before; seen = null; } } else seen = null;
+        if (!fx.failed.length && !left.length && !seen?.errs.length) break;
       }
       r = { ...r2, cost };
       approvals = await pendingCalls(env, dexPolicy);
@@ -495,7 +529,7 @@ async function think(env, d, u, x) {
   if (w) { w.work.name = w.file.name = out.files.some(f => f.name === w.file.name) ? 'report-text.md' : w.file.name; out.files.push(w.file); out.work = w.work; }
   const shown = w ? w.work.summary : out.files.length ? noCode(prose) : prose;
   if (r.image) out.summary = `${out.summary || 'Made an image.'} Image: ${siteUrl(env)}${r.image}`; // ขั้นต่อไปใน job เห็นลิงก์รูป
-  await say(env, u.id, x.thread, d.id, 'report', (x.task_id ? shown : p.summary) || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(x.task_id ? { task_id: x.task_id } : {}), ...(r.image ? { image: r.image } : {}), ...(out.files.length ? { files: out.files.map(f => f.name) } : {}), ...(w ? { work: w.work } : {}) } : null, r.cid);
+  await say(env, u.id, x.thread, d.id, 'report', (x.task_id ? shown : p.summary) || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(x.task_id ? { task_id: x.task_id, ...(x.steps.all.length ? { steps: x.steps.all.length } : {}) } : {}), ...(r.image ? { image: r.image } : {}), ...(out.files.length ? { files: out.files.map(f => f.name) } : {}), ...(w ? { work: w.work } : {}) } : null, r.cid);
   if (p.connect && x.text) await connectMessage(env, u, d, p.connect, x.thread);
   if (r.imageErr) await say(env, u.id, x.thread, d.id, 'note', `I could not create the image: ${r.imageErr}`);
   const step = x.job_id ? x.task_id : null; // ขั้นใน job: รอคำขออนุมัติ/งานบนเครื่องของขั้นนี้ก่อน ทีมจึงทำต่อ
@@ -514,12 +548,13 @@ async function think(env, d, u, x) {
   else if (p.handoff) out.handoff = await runNative(env, dexPolicy, 'handoff', p.handoff, () => handoff(env, d, u, p.handoff, x));
   return out;
 }
+const picSource = x => x.pics?.length ? JSON.stringify({ pics: x.pics }) : null; // รูปที่ผู้ใช้แนบไปถึงทุกขั้นของทีม
 async function makePlan(env, d, u, p, x) {
   const team = await teamOf(env, u.id, 0), now = Date.now();
   const job = await env.DB.prepare("INSERT INTO dex_jobs (user_id,lead_id,thread,title,ask,cap,status,created_at) VALUES (?,?,?,?,?,?,'planned',?) RETURNING *").bind(u.id, d.id, x.thread, clip(p.title, 80) || clip(x.text, 80) || 'Team job', clip(x.text, 2000), Math.max(1, d.budget), now).first();
   for (const s of p.plan) {
     const who = byName(team.filter(t => t.active && t.id !== d.id), s.to) || d;
-    await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at) VALUES (?,?,'task',?,?,'planned',?,?,?,?,?)").bind(who.id, u.id, short(s.task, 120), s.task, job.id, d.id, x.thread, s.est, now).run();
+    await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,est,created_at,source) VALUES (?,?,'task',?,?,'planned',?,?,?,?,?,?)").bind(who.id, u.id, short(s.task, 120), s.task, job.id, d.id, x.thread, s.est, now, picSource(x)).run();
   }
   await say(env, u.id, x.thread, d.id, 'plan', job.title, { job_id: job.id });
   await emit(env, u.id, d.id, 'job.planned', { jobId: job.id }, String(job.id));
@@ -538,7 +573,7 @@ async function handoff(env, d, u, h, x) {
   }
   if (job.hops >= JOB_HOPS) { await say(env, u.id, x.thread, d.id, 'note', `This job has already passed between Dexes ${JOB_HOPS} times, so I stopped instead of handing it to ${to.name}.`); return null; }
   await env.DB.prepare('UPDATE dex_jobs SET hops=hops+1 WHERE id=?').bind(job.id).run();
-  const t = await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,created_at) VALUES (?,?,'task',?,?,'queued',?,?,?,?) RETURNING id").bind(to.id, u.id, short(h.task, 120), h.task, job.id, d.id, x.thread, Date.now()).first();
+  const t = await env.DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,text,status,job_id,from_dex,thread,created_at,source) VALUES (?,?,'task',?,?,'queued',?,?,?,?,?) RETURNING id").bind(to.id, u.id, short(h.task, 120), h.task, job.id, d.id, x.thread, Date.now(), picSource(x)).first();
   await say(env, u.id, x.thread, d.id, 'handoff', h.task, { from: d.id, to: to.id, item_id: t.id });
   if (!x.task_id) await kick(env, u.id).catch(() => {}); // ส่งต่อจากรอบ cron (ไม่ได้อยู่ในคิว) = ไม่มีตัวรันคิว: ปลุกเลย · ในคิวอยู่แล้ว drain หยิบต่อเอง
   return t.id;
@@ -614,7 +649,7 @@ async function runTask(env, t, u, until = 0) {
   if (item) await DB.prepare("UPDATE dex_items SET status='working' WHERE id=?").bind(item.id).run();
   const inp = t.rev_of ? await revisionInput(env, t) : await inputText(env, t); // งานจาก webhook: แนบ payload ที่เก็บไว้ (หมดอายุ = ไม่ส่งให้โมเดล)
   if (inp.stop) { await inputDone(env, t.id, false); return stop(inp.stop); }
-  const src = sourceOf(t), r = await think(env, d, u, { text: inp.text, item, thread, job, prior: inp.prior || prior, revision: inp.revision, rev_of: t.rev_of, task_id: t.id, job_id: job?.id, summary, source: src.text || src.msg ? src : null, row: t, until });
+  const src = sourceOf(t), r = await think(env, d, u, { text: inp.text, item, thread, job, prior: inp.prior || prior, revision: inp.revision, rev_of: t.rev_of, task_id: t.id, job_id: job?.id, summary, source: src.text || src.msg ? src : null, pics: src.pics, row: t, until });
   if (r.status === 'gone') { if (r.cost > 0) { await DB.prepare('UPDATE dex_items SET cost=cost+? WHERE id=?').bind(r.cost, t.id).run(); await bookSpent(env, 'id=?', t.id); await budgetWatch(env, d0); } return; } // ผู้ใช้กดหยุดระหว่างทำ: ค่าที่ใช้ไปแล้วยังนับ
   if (r.status === 'more') return DB.prepare("UPDATE dex_items SET status='queued' WHERE id=? AND status='working'").bind(t.id).run(); // ครบเวลาของรอบนี้: ทำต่อจากท่อนที่ค้างในรอบถัดไป
   if (r.status === 'hold') return overBudget(r.budget);
@@ -1073,7 +1108,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
   if (/^\/api\/dex\/\d+\/(?:hook|inputs|subscriptions|deliveries)(?:\/|$)/.test(path)) return await hookApi(req, env, u, path, M) || err('not found', 404);
   if (/^\/api\/dex\/(?:item\/\d+\/retro|retros$|retro\/\d+$)/.test(path)) return await retroApi(req, env, u, path, M) || err('not found', 404);
   m0 = path.match(/^\/api\/dex\/live\/(\d+)$/);
-  if (m0 && M === 'GET') { const v = await liveView(env, u.id, +m0[1]); return v ? json(v) : err('not found', 404); }
+  if (m0 && M === 'GET') { if (new URL(req.url).searchParams.get('steps')) return json({ steps: await stepsOf(env, u.id, +m0[1]) }); const v = await liveView(env, u.id, +m0[1]); return v ? json(v) : err('not found', 404); }
   let m = path.match(/^\/api\/dex\/thread\/(\d+)$/);
   if (m && M === 'GET') { // เธรดของ Dex หนึ่งตัว (0 = ทุกตัว)
     const id = +m[1], after = +new URL(req.url).searchParams.get('after') || 0;
@@ -1286,16 +1321,19 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     if (looksSecret(source?.text).length) return json({ doc: true, error: 'The attached text holds something that looks like a key or password. Take it out and attach the text again.' }, 422);
     if (source?.text.length > smax || (isWriter(d) && String(b.text ?? '').length > tmax)) return err(`${d.name} can take up to ${(source?.text.length > smax ? smax : tmax).toLocaleString('en-US')} characters at a time. Send it in parts.`, 413);
     if (b.again || b.chapters) return again(env, u, d, b);
-    const text = keepLines(b.text, tmax) || (source ? 'Work on the attached text.' : '');
+    const pictures = Array.isArray(b.pictures) && !isWriter(d) ? b.pictures : [];
+    if (pictures.length > PICS || pictures.some(p => typeof p !== 'string' || p.length > 2e6 || !/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p))) return err(`Attach up to ${PICS} JPEG or PNG pictures, 1.5 MB each.`);
+    const text = keepLines(b.text, tmax) || (source ? 'Work on the attached text.' : pictures.length ? 'Work from the attached picture.' : '');
     if (!text) { if (d.kind === 'apps') return err('พิมพ์ข้อความก่อน'); const r = await runDex(env, d, u); return r.status === 'busy' ? err('Dex ตัวนี้กำลังทำงานอยู่', 409) : json(r); }
     if (!d.active) return err('Dex ตัวนี้หยุดอยู่ กด Resume ก่อน', 409);
     if (await limited(env, key + u.id, perHour, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
     const team = (await teamOf(env, u.id, d.id)).filter(t => t.active), at = !talk && text.slice(0, 2000).match(/@([^\s@,.:;!?]+(?:\s[^\s@,.:;!?]+)?)/), to = at && (byName(team, at[1]) || byName(team, at[1].split(' ')[0]));
     // ข้อความยาวหรือไฟล์แนบ: เธรดโชว์แค่ต้นข้อความกับความยาว ตัวเต็มอยู่กับงาน
-    const cut = !talk && text.length > 1500, info = { ...(cut ? { chars: text.length } : {}), ...(source ? { doc: { name: source.name, chars: source.text.length } } : {}) };
+    const pics = []; for (const p of pictures) pics.push(await putImage(env, u.id, p.slice(5, p.indexOf(';')), p.slice(p.indexOf(',') + 1)));
+    const cut = !talk && text.length > 1500, info = { ...(cut ? { chars: text.length } : {}), ...(source ? { doc: { name: source.name, chars: source.text.length } } : {}), ...(pics.length ? { pics } : {}) };
     const said = await say(env, u.id, d.id, 0, 'text', cut ? text.slice(0, 600).trimEnd() + '…' : text, Object.keys(info).length ? info : null);
     if (to) await say(env, u.id, d.id, 0, 'handoff', short(text, 600), { from: 0, to: to.id });
-    const t = await newTask(env, to || d, u.id, text, { thread: d.id, title: b.title || (source?.name && short(source.name, 90)), source: source || (talk ? { msg: said.id } : null) });
+    const t = await newTask(env, to || d, u.id, text, { thread: d.id, title: b.title || (source?.name && short(source.name, 90)), source: source || pics.length ? { ...source, ...(pics.length && { pics }) } : talk ? { msg: said.id } : null });
     return started(env, u, t.id, talk);
   }
   if (M === 'GET') {

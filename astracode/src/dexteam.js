@@ -3,6 +3,7 @@ import { clean, DEX_MAX, ROLES } from './dex.js';
 import { brainOf, configOf, modelOf } from './dexcreative.js';
 import { bounded } from './dexassets.js';
 import { dexSettings } from './ai.js';
+import { TOOL_NAMES, TOOLSET } from './dextools.js';
 
 const sql = ['CREATE TABLE IF NOT EXISTS dex_teams(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,title TEXT NOT NULL,snapshot TEXT NOT NULL,copies INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS dex_teams_owner ON dex_teams(user_id,created_at)'];
@@ -41,7 +42,7 @@ function snapshot(row, targets) {
     extra: { custom: text('custom', 8000), personality: text('personality', 500), tone: text('tone', 80), language,
       format: ['markdown','json'].includes(c.format) ? c.format : 'text', temperature: Number.isFinite(c.temperature) ? c.temperature : null,
       effort: level(c.effort), subEffort: level(c.subEffort), subagents: Number.isInteger(c.subagents) && c.subagents >= 0 && c.subagents <= 4 ? c.subagents : 4,
-      tools: c.tools.filter(k => ['search','web_search','web_fetch','generate_image'].includes(k)), rules, scheduled: !!c.scheduled, memoryEnabled: !!c.memoryEnabled, check } };
+      tools: c.tools.filter(k => k === 'search' || (k !== 'ask_advisor' && TOOL_NAMES.includes(k))), toolset: TOOLSET, rules, scheduled: !!c.scheduled, memoryEnabled: !!c.memoryEnabled, check } };
 }
 
 export async function teamApi(req, env, uid, path, allowed) {
