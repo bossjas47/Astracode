@@ -72,6 +72,7 @@ function wkInfo(m, s) {
   else if (s.k === 'rule' && s.st === 'ok') o.push(L4(`กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด`, `${s.n} shapes, ${s.of} lines of text`));
   else if (s.k === 'match' && s.st === 'ok') o.push(L4(`เหมือน ${s.n} จาก 100`, `${s.n} of 100 alike`));
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? L4(`ติดที่ขั้น ${s.halt} จาก ${s.of}`, `Stuck at step ${s.halt} of ${s.of}`) : s.held ? L4(`หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง`, `Stopped before step ${s.held}: it pays or deletes for real`) : L4(`ผ่านครบ ${s.of} ขั้น`, `All ${s.of} steps worked`));
+  else if (s.k === 'many' && !run && s.n) o.push(L4(`ค้นและเปิดดู ${s.n} ครั้ง`, `${s.n} ${s.n === 1 ? 'look-up' : 'look-ups'}`), s.st === 'bad' ? L4('หยุดกลางทาง', 'Stopped part way') : '');
   else if (s.k === 'sec' && s.st === 'ok') o.push(s.n ? L4(`เจอ ${s.n} จุดที่ควรแก้`, `${s.n} ${s.n === 1 ? 'thing' : 'things'} to fix`) : L4('ไม่เจอจุดเสี่ยง', 'Nothing found'));
   else if (/^(?:fix|docs)$/.test(s.k) && s.st !== 'run') o.push(s.st === 'bad' ? L4('ไม่เจอข้อมูลที่ตรง', 'Nothing that matches') : (s.hosts || []).join(', '));
   else if (s.st === 'bad') o.push(L4('ไม่สำเร็จ', 'Did not work'));

@@ -413,6 +413,7 @@ dialog:has(#room){width:min(1120px,96vw)}
 .lane pre:empty,.lanes:empty{display:none}
 .result:not(:empty){margin:0 0 16px;padding:12px 14px;background:var(--wash);border-radius:12px}
 .result .runActions{margin:0}
+.result{flex-wrap:wrap}.result>b{flex:1 0 max-content;max-width:100%}
 .result .why{flex-basis:100%;margin:0}
 .away{margin:8px 0 0}
 .overview>.row{margin-top:8px;align-items:baseline}

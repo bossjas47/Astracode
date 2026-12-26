@@ -34,7 +34,7 @@ window.MEM = (() => {
 
   // ---------- หน้าจัดการ ----------
   const KINDS = [['you', L4('เกี่ยวกับคุณ', 'About you')], ['like', L4('แบบที่คุณชอบ', 'How you like things done')], ['work', L4('งานที่ทำอยู่', 'What you work on')], ['', L4('อื่น ๆ', 'Other')]];
-  const MODES = [[1, L4('จำเอง', 'Auto'), L4('AI จำเรื่องที่ใช้ได้นานจากแชตและ Code เช่น ชื่อ งานที่ทำ หรือแบบที่คุณชอบ ทุกครั้งที่จำจะมีปุ่มยกเลิกใต้คำตอบ', 'The AI remembers lasting things from Chat and Code, such as your name, your work and how you like things done. Each time it does, you can undo it under the answer.')],
+  const MODES = [[1, L4('จำเอง', 'Auto'), L4('AI จำเรื่องที่ใช้ได้นานจากแชต Code และ OpenDex เช่น ชื่อ งานที่ทำ หรือแบบที่คุณชอบ ทุกครั้งที่จำจะมีปุ่มยกเลิกใต้คำตอบ', 'The AI remembers lasting things from Chat, Code and OpenDex, such as your name, your work and how you like things done. Each time it does, you can undo it under the answer.')],
     [0, L4('ถามก่อน', 'Ask first'), L4('AI เสนอเรื่องที่น่าจำไว้ใต้คำตอบ และบันทึกเมื่อคุณกดเท่านั้น', 'The AI suggests what to remember under its answer and saves it only when you tap.')],
     [-1, L4('ปิด', 'Off'), L4('AI ไม่ใช้เรื่องด้านล่าง ไม่จำเรื่องใหม่ และไม่ค้นแชตเก่า เรื่องที่จำไว้แล้วยังอยู่จนกว่าคุณจะลบ', 'The AI does not use the facts below, remember new ones or search older chats. What is saved stays until you delete it.')]];
   const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
