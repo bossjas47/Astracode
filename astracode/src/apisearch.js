@@ -1,10 +1,14 @@
 // ค้นเว็บของ Kyber ในโปรแกรมที่ต่อด้วย API key (ไม่เรียกโมเดล ไม่คิดเงิน จำกัดต่อ key)
 // 1) Claude Code: เครื่องมือ WebSearch ของมันส่งคำขอแยกมาที่ /v1/messages มีแต่ tool web_search_* กับข้อความ "Perform a web search for the query: …" → ค้นแล้วตอบเองในรูปแบบเดิมของมัน ลูกค้าไม่ต้องตั้งอะไร
-// 2) โปรแกรมอื่น (Codex, OpenCode, Cursor, Cline …): MCP แบบ Streamable HTTP ที่ /v1/mcp มีเครื่องมือ web_search กับ web_fetch · ไม่มี session ไม่มีสตรีม ตอบ JSON ก้อนเดียว
+// 2) โปรแกรมอื่น (Codex, OpenCode, Cursor, Cline …): MCP แบบ Streamable HTTP ที่ /v1/mcp มีเครื่องมือ web_search, web_fetch, check_package, see_page · ต่อที่ /v1/mcp?advisor=1 = ได้ ask_advisor ด้วย (คิดเงินตามโมเดลที่ถาม) · ไม่มี session ไม่มีสตรีม ตอบ JSON ก้อนเดียว
 import { limited, rand } from './core.js';
 import { SEARCH_DOWN, readLinks, webSearch } from './ai.js';
+import { event } from './billing.js';
+import { SEE_HOUR, seePage, seeTool } from './browser.js';
+import { checkPackages, pkgTool } from './pkgcheck.js';
+import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';
 
-export const SEARCH_HOUR = 60, FETCH_HOUR = 200; // ต่อ key ต่อชั่วโมง · ค้นเว็บใช้ตัวนับเดียวกับ /v1/web_search
+export const SEARCH_HOUR = 60, FETCH_HOUR = 200, PKG_HOUR = 200, ASK_HOUR = 30; // ต่อ key ต่อชั่วโมง · ค้นเว็บใช้ตัวนับเดียวกับ /v1/web_search
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const inside = (u, list) => { const h = hostOf(u); return list.some(d => { d = String(d).replace(/^(?:https?:\/\/)?(?:www\.)?/i, '').replace(/\/.*$/, '').toLowerCase(); return d && (h === d || h.endsWith('.' + d)); }); };
@@ -48,13 +52,34 @@ export function claudeStream(msg, content, usage) {
 }
 
 // ---------- MCP ----------
-const TOOLS = [
+let tools = null; // สร้างตอนใช้ครั้งแรก: โมดูลเหล่านี้ import วนกัน อ่าน seeTool กับ pkgTool ตอนโหลดไฟล์ไม่ได้
+const TOOLS = () => tools ||= [
   { name: 'web_search', title: 'Search the web', description: 'Search the web (Kyber\'s own index plus live official sources, Thai and English). Use it for anything newer than your training or that you are not sure of: library versions, API changes, error messages, documentation, prices, news. Returns the best pages with the passages that match, so one search is often enough. Cite the pages you used.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'What to look for. Name the library, version, product or place.' }, domains: { type: 'array', items: { type: 'string' }, description: 'Only pages from these sites, e.g. ["docs.python.org"]' } }, required: ['query'] } },
   { name: 'web_fetch', title: 'Read a web page', description: 'Open a web page or PDF (http or https) and return its text, e.g. a search result you need in full. Long pages come in parts: the result says how to read on with start.',
     inputSchema: { type: 'object', properties: { url: { type: 'string' }, start: { type: 'integer', description: 'Character to continue from (default 0)' } }, required: ['url'] } },
+  { name: 'check_package', title: 'Check packages', description: pkgTool.function.description, inputSchema: pkgTool.function.parameters },
+  { name: 'see_page', title: 'See a web page', description: seeTool.function.description, inputSchema: seeTool.function.parameters },
 ].map(t => ({ ...t, annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } }));
-async function useTool(env, k, name, a) {
+/** ask_advisor: มีเฉพาะเมื่อลูกค้าต่อด้วย ?advisor=1 (หรือ ?advisor=ชื่อโมเดล) เพราะคิดเงินตามโมเดลที่ถาม */
+const advTool = name => ({ name: 'ask_advisor', title: 'Ask a stronger model', annotations: { title: 'Ask a stronger model', readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  description: `Ask ${name}, a stronger model, one question about a hard point; you still do the work. Use it before you commit to an approach on a task with real difficulty (tricky algorithm, concurrency, data model, security, unclear bug), when a fix has failed once, and when you are not sure your result is right. It sees only what you send, so put the code and errors in context. Each question costs the user money: at most 3 per task.`,
+  inputSchema: { type: 'object', properties: { question: { type: 'string', description: 'One specific question, with your current idea and what you tried' }, context: { type: 'string', description: 'The task, the relevant code (whole functions or files), exact errors. Up to 60,000 characters' } }, required: ['question', 'context'] } });
+const advisorOf = async (env, k, want, slug) => { const ok = String(k.kmodels || '').split(',').map(s => s.trim()).filter(Boolean), l = (await env.DB.prepare("SELECT id,name,provider,aka,key_name FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()).results.filter(m => canAdvise(m) && (!ok.length || ok.includes(slug(m)))), a = l.find(m => slug(m) === want) || pickAdvisor(l); if (!a) return null;
+  const id = await standIn(env, a.id, a.key_name, l), alt = l.find(m => m.id === id); return alt && await mute(env, a.id) ? [alt] : alt ? [a, alt] : [a]; }; // [ตัวที่ถาม, ตัวแทนเมื่อตัวแรกไม่ตอบ]
+async function useTool(env, k, name, a, adv) {
+  if (name === 'ask_advisor' && adv?.m) {
+    if (await limited(env, 'vadv:' + k.kid, ASK_HOUR, 3600e3)) return { text: `Advisor limit reached: ${ASK_HOUR} questions an hour for this API key. Decide yourself.`, bad: true };
+    const brief = advisorBrief({ request: String(a.context || '').slice(0, 60000), question: String(a.question || ''), room: 60000 });
+    let why = ''; for (const m of [adv.m, adv.alt].filter(Boolean)) {
+      const r = await adv.ask({ model: adv.slug(m), stream: false, max_tokens: ADV_OUT, reasoning_effort: 'medium', messages: [{ role: 'system', content: ADVISOR_SYS }, { role: 'user', content: brief }] }), d = await r.json().catch(() => ({})), t = String(d.choices?.[0]?.message?.content || '').trim();
+      if (t) return { text: `Advice from ${m.name}:\n${t}\n\n(Check it against the facts you have, then do the work.)` };
+      why = d.error?.message || ''; if (r.status === 402 || r.status === 429) break; await event(env, 'advmute', m.id, 'ที่ปรึกษาไม่ตอบ (API)').catch(() => {}); // เงินหรือลิมิตของลูกค้า: ถามตัวอื่นก็ไม่ผ่าน
+    }
+    return { text: `The advisor gave no answer${why ? ': ' + why : ''}. Decide yourself and go on.`, bad: true };
+  }
+  if (name === 'check_package') { if (await limited(env, 'vpk:' + k.kid, PKG_HOUR, 3600e3)) return { text: `Package check limit reached: ${PKG_HOUR} an hour for this API key.`, bad: true }; const r = await checkPackages(a); return { text: r.text, bad: !r.list.length }; }
+  if (name === 'see_page') { const r = await seePage(env, a, { who: 'k' + k.kid, max: SEE_HOUR }); return { text: r.result, pics: r.pics, bad: !r.ok }; }
   if (name === 'web_search') { const r = await searchFor(env, k, a.query, { only: (Array.isArray(a.domains) ? a.domains : []).filter(x => typeof x === 'string').slice(0, 5) }); return { text: asText(r), bad: !!r.error }; }
   if (name === 'web_fetch') {
     if (await limited(env, 'vwf:' + k.kid, FETCH_HOUR, 3600e3)) return { text: `Page limit reached: ${FETCH_HOUR} pages an hour for this API key.`, bad: true };
@@ -64,23 +89,24 @@ async function useTool(env, k, name, a) {
   return null;
 }
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result }), no = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
-async function answer(env, k, m) {
+async function answer(env, k, m, adv) {
   if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.method !== 'string') return m && typeof m === 'object' && ('result' in m || 'error' in m) ? null : no(m?.id, -32600, 'Invalid request');
   if (m.id === undefined || m.id === null) return null; // การแจ้ง (notifications/*): ไม่ต้องตอบ
   const p = m.params && typeof m.params === 'object' ? m.params : {};
-  if (m.method === 'initialize') return ok(m.id, { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'kyber', title: 'Kyber web search', version: '1.0.0' }, instructions: 'web_search finds current pages and returns the matching passages; web_fetch reads one page in full. Search before you guess about anything newer than your training.' });
+  if (m.method === 'initialize') return ok(m.id, { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'kyber', title: 'Kyber tools', version: '1.1.0' }, instructions: `web_search finds current pages and returns the matching passages; web_fetch reads one page in full. Search before you guess about anything newer than your training. check_package asks npm and PyPI before you add a dependency. see_page opens a public page in a real browser and returns pictures and JavaScript errors.${adv?.m ? ` ask_advisor puts one hard question to ${adv.m.name}.` : ''}` });
   if (m.method === 'ping') return ok(m.id, {});
-  if (m.method === 'tools/list') return ok(m.id, { tools: TOOLS });
+  if (m.method === 'tools/list') return ok(m.id, { tools: [...TOOLS().filter(t => t.name !== 'see_page' || env.BROWSER), ...(adv?.m ? [advTool(adv.m.name)] : [])] });
   if (m.method === 'resources/list') return ok(m.id, { resources: [] });
   if (m.method === 'resources/templates/list') return ok(m.id, { resourceTemplates: [] });
   if (m.method === 'prompts/list') return ok(m.id, { prompts: [] });
-  if (m.method === 'tools/call') { const r = await useTool(env, k, String(p.name || ''), p.arguments && typeof p.arguments === 'object' ? p.arguments : {}); return r ? ok(m.id, { content: [{ type: 'text', text: r.text }], isError: !!r.bad }) : no(m.id, -32602, 'Unknown tool: ' + String(p.name).slice(0, 80)); }
+  if (m.method === 'tools/call') { const r = await useTool(env, k, String(p.name || ''), p.arguments && typeof p.arguments === 'object' ? p.arguments : {}, adv); return r ? ok(m.id, { content: [{ type: 'text', text: r.text }, ...(r.pics || []).map(x => ({ type: 'image', data: x.b64, mimeType: 'image/jpeg' }))], isError: !!r.bad }) : no(m.id, -32602, 'Unknown tool: ' + String(p.name).slice(0, 80)); }
   return no(m.id, -32601, 'Method not found');
 }
 /** POST /v1/mcp · GET (สตรีมจากเซิร์ฟเวอร์) และ DELETE (ปิด session) ไม่มีให้: ตอบ 405 ตามสเปก */
-export async function mcpHttp(req, env, k, out) {
+export async function mcpHttp(req, env, k, out, { ask, slug } = {}) { // ask = เรียกโมเดลด้วย key นี้ (งบ ลิมิต และการคิดเงินเหมือนคำขอปกติ)
   if (req.method !== 'POST') return out({ error: { message: 'This MCP endpoint answers POST requests only.', type: 'invalid_request_error' } }, 405, { allow: 'POST' });
   const b = await req.json().catch(() => undefined); if (b === undefined) return out(no(null, -32700, 'Parse error'), 400);
-  if (Array.isArray(b)) { const l = (await Promise.all(b.slice(0, 10).map(m => answer(env, k, m)))).filter(Boolean); return l.length ? out(l) : new Response(null, { status: 202 }); }
-  const r = await answer(env, k, b); return r ? out(r) : new Response(null, { status: 202 });
+  const want = new URL(req.url).searchParams.get('advisor'), am = want && !/^(?:0|off|false)$/i.test(want) && ask ? await advisorOf(env, k, want, slug) : null, adv = am ? { m: am[0], alt: am[1], slug, ask } : null;
+  if (Array.isArray(b)) { const l = (await Promise.all(b.slice(0, 10).map(m => answer(env, k, m, adv)))).filter(Boolean); return l.length ? out(l) : new Response(null, { status: 202 }); }
+  const r = await answer(env, k, b, adv); return r ? out(r) : new Response(null, { status: 202 });
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/code.js'), 'utf8');
 const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
-const ctx = new Function(`${pick('const NOT_FILE_LANG', 'function lineDiff')}\n${pick('function stepsOf', 'function stepsBar')}\nreturn { changesOf, stepsOf, stripTools, applyEdits, problemOf, isEditBody, looseCode };`)();
+const ctx = new Function('L4', `${pick('const bareText', 'function nodeFrame')}\n${pick('const NOT_FILE_LANG', 'function lineDiff')}\n${pick('function stepsOf', 'function stepsBar')}\nreturn { changesOf, stepsOf, stripTools, applyEdits, problemOf, isEditBody, looseCode, runsOf, cmdHead };`)((th, en) => en);
 
 test('changesOf: path= blocks, heading-named blocks, ignores shell and plain examples', () => {
   const t = '# `index.html`\n```html\n<h1>x</h1>\n```\n\n```js path=a.js\nlet a\n```\n\nรัน:\n```bash\nnpm i\n```\n\nตัวอย่าง:\n```js\nconsole.log(1)\n```\nDELETE path=old.txt';
@@ -21,6 +21,29 @@ test('tool lines glued to prose are parsed and stripped without eating the prose
   assert.deepEqual(ctx.stepsOf(t).map(s => s.op + ':' + s.arg), ['READ:index.html', 'READ:main.py', 'GREP:btn']);
   const out = ctx.stripTools(t);
   assert.ok(out.includes('ตรวจก่อนครับ') && out.includes('กำลังอ่านไฟล์') && !out.includes('READ') && !out.includes('GREP'), out);
+});
+
+// \u2063\u2063 = ตัวคั่นที่มองไม่เห็น หน้าขั้นตอน/ความคิดรอบใหม่ ในข้อความจริง
+test('a RUN line is found after a step mark, over several lines, and never inside a code block', () => {
+  const M = '\u2063\u2063';
+  assert.deepEqual(ctx.runsOf(`แก้แล้วครับ${M}RUN node check.mjs\nSTOP${M}`), ['node check.mjs']);
+  assert.deepEqual(ctx.runsOf('RUN npm test\n  RUN node a.js  \nRUN node b.js\nRUN node c.js'), ['npm test', 'node a.js', 'node b.js']); // สูงสุด 3 คำสั่ง
+  assert.deepEqual(ctx.runsOf(`RUN npm test${M}แก้อีกจุด${M}RUN npm test`), ['npm test']); // สั่งซ้ำในคำตอบเดียว = รันครั้งเดียว
+  assert.deepEqual(ctx.runsOf('```bash\nRUN npm test\n```\nWe RUN it later.\nRUNNING'), []);
+  const here = "node --input-type=module - <<'EOF'\nimport { f } from './s.js';\nREAD path=x\nRUN not a command\n  EOF2\nconsole.log(`${f(1)}`);\nEOF";
+  assert.deepEqual(ctx.runsOf(`ตรวจ${M}RUN ${here}\nRUN node b.js\nสรุป`), [here, 'node b.js']);
+  assert.deepEqual(ctx.runsOf("RUN node <<EOF\nconsole.log(1)"), ["node <<EOF\nconsole.log(1)"]); // ยังพิมพ์ไม่จบ
+  assert.deepEqual(ctx.runsOf('RUN node -e "console.log(1 << 2)"\nafter'), ['node -e "console.log(1 << 2)"']);
+  assert.deepEqual(ctx.stepsOf(`x${M}RUN ${here}\nREAD path=a.js`).map(s => s.op + ':' + s.arg), ["RUN:node --input-type=module - <<'EOF' …", 'READ:a.js']);
+  assert.equal(ctx.cmdHead('npm test'), 'npm test');
+});
+test('what the customer reads: no command lines, no script body, no stray STOP, and the words around them stay', () => {
+  const M = '\u2063\u2063', vis = t => ctx.stripTools(t).replace(/\u2063/g, '|');
+  assert.equal(vis(`แก้แล้วครับ${M}RUN node check.mjs\nSTOP${M}ผ่านทุกข้อครับ`).replace(/\s+/g, ' '), 'แก้แล้วครับ || ||ผ่านทุกข้อครับ');
+  assert.equal(vis("Checking.\nRUN node <<'EOF'\nconsole.log('hidden');\nEOF\nSTOP\nDone."), 'Checking.\n\nDone.');
+  assert.equal(vis("Checking.\nRUN node <<'EOF'\nconsole.log('hid"), 'Checking.');
+  assert.equal(vis('Press the button marked\nSTOP\nto end it.'), 'Press the button marked\nSTOP\nto end it.'); // คำว่า STOP ในคำตอบทั่วไปไม่หาย
+  assert.equal(vis('IMAGE a red boat -> images/b.jpg\nSTOP'), '');
 });
 
 test('biLang picks the Thai or English half of "ไทย || English" text, deep in objects', () => {

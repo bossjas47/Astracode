@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   , wallet_day_cap REAL                   -- เพดานใช้ Wallet ต่อวัน (บาท) ที่ผู้ใช้ตั้งเอง
   , no_report INTEGER                      -- 1 = ไม่นับในรายงานรายได้/กำไร (บัญชีแอดมิน/ทดสอบ)
   , cc_first INTEGER                       -- 1 = ใช้เครดิต Claude ที่แถมก่อนลิมิต (ว่าง = ลิมิตก่อน)
-  , auto_compact INTEGER                   -- 0 = ปิดย่อแชตอัตโนมัติเมื่อ context ใกล้เต็ม (ว่าง = เปิด)
+  , auto_compact INTEGER                   -- 0 = ปิดย่อแชตอัตโนมัติ · ว่าง หรือ 1 = ค่าปกติ · มากกว่านั้น = ย่อเมื่อ context ถึงกี่ token (/autocompact)
   , auto_memory INTEGER                    -- ความจำข้ามแชต: ว่าง/1 = AI จำเอง · 0 = เสนอให้กดก่อน · -1 = ปิด (src/memory.js)
   , agent_pack_from INTEGER, agent_pack_until INTEGER, agent_pack_units REAL -- แพ็กเสริม Agent ที่ซื้อด้วย Wallet
   , cloud_until INTEGER -- Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud) ใช้ได้ถึงเวลานี้

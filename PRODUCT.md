@@ -35,7 +35,7 @@ Chat, Deep research, files and Canvas, meetings, Code, Kyber Cloud (a computer t
 - Prices, multipliers and plan limits change only when the owner says so.
 
 ## Brand Commitments
-Name: Kyber. Maker: Hypatia. "Harness" is the desktop program; "Kyber Cloud" is a place Chat works in. Assets: `public/icon.svg`, `public/og.png`, `brand/`.
+Name: Kyber. Maker: Hypatia. "Harness" is the desktop program; "Kyber Cloud" is a place Chat works in. Assets: `public/icon.svg`, `public/og.png`, `brand/` (all built by `astracode/tools/icons.mjs`).
 
 ## Evidence on Hand
 Public status page with real uptime, and unedited model output in `public/showcase/`. No testimonials, customer logos or press. Do not invent any.

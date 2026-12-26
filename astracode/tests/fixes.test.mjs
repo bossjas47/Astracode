@@ -95,6 +95,9 @@ test('chat: an empty answer is asked again once on the same model before the bac
   assert.match(await ask(['text']), /from main/); assert.deepEqual(hits, ['main'], 'four declined requests do not send everyone to the backup');
   { plan = ['refusal', 'text']; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } })); assert.deepEqual(ev.find(e => e.fallback), { fallback: 'Backup', declined: true }); assert.ok(ev.some(e => e.step?.k === 'pass' || e.w?.k === 'pass' || JSON.stringify(e).includes('"k":"pass"'))); }
   assert.match(await ask(['art', 'empty', 'text']), /from main/); assert.deepEqual(hits, ['main', 'main', 'main']); // ว่างหลังใช้เครื่องมือ: ผู้ใช้ยังไม่เห็นข้อความใด
+  // ตัวสำรองใช้ผู้ให้บริการเดียวกันแล้วโดนตัวกรองซ้ำ (26 ธ.ค. "สวัสดี" ขึ้น error เพราะตัวสำรองไม่มีตัวต่อไป): ต้องไล่ถึงตัวที่สาม
+  { const c = addModel(t.DB, { name: 'Third', provider: 'anthropic', api_model: 'third', base_url: fm.url }); t.DB.raw.prepare('UPDATE models SET fallback_id=? WHERE id=?').run(c.id, b.id); plan = ['refusal', 'refusal', 'text']; hits = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: m.id } }));
+    assert.deepEqual(hits, ['main', 'backup', 'third']); assert.ok(!ev.some(e => e.error)); assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /from third/); assert.deepEqual(ev.filter(e => e.fallback).map(e => e.fallback), ['Backup', 'Third']); }
   fm.close();
 });
 

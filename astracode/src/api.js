@@ -243,7 +243,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       await env.DB.batch([env.DB.prepare('DELETE FROM skills WHERE user_id=? AND plugin=?').bind(k.id, label), ...sk.map(x => ins(x.name, x.description || `จากปลั๊กอิน ${title} (AI สร้าง)`, x.content, 0)), ...cm.map(x => ins(String(x.name).replace(/^\//, ''), `คำสั่งลัดจากปลั๊กอิน ${title} (AI สร้าง)`, x.text, 1))]);
       return out({ ok: true, plugin: label, skills: sk.length, commands: cm.length });
     }
-    if (path === '/v1/mcp') return mcpHttp(req, env, k, out); // ค้นเว็บของ Kyber ใน Codex, OpenCode, Cursor, Cline (MCP แบบ HTTP)
+    if (path === '/v1/mcp') return mcpHttp(req, env, k, out, { slug, ask: body => innerChat(req, env, ctx, { t0: Date.now(), path: '/v1/chat/completions' }, body) }); // ค้นเว็บของ Kyber ใน Codex, OpenCode, Cursor, Cline (MCP แบบ HTTP)
     if (path === '/v1/web_search' && lg.search) return out(await searchFor(env, k, lg.search.query, lg.search)); // WebSearch ของ Claude Code (anthropicApi ข้างล่าง)
     // ค้นเว็บให้ agent ในแอป Desktop (ไม่คิดเงิน จำกัด 60 ครั้ง/ชม. ต่อ key)
     if (path === '/v1/web_search' && req.method === 'POST') {

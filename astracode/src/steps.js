@@ -1,6 +1,6 @@
 // ขั้นตอนที่ AI ทำจริงระหว่างตอบ: ส่งให้หน้าเว็บทั้งตอนเริ่มและตอนจบของทุกขั้น แล้วเก็บไว้กับคำตอบ
 // { id, k, q, g, st: run|ok|bad|ask|off, n, hosts, app, at, ms } · k = ชนิดของขั้น ป้ายไทย/อังกฤษอยู่ฝั่งหน้าเว็บ (public/steps.js) → messages.work
-// รายละเอียดที่เปิดดูได้: a = คำสั่งที่ AI ส่ง { ช่อง: ค่า } · r = ผลที่ AI ได้กลับมา (rn = ความยาวเต็มเมื่อตัด) · l = หน้าเว็บที่เจอ [[ชื่อ, ลิงก์]] → messages.work_log
+// รายละเอียดที่เปิดดูได้: a = คำสั่งที่ AI ส่ง { ช่อง: ค่า } · r = ผลที่ AI ได้กลับมา (rn = ความยาวเต็มเมื่อตัด) · l = หน้าเว็บที่เจอ [[ชื่อ, ลิงก์]] · p = ภาพหน้าจอ → messages.work_log
 // g = ลำดับช่วงข้อความ (จำนวนตัวคั่น \u2063\u2063 ก่อนหน้า) หน้าเว็บจึงวางขั้นตอนไว้ถูกที่ระหว่างข้อความ
 export const SEG = '\u2063\u2063';
 const MAX = 120, clip = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -12,7 +12,7 @@ export const topicOf = s => { const t = String(s || ''), h = [...t.matchAll(/\*\
 const T = {
   web_search: ['search', 'query'], web_fetch: ['open', 'url'], read_file: ['read', 'path'], list_dir: ['list', 'path'], glob: ['find', 'pattern'], grep: ['find', 'pattern'], grep_files: ['find', 'pattern'],
   edit_file: ['edit', 'path'], write_file: ['write', 'path'], delete_file: ['del', 'path'], artifact: ['page', 'title'], create_file: ['file', 'filename'], run_python: ['python'], generate_image: ['image', 'prompt'],
-  generate_video: ['video', 'prompt'], adult_media: ['image'], save_memory: ['mem', 'text'], search_chats: ['chats', 'query'], list_account_files: ['list'], read_account_file: ['read'], edit_account_file: ['edit', 'note'], make_tool: ['tool'], background: ['bg', 'title'], connectors: ['app'],
+  generate_video: ['video', 'prompt'], adult_media: ['image'], save_memory: ['mem', 'text'], search_chats: ['chats', 'query'], list_account_files: ['list'], read_account_file: ['read'], edit_account_file: ['edit', 'note'], make_tool: ['tool'], background: ['bg', 'title'], ask_advisor: ['adv', 'question'], see_page: ['see', 'url'], check_package: ['pkg'], connectors: ['app'],
 };
 const cut = (v, n) => { const s = typeof v === 'string' ? v : JSON.stringify(v, null, 1) ?? ''; return s.length > n ? s.slice(0, n) + '…' : s; };
 /** คำสั่งที่ AI ส่งให้เครื่องมือ ย่อให้พออ่าน (ไฟล์ยาวเก็บเฉพาะช่วงต้น) */
@@ -23,8 +23,8 @@ const RES = 4000, LOG = 160000; // ผลต่อขั้น · รวมต�
 export function toolStep(name, args = {}) {
   if (name === 'todo_write') return null;
   const [k, a] = T[name] || ['app']; let q = a ? args[a] : k === 'app' && name !== 'connectors' ? name : '';
-  if (k === 'open') q = String(q || '').replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
-  if (k === 'list' && a) q ||= '/';
+  if (k === 'open' || k === 'see') q = String(q || '').replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
+  if (k === 'list' && a) q ||= '/'; if (k === 'pkg' && Array.isArray(args.packages)) q = args.packages.filter(x => typeof x === 'string').join(', ');
   return { k, q: clip(q) };
 }
 // ชื่อไฟล์หรือหัวข้อจากอาร์กิวเมนต์ที่ยังมาไม่ครบ · จำนวนบรรทัดที่เขียนไปแล้ว
@@ -39,8 +39,8 @@ export function writing(name, json) {
 export function stepper(send, on = true, now = Date.now) {
   const all = [], log = new Map(), t0 = now(), sent = new Map(), fresh = new Map();
   const say = s => { sent.set(s.id, now()); const d = fresh.get(s.id); fresh.delete(s.id); return on ? send({ step: { ...s, ...d } }) : undefined; }; // รายละเอียดส่งครั้งเดียวตอนที่เพิ่งได้มา
-  const fit = ({ a, r, l, ...more } = {}, s) => {
-    const d = { ...(a && { a }), ...(l?.length && { l }), ...(r && { r: String(r).slice(0, RES), ...(String(r).length > RES && { rn: String(r).length }) }) };
+  const fit = ({ a, r, l, p, ...more } = {}, s) => { // p = ภาพหน้าเว็บที่เปิดดู [[ขนาดจอ, ที่อยู่รูป]]
+    const d = { ...(a && { a }), ...(l?.length && { l }), ...(p?.length && { p }), ...(r && { r: String(r).slice(0, RES), ...(String(r).length > RES && { rn: String(r).length }) }) };
     if (Object.keys(d).length) { log.set(s.id, { ...log.get(s.id), ...d }); fresh.set(s.id, { ...fresh.get(s.id), ...d }); }
     return { ...more, ...(more.q != null && { q: clip(more.q) }), ...(more.hosts && { hosts: more.hosts.slice(0, 8) }) };
   };
