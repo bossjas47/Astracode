@@ -187,6 +187,7 @@ function k4Bar() {
 const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
 const laneKey = () => $('#cmodel, #nmodel') ? 'clane' : 'lane'; // หน้า Code จำแยกจากแชต: เปิดในแชตแล้วไปเขียนโค้ดต้องไม่เสียเพิ่มโดยไม่ได้กดเอง
 const laneOf = m => { const l = localStorage.getItem(laneKey()); return l && m?.[l + '_id'] ? l : ''; };
+const laneUse = (m, k) => { const th = window.LANG !== 'en'; return m.wallet ? th ? 'จ่ายตามราคาของช่องนี้' : 'billed at its own price' : !(m[k + '_x'] > 0) ? th ? 'ใช้ลิมิตมากกว่าปกติ' : 'uses more of your limit' : th ? `ใช้ลิมิตราว\u00a0${m[k + '_x']}\u00a0เท่าของปกติ` : `about\u00a0${m[k + '_x']}×\u00a0normal limit use`; }; // เท่าที่หักจริง (src/lanex.js) ไม่ใช่ multiplier
 const laneId = m => m?.[laneOf(m) + '_id'] || m?.id; // แถวที่ใช้จริง: งานคลาวด์และการประมาณค่าใช้คิดจากแถวนี้
 function laneSet(k, m) { // เปิด ปิด หรือสลับช่องของโมเดล m · ทีละช่อง
   const key = laneKey(), was = laneOf(m);
@@ -207,7 +208,7 @@ function laneSound(on) { // เสียงสั้นตอนเปิด/ป
 }
 function laneDraw() {
   const el = $('#lanes'); if (!el) return; const m = curModel(), on = laneOf(m), have = LANES.filter(([k]) => m?.[k + '_id']), svg = d => `<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  el.innerHTML = have.map(([k, t, d]) => `<button type="button" class="lane-card ${k}${on === k ? ' on' : ''}" data-lane="${k}" role="switch" aria-checked="${on === k}">${svg(d)}<span class="lc-t"><b>${t}</b><small>${m.multiplier}× → ${m[k + '_mult']}×</small></span><i class="lc-sw"></i></button>`).join('')
+  el.innerHTML = have.map(([k, t, d]) => `<button type="button" class="lane-card ${k}${on === k ? ' on' : ''}" data-lane="${k}" role="switch" aria-checked="${on === k}">${svg(d)}<span class="lc-t"><b>${t}</b><small>${esc(laneUse(m, k))}</small></span><i class="lc-sw"></i></button>`).join('')
     + (have.some(([k]) => k === 'fast') ? `<button type="button" class="cb lane-sfx" data-sfx aria-pressed="${localStorage.getItem('k4-sfx') !== '0'}" aria-label="Ultra fast sound" title="Ultra fast sound">${ic('volume', 'sm')}</button>` : '');
   const box = $('#f'); box?.classList.toggle('lane-fast', on === 'fast'); box?.classList.toggle('lane-lax', on === 'lax');
   el.onclick = e => {
