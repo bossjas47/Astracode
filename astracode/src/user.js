@@ -211,7 +211,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
-    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว อัปเกรดแพลนหรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
     // สลับโมเดลอัตโนมัติ (โมเดลที่เลือกล่ม/ไม่ตอบ → ใช้ตัวสำรอง) 24 ชม. ล่าสุด: รวมต่อคู่โมเดล บอกจำนวนครั้ง · ลูกค้า API มักไม่รู้ตัวว่าถูกสลับ
     const fb = new Map();
     for (const e of (await DB.prepare("SELECT detail, created_at FROM events WHERE kind='fallback' AND created_at>? AND detail LIKE ? ORDER BY id DESC LIMIT 200").bind(now - DAY, '%"user":' + u.id + '}').all().catch(() => ({ results: [] }))).results) {

@@ -1,4 +1,4 @@
-import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, same, slipGet, unlimit, usageStatus } from './core.js';
+import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
@@ -302,7 +302,11 @@ export async function admin(req, env, path, url, me) {
     }
     if ('banned' in b) { if (b.banned && +r[1] === me.id) return err('แบนตัวเองไม่ได้'); await DB.prepare('UPDATE users SET banned=? WHERE id=?').bind(b.banned ? 1 : 0, r[1]).run(); }
     if ('plan_id' in b && !b.plan_id && await multiOn(env) && await DB.prepare("SELECT 1 FROM subscriptions WHERE user_id=? AND status='active' AND expires_at>?").bind(r[1], Date.now()).first().catch(() => null)) return err('โหมดหลายแพลน: ผู้ใช้ยังมีใบแพลนที่ใช้งานอยู่ ให้กด "ปิดใบ" ในตารางแพลนแทน');
-    if ('plan_id' in b) await DB.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').bind(b.plan_id || null, b.plan_id ? Date.now() + (b.days || 30) * DAY : null, r[1]).run();
+    if ('plan_id' in b) { // ให้แพลน: ลิมิตเดือนเต็มอยู่ = เริ่มรอบใหม่ให้ด้วย (ไม่งั้นได้แพลนแต่ใช้ไม่ได้) · ให้แพลนเดิมซ้ำ ไม่ทำให้วันหมดอายุที่จ่ายไว้แล้วสั้นลง
+      const t = b.plan_id && await DB.prepare('SELECT * FROM users WHERE id=?').bind(r[1]).first(), pl = b.plan_id && await DB.prepare('SELECT * FROM plans WHERE id=?').bind(b.plan_id).first();
+      const now = Date.now(), exp = b.plan_id ? now + (b.days || 30) * DAY : null, fresh = t && pl && await roundFull(env, t, pl).catch(() => 0);
+      await DB.prepare(`UPDATE users SET plan_id=?1, plan_expires=?2${fresh ? `, usage_reset_at=${now}, sess_start=NULL, week_start=NULL` : ''} WHERE id=?3`).bind(b.plan_id || null, t && t.plan_id === +b.plan_id ? Math.max(exp, t.plan_expires || 0) : exp, r[1]).run();
+    }
     if (b.banned) await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r[1]).run();
     return json(scopedRows == null ? { ok: true } : { ok: true, rows: scopedRows });
   }
