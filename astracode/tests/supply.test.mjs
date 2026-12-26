@@ -105,6 +105,13 @@ test('the breaker counts a model the provider took away, not requests that only 
   assert.equal(await A.modelDown(s.t.env, m.id), true); assert.equal(await A.modelDown(s.t.env, h.id), false); assert.equal(await A.modelDown(s.t.env, c.id), false); assert.equal(await A.modelDown(s.t.env, w.id), false, 'it still answers other customers: the request asked for something missing, the model is not gone');
 });
 
+test('a model that has answered nobody for a while stays down for an hour, not five minutes; one success ends it', async () => {
+  const s = await shop(), A = await import('../src/ai.js'), min = 60e3, now = Date.now(), M = n => addModel(s.t.DB, { name: n, base_url: 'http://x' }), [dead, back, two, old, pic] = ['Long Dead', 'Came Back', 'Two Errors', 'Old Errors', 'Pictures'].map(M);
+  const ev = (m, ago) => s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'api: The upstream service could not complete this stream.',?)").run(m.id, now - ago * min), ok = (m, ago, out, cost) => s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,?,0,0,?,?,'api')").run(s.u.id, m.id, out, cost, now - ago * min);
+  for (const a of [40, 39, 38]) { ev(dead, a); ev(back, a); ev(pic, a); ev(old, a + 40); } ev(two, 20); ev(two, 19); ok(dead, 50, 5, .01); ok(back, 10, 5, .01); ok(pic, 10, 0, .5);
+  assert.deepEqual(await Promise.all([dead, back, two, old, pic].map(m => A.modelDown(s.t.env, m.id))), [true, false, false, false, false]);
+});
+
 test('one alert per empty wallet, one per model for a bad key, none for an ordinary error', async () => {
   const s = await shop(), { event } = await import('../src/billing.js'), ids = ['A', 'B', 'C'].map(n => addModel(s.t.DB, { name: 'M ' + n, base_url: 'http://x', key_name: 'K1' }).id);
   for (const id of ids) await event(s.t.env, 'error', id, 'api: upstream 402: ' + NO_MONEY);
