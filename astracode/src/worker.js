@@ -384,6 +384,7 @@ export async function route(req, env, ctx, url, path, M) {
         return json({ ok: true }, 200, { 'set-cookie': 'sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       }
       if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)
+      if (path === '/api/advisors' && M === 'GET') return json(await (await import('./advisor.js')).advisorList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /advisor
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);

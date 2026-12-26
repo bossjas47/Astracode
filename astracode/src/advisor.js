@@ -3,7 +3,7 @@
 // ที่ปรึกษาเป็นโมเดลทั่วไปเสมอ และไม่รับงานจากตระกูล Uncen · ไม่ตอบหรือปฏิเสธ = โมเดลหลักทำงานต่อเอง
 import { WALLET_MIN, allowedModels, capHit, usageStatus, walletModels } from './core.js';
 import { dayCapHit } from './billing.js';
-import { isUncenAny } from './ai.js';
+import { isUncenAny, usageBill } from './ai.js';
 
 export const ADV_MAX = 3, ADV_CAP = 5, ADV_OUT = 6000, ADV_MS = 170e3;
 const STRONG = /\b(?:opus|astra)\b/i, CHAT = m => !['image', 'embedding', 'video', 'audio', 'tts'].includes(m.provider);
@@ -24,6 +24,17 @@ export async function advisorFor(env, J, ask) {
   }
   if (!(u.balance >= WALLET_MIN) || !(J.overflow || !plan || u.wallet_overflow || why === 'plan') || await dayCapHit(env, u.id)) return { off: why };
   const a = pickFrom(await walletModels(env), want); return a ? { m: await row(a.id), pay: J.overflow || 'wallet', max } : { off: 'none' };
+}
+
+/** ที่ปรึกษาที่ผู้ใช้เลือกได้ พร้อมค่าใช้จ่ายโดยประมาณต่อคำถาม (อ่าน 9,000 เขียน 2,200 token): { b: บาท } หรือ { pct: % ของลิมิต } */
+export async function advisorList(env, u, plan) {
+  const mine = plan ? (await allowedModels(env, plan._planIds || plan.id)).filter(canAdvise) : [], ids = new Set(mine.map(m => m.id));
+  const wallet = u.balance >= WALLET_MIN ? (await walletModels(env)).filter(m => canAdvise(m) && !ids.has(m.id)) : [];
+  return Promise.all([...mine, ...wallet].map(async x => {
+    const m = await env.DB.prepare('SELECT * FROM models WHERE id=?').bind(x.id).first(), own = ids.has(x.id), us = { fresh: 9000, read: 0, write: 0, out: 2200 };
+    const { charge } = await usageBill(env, u.id, m, us, { plan, units: own, wallet: own ? null : 'wallet' });
+    return { id: x.id, name: x.name, est: advCost({ charge, units: own ? us._units : 0 }, plan) };
+  }));
 }
 
 /** เครื่องมือที่โมเดลหลักเห็น · code = หน้า Code ส่งไฟล์ในโปรเจกต์ให้ที่ปรึกษาอ่านได้ */

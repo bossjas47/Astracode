@@ -1639,7 +1639,7 @@ export async function runChat(env, J, send, st) {
             if (advN >= adv.max) r = { result: `The ${adv.max} advisor question${adv.max > 1 ? 's' : ''} for this answer ${adv.max > 1 ? 'are' : 'is'} used up. Decide yourself and finish the work.`, ok: false, label: 'ถามที่ปรึกษาครบแล้ว' };
             else { await steps.grow(S, { app: adv.m.name }, 0); const { good } = await askAdvisor(String(args.question || 'What should be done next?'), args.files, S); r = { result: good || NO_ADVICE, ok: !!good, label: 'ถามที่ปรึกษา ' + adv.m.name }; }
           }
-          else if (tname === 'check_package') { const c = await checkPackages(args); r = { result: c.text, ok: c.list.length > 0, label: 'เช็กแพ็กเกจ ' + c.list.map(p => p.name).join(', ').slice(0, 60) }; await steps.end(S, r.ok, { q: c.list.map(p => p.name).join(', '), n: c.list.length, bad: c.bad, r: c.text }); }
+          else if (tname === 'check_package') { const c = await checkPackages(args); r = { result: c.text, ok: c.list.length > 0, label: 'เช็กแพ็กเกจ ' + c.list.map(p => p.name).join(', ').slice(0, 60) }; await steps.end(S, r.ok, { q: c.list.map(p => p.name).join(', '), n: c.list.length, bad: c.bad, err: c.list.filter(p => p.err).length, r: c.text }); }
           else if (tname === 'see_page') {
             r = await seePage(env, args, { who: 'u' + u.id, max: plan?.price > 0 ? SEE_HOUR : SEE_FREE, sees: !!model.vision }); outside = true;
             const shots = []; for (const p of r.pics) { if (model.vision) seen.push({ t: `${args.url} · ${p.view === 'pc' ? 'PC' : 'phone'}`, url: 'data:image/jpeg;base64,' + p.b64 }); const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view, at]); }
