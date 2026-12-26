@@ -3,6 +3,7 @@
 //   strip(canvas)      แถบไฟไหลตอน AI ทำงาน     pet(canvas)   มาสคอตผลึก 7 อารมณ์
 //   mount(el)          เริ่ม <canvas data-dots="pet|strip"> ที่เพิ่งวางลงหน้า · mood(canvas, อารมณ์, ระดับ) เปลี่ยนท่า
 //   face(id, สี, สถานะ) หน้า Dex เป็น SVG ที่ขยับตามสถานะ · css = สไตล์ของหน้า Dex (ใส่ใน shadow root หรือ <style> ของหน้าที่ใช้)
+//   logo(สูง)          โลโก้ Kyber เป็น SVG คมทุกขนาด     logoDots(put, t) โลโก้ขนาดใหญ่ที่กะพริบตาได้
 //   sprite() + stamp(id, สี) หน้านิ่งแบบอ้างถึงภาพชุดเดียว (แถวข้อความมีได้หลายสิบแถว) · วาง sprite() ไว้ใน root เดียวกันก่อน
 // ลดการเคลื่อนไหวหรือเครื่องช้ามาก = ภาพนิ่ง · เครื่องสเปกต่ำ (data-lite) = ขยับช้าลงและไม่มีประกาย · อยู่นอกจอหรือถูกลบ = หยุดวาด
 window.DOTS = (() => {
@@ -111,6 +112,18 @@ window.DOTS = (() => {
 
   // ---------- มาสคอตผลึก: 24×24 ช่องไฟ · data-m = อารมณ์ (idle think work ask done sleep fail) · data-v = ระดับความคิด (ไฟในอกแรงตาม) ----------
   const P = { a: '#d8f5fe', b: '#b9ecf8', c: '#5fc3ea', d: '#8f9bff', e: '#4b4fe0', f: '#2a2a94', g: '#d9409a', h: '#7c1f7d', k: '#120f33', w: '#ffffff', r: '#ff9cc4', o: '#ff885d', y: '#ffe59a' };
+  // ---------- โลโก้: หน้าผลึก 16×16 ช่องไฟ · แก้รูปหรือสีที่นี่ที่เดียว แล้วรัน node tools/icons.mjs (ไอคอนทุกไฟล์วาดจากชุดนี้) ----------
+  // b c = ขอบซ้าย · G g = ขอบขวา · d = ตัว · k = ตาและปาก · r = แก้ม · y = แสงที่ฐาน
+  const LOGO = '.......bG.......|......bbGG......|.....bcddGg.....|....bcddddGg....|...bcddddddGg...|..bcddddddddGg..|..bcddddddddgg..|..bcdkkddkkdgg..|..ccdkkddkkdgg..|..ccdkkddkkdgg..|..ccrddkkddrgg..|..ccddddddddgg..|..ccddddddddgg..|...cddyyyyddg...|...cdyyyyyydg...|....yyyyyyyy....'.split('|');
+  const logoInk = (ch, x, y, glow) => ch === 'k' ? y === 7 && (x === 5 || x === 9) ? '#ffffff' : P.k : ch === 'r' ? '#ffa9cf' : ch === 'c' ? mix(glow ? '#6fd3f1' : '#4fc3e8', '#128fbd', (y - 2) / 12) : ch === 'g' ? mix('#e8559f', P.h, (y - 3) / 11) : ch === 'b' ? glow ? mix('#e2f8ff', '#a9e6f8', y / 7) : mix('#a6e6f7', '#6fd0ee', y / 7)
+    : ch === 'G' ? glow ? mix('#ffc0e2', '#f07abf', y / 6) : mix('#ff9fce', '#ec62b1', y / 6) : ch === 'd' ? y > 10 ? mix('#bcc4ff', P.e, .55 + (y - 11) * .15) : mix('#bcc4ff', '#7f88fa', (y - 2) / 9) : mix(mix(glow ? '#fff0b8' : '#ffdf8a', '#ffb765', Math.abs(x - 7.5) / 4), '#ff7d5a', (15 - y) / 2); // glow = บนพื้นมืด ขอบบนสว่างกว่า
+  let logoArt = ''; // จุดชิดกัน คมที่สูง 16 32 48 พิกเซล · กรอบ 12×16
+  const logoPaths = () => logoArt ||= LOGO.map((row, y) => { let o = ''; for (let x = 2; x < 14; x++) { const c = row[x] === '.' ? '' : logoInk(row[x], x, y); if (!c) continue; let n = 1; while (x + n < 14 && row[x + n] !== '.' && logoInk(row[x + n], x + n, y) === c) n++; o += `<path fill="${c}" d="M${x} ${y}h${n}v1H${x}z"/>`; x += n - 1; } return o; }).join('');
+  const logo = (h, cls = '') => `<svg class="klogo ${cls}" width="${h * .75}" height="${h}" viewBox="2 0 12 16" shape-rendering="crispEdges" aria-hidden="true">${logoPaths()}</svg>`;
+  /** โลโก้ขนาดใหญ่ที่มีชีวิต: กะพริบตา และแสงที่ฐานวูบเบา ๆ */
+  function logoDots(put, t, glow) {
+    const shut = t % 4.2 > 4.05; LOGO.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '.') return; const lid = shut && ch === 'k' && y < 10; put(x, y, lid ? y === 8 ? P.k : logoInk('d', x, y) : ch === 'y' ? mix(logoInk(ch, x, y, glow), '#ffffff', .16 + .16 * Math.sin(t * 2.2 + x * .7)) : logoInk(ch, x, y, glow)); }));
+  }
   function eyes(put, m, t, y) {
     const shut = m === 'sleep' || (['idle', 'think', 'ask'].includes(m) && t % 4.2 > 4.05), lx = m === 'think' ? Math.floor(t / .9) % 3 - 1 : 0;
     for (const x of [8, 14]) {
@@ -225,5 +238,5 @@ window.DOTS = (() => {
 
   // เปลี่ยนธีมหรือสีหลัก: วาดภาพนิ่งใหม่ (ภาพที่ขยับอยู่เปลี่ยนเองในเฟรมถัดไป)
   new MutationObserver(() => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('canvas[data-dots]').forEach(c => c.dots?.()); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
-  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, rows, eyeCells, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
+  return { dial, strip, pet, petHTML, stripHTML, mount, mood, mini, pips, speed, cost, face, faceOf, toneOf, inkOf, stamp, sprite, css, look, crystal, logo, logoDots, logoPaths, LOGO, logoInk, rows, eyeCells, RANK, FACES: Object.fromEntries(Object.entries(FACES).map(([k, v]) => [k, v[0]])), COLORS };
 })();

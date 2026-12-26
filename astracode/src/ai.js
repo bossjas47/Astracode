@@ -795,17 +795,20 @@ export async function putImage(env, uid, mime, b64s) {
   return `/api/img/${uid}/${key}.${ext}`;
 }
 // ตัวตัดวงจร: ถือว่าโมเดลล่มเมื่อ (ก) error ≥3 ครั้งใน 5 นาที หรือ (ข) เจอ error ที่ลองใหม่ยังไงก็ไม่หาย (channel ถูกปิด / key ไม่ผูก / เครดิตต้นทางหมด / ไม่มีโมเดล) แม้ครั้งเดียวใน 3 นาที
+// หรือ (ค) error ≥3 ครั้งใน 1 ชม. โดยไม่เคยตอบใครสำเร็จเลยตั้งแต่ครั้งแรก = ล่มยาว: ไม่ให้ลูกค้าคนแรกหลังเงียบไป 5 นาทีต้องรอตัวที่ล่ม 20 วินาทีซ้ำทุกครั้ง · ลองใหม่เองเมื่อครบ 1 ชม.
 // → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน
+const DOWN_LONG = 3600e3;
 const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR (detail LIKE '%nsufficient%' AND detail NOT LIKE '%while other requests%') OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
 const GONE_SQL = "detail LIKE '%upstream 400%' AND (detail LIKE '%model is not available%' OR detail LIKE '%unavailable on the selected Channel%')"; // ต้นทางถอดโมเดล/ช่องออก แต่ตอบเป็น 400
 // บัญชีผู้ให้บริการที่เงินหมด: ทุกโมเดลที่ใช้เงินก้อนเดียวกันล่มพร้อมกัน ข้ามทั้งก้อน (supply.js)
 export { brokeKeys };
 // + หน้าคอลัมน์ = ให้ฐานข้อมูลไล่จากดัชนีเวลา (events_time) เท่านั้น: ไม่ใส่แล้วมันเลือก events_model เพราะจัดกลุ่มตามโมเดล = อ่าน error ทั้งประวัติทุกคำขอ
-export const downStmt = (env, now = Date.now()) => env.DB.prepare(`SELECT model_id id, SUM(detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone,
-    CASE WHEN SUM(created_at>?1 AND ${GONE_SQL})>=2 THEN EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) END alive
-  FROM events WHERE +kind='error' AND created_at>?2 AND +model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY +model_id`).bind(now - 180e3, now - 300e3, now - 600e3);
+export const downStmt = (env, now = Date.now()) => env.DB.prepare(`SELECT model_id id, SUM(created_at>?2 AND detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone,
+    CASE WHEN SUM(created_at>?1 AND ${GONE_SQL})>=2 THEN EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) END alive,
+    SUM(detail NOT LIKE '%upstream 400%') h, MIN(created_at) since, CASE WHEN SUM(detail NOT LIKE '%upstream 400%')>=3 THEN (SELECT MAX(created_at) FROM usage WHERE created_at>?4 AND model_id=events.model_id AND (tokens_out>0 OR cost>0)) END ok
+  FROM events WHERE +kind='error' AND created_at>?4 AND +model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY +model_id`).bind(now - 180e3, now - 300e3, now - 600e3, now - DOWN_LONG);
 const downMemo = new WeakMap(); // โมเดลที่ล่มอยู่ จำ 5 วินาที · แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive)).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
+export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive) || (r.h >= 3 && !(r.ok > r.since))).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
 export const downCheck = async env => { // คืนฟังก์ชันถามว่าโมเดลไหนล่ม (ถามกี่ตัวก็อ่านฐานข้อมูลครั้งเดียว)
   const broke = await brokeModels(env), c = downMemo.get(env.DB), ids = c && Date.now() - c.t < 5e3 ? c.v : downSet(env, (await downStmt(env).all().catch(() => ({ results: [] }))).results);
   return id => broke.has(id) || ids.has(id);
@@ -1329,7 +1332,7 @@ export async function runChat(env, J, send, st) {
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
     const fb = await fallbackFor(env, model, { base: model0, tried: fbTried, vision: !!imgs0?.length });
-    if (fb && !await modelDown(env, fb.id)) { await logFallback(env, model, fb, 'ล่ม (error ≥3 ครั้งใน 5 นาที)', pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); await steps.end(await begin('swap', fb.name)); }
+    if (fb && !await modelDown(env, fb.id)) { await logFallback(env, model, fb, 'ล่ม (ตัวตัดวงจร)', pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name }); await steps.end(await begin('swap', fb.name)); }
   }
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');

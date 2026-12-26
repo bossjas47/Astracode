@@ -5436,8 +5436,7 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 .k4 .head-inner, .k4 .head-actions, .k4 .brand, .k4 .site-head nav { display: flex; align-items: center; }
 .k4 .head-inner { height: var(--bar); justify-content: space-between; font-size: 14px; font-weight: 500; }
 .k4 .brand { font: 700 26px/1 var(--sans); letter-spacing: -0.065em; gap: 9px; min-height: 44px; width: fit-content; }
-.k4 .brand svg { width: 34px; height: 34px; border-radius: 23%; }
-:root[data-theme="dark"] .k4 .brand svg { outline: 1px solid #ffffff38; }
+.k4 .brand svg { width: 32px; height: 32px; }
 .k4 .site-head nav { gap: clamp(18px, 2.5vw, 40px); margin-left: 7%; color: var(--body); }
 .k4 .site-head nav a { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 .k4 .head-actions { gap: 12px; }
@@ -5507,7 +5506,6 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 @media (min-width: 891px) and (max-width: 1000px) { .k4 .byline .k-stat svg { display: none; } }
 @media (max-width: 890px) { .k4 { --bar: 68px; --space: 72px; } }
 @media (max-width: 890px) { .k4 .brand { font-size: 24px; gap: 8px; } }
-@media (max-width: 890px) { .k4 .brand svg { width: 31px; height: 31px; } }
 @media (max-width: 890px) { .k4 .head-actions { gap: 7px; } }
 @media (max-width: 890px) { .k4 .head-actions .login, .k4 .separator, .k4 .site-head nav { display: none; } }
 @media (max-width: 890px) { .k4 #k4NavToggle { display: inline-grid; margin-right: -9px; } }
@@ -5528,7 +5526,6 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 @media (max-width: 580px) { .k4 { --bar: 64px; --space: 55px; } }
 @media (max-width: 580px) { .k4 .k-wrap { width: calc(100% - 40px); } }
 @media (max-width: 580px) { .k4 .brand { font-size: 22px; } }
-@media (max-width: 580px) { .k4 .brand svg { width: 29px; height: 29px; } }
 @media (max-width: 580px) { .k4 .head-actions { gap: 5px; } }
 @media (max-width: 580px) { .k4 .head-actions .k-btn.small { font-size: 13px; gap: 6px; min-height: 44px; padding-inline: 15px; } }
 @media (max-width: 580px) { .k4 .head-actions .k-btn.small svg { width: 15px; height: 15px; } }
@@ -5661,7 +5658,7 @@ label.set-row { display: grid; margin: 0; cursor: pointer; }
 .k4 .k-steps svg { width: 15px; height: 15px; stroke-width: 2.4; color: #19734d; }
 .k4 .k-steps [lang="th"] { font-family: var(--sans), Tahoma, Loma, sans-serif; font-size: 1.07em; }
 .k4 .k-result { margin-top: 22px; padding-top: 18px; border-top: 1px solid #1f190f1f; align-items: flex-start; gap: 13px; }
-.k4 .k-result .mark { width: 24px; height: 24px; border-radius: 6px; }
+.k4 .k-result .mark { width: 24px; height: 24px; }
 .k4 .desktop-copy .lede { margin-top: 22px; font-size: clamp(16px, 1.2vw, 18px); }
 .k4 .capabilities { list-style: none; padding: 0; display: grid; gap: 14px; margin: 29px 0 34px; color: var(--body); font-size: 15px; }
 .k4 .capabilities li { display: flex; align-items: flex-start; gap: 12px; }
@@ -6523,8 +6520,7 @@ body:is([data-page=chat], [data-page=cowork], [data-page=code])::before { displa
 :is([data-page=chat], [data-page=cowork]) .chat .bar .ctitle b { font: 500 16px/1.3 var(--font); letter-spacing: -.005em; }
 /* logo: the K mark from the mockups, version chip dropped to a quiet label */
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo { display: inline-flex; align-items: center; gap: 9px; font: 600 20px var(--font); letter-spacing: -.045em; }
-:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo::before { content: ""; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--porcelain) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23fdfcf9' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/28px no-repeat; }
-:root:not([data-theme="light"]) :is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 6.5v15M19.5 6.5 10 14.4l9.8 7.1' fill='none' stroke='%23171817' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:is([data-page=chat], [data-page=cowork], [data-page=code]) .side-top .logo::before { content: ""; width: 32px; height: 32px; margin: 0 -4px; flex: none; background: url("/icon.svg") center/32px no-repeat; }
 :is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25, :root[data-theme="light"] :is([data-page=chat], [data-page=cowork], [data-page=code]) .logo .v25 { border: 0; padding: 0; margin-left: -2px; font: 500 11px var(--font); letter-spacing: 0; color: var(--slate); background: none; }
 /* Chat / Code: one segmented pill */
 .dex-pending .mode-seg [data-dex-mode] { position: relative; }
@@ -7304,7 +7300,7 @@ html.v1 .v-acct .v-seg { margin: 4px 4px 6px; } html.v1 .v-who { display: flex; 
 
 /* ── เกาะซ้าย (หน้าแชตใช้ .side เดิม · หน้าอื่นใช้ .nav-panel) ── */
 html.v1 .v-side { border-radius: 28px; }
-html.v1 .v-brand { display: inline-flex; align-items: center; gap: 9px; font: 600 17px/1 var(--v-sans); letter-spacing: -.01em; color: var(--v-ink); text-decoration: none; } html.v1 .v-logo { border-radius: 7px; display: block; flex: none; }
+html.v1 .v-brand { display: inline-flex; align-items: center; gap: 9px; font: 600 17px/1 var(--v-sans); letter-spacing: -.01em; color: var(--v-ink); text-decoration: none; } html.v1 .v-logo { display: block; flex: none; }
 html.v1 .v-me { display: flex; align-items: center; gap: 11px; min-height: 52px; padding: 4px 10px; width: 100%; border: 0; border-radius: 20px; background: none; text-align: start; color: var(--v-ink); cursor: pointer; font: 400 15px/1.4 var(--v-sans); } html.v1 .v-me b { font-weight: 600; display: block; line-height: 1.35; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } html.v1 .v-me small { display: block; font-size: 13px; color: var(--v-quiet); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.v1 .v-sidein { height: 100%; display: flex; flex-direction: column; border-radius: inherit; overflow: hidden; }
 html.v1 .v-shead { display: flex; align-items: center; padding: 6px 6px 2px; } html.v1 .v-shead .v-brand { flex: 1; min-height: 44px; padding-inline-start: 10px; }
