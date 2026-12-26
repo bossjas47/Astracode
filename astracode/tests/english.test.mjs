@@ -50,8 +50,9 @@ test('English: no text on a page is glued together from pieces ("In progressTask
   const glued = t => { const o = marked.i18nText(t); return !/[ก-ฺเ-๛]/.test(o) && /[\w)%]\u0004\u0003[\w(]/.test(o); };
   assert.ok(glued('ไฟล์แพลน') && !glued('ไฟล์ แพลน'), 'the check itself must see two pieces that touch');
   const tries = s => s.includes('\u0001') ? [s, s.replace(/\u0001(?=[^\u0001]*$)/, '')].flatMap(x => ['3', 'abc'].map(v => x.replaceAll('\u0001', v).trim())) : [s]; // ค่าที่แทรก: ตัวเลข คำ และส่วนท้ายที่บางครั้งว่าง
+  const own = new Set(src('dex.js').split('\n').flatMap((l, i) => l.includes('const TH = {') ? [0, 1, 2].map(k => 'dex.js:' + (i + 1 + k)) : [])); assert.equal(own.size, 3, 'the Thai word list of OpenDex'); // แสดงเฉพาะหน้าไทย
   const all = pageTexts(); assert.ok(all.length > 4000, 'texts found: ' + all.length);
-  const bad = all.filter(({ s, at }) => !/^dex\.js:8[67]\d$/.test(at) && tries(s).every(glued));
+  const bad = all.filter(({ s, at }) => !own.has(at) && tries(s).every(glued));
   assert.deepEqual([...new Set(bad.map(b => `${b.at} ${b.s.replaceAll('\u0001', '#')}`))], [], 'give each of these a whole translation in public/i18n-en2.js');
 });
 

@@ -152,7 +152,7 @@ export async function dispatchConnector(env, ctx, cid, original, raw) {
   if (r.effect !== 'allow') return r;
   let result, status = 'done';
   try { result = String(await connCall(env, live.sv, live.name, args, false, connectorFetch(env))).slice(0, 20000); }
-  catch { status = 'failed'; result = 'Connector failed'; }
+  catch (e) { status = 'failed'; result = live.sv.url === OWN_URL ? 'Error: ' + String(e.message).slice(0, 500) : 'Connector failed'; } // เครื่องมือของลูกค้าเอง: โมเดลต้องรู้ว่าค่าไหนผิดจึงแก้ได้
   await env.DB.batch([
     env.DB.prepare('UPDATE dex_decisions SET status=? WHERE user_id=? AND id=?').bind(status, ctx.uid, r.id),
     env.DB.prepare("INSERT INTO dex_msgs(user_id,dex_id,who,kind,body,data,created_at) VALUES(?,?,?,'note',?,?,?)")

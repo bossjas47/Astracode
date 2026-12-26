@@ -71,6 +71,8 @@ export function mainTicker(env, live, keep = TAIL) {
 
 // ขั้นตอนจริงของเครื่องมือ (steps.js) เก็บเป็นแถวของตัวเองในตารางเดียวกัน: idx -2 = Dex หลัก · -(3+i) = ผู้ช่วยตัวที่ i · text = JSON ของทุกขั้น
 const STEP_MAX = 120, STEP_LOG = 120000, stepIdx = lane => lane == null ? -2 : -(3 + lane), SKIP = new Set(['think', 'words', 'swap', 'pass']);
+/** จำนวนคำถามที่ถามที่ปรึกษาจริงในรายการขั้น รวมที่ระบบให้อ่านทวนโค้ดเอง */
+export const asks = steps => steps.filter(s => s.k === 'adv' && !s.full).length;
 /** ตัวจดขั้นของงานหนึ่ง (หลายรอบของโมเดลต่อกันเป็นรายการเดียว) · onStep = เหตุการณ์ { step } จากแชต · adv = จำนวนครั้งที่ถามที่ปรึกษาจริง */
 export function recorder(env, live, lane = null) {
   const all = [], t0 = Date.now(); let base = 0, from = 0, last = 0, busy = null, dirty = false;
@@ -81,7 +83,7 @@ export function recorder(env, live, lane = null) {
   const put = () => { dirty = true; if (!live?.task_id || busy || Date.now() - last < TICK_MS) return; last = Date.now(); dirty = false; busy = save().finally(() => { busy = null; }); };
   const set = (id, s) => { const i = all.findIndex(x => x.id === id), x = { ...s, id, r: s.r == null ? undefined : String(s.r).slice(0, 2500), g: undefined }; for (const k of Object.keys(x)) if (x[k] === undefined) delete x[k]; if (i < 0) { if (all.length >= STEP_MAX) return; all.push(x); } else Object.assign(all[i], x); put(); };
   return {
-    all, get asked() { return all.filter(s => s.k === 'adv' && !s.full).length; },
+    all, get asked() { return asks(all); },
     round() { base = all.at(-1)?.id || 0; from = Date.now() - t0; }, // เรียกโมเดลรอบใหม่: เลขขั้นเริ่มที่ 1 อีกครั้ง
     onStep(s) { if (!SKIP.has(s.k)) set(base + s.id, { ...s, at: from + (s.at || 0) }); },
     /** ขั้นที่ dex.js ทำเอง (เปิดดูไฟล์ที่ประกอบแล้ว) */

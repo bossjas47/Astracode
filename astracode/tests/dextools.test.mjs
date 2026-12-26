@@ -1,0 +1,172 @@
+// เครื่องมือทุกตัวใน OpenDex: งานปกติ งานตามเวลา งานทีม ผู้ช่วย และปุ่ม Test ใน Studio · โมเดลและเบราว์เซอร์จำลอง
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeEnv, addModel, addPlan, fakeModel } from './helpers.mjs';
+import { drain } from '../src/dex.js';
+import { filesIn, fitTools, KIT, READ_KIT, STOCK, tidyArgs, toolOff, TOOL_NAMES, toolsOf } from '../src/dextools.js';
+import { devTools } from '../src/devtools.js';
+import { makeLoader } from './box.mjs';
+
+const PIC = Buffer.from('fake-jpeg').toString('base64'), OK = '```dex\n{"cards":[]}\n```', PAGE = (h1 = 'Cafe', extra = '') => `<!DOCTYPE html>\n<html>\n<head><title>Cafe</title></head>\n<body>\n<h1>${h1}</h1>\n${'<p>Fresh coffee every day.</p>\n'.repeat(60)}${extra}</body>\n</html>\n`;
+const view = v => ({ view: v, url: 'https://shop-zz.dev/', status: 200, load: 900, errs: [], bad: [], pic: PIC, title: 'Zub Shop', lang: 'en', text: 'Welcome', tall: 800, h: 800, wide: v === 'pc' ? 1280 : 390, w: v === 'pc' ? 1280 : 390, n: 3, kb: 20 });
+/** เบราว์เซอร์จำลอง: see_page ได้สองจอ · หน้าที่ทำเอง: ภาพ หรือ error ตาม errs(html) */
+function browser(errs = () => []) {
+  const b = { shots: 0, checks: 0, seen: 0, async script(code) { let r; if (code.includes('page.kyber.test')) { if (code.includes('screenshot')) { b.shots++; r = { pic: PIC }; } else { b.checks++; r = { errs: errs(code) }; } } else { b.seen++; r = [view('pc'), view('phone')]; } return new Response(JSON.stringify({ success: true, result: r }), { headers: { 'cf-browser-session-id': 's', 'x-browser-ms-used': '100' } }); }, async closeSession() {} }; return b;
+}
+const flat = c => typeof c === 'string' ? c : (c || []).map(p => p.text || '').join('\n'), last = b => flat(b.messages.at(-1).content), names = b => (b.tools || []).map(t => t.function.name), all = b => b.messages.map(m => flat(m.content)).join('\n'), pics = b => b.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(p => p.type === 'image_url');
+const use = (name, args = {}) => ({ use: [].concat(name).map((n, i) => ({ index: i, id: 'c' + i + n, type: 'function', function: { name: n, arguments: JSON.stringify(args) } })) });
+async function setup(tt, answer, { vision = 1, B = browser(), env = {}, uncen = false } = {}) {
+  const seen = [], advised = []; let go = answer;
+  const fm = await fakeModel((q, res, body) => {
+    if (body.model === 'adv') { advised.push(body); return fm.sse(res, 'Use a transaction.'); }
+    seen.push(body); const r = go(body, seen.length - 1); if (typeof r === 'string') return fm.sse(res, r);
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); const put = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
+    if (r.say) put({ choices: [{ delta: { content: r.say } }] }); put({ choices: [{ delta: { tool_calls: r.use } }] }); put({ choices: [{ delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }); res.end('data: [DONE]\n\n');
+  }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k', SECRET_KEY: 'x'.repeat(32), BROWSER: B, ...env }), raw = t.DB.raw; await t.json('/api/version');
+  const m = addModel(t.DB, { name: uncen ? 'Z Uncen' : 'M', base_url: fm.url }), adv = addModel(t.DB, { name: 'Astra', base_url: fm.url, api_model: 'adv' }), plan = addPlan(t.DB, { name: 'Plus', price: 100, models: [m.id, adv.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user();
+  raw.prepare("UPDATE models SET tools='on', vision=? WHERE id=?").run(vision, m.id); raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9 * 864e5, u.id);
+  for (const [k, v] of [['opendex', 'all'], ['search_enabled', '1']]) raw.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, v);
+  const j = (p, method = 'GET', body) => t.json('/api/dex' + p, { cookie: u.cookie, ...(method === 'GET' ? {} : { method, body }) }); await j('');
+  const mk = async (o = {}, extra = null) => { const id = (await j('', 'POST', { name: 'Fin', goal: 'Build pages', kind: 'apps', role: 'design', model: String(m.id), budget: 40, ...o })).data.id; if (extra) raw.prepare('UPDATE dexes SET extra_json=? WHERE id=?').run(JSON.stringify(extra), id); return id; };
+  const run = async (id, text, more = {}) => { const r = await j(`/${id}/run`, 'POST', { text, ...more }); assert.ok(r.status < 300, JSON.stringify(r.data)); await Promise.all(t.ctx.pending); await drain(t.env, u.id); return raw.prepare("SELECT * FROM dex_items WHERE kind='task' ORDER BY id DESC LIMIT 1").get(); };
+  return { t, u, m, adv, raw, j, mk, run, seen, advised, B, set: f => { go = f; }, live: async id => (await j('/live/' + id)).data };
+}
+const kitOf = b => names(b).filter(n => KIT.includes(n));
+
+test('what a Dex may use: old settings gain the reading tools without a rewrite, a saved choice is final, and a job is offered only what fits', () => {
+  assert.deepEqual(toolsOf({ tools: ['web_search', 'web_fetch'] }), ['web_search', 'web_fetch', ...READ_KIT]); assert.deepEqual(toolsOf({ tools: ['web_search'] }), ['web_search']); assert.deepEqual(toolsOf({ tools: ['web_fetch'], toolset: 2 }), ['web_fetch']);
+  for (const n of [...STOCK, ...READ_KIT]) assert.equal(toolOff('{}', n), false, n); for (const n of ['use_page', 'ask_advisor']) assert.equal(toolOff('{}', n), true, n);
+  assert.equal(toolOff('{"tools":["search"],"toolset":2}', 'web_search'), false); assert.equal(toolOff('{"tools":["web_fetch"],"toolset":2}', 'see_page'), true); assert.equal(toolOff('{"tools":[]}', 'plan'), false);
+  const fit = (d, x) => fitTools(TOOL_NAMES, { goal: '', ...d }, x);
+  assert.deepEqual(fit({ role: 'inbox' }, { text: 'Summarise my unread mail' }), ['ask_advisor']); assert.deepEqual(fit({ role: 'research' }, { text: 'เทียบราคาร้านกาแฟสามร้าน' }), ['ask_advisor']);
+  assert.deepEqual(fit({ role: 'repo' }, { text: 'Fix the login' }), ['check_package', 'find_fix', 'version_docs', 'check_security', 'ask_advisor']);
+  assert.deepEqual(fit({ role: 'custom' }, { text: 'ทำหน้าเว็บร้านกาแฟ' }), ['see_page', 'use_page', 'ask_advisor']); assert.ok(fit({ role: 'design' }, { text: 'Like this', pictures: 1 }).includes('match_picture'));
+  for (const role of ['lead', 'writer', 'translator', 'character']) assert.deepEqual(fit({ role }, { text: 'Fix the code of the web page' }), []);
+  assert.deepEqual([...filesIn('```html file=index.html\nA\n```\nthen\n```css file=./s.css\nB\n```\n```html\nC\n```\n```dex\n{}\n```')], [['index.html', 'C\n'], ['s.css', 'B\n']]);
+  const form = devTools({ BROWSER: 1 }, ['use_page'])[0].function.parameters; assert.deepEqual(tidyArgs({ url: null, steps: [{ do: 'click', on: 'Buy', why: 'x' }], junk: 1 }, form), { steps: [{ do: 'click', on: 'Buy' }] }); assert.deepEqual(tidyArgs({ packages: 'react' }, { type: 'object', properties: { packages: { type: 'array', items: { type: 'string' } } } }), { packages: ['react'] });
+});
+
+test('a job opens a page: the picture reaches a model that can see, the step with its pictures is kept for the job page, and nothing asked for approval', async tt => {
+  for (const vision of [1, 0]) {
+    const x = await setup(tt, (b, i) => i ? 'The shop looks fine.\n' + OK : use('see_page', { url: 'https://shop-zz.dev', screen: null }), { vision }), id = await x.mk({ role: 'site', goal: 'Look after the shop site' }), task = await x.run(id, 'Look at https://shop-zz.dev and tell me what you see');
+    assert.equal(task.status, 'done'); assert.match(task.report, /looks fine/); assert.deepEqual(kitOf(x.seen[0]), ['see_page']); assert.deepEqual(x.seen[0].tools, x.seen[1].tools, 'the start of the prompt does not change during a job'); assert.deepEqual(x.seen[0].messages[0], x.seen[1].messages[0]);
+    assert.match(all(x.seen[1]), /Zub Shop/); assert.equal(pics(x.seen[1]).length, vision ? 2 : 0);
+    const v = await x.live(task.id), s = v.steps.at(-1); assert.equal(s.k, 'see'); assert.equal(s.st, 'ok'); assert.match(s.q, /shop-zz\.dev/); assert.deepEqual(s.p.map(p => p[0]), ['pc', 'phone']); assert.equal(s.r, undefined, 'the live view stays small'); assert.equal(s.more, 1);
+    assert.match((await x.j(`/live/${task.id}?steps=1`)).data.steps.main.at(-1).r, /Zub Shop/); assert.equal((await x.t.call(s.p[0][1], { cookie: x.u.cookie })).status, 200);
+    const d = x.raw.prepare("SELECT effect, status FROM dex_decisions WHERE operation='see_page'").get(); assert.deepEqual({ ...d }, { effect: 'allow', status: 'done' }); assert.equal(JSON.parse(x.raw.prepare("SELECT data FROM dex_msgs WHERE kind='report'").get().data).steps, v.steps.length);
+    const other = await x.t.user({ email: 'other@kyber.test' }); assert.equal((await x.t.json('/api/dex/live/' + task.id, { cookie: other.cookie })).status !== 200 || !(await x.t.json(`/api/dex/live/${task.id}?steps=1`, { cookie: other.cookie })).data?.steps?.main, true);
+  }
+});
+
+test('a coding job gets the package check and the shared coding tools; every one is really called and shown as a step', async tt => {
+  const real = globalThis.fetch; globalThis.fetch = (u, o) => /127\.0\.0\.1/.test(String(u?.url || u)) ? real(u, o) : Promise.resolve(new Response('{}', { status: 404 })); tt.after(() => { globalThis.fetch = real; });
+  const tools = ['check_package', 'find_fix', 'version_docs', 'check_security'], args = { check_package: { packages: ['no-such-zz'] }, find_fix: { error: 'TypeError: x' }, version_docs: { package: 'react@19', question: 'use' }, check_security: {} };
+  const x = await setup(tt, (b, i) => i < tools.length ? use(tools[i], args[tools[i]]) : 'Done.\n' + OK), id = await x.mk({ role: 'repo', goal: 'Look after the code' }), task = await x.run(id, 'Fix the TypeError in the react code');
+  assert.equal(task.status, 'done'); assert.deepEqual(kitOf(x.seen[0]), tools);
+  const said = x.seen.at(-1).messages.filter(m => m.role === 'tool'); assert.equal(said.length, tools.length); assert.ok(said.every(m => !/blocked by policy/i.test(m.content)), JSON.stringify(said)); assert.equal((await x.live(task.id)).steps.filter(s => !['search', 'open'].includes(s.k)).length, tools.length);
+  assert.deepEqual(x.raw.prepare('SELECT operation, effect FROM dex_decisions ORDER BY id').all().map(r => r.operation + ':' + r.effect), tools.map(t => t + ':allow'));
+});
+
+test('tools that act or cost money are off until the user turns them on; a rule stops any tool, also for a whole workspace', async tt => {
+  const x = await setup(tt, () => 'ok\n' + OK), id = await x.mk({ role: 'site' });
+  await x.run(id, 'Check the page https://shop-zz.dev'); assert.ok(!kitOf(x.seen.at(-1)).some(n => ['use_page', 'ask_advisor'].includes(n)));
+  const st = (await x.j(`/${id}/studio`)).data; assert.deepEqual(st.config.tools, [...STOCK, ...READ_KIT], 'Studio shows what is in use'); assert.equal(x.raw.prepare('SELECT extra_json FROM dexes WHERE id=?').get(id).extra_json, '{}', 'reading does not write');
+  const save = async (config, rev) => { const r = await x.j(`/${id}/studio`, 'PUT', { baseRev: rev, config }); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.rev; };
+  let rev = await save({ tools: [...STOCK, ...READ_KIT, 'use_page'] }, st.rev); let n = 0; x.set(() => n++ ? 'ok\n' + OK : use('use_page', { url: 'https://shop-zz.dev', steps: [{ do: 'click', on: 'Buy' }] }));
+  await x.run(id, 'Try the page https://shop-zz.dev'); assert.ok(kitOf(x.seen.at(-1)).includes('use_page')); const d = x.raw.prepare("SELECT effect, reason FROM dex_decisions WHERE operation='use_page'").get(); assert.equal(d.effect, 'allow'); assert.equal(d.reason, 'Built-in action');
+  rev = await save({ rules: [{ id: 'r1', effect: 'deny', tool: 'use_page' }, { id: 'r2', effect: 'ask', tool: 'see_page' }] }, rev); n = 1; await x.run(id, 'Try the page https://shop-zz.dev again'); assert.ok(!kitOf(x.seen.at(-1)).some(t => ['use_page', 'see_page'].includes(t)));
+  n = 0; const at = x.seen.length; await x.run(id, 'Try the page https://shop-zz.dev a third time'); assert.match(x.seen.slice(at).at(-1).messages.find(m => m.role === 'tool')?.content || '', /unavailable/i, 'a call the model made up is not run');
+  rev = await save({ rules: [], tools: ['web_search'] }, rev); n = 1; await x.run(id, 'Look at the page https://shop-zz.dev'); assert.deepEqual(kitOf(x.seen.at(-1)), []);
+  assert.equal((await x.j(`/${id}/studio`, 'PUT', { baseRev: rev, config: { tools: ['rm_rf'] } })).status, 400);
+  // Dex ที่ไม่เคยตั้ง: กฎของทั้ง workspace ใช้ได้เหมือนกัน
+  const plain = await x.mk({ name: 'Plain', role: 'site' }); x.raw.prepare("INSERT INTO dex_workspace VALUES (?,1,'auto',NULL,'[]',?)").run(x.u.id, JSON.stringify([{ id: 'w', effect: 'deny', tool: 'see_page' }])); await x.run(plain, 'Look at the page https://shop-zz.dev'); assert.ok(!kitOf(x.seen.at(-1)).includes('see_page'));
+});
+
+test('the advisor: only when turned on, three questions a job counted over all rounds, charged to the job, never for an Uncen model', async tt => {
+  let n = 0; const x = await setup(tt, () => ++n <= 4 ? use('ask_advisor', { question: 'Is a lock needed? ' + n }) : 'Done.\n' + OK), cfg = { tools: [...STOCK, 'ask_advisor'], toolset: 2, budget: 40 };
+  const id = await x.mk({ role: 'repo' }, cfg), task = await x.run(id, 'Fix the race in the queue code'); assert.equal(task.status, 'done'); assert.equal(x.advised.length, 3); assert.match(all(x.seen.at(-1)), /Use a transaction/); assert.match(all(x.seen.at(-1)), /are used up/);
+  const v = await x.live(task.id); assert.equal(v.steps.filter(s => s.k === 'adv').length, 4); assert.equal(v.steps[0].app, 'Astra'); assert.equal(x.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='advisor'").get().n, 3); assert.equal(Math.round(task.cost * 1e6), Math.round(x.raw.prepare('SELECT SUM(CASE WHEN units>0 THEN units ELSE COALESCE(charge,0) END) s FROM usage').get().s * 1e6), 'its cost is in the cost of the job');
+  const y = await setup(tt, () => 'ok\n' + OK, { uncen: true }), uid = await y.mk({ role: 'repo' }, cfg); await y.run(uid, 'Fix the race in the queue code'); assert.ok(!names(y.seen.at(-1)).includes('ask_advisor')); assert.equal(y.advised.length, 0);
+});
+
+test('a team counts the advisor over all its steps, and a step sees the files and pictures of the job', async tt => {
+  const x = await setup(tt, () => 'ok\n' + OK), fin = await x.mk({ name: 'Fin' }, { tools: [...STOCK, ...READ_KIT, 'ask_advisor'], toolset: 2 }), lead = await x.mk({ name: 'Lead', role: 'lead', goal: 'Lead' });
+  x.set(b => /You lead this team/.test(last(b)) ? 'Plan.\n```dex\n' + JSON.stringify({ title: 'Cafe', plan: [{ task: 'Write the page', to: 'Fin', est: 2 }, { task: 'Check the page against the picture', to: 'Fin', est: 2 }] }) + '\n```' : 'ok\n' + OK);
+  await x.run(lead, 'Build a cafe page like this', { pictures: ['data:image/jpeg;base64,' + PIC] }); assert.deepEqual(kitOf(x.seen[0]), [], 'a Lead plans, it gets no tools of the work'); const job = x.raw.prepare('SELECT * FROM dex_jobs').get();
+  let asked = 0; x.set(b => { if (/summarise for the user/i.test(last(b))) return 'All done.'; const step = /Write the page/.test(all(b).split('Your task now:').at(-1).slice(0, 60)); if (step && asked < 2) { asked++; return use('ask_advisor', { question: 'q' + asked }); } if (step) return '```html file=index.html\n' + PAGE() + '```\n' + OK; if (/\[Automatic check\]/.test(last(b))) return 'OK'; return asked++ < 4 ? use('ask_advisor', { question: 'q' + asked }) : 'Matches.\n' + OK; });
+  const at = x.seen.length; assert.equal((await x.j('/job/' + job.id, 'POST', { action: 'start' })).status, 200); await Promise.all(x.t.ctx.pending); await drain(x.t.env, x.u.id);
+  const steps = x.raw.prepare("SELECT * FROM dex_items WHERE job_id=? AND kind='task' ORDER BY id").all(job.id); assert.deepEqual(steps.map(s => s.status), ['done', 'done', 'done']); assert.equal(x.advised.length, 3, 'three for the whole team job');
+  const second = x.seen.slice(at).find(b => /Your task now: Check the page/.test(all(b))); assert.ok(kitOf(second).includes('match_picture'), 'the picture of the job is there'); assert.ok(pics(second).length >= 1); assert.ok(kitOf(second).includes('check_security'), 'files from the step before'); assert.match(steps[0].files, /index\.html/);
+});
+
+test('helpers get the reading tools and their steps show in their lane, but never the ones that act or cost money', async tt => {
+  const x = await setup(tt, b => { const l = all(b); if (l.includes('[OpenDex sub-agent')) return b.messages.at(-1).role === 'user' && !l.includes('Zub Shop') ? use('see_page', { url: 'https://shop-zz.dev' }) : 'Part done.'; return l.includes('Results from your sub-agents') ? 'Merged.\n' + OK : 'Split.\n```dex\n{"subagents":[{"task":"Look at the page of shop A"},{"task":"Look at the page of shop B"}]}\n```'; });
+  const id = await x.mk({ role: 'site' }, { tools: [...STOCK, ...READ_KIT, 'use_page', 'ask_advisor'], toolset: 2 }), task = await x.run(id, 'Compare the pages of two shops'); assert.equal(task.status, 'done');
+  const subs = x.seen.filter(b => all(b).includes('[OpenDex sub-agent')); assert.ok(subs.length >= 4); for (const b of subs) { assert.ok(names(b).includes('see_page')); assert.ok(!names(b).some(n => ['use_page', 'ask_advisor'].includes(n))); }
+  const v = await x.live(task.id); assert.equal(v.lanes.length, 2); for (const l of v.lanes) assert.equal(l.steps.at(-1).k, 'see'); assert.equal((await x.j(`/live/${task.id}?steps=1`)).data.steps[0].length, 1);
+  assert.equal((await x.j(`/item/${task.id}/replay`, 'POST')).status < 300, true); assert.ok(!/api\/img/.test(x.raw.prepare('SELECT snapshot FROM dex_replays').get().snapshot), 'pictures from the steps never go into a public replay');
+  const off = await x.mk({ name: 'Off', role: 'site' }, { tools: ['generate_image'], toolset: 2 }), at = x.seen.length; await x.run(off, 'Compare the pages of two shops'); for (const b of x.seen.slice(at)) assert.deepEqual(names(b), [], 'a tool the user turned off is off for the helpers too');
+});
+
+test('a page is looked at before it is handed in: pictures go to the model, its fixes go into the file, and the reply stays clean', async tt => {
+  const x = await setup(tt, b => /\[Automatic check\]/.test(last(b)) ? (/Cafee/.test(all(b)) && !b.messages.some(m => m.role === 'assistant' && /"fixes"/.test(flat(m.content))) ? '```dex\n{"fixes":[{"file":"index.html","find":"<h1>Cafee</h1>","replace":"<h1>Cafe Zub</h1>"}]}\n```' : 'OK') : 'The page is ready.\n```html file=index.html\n' + PAGE('Cafee') + '```\n' + OK);
+  const id = await x.mk(), task = await x.run(id, 'Write a landing page for a cafe'), f = JSON.parse(task.files); assert.equal(f.length, 1); assert.match(f[0].content, /<h1>Cafe Zub<\/h1>/); assert.ok(!/Cafee/.test(f[0].content)); assert.match(task.report, /The page is ready/); assert.doesNotMatch(task.report, /fixes|Automatic|^OK$/m);
+  assert.equal(x.seen.length, 3); assert.equal(pics(x.seen[1]).length, 2); assert.match(last(x.seen[1]), /phone 390x844, then PC screen/); assert.equal(x.B.shots, 4); const v = await x.live(task.id); assert.equal(v.steps.filter(s => s.k === 'see' && s.p?.length === 2).length, 2);
+  // อ่านรูปไม่ได้: ไม่ส่งรูป ไม่เสียรอบเพิ่ม · error ยังตรวจเหมือนเดิม
+  const y = await setup(tt, () => 'Ready.\n```html file=index.html\n' + PAGE() + '```\n' + OK, { vision: 0 }); await y.run(await y.mk(), 'Write a landing page for a cafe'); assert.equal(y.seen.length, 1); assert.equal(y.B.shots, 0); assert.ok(y.B.checks >= 1);
+  // ผู้ใช้ปิด "ดูหน้าเว็บจริง" ไว้ = ไม่ถ่ายภาพ
+  const z = await setup(tt, () => 'Ready.\n```html file=index.html\n' + PAGE() + '```\n' + OK); await z.run(await z.mk({}, { tools: STOCK, toolset: 2 }), 'Write a landing page for a cafe'); assert.equal(z.B.shots, 0); assert.equal(z.seen.length, 1);
+});
+
+test('a fix that breaks the page is taken back, and the browser cap of the month is respected', async tt => {
+  let k = 0; const x = await setup(tt, b => /\[Automatic check\]/.test(last(b)) ? '```dex\n' + JSON.stringify({ fixes: [{ find: k++ ? '<h1>B</h1>' : '<h1>A</h1>', replace: k > 1 ? '<h1>C</h1><script>boom()</script>' : '<h1>B</h1>' }] }) + '\n```' : 'Ready.\n```html file=index.html\n' + PAGE('A') + '```\n' + OK, { B: browser(code => code.includes('boom()') ? ['boom is not defined'] : []) });
+  const f = JSON.parse((await x.run(await x.mk(), 'Write a landing page for a cafe')).files)[0].content; assert.match(f, /<h1>B<\/h1>/); assert.doesNotMatch(f, /boom/); assert.equal(x.seen.length, 3);
+  x.raw.prepare("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run('br_ms:' + new Date().toISOString().slice(0, 7), String(10 * 3600e3)); const at = x.B.shots; x.set(() => 'Ready.\n```html file=index.html\n' + PAGE('A') + '```\n' + OK); assert.equal((await x.run(await x.mk({ name: 'B' }), 'Write a landing page for a cafe')).status, 'done'); assert.equal(x.B.shots, at);
+});
+
+test('a page put together from helpers is opened too: errors and pictures go into the check', async tt => {
+  const x = await setup(tt, b => { const l = all(b); if (l.includes('[OpenDex sub-agent')) return '```js\nstart();\n' + '// part\n'.repeat(30) + '```'; if (l.includes('Kyber assembled your files')) return 'Checked.\n```dex\n' + JSON.stringify({ cards: [], fixes: /reports an error/.test(l) ? [{ file: 'index.html', find: 'start();', replace: 'function start(){}\nstart();' }] : [] }) + '\n```'; return 'Plan.\n```html file=index.html\n<!doctype html>\n<html><body>\n<h1>Cafe</h1>\n<script>/* slot:main */</script>\n</body></html>\n```\n```dex\n{"cards":[],"contract":"start()","subagents":[{"task":"write start","slot":"main"}]}\n```'; }, { B: browser(code => code.includes('function start(){}') ? [] : ['start is not defined']) });
+  const task = await x.run(await x.mk(), 'Build the cafe page with sub-agents'), check = x.seen.find(b => all(b).includes('Kyber assembled your files')); assert.match(all(check), /the browser reports an error on the page: start is not defined/); assert.equal(pics(check).length, 2); assert.match(JSON.parse(task.files)[0].content, /function start\(\)\{\}/); assert.ok((await x.live(task.id)).steps.some(s => s.k === 'see' && s.n === 1));
+});
+
+test('a scheduled check gets the same tools', async tt => {
+  const x = await setup(tt, () => 'ok\n' + OK), id = await x.mk({ role: 'site', watch: 'the shop page https://shop-zz.dev' }); const { runDex } = await import('../src/dex.js'); const row = x.raw.prepare('SELECT * FROM dexes WHERE id=?').get(id), u = x.raw.prepare('SELECT * FROM users WHERE id=?').get(x.u.id);
+  assert.equal((await runDex(x.t.env, row, u)).status, 'ok'); assert.ok(kitOf(x.seen.at(-1)).includes('see_page'));
+});
+
+test('the Test button in Studio runs the reading tools for real and only names the others', async tt => {
+  let n = 0; const x = await setup(tt, () => n++ ? 'Looks fine.' : use('see_page', { url: 'https://shop-zz.dev' })), config = { name: 'Tess', goal: 'Look after a web page', role: 'site', model: String(x.m.id), budget: 40, tools: ['see_page', 'use_page', 'find_fix', 'ask_advisor'] };
+  const r = await x.j('/studio/test', 'POST', { config, sample: 'How does the shop page look?' }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.output, 'Looks fine.'); assert.deepEqual(names(x.seen[0]), ['see_page']); assert.equal(x.B.seen, 1);
+  assert.deepEqual(r.data.tools.map(t => [t.name, t.decision]), [['use_page', 'simulated'], ['ask_advisor', 'simulated'], ['see_page', 'done']]); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM dexes').get().n, 0);
+  const p = await x.j('/studio/preview', 'POST', { config: { ...config, goal: 'Read mail', role: 'inbox' }, sample: 'Anything new?' }); assert.deepEqual(p.data.tools.map(t => t.name), ['ask_advisor'], 'the prompt shows only what this job would get');
+});
+
+test('a picture attached to a job reaches a model that can see; a model that cannot is told', async tt => {
+  const pic = 'data:image/jpeg;base64,' + PIC, x = await setup(tt, () => 'ok\n' + OK), id = await x.mk(); await x.run(id, 'Make a page like this', { pictures: [pic] }); assert.equal(pics(x.seen[0]).length, 1); assert.ok(kitOf(x.seen[0]).includes('match_picture'));
+  const said = JSON.parse(x.raw.prepare('SELECT data FROM dex_msgs WHERE who=0').get().data); assert.match(said.pics[0], /^\/api\/img\/\d+\//); assert.equal((await x.j(`/${id}/run`, 'POST', { text: 'x', pictures: ['https://a.example/x.png'] })).status, 400); assert.equal((await x.j(`/${id}/run`, 'POST', { text: 'x', pictures: [pic, pic, pic, pic] })).status, 400);
+  const y = await setup(tt, () => 'ok\n' + OK, { vision: 0 }); await y.run(await y.mk(), 'Make a page like this', { pictures: [pic] }); assert.equal(pics(y.seen[0]).length, 0); assert.match(all(y.seen[0]), /this model cannot see pictures/); assert.ok(kitOf(y.seen[0]).includes('match_picture'));
+});
+
+test('restoring a version saved before these tools does not take them away', async tt => {
+  const x = await setup(tt, () => 'ok'), id = await x.mk({}, { tools: STOCK }); const st = (await x.j(`/${id}/studio`)).data; assert.deepEqual(st.config.tools, [...STOCK, ...READ_KIT]);
+  const one = await x.j(`/${id}/studio`, 'PUT', { baseRev: st.rev, config: { tone: 'warm' } }); assert.equal(one.status, 200); x.raw.prepare("UPDATE dex_versions SET config_json=json_remove(json_set(config_json,'$.tools',json(?)),'$.toolset') WHERE dex_id=? AND rev=0").run(JSON.stringify(STOCK), id);
+  const back = await x.j(`/${id}/rollback`, 'POST', { baseRev: one.data.rev, rev: 0, confirm: true }); assert.equal(back.status, 200, JSON.stringify(back.data)); assert.deepEqual((await x.j(`/${id}/studio`)).data.config.tools, [...STOCK, ...READ_KIT]);
+});
+
+test('the customer\'s own tools work in a job, in a saved Dex and after a yes from the user, and each one can be picked in Studio', async tt => {
+  let n = 0, call = 'price'; const x = await setup(tt, b => n++ ? 'ok\n' + OK : use(names(b).find(t => t.endsWith(call)) || 'none', call.includes('price') ? { kg: 1 } : { text: 'hi' }), { env: { LOADER: makeLoader(), DEX_EGRESS: { fetch: async () => Response.json({ ok: true }) } } });
+  const real = globalThis.fetch; globalThis.fetch = (u, o) => /^https:\/\/cloudflare-dns\.com\//.test(String(u?.url || u)) ? Promise.resolve(Response.json({ Answer: [{ type: 1, data: '93.184.216.34' }] })) : real(u, o); tt.after(() => { globalThis.fetch = real; });
+  const add = async (spec, run) => { const r = await x.t.json('/api/tools', { cookie: x.u.cookie, method: 'POST', body: { code: `export const tool = ${JSON.stringify(spec)};\n${run}` } }); assert.ok(r.status < 300, JSON.stringify(r.data)); };
+  await add({ name: 'parcel_price', title: 'Parcel price', about: 'Price by weight', inputs: { kg: { type: 'number', about: 'weight' } }, tests: [{ in: { kg: 1 }, out: { baht: 35 } }] }, "export async function run({ kg }) { if (kg <= 0) throw new Error('Weight must be above 0'); return { baht: 35 * kg }; }");
+  const id = await x.mk({ role: 'custom', goal: 'Help the shop' }), told = () => x.seen.at(-1).messages.filter(m => m.role === 'tool').at(-1)?.content, tool = b => names(b).filter(t => /^mcp_/.test(t)).map(t => t.replace(/^mcp_\d+_/, ''));
+  const task = await x.run(id, 'Quote a parcel'); assert.match(told(), /"baht": ?35/); const s = (await x.live(task.id)).steps.at(-1); assert.deepEqual([s.k, s.app, s.q, s.st], ['app', 'My tools', 'Parcel price', 'ok']);
+  const lib = (await x.j('/library')).data.connectors.find(c => c.own); assert.deepEqual(lib.tools, ['parcel_price']); assert.deepEqual(lib.titles, { parcel_price: 'Parcel price' });
+  let st = (await x.j(`/${id}/studio`)).data; assert.ok(st.autoConnectors.some(c => c.id === lib.id)); let r = await x.j(`/${id}/studio`, 'PUT', { baseRev: st.rev, config: { connectors: [{ id: lib.id, tools: ['parcel_price'] }] } }); assert.equal(r.status, 200);
+  n = 0; await x.run(id, 'Quote a parcel again'); assert.match(told(), /"baht": ?35/); assert.deepEqual(tool(x.seen.at(-1)), ['parcel_price']);
+  // เครื่องมือใหม่: Dex ที่เลือกไว้แล้วไม่ได้เองจนกว่าจะติ๊กใน Studio · ตัวที่ส่งข้อมูลออกรอผู้ใช้อนุญาต
+  await add({ name: 'post_note', title: 'Post note', about: 'Send a note', hosts: ['notes.dev'], writes: true, inputs: { text: { type: 'string', about: 'text' } }, tests: [{ in: { text: 'a' } }] }, "export async function run({ text }, { fetch }) { const r = await fetch('https://notes.dev/n', { method: 'POST', body: text }); return await r.json(); }");
+  n = 1; await x.run(id, 'Anything'); assert.deepEqual(tool(x.seen.at(-1)), ['parcel_price']); r = await x.j(`/${id}/studio`, 'PUT', { baseRev: r.data.rev, config: { connectors: [{ id: lib.id, tools: ['parcel_price', 'post_note'] }] } }); assert.equal(r.status, 200);
+  n = 0; call = 'post_note'; const asked = await x.run(id, 'Post hi'); const card = (await x.j('')).data.approvals[0]; assert.match(card.title, /post_note|Post note/); assert.equal((await x.live(asked.id)).steps.at(-1).st, 'ask');
+  assert.equal((await x.j('/item/' + card.id, 'POST', { action: 'approve' })).status, 200); assert.equal(x.raw.prepare("SELECT status FROM dex_decisions WHERE operation='post_note'").get().status, 'done');
+});

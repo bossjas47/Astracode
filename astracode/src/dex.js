@@ -12,7 +12,7 @@ import { emit, hookApi, inputDone, inputText, sweepOutbox } from './dexhook.js';
 import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
 import { fitTools, kitNote, LOOK_FOR, picNames, READ_KIT, seeWork } from './dextools.js';
-import { clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
+import { asks, clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
@@ -430,7 +430,7 @@ async function think(env, d, u, x) {
   try { return await work(env, d, u, { ...x, steps }); } finally { await steps.flush(true); }
 }
 // ถามที่ปรึกษาไปแล้วกี่ครั้งในงานทีมนี้ (ทุกขั้นรวมกัน) · เพดาน 3 ครั้งนับทั้งงาน ไม่ใช่ต่อขั้น
-const askedIn = async (env, uid, jid) => jid ? (await env.DB.prepare("SELECT COUNT(*) n FROM dex_decisions WHERE user_id=? AND operation='ask_advisor' AND status IN ('done','failed') AND step_id IN (SELECT id FROM dex_items WHERE job_id=?)").bind(uid, jid).first().catch(() => null))?.n || 0 : 0;
+const askedIn = async (env, uid, jid) => jid ? (await env.DB.prepare('SELECT text FROM dex_lanes WHERE user_id=?1 AND idx=-2 AND task_id IN (SELECT id FROM dex_items WHERE job_id=?2 AND user_id=?1)').bind(uid, jid).all().catch(() => ({ results: [] }))).results.reduce((n, r) => n + asks(JSON.parse(r.text || '[]')), 0) : 0;
 /** โมเดลของ Dex ตัวนี้อ่านรูปได้ไหม (Auto = ตัวที่ Auto จะเลือกเมื่อมีรูป) */
 async function canSee(env, d, u, text) {
   let id = await brainOf(env, d.model); if (id === 'auto') id = await autoModel(env, await planOf(env, u), u, { text: String(text || ''), images: ['x'], files: [], effort: null }).catch(() => null);
