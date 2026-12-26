@@ -2278,6 +2278,8 @@ body:has(.side.open) .ann-dock, body:has(.drawer) .ann-dock { display: none; } /
 .site-chart i { flex: 1; min-width: 6px; border-radius: 4px 4px 0 0; background: var(--spectrum); background-size: 100% 100%; }
 .site-vers .row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--hair); flex-wrap: nowrap; }
 .site-inbox { display: flex; flex-direction: column; gap: 8px; }
+.serrs { display: grid; gap: 12px; } .serrs h3 { margin: 8px 0 0; font-size: 15px; } .serr { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--hair); min-width: 0; } .serr:first-child { border-top: 0; padding-top: 0; }
+.serr header { display: flex; gap: 8px; align-items: flex-start; } .serr header b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; } .serr p { margin: 0; font-size: 13px; overflow-wrap: anywhere; } .serr pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(var(--ov), .06); overflow-x: auto; font-size: 13px; line-height: 1.5; } .serr.old { opacity: .75; }
 .site-msg { margin: 0; padding: 12px 14px; border-radius: 14px; box-shadow: none; }
 .site-msg.new { border-color: var(--accent); }
 .site-msg p { margin: 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }

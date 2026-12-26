@@ -734,7 +734,7 @@ export async function cronDex(env, now = Date.now()) {
   await ensureCreative(env);
   await expireRules(env, now);
   await cleanup(env, now);
-  await import('./siteapi.js').then(a => a.pruneSiteApi(env, now)).catch(() => {});
+  await import('./siteapi.js').then(a => a.pruneSiteApi(env, now)).catch(() => {}); await import('./siteerrs.js').then(a => a.pruneSiteErrors(env, now)).catch(() => {});
   await sweepOutbox(env, now).catch(e => console.log('dex outbox', e.message));
   await import('./dexsched.js').then(S => S.pruneSchedules(env, now)).catch(e => console.log('dex schedules', e.message));
   await pruneLive(env, now).catch(e => console.log('dex lanes', e.message));

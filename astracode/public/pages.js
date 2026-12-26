@@ -452,6 +452,22 @@ PAGES.receipt = async () => {
   $('#bif')?.addEventListener('submit', async e => { e.preventDefault(); try { await api('/bill-info', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('บันทึกแล้ว', 'ok'); PAGES.receipt(); } catch (x) { toast(x.message, 'bad'); } });
 };
 
+// ปัญหาที่คนใช้จริงเจอบนเว็บที่เผยแพร่: ข้อความ error ไฟล์ บรรทัด และโค้ดตรงนั้น · กดให้ AI แก้ = ส่งงานเข้าโปรเจกต์
+async function siteErrSheet(s) {
+  let d; try { d = await api(`/sites/${s.id}/errors`); } catch (x) { return toast(x.message, 'bad'); }
+  const now = d.errors.filter(e => !e.old), old = d.errors.filter(e => e.old), at = e => (e.file ? `${e.file}:${e.line}` : e.page), row = e => `<article class="serr${e.old ? ' old' : ''}" data-e="${e.id}"><header><b data-notr>${esc(e.msg)}</b><button type="button" class="icon-btn sm ghost" data-ehide="${e.id}" aria-label="${L4('ซ่อนรายการนี้', 'Hide this one')}">${ic('x', 'sm')}</button></header>
+    <p class="muted"><span data-notr>${esc(at(e))}</span> · ${L4(`${e.n.toLocaleString(LOC)} ครั้ง`, `${e.n.toLocaleString(LOC)} time${e.n > 1 ? 's' : ''}`)} · ${L4('ล่าสุด', 'last')} ${when(e.last_at)} · <span data-notr>${esc(e.ua)}</span></p>${e.code ? `<pre data-notr><code>${esc(e.code)}</code></pre>` : ''}</article>`;
+  const ask = l => L4(`คนที่ใช้เว็บจริง (${s.slug}) เจอปัญหาพวกนี้ ช่วยหาสาเหตุแล้วแก้ให้หน่อย`, `People using the live site (${s.slug}) ran into these problems. Find the cause and fix them.`) + '\n\n' + l.slice(0, 8).map((e, i) => `${i + 1}. ${e.msg} · ${at(e)} · ${e.n}x · ${e.ua}${e.code ? '\n```\n' + e.code + '\n```' : ''}`).join('\n');
+  sheet(L4('ปัญหาที่คนใช้เจอ', 'Problems visitors ran into'), `<div class="serrs">${now.length ? now.map(row).join('') : `<p class="muted">${L4('เวอร์ชันที่เปิดอยู่ยังไม่มีใครเจอปัญหา', 'Nobody has had a problem with the live version.')}</p>`}
+    ${now.length ? `<div class="row"><button type="button" class="btn blue" id="sefix">${ic('sparkles', 'sm')} ${L4('ให้ AI แก้', 'Let the AI fix it')}</button><button type="button" class="btn ghost" id="seall">${L4('ซ่อนทั้งหมด', 'Hide all')}</button></div>` : ''}
+    ${old.length ? `<h3>${L4('ก่อนอัปเดตล่าสุด และยังไม่เกิดอีก', 'Before the last update, not seen since')}</h3>${old.map(row).join('')}` : ''}
+    <small class="muted">${L4('เก็บเฉพาะข้อความ error ตำแหน่งในโค้ด และชนิดเบราว์เซอร์ ไม่เก็บ IP หรือสิ่งที่คนพิมพ์ และลบเองใน 30 วัน', 'We keep the error text, the place in the code and the kind of browser. No IP addresses, nothing people type, and it is deleted after 30 days.')}</small></div>`, (dd, close) => {
+    const gone = (n = 0) => { s.errs = n; const b = app.querySelector(`[data-errs="${s.id}"]`); if (!b) return; if (n) b.querySelector('.site-badge').textContent = n; else b.remove(); };
+    dd.querySelectorAll('[data-ehide]').forEach(b => b.onclick = async () => { try { await api(`/sites/${s.id}/errors/${b.dataset.ehide}`, { method: 'DELETE' }); b.closest('.serr').remove(); gone(dd.querySelectorAll('.serr:not(.old)').length); } catch (e) { toast(e.message, 'bad'); } });
+    const all = dd.querySelector('#seall'); if (all) all.onclick = async () => { try { await api(`/sites/${s.id}/errors`, { method: 'DELETE' }); gone(); close(); } catch (e) { toast(e.message, 'bad'); } };
+    const fix = dd.querySelector('#sefix'); if (fix) fix.onclick = async () => { close(); if (d.src === 'project') { try { sessionStorage.setItem('kHandoff', JSON.stringify({ id: d.src_id, prompt: ask(now) })); } catch { /* ไม่มีที่เก็บ */ } return go('/code?p=' + d.src_id); } await copy(ask(now)); toast(L4('คัดลอกรายละเอียดแล้ว วางในแชตที่ทำเว็บนี้ได้เลย', 'Details copied. Paste them in the chat that made this site.'), 'ok'); go('/chat?open=art:' + d.src_id); };
+  });
+}
 // ---------- Kyber Sites: เว็บของฉัน ----------
 PAGES.sites = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
@@ -460,7 +476,7 @@ PAGES.sites = async () => {
   const card = s => `<article class="card site-card" data-site="${s.id}">
     <div class="site-top"><span class="site-ic">${ic('globe')}</span><div class="site-name"><b>${esc(s.title)}</b><a href="${esc(link(s))}" target="_blank" rel="noopener">${esc(location.host)}/s/${esc(s.slug)}/</a></div><span class="pill ${ST[s.status]?.[0] || ''}">${ST[s.status]?.[1] || esc(s.status)}</span></div>
     <div class="site-meta muted"><span>v${s.live}${s.live !== s.ver ? ` (latest v${s.ver})` : ''}</span><span>${ic('eye', 'sm')} ${Number(s.views).toLocaleString(LOC)} ${L4('ครั้ง', 'views')}</span><span>${L4('อัปเดต', 'Updated')} ${when(s.updated_at)}</span><span>${s.src === 'project' ? L4('จากหน้า Code', 'From Code project') : L4('จาก Artifact', 'From Artifact')}</span></div>
-    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} ${L4('คัดลอกลิงก์', 'Copy link')}</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} ${L4('อัปเดตจากงานล่าสุด', 'Update from source')}</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ${L4('ข้อความ', 'Messages')}${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button><button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} ${L4('AI และข้อมูล', 'AI and data')}</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} Manage</button></div></article>`;
+    <div class="site-act"><button type="button" class="btn out sm" data-cp="${esc(link(s))}">${ic('copy', 'sm')} ${L4('คัดลอกลิงก์', 'Copy link')}</button><button type="button" class="btn out sm" data-pub="${s.id}" ${s.status === 'banned' ? 'disabled' : ''}>${ic('refresh', 'sm')} ${L4('อัปเดตจากงานล่าสุด', 'Update from source')}</button><button type="button" class="btn out sm" data-inbox="${s.id}">${ic('inbox', 'sm')} ${L4('ข้อความ', 'Messages')}${s.unread ? ` <span class="site-badge">${s.unread}</span>` : ''}</button>${s.errs ? `<button type="button" class="btn out sm site-errb" data-errs="${s.id}">${ic('alert', 'sm')} ${L4('ปัญหาจากคนใช้', 'Visitor errors')} <span class="site-badge">${s.errs}</span></button>` : ''}<button type="button" class="btn out sm" data-app="${s.id}">${ic('sparkles', 'sm')} ${L4('AI และข้อมูล', 'AI and data')}</button><button type="button" class="btn out sm" data-man="${s.id}">${ic('settings', 'sm')} Manage</button></div></article>`;
   page(nav() + `<div class="wrap k4-pg k4-tool sites-wrap"><header class="shop-hero k4-phf"><div><h1>${L4('เว็บของฉัน', 'My sites')}</h1><p class="muted">${L4('เว็บที่เผยแพร่จากหน้า Code หรือ Artifact ใครมีลิงก์ก็เปิดดูได้', 'Anyone with the link can open a site you publish from Code or an Artifact.')}</p>
     ${d.paid ? `<p class="site-quota">${L4(`ใช้ <b>${d.sites.length}</b> จาก <b>${d.quota}</b> เว็บ`, `Using <b>${d.sites.length}</b> of <b>${d.quota}</b> sites`)}</p>` : ''}</div>${k4Fig('site')}</header>
     ${!d.paid ? `<div class="card k4-gate"><p>Publishing sites requires a paid plan.</p><a class="btn blue k4-pri" href="/plans">View plans</a></div>`
@@ -480,6 +496,8 @@ PAGES.sites = async () => {
     if (s.unread) { await api(`/sites/${s.id}/forms/seen`, { method: 'POST' }).catch(() => {}); s.unread = 0; b.querySelector('.site-badge')?.remove(); }
   });
   app.querySelectorAll('[data-app]').forEach(b => b.onclick = () => siteAppSheet(find(b.dataset.app)));
+  app.querySelectorAll('[data-errs]').forEach(b => b.onclick = () => siteErrSheet(find(b.dataset.errs)));
+  { const e = curl().searchParams.get('e'), x = e && find(e); if (x) { history.replaceState(null, '', '/sites'); siteErrSheet(x); } } // จากการแจ้งเตือน
   const apiSite = location.hash.match(/^#apis-(\d+)$/);
   if (apiSite && find(apiSite[1])) siteAppSheet(find(apiSite[1]), true);
   app.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => {
