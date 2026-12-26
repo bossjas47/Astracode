@@ -61,9 +61,10 @@ if (only.test('motion')) {
   const look = async (name, before) => { sh('am force-stop ' + PKG); before(); launch(); await see('#composer'); await sleep(3500); const home = await moved(); await tap('#model'); await see('#dial'); await sleep(1500); const panel = await moved(); shot('motion-' + name); return [home, panel]; }, pc = v => (v * 100).toFixed(2) + '%';
   const plain = await look('normal', () => still(false));
   { // คลิปของแผงโมเดลที่ขยับจริง: เปลี่ยนค่าย ปัดรุ่น ไล่ระดับการคิด
-    const xml = dump(), at = id => { const p = find(xml, '#' + id); return p ? `input tap ${p.x} ${p.y}` : 'true'; }, first = ['openai', 'claude', 'gemini', 'openai'].map(k => at('maker-' + k)), film = spawn('adb', ['shell', 'screenrecord --bit-rate 8000000 --time-limit 30 /sdcard/motion.mp4'], { stdio: 'ignore' }); await sleep(1500);
-    for (const c of first) { sh(c); await sleep(1700); }
-    sh('input swipe 510 530 300 530 260'); await sleep(1500); const x2 = dump(); for (const e of ['low', 'high', 'max', 'medium']) { const p = find(x2, '#effort-' + e); if (p) sh(`input tap ${p.x} ${p.y}`); await sleep(1500); }
+    const xml = dump(), at = id => { const p = find(xml, '#' + id); return p ? `input tap ${p.x} ${p.y}` : 'true'; }, film = spawn('adb', ['shell', 'screenrecord --bit-rate 8000000 --time-limit 30 /sdcard/motion.mp4'], { stdio: 'ignore' }); await sleep(1500);
+    for (const c of ['low', 'high', 'max', 'medium'].map(e => at('effort-' + e))) { sh(c); await sleep(1500); }
+    for (const c of ['openai', 'claude', 'gemini', 'openai'].map(k => at('maker-' + k))) { sh(c); await sleep(1700); }
+    sh('input swipe 510 530 300 530 260'); await sleep(2500);
     sh('pkill -INT screenrecord || true'); await sleep(1500); film.kill(); try { adb('pull', '/sdcard/motion.mp4', join(out, 'motion.mp4')); } catch { /* บางเครื่องอัดจอไม่ได้ */ }
   }
   const saver = await look('saver', () => sh('cmd battery unplug; settings put global low_power 1')), saving = sh('settings get global low_power').trim(); sh('settings put global low_power 0; cmd battery reset');

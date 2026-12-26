@@ -133,12 +133,12 @@ function Names({ list, id, way, width, onPick, onPull, ground }: { list: Model[]
   const slide = useSharedValue(still ? 0 : way * 34), fade = useSharedValue(way && !still ? 0 : 1); useEffect(() => { slide.value = withSpring(0, SPRING); fade.value = withTiming(1, { duration: 200 }); }, []);
   const shift = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }], opacity: fade.value * (stops.value.length ? 1 : 0) }));
   return (
-    <Animated.View style={[st.names, shift]}>
-      <Animated.ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} snapToOffsets={lay?.stops} decelerationRate="fast" scrollEnabled={list.length > 1} accessibilityRole="radiogroup" testID="model-names" contentContainerStyle={{ paddingLeft: lay?.lead, paddingRight: lay?.tail }}>
+    <View style={st.names}>
+      <Animated.ScrollView style={shift} ref={ref} horizontal showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} snapToOffsets={lay?.stops} decelerationRate="fast" scrollEnabled={list.length > 1} accessibilityRole="radiogroup" testID="model-names" contentContainerStyle={{ paddingLeft: lay?.lead, paddingRight: lay?.tail }}>
         {list.map((m, i) => <Name key={m.id} m={m} i={i} on={m.id === id} x={x} half={width / 2} mid={lay?.mids[i]} onWidth={v => setW(o => Math.abs((o[m.id] ?? 0) - v) < 0.5 ? o : { ...o, [m.id]: v })} onPress={() => { go(i, !still); if (m.id !== id) { tick(); onPick(m); } }} />)}
       </Animated.ScrollView>
       {list.length > 1 && <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={width} height={46} aria-hidden><Defs><LinearGradient id="ends" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={ground} stopOpacity={1} /><Stop offset="0.17" stopColor={ground} stopOpacity={0.2} /><Stop offset="0.3" stopColor={ground} stopOpacity={0} /><Stop offset="0.7" stopColor={ground} stopOpacity={0} /><Stop offset="0.83" stopColor={ground} stopOpacity={0.2} /><Stop offset="1" stopColor={ground} stopOpacity={1} /></LinearGradient></Defs><Rect width={width} height={46} fill="url(#ends)" /></Svg></View>}
-    </Animated.View>
+    </View>
   );
 }
 function Name({ m, on, x, half, mid, onWidth, onPress }: { m: Model; i: number; on: boolean; x: SharedValue<number>; half: number; mid?: number; onWidth: (w: number) => void; onPress: () => void }) {
@@ -204,7 +204,7 @@ function All({ list, height, back, close, locked }: { list: Model[]; height: num
 const st = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 46, paddingLeft: 15, paddingRight: 7, borderRadius: 24, maxWidth: 240 }, chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 17, paddingHorizontal: 10, minHeight: 34 },
   head: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', padding: 6 }, lane: { minWidth: 44, height: 44, borderRadius: 22, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' }, use: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  names: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 46 }, name: { height: 46, paddingHorizontal: 11, justifyContent: 'center' }, word: { fontSize: 22, lineHeight: 34, fontFamily: 'KyberSans-SemiBold' },
+  names: { position: 'absolute', left: 1, right: 1, bottom: 0, height: 46, overflow: 'hidden' }, name: { height: 46, paddingHorizontal: 11, justifyContent: 'center' }, word: { fontSize: 22, lineHeight: 34, fontFamily: 'KyberSans-SemiBold' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 10 }, find: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   makers: { flex: 1, height: 52, borderRadius: 26, flexDirection: 'row' }, maker: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, lens: { position: 'absolute', top: 4, bottom: 4, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   seg: { flexDirection: 'row', marginHorizontal: 12, padding: 3, gap: 2, borderRadius: 18 }, segb: { flex: 1, minHeight: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }, maker2: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 4 },
