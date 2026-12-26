@@ -450,6 +450,13 @@ test('ultra fast: fast:true sends the request to the fast lane row and bills by 
   assert.equal((await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'no lane', model_id: fast.id, lane: 'lax' } })).status, 403, 'a model without that lane says so instead of answering on the normal lane');
   t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(only.id, u.id);
   const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, fast: true } });
-  fm.close();
   assert.equal(r.status, 403);
+  // จ่ายจาก Wallet ทั้งสองแถว (ไม่มีในแพลน): หน้าเว็บมีสวิตช์ให้ กดแล้วต้องใช้ได้ และตัด Wallet ตามราคาของช่องเร็ว
+  const w = await t.user({ balance: 50 }); const pays = async body => { await readSSE(await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { model_id: slow.id, ...body } })); return t.DB.raw.prepare('SELECT model_id, charge FROM usage WHERE user_id=? ORDER BY id DESC LIMIT 1').get(w.id); };
+  const paid = await pays({ text: 'fast please', lane: 'fast' }); assert.equal(paid.model_id, fast.id); assert.ok(paid.charge >= 0);
+  // หน้า Code ใช้ช่องเดียวกันได้
+  t.DB.raw.prepare('UPDATE users SET plan_id=? WHERE id=?').run(both.id, u.id); const pid = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'p', empty: true } })).data.id;
+  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, lane: 'fast', project_id: pid } })); assert.equal(hits.filter(h => /^g-/.test(h)).at(-1), 'g-fast');
+  t.DB.raw.prepare('UPDATE models SET public=0 WHERE id=?').run(fast.id); assert.equal((await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { text: 'hidden', model_id: slow.id, lane: 'fast' } })).status, 403, 'a lane that is not public stays closed for Wallet users');
+  fm.close();
 });

@@ -185,7 +185,15 @@ function k4Bar() {
 }
 // ช่องของโมเดล (Ultra fast / Fewer refusals): โมเดลเดิมบน pool อีกตัว ส่ง lane ไปกับคำขอ เปิดได้ทีละช่อง · เซิร์ฟเวอร์คิดตามตัวคูณของช่องนั้น
 const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
-const laneOf = m => { const l = localStorage.getItem('lane'); return l && m?.[l + '_id'] ? l : ''; };
+const laneKey = () => $('#cmodel, #nmodel') ? 'clane' : 'lane'; // หน้า Code จำแยกจากแชต: เปิดในแชตแล้วไปเขียนโค้ดต้องไม่เสียเพิ่มโดยไม่ได้กดเอง
+const laneOf = m => { const l = localStorage.getItem(laneKey()); return l && m?.[l + '_id'] ? l : ''; };
+const laneId = m => m?.[laneOf(m) + '_id'] || m?.id; // แถวที่ใช้จริง: งานคลาวด์และการประมาณค่าใช้คิดจากแถวนี้
+function laneSet(k, m) { // เปิด ปิด หรือสลับช่องของโมเดล m · ทีละช่อง
+  const key = laneKey(), was = laneOf(m);
+  if (was === k) { localStorage.removeItem(key); if (k === 'fast') laneSound(false); return; }
+  localStorage.setItem(key, k); if (k === 'fast') laneSound(true);
+  if (was) toast(L4(`ปิด ${LANES.find(l => l[0] === was)[1]} ให้แล้ว เปิดได้ทีละช่อง`, `${LANES.find(l => l[0] === was)[1]} turned off. One lane at a time.`));
+}
 let laneCtx = null;
 function laneSound(on) { // เสียงสั้นตอนเปิด/ปิด Ultra fast · ปิดได้ที่ปุ่มลำโพงข้างสวิตช์
   if (localStorage.getItem('k4-sfx') === '0') return;
@@ -205,13 +213,10 @@ function laneDraw() {
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sfx !== undefined) { localStorage.setItem('k4-sfx', localStorage.getItem('k4-sfx') === '0' ? '1' : '0'); return laneDraw(); }
-    const k = b.dataset.lane, was = laneOf(curModel());
-    if (was === k) { localStorage.removeItem('lane'); if (k === 'fast') laneSound(false); return laneDraw(); }
+    const k = b.dataset.lane, m = curModel(); if (laneOf(m) === k) { laneSet(k, m); return laneDraw(); }
     if (k === 'lax' && !sessionStorage.getItem('laxOk')) { if (!confirm('This lane declines fewer requests. Kyber\'s terms still apply to what you make with it.')) return; sessionStorage.setItem('laxOk', '1'); }
-    localStorage.setItem('lane', k); laneDraw();
-    if (was) toast(`${LANES.find(l => l[0] === was)[1]} turned off. One lane at a time.`);
+    laneSet(k, m); laneDraw();
     const bx = $('#f'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
-    if (k === 'fast') laneSound(true);
   };
 }
 const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m => m.id === +$('#model')?.value) || me.models[0];
@@ -716,7 +721,7 @@ function estSoon() {
   clearTimeout(chat.estT); chat.estT = setTimeout(async () => {
     const el = $('#est'), m = curModel(), t = $('#t'); if (!el || !m || !t?.value.trim() || isImgMode()) { if (el) el.hidden = true; return; }
     const chars = t.value.length + (chat.files || []).reduce((a, f) => a + (f.text?.length || 0), 0);
-    const r = await api(`/estimate?model_id=${m.id}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
+    const r = await api(`/estimate?model_id=${laneId(m)}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
     if (!r || r.pct == null) { el.hidden = true; return; }
     el.hidden = false; el.className = 'est' + (r.pct >= 2 ? ' hi' : '');
     el.innerHTML = `Estimated cost · ~${num(Math.ceil(chars / 3.5))} tokens · ${r.pct < 0.1 ? 'under 0.1' : '~' + r.pct}% of monthly limit` + (r.alt ? ` · <button type="button" class="link" data-alt="${r.alt.id}">Use ${esc(r.alt.name)} ~${r.alt.pct < 0.1 ? '<0.1' : r.alt.pct}%</button>` : '');
