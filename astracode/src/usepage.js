@@ -18,7 +18,8 @@ export function serveSet(files, want) {
   if (!files?.size) return { why: 'Error: there is no page here yet. Make the page first, or give the url of a site of the user.' };
   const out = {}; let total = 0;
   for (const [p0, c] of files) { const p = String(p0).replace(/^\/+/, ''), t = String(c ?? ''), d = /^data:([\w.+/-]*);base64,/.exec(t); if (/(?:^|\/)(?:\.|node_modules\/)/.test(p) || (total += t.length) > 5e6) continue; out[p] = d ? { m: d[1] || mimeOf(p), b: t.slice(d[0].length) } : { m: mimeOf(p), t }; }
-  const pages = Object.keys(out).filter(p => /\.html?$/i.test(p)), w = String(want || '').replace(/^\.?\//, '').split(/[?#]/)[0], start = (w && pages.find(p => p === w || p === w + '.html' || p === w.replace(/\/?$/, '/index.html'))) || (!w && (pages.find(p => /^(?:public\/|dist\/|src\/)?index\.html?$/i.test(p)) || (pages.length === 1 && pages[0])));
+  const pages = Object.keys(out).filter(p => /\.html?$/i.test(p)), w = String(want || '').replace(/^artifact\b.*$|^\d+$/i, '').replace(/^\.?\//, '').split(/[?#]/)[0], // โมเดลชอบส่งเลขหรือชื่อ artifact มาแทนที่อยู่ = หน้าที่ทำไว้ที่นี่
+     start = (w && pages.find(p => p === w || p === w + '.html' || p === w.replace(/\/?$/, '/index.html'))) || (!w && (pages.find(p => /^(?:public\/|dist\/|src\/)?index\.html?$/i.test(p)) || (pages.length === 1 && pages[0])));
   if (!start) return { why: pages.length ? `Error: ${w ? `no page named "${w}"` : 'no index.html'} here. Pages: ${pages.slice(0, 20).join(', ')}` : 'Error: this project has no HTML page that opens by itself. Run it, publish it or open a tunnel, and give the url.' };
   if (/<script\b[^>]*\bsrc=["']?[^"'>\s]+\.(?:tsx?|jsx|vue)\b/i.test(out[start].t || '')) return { why: 'Error: this project needs a build step (its page loads .tsx, .ts, .jsx or .vue files), so it cannot be opened from the files alone. Publish it or open a tunnel, and give the url.' };
   return { files: out, start };

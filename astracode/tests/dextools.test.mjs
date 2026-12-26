@@ -119,6 +119,23 @@ test('a page is looked at before it is handed in: pictures go to the model, its 
   const z = await setup(tt, () => 'Ready.\n```html file=index.html\n' + PAGE() + '```\n' + OK); await z.run(await z.mk({}, { tools: STOCK, toolset: 2 }), 'Write a landing page for a cafe'); assert.equal(z.B.shots, 0); assert.equal(z.seen.length, 1);
 });
 
+test('a page that must look like a picture: a Dex measures first, compares by itself, tries the form when asked, and corrects its report', async tt => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', MAP = { W: 1280, H: 800, bg: '#10294a', boxes: [{ k: 'box', x: 792, y: 176, w: 400, h: 424, c: '#0b1f3a', r: 20, t: 0 }], texts: [31, 90, 140, 200].map(y => ({ x: 57, y, w: 156, h: 20, c: '#fff3d6' })), art: [], sheets: ['U0hFRVQ='], mark: 'TUFSSw==' };
+  const web = scores => { let k = 0; const b = browser(), old = b.script, ok = r => new Response(JSON.stringify({ success: true, result: r })); b.tried = 0; b.cmp = 0; b.script = async code => {
+    if (code.includes('nothing on the page matches')) { b.cmp++; return ok({ score: scores[k++], side: 'U0lERQ==', items: [{ s: 'the heading is 14 px too low' }], more: 0, errs: [], pw: 1280, ph: 800, W: 1280, H: 800, tall: 800, wide: 1280 }); }
+    if (code.includes('"steps":')) { b.tried++; return ok({ done: [{ name: 'click "Buy"' }], errs: [], bad: [], pic: PIC, text: 'Thanks', title: 'Cafe', url: '/', can: [], fields: [] }); }
+    return code.includes('soft > hard') ? ok(MAP) : old(code); }; return b; };
+  const reply = (h, r) => '```html file=index.html\n' + PAGE(h) + '```\n' + r + '\n' + OK, fix = (a, b, report) => '```dex\n' + JSON.stringify({ fixes: [{ file: 'index.html', find: `<h1>${a}</h1>`, replace: `<h1>${b}</h1>` }], ...(report && { report }) }) + '\n```', ASK = 'Make a page that looks like this picture and try the form yourself', kit = { tools: [...STOCK, ...READ_KIT, 'use_page'], toolset: 2 };
+  // วัดรูปก่อนเขียน → เทียบ 40 → ลองฟอร์ม → แก้ → เทียบ 94 พอแล้ว · รายงานเดิมที่บอกว่ายังไม่ได้ลองถูกแทน
+  let n = 0; const B = web([40, 94]), x = await setup(tt, () => [reply('A', 'I did not try it in a browser.'), use('use_page', { steps: [{ do: 'click', on: 'Buy' }] }), fix('A', 'B', 'I tried the form: a wrong number shows the message.')][n++] || 'OK', { B }), id = await x.mk({}, kit), task = await x.run(id, ASK, { pictures: [PNG] });
+  assert.equal(task.status, 'done'); assert.equal(B.cmp, 2); assert.equal(x.seen.length, 3); assert.match(all(x.seen[0]), /MEASURED IN THE USER'S PICTURE/); const note = last(x.seen[1]); assert.match(note, /Likeness: 40 of 100/); assert.match(note, /call use_page once without a url/); assert.match(note, /side by side, then phone 390x844\./); assert.match(note, /send the complete corrected file/); assert.ok(!/call match_picture again/.test(note));
+  assert.match(JSON.parse(task.files)[0].content, /<h1>B<\/h1>/); assert.match(task.report, /I tried the form/); assert.doesNotMatch(task.report, /did not try|Automatic|Likeness/); assert.deepEqual((await x.live(task.id)).steps.map(s => s.k).filter(k => ['rule', 'match', 'see', 'use'].includes(k)).slice(0, 2), ['rule', 'see']);
+  // แก้แล้วเหมือนน้อยลง: ใช้ฉบับก่อนแก้ · ไม่ได้สั่งให้ลอง ไม่บอกให้ลอง
+  n = 0; const y = await setup(tt, () => [reply('A', 'Ready.'), fix('A', 'B'), fix('B', 'C')][n++] || 'OK', { B: web([70, 80, 60]) }), t2 = await y.run(await y.mk({}, kit), 'Make a page that looks like this picture', { pictures: [PNG] }); assert.equal(y.seen.length, 3); assert.match(JSON.parse(t2.files)[0].content, /<h1>B<\/h1>/); assert.ok(!/call use_page/.test(last(y.seen[1]))); assert.match(last(y.seen[1]), /Do not send the whole file again/); assert.match(last(y.seen[2]), /Last time the likeness was 70/); assert.match(t2.report, /Ready/);
+  // รูปเป็นแค่วัตถุดิบ: ไม่วัด ไม่เทียบ
+  n = 0; const C = web([40]), z = await setup(tt, () => n++ ? 'OK' : reply('A', 'Ready.'), { B: C }); await z.run(await z.mk({}, kit), 'Write a landing page for a cafe with this photo on top', { pictures: [PNG] }); assert.equal(C.cmp, 0); assert.ok(!/MEASURED/.test(all(z.seen[0])));
+});
+
 test('a fix that breaks the page is taken back, and the browser cap of the month is respected', async tt => {
   let k = 0; const x = await setup(tt, b => /\[Automatic check\]/.test(last(b)) ? '```dex\n' + JSON.stringify({ fixes: [{ find: k++ ? '<h1>B</h1>' : '<h1>A</h1>', replace: k > 1 ? '<h1>C</h1><script>boom()</script>' : '<h1>B</h1>' }] }) + '\n```' : 'Ready.\n```html file=index.html\n' + PAGE('A') + '```\n' + OK, { B: browser(code => code.includes('boom()') ? ['boom is not defined'] : []) });
   const f = JSON.parse((await x.run(await x.mk(), 'Write a landing page for a cafe')).files)[0].content; assert.match(f, /<h1>B<\/h1>/); assert.doesNotMatch(f, /boom/); assert.equal(x.seen.length, 3);
@@ -169,4 +186,9 @@ test('the customer\'s own tools work in a job, in a saved Dex and after a yes fr
   n = 1; await x.run(id, 'Anything'); assert.deepEqual(tool(x.seen.at(-1)), ['parcel_price']); r = await x.j(`/${id}/studio`, 'PUT', { baseRev: r.data.rev, config: { connectors: [{ id: lib.id, tools: ['parcel_price', 'post_note'] }] } }); assert.equal(r.status, 200);
   n = 0; call = 'post_note'; const asked = await x.run(id, 'Post hi'); const card = (await x.j('')).data.approvals[0]; assert.match(card.title, /post_note|Post note/); assert.equal((await x.live(asked.id)).steps.at(-1).st, 'ask');
   assert.equal((await x.j('/item/' + card.id, 'POST', { action: 'approve' })).status, 200); assert.equal(x.raw.prepare("SELECT status FROM dex_decisions WHERE operation='post_note'").get().status, 'done');
+});
+test('a Dex that is given a page to make writes it itself: no approval for writing, no handing over what its own goal covers', async () => {
+  const { PROMPT } = await import('../src/dex.js'), d = { name: 'Tess', goal: 'Build and check web pages', role: 'custom', kind: 'connectors', watch: '' }, team = [{ name: 'Astra', role: 'custom', goal: 'Write code' }];
+  const p = PROMPT(d, { text: 'Make a page like this picture', team }); assert.match(p, /never ask for approval to write it/); assert.match(p, /Anything else that changes or sends data, and anything irreversible, needs approval/); assert.match(p, /when your goal or your tools cover it, do it yourself and finish it/);
+  assert.doesNotMatch(PROMPT(d, { text: 'Go', team, job: { title: 'T', ask: 'A' } }), /The user chose you/); assert.match(PROMPT({ ...d, alone_list: ['open issues'] }, { text: 'Go' }), /; also open issues\. Anything else/);
 });

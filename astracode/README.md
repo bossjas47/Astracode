@@ -63,6 +63,7 @@ The Worker source is split by area: `worker.js` (entry, router, security headers
 | `PUBLIC_URL` | Text | Your main domain, e.g. `https://astracode.panderx.xyz`. Used in email links and OAuth callbacks. |
 | `RESEND_KEY` | Secret | Email (receipts, reminders, ticket replies). Also set sender in Admin → Settings. Sign-up, verify and reset emails come from Firebase. |
 | `GITHUB_TOKEN` | Secret | Optional. Lets the find-a-fix tool search GitHub more often. A token with no permissions is enough, because it only reads public issues. Without it GitHub allows about 10 searches a minute. |
+| `STACK_KEY` | Secret | Optional. A free key from stackapps.com for the same tool. Without it Stack Overflow answers only a small number of requests per day from our shared addresses. |
 | `TAVILY_KEY` | Secret | Optional. Reserve for web search: used only when our own index (`SEARCHIDX`) has no matching page or is down. |
 | `FIREBASE_PROJECT_ID` | Text | Optional. Defaults to `astra-892a8`. Set only if you change Firebase project (also edit `tools/fb-entry.js`). |
 | `LINE_CHANNEL_ID`, `LINE_CHANNEL_SECRET` | Secret | LINE Login. Callback URL: `<PUBLIC_URL>/api/oauth/line/callback`. Enable the email permission to link accounts by email. |
