@@ -133,7 +133,7 @@ const listed = (v: string): string => { try { const l: unknown = /^\[/.test(v) ?
 /** ภาพหน้าจอที่ AI เปิดดู · แตะ = เต็มจอ */
 function Shot({ url, view }: { url: string; view: string }) {
   const phone = view === 'phone';
-  const { c } = useTheme(), [shape, set] = useState(phone ? 390 / 844 : 1.6), name = phone ? L('On a phone', 'หน้าจอบนมือถือ') : view === 'match' ? L('Next to your picture', 'เทียบกับรูปต้นแบบ') : L('On a computer', 'หน้าจอบนคอม');
+  const { c } = useTheme(), [shape, set] = useState(phone ? 390 / 844 : 1.6), name = phone ? L('On a phone', 'หน้าจอบนมือถือ') : view === 'measure' ? L('Your picture with everything that was measured', 'รูปต้นแบบกับกรอบที่วัดได้') : view === 'match' ? L('Your picture next to the page', 'รูปต้นแบบกับหน้าที่ทำ') : L('On a computer', 'หน้าจอบนคอม');
   return <Press onPress={() => openPicture(url, name)} label={name + L('. Open', ' เปิดดู')} testID={'shot-' + view} style={{ ...(phone ? { width: '27%' } : { flex: 1 }), borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, overflow: 'hidden' }}><Image source={imageSource(url, session.token)} onLoad={e => { const i = e.nativeEvent?.source; if (i?.width && i.height) set(i.width / i.height); }} style={{ width: '100%', aspectRatio: shape }} /></Press>;
 }
 const st = StyleSheet.create({ shots: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14, marginBottom: 4 },

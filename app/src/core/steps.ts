@@ -16,7 +16,7 @@ export type Step = {
   b?: number; pct?: number; full?: number;
   /** เช็กแพ็กเกจ: ต้องแก้กี่ตัว เช็กไม่ได้กี่ตัว */
   bad?: number; err?: number;
-  /** ลองใช้หน้าเว็บ: มีกี่ขั้น ติดที่ขั้นไหน หรือหยุดก่อนขั้นไหนเพราะจ่ายเงินหรือลบจริง */
+  /** วัดรูป: ข้อความกี่บรรทัด · ลองใช้หน้าเว็บ: มีกี่ขั้น ติดที่ขั้นไหน หรือหยุดก่อนขั้นไหนเพราะจ่ายเงินหรือลบจริง */
   of?: number; halt?: number; held?: number;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
@@ -59,6 +59,7 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   fix: { icon: 'search', doing: ['กำลังหาวิธีแก้ error นี้', 'Looking up this error'], done: ['หาวิธีแก้ error', 'Looked up the error'], many: ['หาวิธีแก้ # ครั้ง', 'looked up # errors'] },
   docs: { icon: 'filetext', doing: ['กำลังเปิดคู่มือของรุ่นที่ใช้', 'Reading the docs for this version'], done: ['อ่านคู่มือตรงรุ่น', 'Read the docs for this version'], many: ['อ่านคู่มือ # ครั้ง', 'read docs # times'] },
   use: { icon: 'monitor', doing: ['กำลังลองใช้หน้าเว็บ', 'Trying the page'], done: ['ลองใช้หน้าเว็บ', 'Tried the page'], many: ['ลองใช้หน้าเว็บ # รอบ', 'tried the page # times'] },
+  rule: { icon: 'image', doing: ['กำลังวัดตำแหน่งกับขนาดจากรูป', 'Measuring your picture'], done: ['วัดตำแหน่งกับขนาดจากรูป', 'Measured your picture'], many: ['วัดรูป # ครั้ง', 'measured # pictures'] },
   match: { icon: 'image', doing: ['กำลังเทียบกับรูปต้นแบบ', 'Comparing with your picture'], done: ['เทียบกับรูปต้นแบบ', 'Compared with your picture'], many: ['เทียบกับรูป # รอบ', 'compared # times'] },
   sec: { icon: 'shield', doing: ['กำลังตรวจความปลอดภัยของโค้ด', 'Checking the code for security'], done: ['ตรวจความปลอดภัยของโค้ด', 'Checked the code for security'], many: ['ตรวจความปลอดภัย # รอบ', 'checked security # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
@@ -152,6 +153,7 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'see' && s.st === 'ok') o.push(n ? (th ? `หน้านี้มีข้อผิดพลาด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} on the page`) : '');
   else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? (th ? `เช็กไม่ได้ ${s.err} ตัว` : `${s.err} could not be checked`) : s.bad ? (th ? `ต้องแก้ ${s.bad} ตัว` : `${s.bad} to fix`) : th ? 'ใช้ได้ทุกตัว' : 'All good');
   else if (s.k === 'match' && s.st === 'ok') o.push(th ? `เหมือน ${s.n} จาก 100` : `${s.n} of 100 alike`);
+  else if (s.k === 'rule' && s.st === 'ok') o.push(th ? `กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด` : `${s.n} shapes, ${s.of} lines of text`);
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? (th ? `ติดที่ขั้น ${s.halt} จาก ${s.of}` : `Stuck at step ${s.halt} of ${s.of}`) : s.held ? (th ? `หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง` : `Stopped before step ${s.held}: it pays or deletes for real`) : th ? `ผ่านครบ ${s.of} ขั้น` : `All ${s.of} steps worked`);
   else if (s.k === 'sec' && s.st === 'ok') o.push(n ? (th ? `เจอ ${n} จุดที่ควรแก้` : `${n} ${n === 1 ? 'thing' : 'things'} to fix`) : th ? 'ไม่เจอจุดเสี่ยง' : 'Nothing found');
   else if (/^(?:fix|docs)$/.test(s.k) && !run) o.push(s.st === 'bad' ? (th ? 'ไม่เจอข้อมูลที่ตรง' : 'Nothing that matches') : hosts);
