@@ -6,7 +6,7 @@ const path = require('path');
 const lib = process.env.AGENT_LIB || path.join(__dirname, 'app');
 const { runAgent } = require(path.join(lib, 'agent'));
 const { parseSwarm, runSwarm } = require(path.join(lib, 'swarm'));
-const { SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, projectMap, makeReviewer } = require(path.join(lib, 'agenttools'));
+const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, projectMap, makeReviewer } = require(path.join(lib, 'agenttools'));
 const { scanFolder } = require(path.join(lib, 'localfs'));
 const { CONNECTORS_TOOL, makeHub } = require(path.join(lib, 'hub'));
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginPrompt, pluginSummary } = require(path.join(lib, 'plugmake'));
@@ -85,7 +85,7 @@ async function turn(o, before) {
   let helperId = null, strongId = null, summaryId = null, hasConn = false; const hub = makeHub({ site: o.site, key: o.key }); // โมเดลประหยัดสำหรับงานเสริม (ผู้ช่วยค้น, ย่อบทสนทนา, บทเรียนโปรเจกต์)
   const subagent = o.cowork ? async (title, prompt, type = 'explore') => {
     events.push({ type: 'info', text: 'ผู้ช่วย: ' + title, t: Date.now() });
-    const sub = [{ role: 'system', content: agentSystem({ root: ROOT, os: 'Linux cloud sandbox', rules: '' }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt.slice(0, 20000) }];
+    const sub = [{ role: 'system', content: agentSystem({ root: ROOT, os: 'Linux cloud sandbox', rules: '', old: oldRules(helperId || o.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt.slice(0, 20000) }];
     const sws = new Workspace(ROOT, { ask: async () => true, search: async q => { const r = await fetch(o.site + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key }, body: JSON.stringify({ query: q }) }); return (await r.json()).results || []; } });
     await runAgent({ base: o.site + '/v1', key: o.key, model: helperId || o.model, agent: { id: 'helper-' + ++helperSeq, name: title, role: 'helper' }, onEvent: e => { if (e.type === 'usage') onEvent(e); }, messages: sub, tools: AGENT_TOOLS.filter(x => SUB_TOOLS.has(x.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? sws.call(n, x) : 'Error: read-only helper', signal: ac.signal, maxRounds: 25, depth: 1, spill: (t, i) => sws.spill(t, i) }).catch(e => sub.push({ role: 'assistant', content: 'ผู้ช่วยหยุด: ' + e.message }));
     return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';

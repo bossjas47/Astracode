@@ -60,3 +60,12 @@ test('tests that belong to a change, and only the failures that are new', () => 
   assert.deepEqual(failuresOf('✖ adds (3.2ms)\n FAIL  tests/a.test.ts > cart > adds\nFAILED tests/test_a.py::test_x - assert 1 == 2\n--- FAIL: TestTotal (0.00s)\nsrc/a.ts(4,2): error TS2322: Type string\n').map(x => x.name), ['adds', 'tests/a.test.ts > cart > adds', 'tests/test_a.py::test_x', 'TestTotal', 'src/a.ts: error TS2322: Type string']);
   assert.equal(resolveImport(M({ 'src/a.ts': '', 'src/ui/b/index.tsx': '' }), 'src/a.ts', './ui/b'), 'src/ui/b/index.tsx'); assert.equal(resolveImport(M({ 'src/x/a.ts': '' }), 'src/c.ts', '@/x/a.js'), 'src/x/a.ts');
 });
+
+test('codeMap: a name used in many places is listed whole, one line for each file, with calls told apart from mentions', () => {
+  const files = new Map([['src/core.js', 'export function limited(k) {\n  return k;\n}\n']]);
+  for (let i = 0; i < 40; i++) files.set(`src/f${i}.js`, `import { limited } from './core.js';\nexport function one${i}() {\n  limited(1);\n  limited(2);\n}\n${i ? '' : 'export const keep = [limited];\n'}`);
+  files.set('tests/a.test.js', "import { limited } from '../src/core.js';\nlimited(3);\n");
+  const all = codeMap(files, { find: 'limited' }).text; assert.match(all, /Used on 82 lines \(81 of them call it\):/); for (let i = 0; i < 40; i++) assert.ok(all.includes(`src/f${i}.js: one${i} 3,4`), 'f' + i); assert.match(all, /src\/f0\.js: one0 3,4 · keep 6≠/); assert.ok(!/and more in/.test(all));
+  const t = codeMap(files, { find: 'limited', path: 'tests' }).text; assert.match(t, /src\/core\.js:1-3 function limited/); assert.match(t, /Used on 1 line in tests\/, and on 81 outside tests\/:/); assert.match(t, /tests\/a\.test\.js\n\s+2\t/);
+  assert.match(codeMap(files, { find: 'one3', path: 'tests' }).text, /Not used anywhere else|Not used in tests/);
+});
