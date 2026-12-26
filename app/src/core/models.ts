@@ -2,7 +2,7 @@
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
 export type Model = {
   id: number; name: string; provider: string; effort: string; effort_levels: string | null; vision?: number; audio?: number; note?: string; cats?: string | null; multiplier?: number; ctx_k?: number | null;
-  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null; /** ช่องนี้ใช้ลิมิตจริงกี่เท่าของช่องปกติ (คิดจากการใช้จริง ไม่ใช่ multiplier) ไม่มี = ยังไม่รู้ */ fast_x?: number | null; lax_x?: number | null;
+  wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; /** ลำดับในรายการ */ sort?: number; /** 0 = ปิดขายแล้ว ไม่ขึ้นในรายการ */ public?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null; /** ช่องนี้ใช้ลิมิตจริงกี่เท่าของช่องปกติ (คิดจากการใช้จริง ไม่ใช่ multiplier) ไม่มี = ยังไม่รู้ */ fast_x?: number | null; lax_x?: number | null;
 };
 export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
 export type Me = {
@@ -56,8 +56,9 @@ const chats = (m: Model) => m.provider !== 'image' && m.provider !== 'embedding'
 export const chatModels = (me: Me): Model[] => me.models.filter(chats);
 export const imageModel = (me: Me): Model | undefined => me.models.find(m => m.provider === 'image' && !m.locked);
 export const modelOf = (me: Me | null, id: ModelId): Model => id === AUTO ? autoModel : me?.models.find(m => m.id === id) ?? autoModel;
-/** รุ่นใหม่ที่ผู้ใช้ยังไม่เคยเห็นขึ้นก่อน (ตรงกับ pickOrder ของเว็บ) */
-export const pickOrder = (ms: Model[], seen: readonly number[], now = Date.now()): Model[] => { const fresh = (m: Model): boolean => (m.new_until ?? 0) > now && !seen.includes(m.id); return [...ms.filter(fresh), ...ms.filter(m => !fresh(m))]; };
+/** ลำดับในหน้าเลือกโมเดล = sort จากหลังบ้านอย่างเดียว · รุ่นที่ปิดขายแล้วไม่ขึ้น ยกเว้นตัวที่เลือกอยู่ (keep) หรือมีเครดิตของมันเหลือ (ตรงกับ pickOrder ของเว็บ) */
+export const pickOrder = (ms: Model[], keep: ModelId = AUTO): Model[] => ms.filter(m => m.public !== 0 || (m.mcredit ?? 0) > 0 || m.id === keep).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+export const isUncen = (m: Pick<Model, 'name'>): boolean => /uncen/i.test(m.name);
 /** ใช้ลิมิตเร็วแค่ไหน 1–5: เฉลี่ยของราคาโมเดลกับระดับการคิด · 0 = Auto ไม่แสดง (ตรงกับหน้าเลือกโมเดลของเว็บ) */
 export function drain(m: Model, e: Effort): number {
   if (!m.id) return 0;
@@ -78,6 +79,8 @@ export function laneUse(m: Model, k: Lane, th: boolean): string {
 export const unlaned = (ms: Model[], now: ModelId): Model[] => { const at = new Set(ms.flatMap(m => [m.fast_id, m.lax_id].filter(x => x && x !== m.id))); return ms.filter(m => m.id === now || !at.has(m.id)); };
 const tagged = (m: Model, tag: string): boolean => (m.cats ?? '').split(',').some(x => x.trim().toLowerCase() === tag);
 export const pricey = (m: Model): boolean => tagged(m, 'pricey');
+/** ตัวแนะนำของค่าย: แตะค่ายครั้งแรกแล้วได้ตัวนี้ */
+export const isPick = (m: Model): boolean => tagged(m, 'pick');
 /** ตระกูลโมเดล = คำแรกของชื่อ · เรียงตามที่เซิร์ฟเวอร์ส่งมา */
 export function families(list: Model[]): { name: string; models: Model[] }[] {
   const by = new Map<string, Model[]>();

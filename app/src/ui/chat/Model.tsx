@@ -5,14 +5,14 @@ import { useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { AUTO, autoModel, chatModels, drain, EFFORTS, effortsOf, laneOf, lanesOf, pickOrder, POWER, pricey, unlaned, type Lane, type Model } from '@/core/models';
+import { AUTO, autoModel, chatModels, drain, EFFORTS, effortsOf, isPick, laneOf, lanesOf, pickOrder, POWER, pricey, unlaned, type Lane, type Model } from '@/core/models';
 import { L, useLang } from '@/i18n';
 import { Appear } from '../Appear';
 import { Glass, IconButton, Nine, Press, Txt } from '../bits';
 import { Icon } from '../Icon';
 import { kyber, useKyber } from '../kyber';
 import { tick } from '../live/board';
-import { Bed, haloOf, Holo, makerKey, makerName, shortName } from '../live/holo';
+import { Bed, groupKey, haloOf, Holo, makerKey, makerName, shortName, slotsOf } from '../live/holo';
 import { Live, useStill } from '../live/Live';
 import { confirm, Pop, show, toast } from '../overlay';
 import { prefs } from '../prefs';
@@ -45,6 +45,9 @@ export function ModelButton() {
 }
 export const openModel = () => { show((close, closing) => <Panel close={close} closing={closing} />); };
 
+const ALONE = ['auto'], groupsOf = (list: Model[]): string[] => [...new Set(list.filter(x => !x.locked).map(groupKey))];
+/** เลือกกลุ่มที่อยู่นอก 5 ช่องแรก: จำไว้ให้อยู่ช่องที่ 6 · ทั้งจากแถวค่ายและหน้าทุกโมเดล */
+const keepSixth = (list: Model[], m: Model): void => { const k = groupKey(m); if (groupsOf(list).indexOf(k) > 4) prefs.set('pickG', k); };
 type Quality = Record<string, { ok?: number | null }>;
 let quality: Quality | null = null;
 /** ความเสถียรจริง 7 วันต่อโมเดล · ถามครั้งเดียวต่อการเปิดแอป */
@@ -53,8 +56,7 @@ function useQuality(): Quality { const [q, set] = useState(quality); useEffect((
 function Panel({ close, closing }: { close: () => void; closing: boolean }) {
   const inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), kb = useKeyboardState(k => k.isVisible ? k.height : 0), { me } = useKyber(), [all, setAll] = useState(false), first = useRef(true);
   useEffect(() => { first.current = false; }, []);
-  const seen = useMemo(() => prefs.get('seenNew') ?? [], []), list = useMemo(() => me ? [autoModel, ...unlaned(pickOrder(chatModels(me), seen), prefs.get('model') ?? AUTO)] : [autoModel], [me, seen]);
-  useEffect(() => { const now = Date.now(), ids = list.filter(m => (m.new_until ?? 0) > now).map(m => m.id); if (ids.some(i => !seen.includes(i))) prefs.set('seenNew', [...new Set([...seen, ...ids])].slice(-50)); }, []);
+  const at = usePref('model') ?? AUTO, list = useMemo(() => me ? [autoModel, ...unlaned(pickOrder(chatModels(me), at), at)] : [autoModel], [me, at]);
   const room = height - inset.top - Math.max(inset.bottom, kb) - 14, side = room < 440 && width > 560, wide = Math.min(width - 16, side ? 690 : 400);
   const locked = () => { close(); toast(L('This model needs credit (from ฿1), then you pay for what you use.', 'โมเดลนี้ต้องเติมเครดิต (ขั้นต่ำ ฿1) แล้วจ่ายตามที่ใช้จริง')); openWeb('/plans?topup=1', L('Top up', 'เติมเงิน')); };
   return (
@@ -69,15 +71,15 @@ function Panel({ close, closing }: { close: () => void; closing: boolean }) {
 function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; wide: number; side: boolean; room: number; close: () => void; all: () => void; locked: () => void }) {
   useLang(); usePref('model'); usePref('effort'); usePref('lane'); useKyber();
   const zoom = useWindowDimensions().fontScale; // ตัวอักษรใหญ่: แผงสูงกว่าจอได้ ต้องเลื่อนได้
-  const { c } = useTheme(), still = useStill(), q = useQuality(), m = kyber.model(), key = makerKey(m.name), levels = effortsOf(m), effort = kyber.effort(), power = levels.length ? POWER[effort] : 0.62, notes = useMemo(() => list.map(x => x.note ?? '').filter(Boolean), [list]), words = useWords(notes);
-  const kin = useMemo(() => list.filter(x => makerKey(x.name) === key && (!x.locked || x.id === m.id)), [list, key, m.id]);
-  const slots = useMemo(() => { const a = [...new Set(list.filter(x => !x.locked).map(x => makerKey(x.name)))].slice(0, 6); if (!a.includes(key)) a[a.length > 5 ? 5 : a.length] = key; return a; }, [list, key]);
+  const { c } = useTheme(), still = useStill(), q = useQuality(), m = kyber.model(), maker = makerKey(m.name), key = groupKey(m), levels = effortsOf(m), effort = kyber.effort(), power = levels.length ? POWER[effort] : 0.62, notes = useMemo(() => list.map(x => x.note ?? '').filter(Boolean), [list]), words = useWords(notes);
+  const kin = useMemo(() => list.filter(x => groupKey(x) === key && (!x.locked || x.id === m.id)), [list, key, m.id]);
+  const fixed = useRef<string[]>(null); if (!fixed.current && list.length > 1) fixed.current = groupsOf(list); const groups = fixed.current ?? ALONE, sixth = usePref('pickG'), slots = useMemo(() => slotsOf(groups, key, sixth), [groups, key, sixth]); // ลำดับค่ายคงที่ตลอดที่แผงเปิด
   const about = (x: Model): string => { const ok = q[x.id]?.ok; if (!x.id) return L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม'); if (ok != null && ok < 90) return L(`Unstable right now: ${ok}% success over 7 days`, `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${ok}%`); return words(x.note ?? '') || [x.wallet && L('Paid from Wallet', 'จ่ายจาก Wallet'), x.vision && L('Reads images', 'อ่านรูปได้')].filter(Boolean).join(' · ') || makerName(x.name); };
   const [said, say] = useState(''), line = said || about(m), [lines, setLines] = useState({ id: m.id, h: 44 }); // สูงเท่าคำอธิบายที่ยาวสุดของรุ่นนี้: ลากแถบอยู่แล้วข้อความสั้นลง แถบต้องไม่ขยับหนีนิ้ว
 
   // ---------- โลโก้ ----------
   const hero = side ? wide * 0.45 : wide, tall = side ? Math.min(room, 300) : HERO, look = useMemo(() => ({ stops: c.ember, mode: c.dark ? 'dark' as const : 'light' as const, off: parseInt(c.dim.slice(1), 16) }), [c]), size = side ? 120 : 146, mid = side ? tall / 2 - 26 : 126;
-  const holo = useMemo(() => { const h = new Holo(look, hero, mid, size); h.open(key, 22, power, still); return h; }, [hero, mid, size]), bed = useMemo(() => new Bed(look, hero, mid, size), [hero, mid, size]);
+  const holo = useMemo(() => { const h = new Holo(look, hero, mid, size); h.open(maker, 22, power, still); return h; }, [hero, mid, size]), bed = useMemo(() => new Bed(look, hero, mid, size), [hero, mid, size]);
   useEffect(() => { holo.dress(look, hero); bed.dress(look, hero); }, [look, hero]);
   useEffect(() => { holo.power(power); }, [power, holo]);
   const halo = useSharedValue(haloOf(look.mode, power)), glow = useAnimatedStyle(() => ({ opacity: halo.value })); useEffect(() => { halo.value = still ? haloOf(look.mode, power) : withTiming(haloOf(look.mode, power), { duration: 300 }); }, [power, look, still]);
@@ -86,10 +88,10 @@ function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; w
   const last = useRef<Record<string, number>>({}), [way, setWay] = useState(0);
   const pick = (x: Model): void => {
     if (x.locked) return locked(); if (x.id === m.id) return;
-    const k = makerKey(x.name), w = k !== key ? Math.sign(slots.indexOf(k) - slots.indexOf(key)) || 1 : Math.sign(kin.indexOf(x) - kin.indexOf(m)) || 1;
-    last.current[k] = x.id; setWay(k !== key ? w : 0); say(''); kyber.pick(x.id || AUTO); holo.show(k, w, still); holo.pull(w);
+    const k = groupKey(x), w = k !== key ? Math.sign(slots.indexOf(k) - slots.indexOf(key)) || 1 : Math.sign(kin.indexOf(x) - kin.indexOf(m)) || 1;
+    last.current[k] = x.id; keepSixth(list, x); setWay(k !== key ? w : 0); say(''); kyber.pick(x.id || AUTO); holo.show(makerKey(x.name), w, still); holo.pull(w);
   };
-  const toMaker = (k: string): void => { if (k === key) return; const l = list.filter(x => makerKey(x.name) === k && !x.locked), x = l.find(y => y.id === last.current[k]) ?? l[0]; if (x) { tick(); pick(x); } };
+  const toMaker = (k: string): void => { if (k === key) return; const l = list.filter(x => groupKey(x) === k && !x.locked), x = l.find(y => y.id === last.current[k]) ?? l.find(isPick) ?? l[0]; if (x) { tick(); pick(x); } };
   const lane = async (k: Lane): Promise<void> => {
     if (k === 'lax' && laneOf(m, prefs.get('lane')) !== 'lax' && !laxOk) { if (!await confirm({ title: L('Fewer refusals', 'ปฏิเสธน้อยลง'), text: L("This lane declines fewer requests. Kyber's terms still apply to what you make with it.", 'ช่องนี้ปฏิเสธคำขอน้อยลง ข้อกำหนดการใช้งานของ Kyber ยังใช้กับสิ่งที่คุณสร้าง'), ok: L('Turn on', 'เปิดใช้') })) return; laxOk = true; }
 const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' && !!on); if (on) holo.pull(1);
@@ -119,7 +121,7 @@ const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' 
         {levels.length > 1 ? <Dial levels={levels} value={effort} width={dialW} onPick={e => { kyber.think(e); say(L(EFFORTS[e].en, EFFORTS[e].th)); }} />
           : <View style={{ height: side ? 60 : 94, justifyContent: 'center' }}><Txt kind="small" tone="muted" style={{ textAlign: 'center' }}>{levels.length ? L(`This model always thinks at ${effortName(levels[0]!)}`, `โมเดลนี้คิดที่ระดับ ${effortName(levels[0]!)} เสมอ`) : L('This model has no effort levels', 'โมเดลนี้ไม่มีระดับความคิดให้ปรับ')}</Txt></View>}
       </View>
-      <View style={st.foot}><Makers slots={slots} on={key} names={k => list.find(x => makerKey(x.name) === k)?.name ?? k} onPick={toMaker} /><View style={[st.find, { backgroundColor: c.fill }]}><IconButton name="search" size={20} label={L('All models', 'ทุกโมเดล')} onPress={all} testID="models-all" /></View></View>
+      <View style={st.foot}><Makers slots={slots} on={key} names={k => list.find(x => groupKey(x) === k)?.name ?? k} onPick={toMaker} /><View style={[st.find, { backgroundColor: c.fill }]}><IconButton name="search" size={20} label={L('All models', 'ทุกโมเดล')} onPress={all} testID="models-all" /></View></View>
     </View>
   );
   const body = <View style={side ? { flexDirection: 'row' } : null}>{picture}{rest}</View>;
@@ -170,7 +172,7 @@ function Makers({ slots, on, names, onPick }: { slots: string[]; on: string; nam
     <GestureDetector gesture={pan}>
       <View onLayout={e => setW(e.nativeEvent.layout.width)} style={[st.makers, { backgroundColor: c.fill }]} accessibilityRole="radiogroup" testID="makers">
         {w > 0 && <Animated.View pointerEvents="none" style={[st.lens, { backgroundColor: c.pill, borderColor: c.line }, lens]} />}
-        {slots.map(k => <Press key={k} onPress={() => onPick(k)} label={makerName(names(k))} accessibilityRole="radio" state={{ checked: k === on, selected: k === on }} android_ripple={undefined} testID={'maker-' + k} style={st.maker}><Logo name={names(k)} color={k === on ? c.ink : c.muted} /></Press>)}
+        {slots.map(k => <Press key={k} onPress={() => onPick(k)} label={k === 'uncen' ? 'Uncen' : makerName(names(k))} accessibilityRole="radio" state={{ checked: k === on, selected: k === on }} android_ripple={undefined} testID={'maker-' + k} style={st.maker}>{k === 'uncen' ? <Icon name="unlock" size={20} color={k === on ? c.ink : c.muted} /> : <Logo name={names(k)} color={k === on ? c.ink : c.muted} />}</Press>)}
       </View>
     </GestureDetector>
   );
@@ -181,12 +183,12 @@ function All({ list, height, back, close, locked }: { list: Model[]; height: num
   const { me, site } = useKyber(), { c } = useTheme(), q = useQuality(), sort = usePref('sort') ?? 'maker', [find, setFind] = useState(''), now = kyber.model().id, words = useWords(useMemo(() => list.map(x => x.note ?? '').filter(Boolean), [list])), t = find.trim().toLowerCase();
   const free = (m: Model): string => (m.mcredit ?? 0) > 0 ? (m.mtokens ? `${L('Pack', 'แพ็ก')} ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `${L('Credit', 'เครดิต')} ฿${m.mcredit}`) : me?.plan.free_models?.includes(m.id) ? L('Free', 'ฟรีไม่จำกัด') : me?.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `${L('Bonus', 'แถม')} ≈$${me.claude_credit.usd}` : '';
   const hit = list.filter(m => !t || t.split(/\s+/).every(w => `${m.name} ${m.fast_id ? 'ultra fast' : ''} ${m.note ?? ''} ${words(m.note ?? '')} ${makerName(m.name)}`.toLowerCase().includes(w))), groups = new Map<string, Model[]>();
-  for (const m of sort === 'price' ? [...hit].sort((a, b) => (free(a) ? 0 : +(a.multiplier ?? 0)) - (free(b) ? 0 : +(b.multiplier ?? 0))) : hit) { const k = !m.id ? '' : sort === 'price' ? '' : makerKey(m.name); groups.set(k, [...(groups.get(k) ?? []), m]); }
+  for (const m of sort === 'price' ? [...hit].sort((a, b) => (free(a) ? 0 : +(a.multiplier ?? 0)) - (free(b) ? 0 : +(b.multiplier ?? 0))) : hit) { const k = !m.id ? '' : sort === 'price' ? '' : groupKey(m); groups.set(k, [...(groups.get(k) ?? []), m]); }
   const tag = (text: string, hot = false) => <View key={text} style={[st.tag, { backgroundColor: hot ? c.wash : c.fill2 }]}><Txt kind="tiny" tone={hot ? 'accent' : 'body'} maxFontSizeMultiplier={1.2}>{text}</Txt></View>;
   const row = (m: Model) => {
-    const on = m.id === now, bare = sort === 'price' || !m.id, note = t || !m.id ? m.id ? words(m.note ?? '') : L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม') : '', ok = q[m.id]?.ok, extra = !m.id ? '' : free(m) || (site.picker_mult === '0' ? '' : `×${m.multiplier ?? 1}`);
+    const on = m.id === now, bare = sort === 'price' || !m.id || groupKey(m) === 'uncen', note = t || !m.id ? m.id ? words(m.note ?? '') : L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม') : '', ok = q[m.id]?.ok, extra = !m.id ? '' : free(m) || (site.picker_mult === '0' ? '' : `×${m.multiplier ?? 1}`);
     return (
-      <Press key={m.id} testID={'row-' + m.id} onPress={() => { if (m.locked) return locked(); tick(); kyber.pick(m.id || AUTO); back(); }} label={[m.name, m.fast_id ? 'Ultra fast' : '', note, m.locked ? L('Needs credit', 'ต้องเติมเครดิต') : '', extra].filter(Boolean).join('. ')} state={{ selected: on }} style={[st.row, on && { backgroundColor: c.fill }]}>
+      <Press key={m.id} testID={'row-' + m.id} onPress={() => { if (m.locked) return locked(); tick(); keepSixth(list, m); kyber.pick(m.id || AUTO); back(); }} label={[m.name, m.fast_id ? 'Ultra fast' : '', note, m.locked ? L('Needs credit', 'ต้องเติมเครดิต') : '', extra].filter(Boolean).join('. ')} state={{ selected: on }} style={[st.row, on && { backgroundColor: c.fill }]}>
         {bare && <View style={{ width: 24, alignItems: 'center' }}><Logo name={m.id ? m.name : 'Auto'} size={19} /></View>}
         <View style={{ flex: 1, minWidth: 0 }}><Txt kind="row" style={on ? { fontFamily: 'KyberSans-SemiBold' } : undefined}>{bare ? m.name : shortName(m.name)}</Txt>{note ? <Txt kind="tiny" tone="muted">{note}</Txt> : null}</View>
         {!!m.fast_id && <Icon name="bolt" size={16} color={c.accentText} />}{(m.new_until ?? 0) > Date.now() && tag(L('New', 'ใหม่'), true)}{pricey(m) && tag(L('High cost', 'แพงพิเศษ'))}{ok != null && ok < 90 ? tag(L('Unstable', 'ไม่เสถียร')) : /uncen/i.test(m.name) && site.uncen_notice === '1' ? tag(L('Updating', 'กำลังอัปเดต')) : null}
@@ -199,7 +201,7 @@ function All({ list, height, back, close, locked }: { list: Model[]; height: num
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 6 }}><View style={{ transform: [{ rotate: '180deg' }] }}><IconButton name="right" label={L('Back', 'กลับ')} onPress={back} testID="models-back" /></View><Txt kind="name" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>{L('All models', 'ทุกโมเดล')}</Txt><IconButton name="x" size={18} label={L('Close', 'ปิด')} onPress={close} testID="models-close" /></View>
       <View style={[st.seg, { backgroundColor: c.fill }]}>{([['maker', L('By maker', 'ตามค่าย')], ['price', L('Lowest cost first', 'ถูกไปแพง')]] as const).map(([k, text]) => <Press key={k} onPress={() => prefs.set('sort', k)} label={text} state={{ selected: sort === k }} style={[st.segb, sort === k && { backgroundColor: c.pill }]}><Txt kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1} tone={sort === k ? 'ink' : 'body'} style={{ fontFamily: sort === k ? 'KyberSans-SemiBold' : 'KyberSans-Medium' }}>{text}</Txt></Press>)}</View>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" testID="models-list" contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 10 }}>
-        {[...groups].map(([k, l]) => <View key={k || 'top'}>{k ? <View style={st.maker2}><Logo name={l[0]!.name} size={19} /><Txt kind="small" tone="body" style={{ fontFamily: 'KyberSans-SemiBold' }}>{makerName(l[0]!.name)}</Txt></View> : null}{l.map(row)}</View>)}
+        {[...groups].map(([k, l]) => <View key={k || 'top'}>{k ? <View style={st.maker2}>{k === 'uncen' ? <Icon name="unlock" size={18} color={c.quiet} /> : <Logo name={l[0]!.name} size={19} />}<Txt kind="small" tone="body" style={{ fontFamily: 'KyberSans-SemiBold' }}>{k === 'uncen' ? 'Uncen' : makerName(l[0]!.name)}</Txt></View> : null}{l.map(row)}</View>)}
         {!hit.length && <Txt tone="muted" style={{ textAlign: 'center', marginTop: 24 }}>{L('No model matches', 'ไม่พบโมเดลที่ตรงกับคำค้น')}</Txt>}
         <Press onPress={() => { close(); openWeb('/pricing', L('Prices', 'ราคา')); }} label={L('Prices and details', 'ราคาและรายละเอียดทุกโมเดล')} style={[st.row, { marginTop: 8 }]}><Icon name="tag" size={19} color={c.quiet} /><Txt kind="row" style={{ flex: 1 }}>{L('Prices and details', 'ราคาและรายละเอียดทุกโมเดล')}</Txt></Press>
       </ScrollView>
