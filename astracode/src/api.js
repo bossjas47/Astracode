@@ -1,7 +1,7 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { takeUp } from './upfiles.js';
 import { squeezeRaw, squeezeTools } from './logs.js';
 import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
@@ -537,7 +537,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); const e = wd.err(e0);
           if (!content && !reasoning && !tcs.size && await waitHeld(e)) { attempt--; continue; }
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
-          await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
+          await later(event(env, e.message.includes(CODE_SAID) ? 'empty' : 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt < hops && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }
@@ -607,7 +607,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (!sentAny && !gone && await waitHeld(e)) { attempt--; continue; }
             if (/^no response from the model/.test(e.message) && !sentAny) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
-            await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
+            await later(event(env, e.message.includes(CODE_SAID) ? 'empty' : 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
             if (!sentAny && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt < hops && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }

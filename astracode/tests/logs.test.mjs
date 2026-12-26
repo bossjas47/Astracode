@@ -35,3 +35,14 @@ test('API: on by itself, off for one request, off for a key; the total is counte
   await t.json('/api/keys/' + id, { method: 'PUT', cookie: u.cookie, body: { full_log: false } }); assert.ok((await ask()).length < 5000);
   const c = await t.call('/v1/messages', { method: 'POST', headers: { 'x-api-key': k.key }, body: { model: 'chat-one', max_tokens: 100, messages: [{ role: 'user', content: 'fix it' }, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: LOG }] }] } }); assert.equal(c.status, 200); await c.text(); assert.ok(JSON.stringify(fm.hits.at(-1).body).length < 9000);
 });
+
+test('a long CI log: the time in front of each line does not hide what passed, and every check that failed survives', () => {
+  const stamp = i => `2026-12-17T11:58:${String(i % 60).padStart(2, '0')}.6825575Z `, pass = Array.from({ length: 900 }, (_, i) => `ok ${i + 1} - an error number ${i} from the shop is shown, failed payments are refunded and the missing item is refused`), warn = Array.from({ length: 60 }, (_, i) => `# (node:${2000 + i}) Warning: Module type of file:///home/runner/work/shop/src/part${String.fromCharCode(97 + i % 26)}${i}.js is not specified`), bad = ['FAIL flow: the cart keeps its items  2 items instead of 3', 'FAIL flow: a slip can be sent twice  button still there'];
+  const log = [...pass.slice(0, 500), ...warn, ...pass.slice(500, 800), bad[0], 'ok   flow: sign in with an error message', bad[1], ...pass.slice(800), '2 check(s) failed', '##[error]Process completed with exit code 1.', 'Post job cleanup.'].map((l, i) => stamp(i) + l).join('\n'), s = squeeze(log);
+  for (const l of [...bad, '2 check(s) failed', 'exit code 1']) assert.ok(s.includes(l), l); assert.ok(s.length < 9000, 'too long: ' + s.length); assert.doesNotMatch(s, /2026-12-17T/); assert.match(s, /time in front of each line was removed/); assert.equal(squeeze(log), s);
+  const gh = squeeze(log.split('\n').map((l, i) => (i < 700 ? 'test\tUnit tests\t' : 'pages\tBrowser\t') + l).join('\n')); assert.match(gh, /\n\[pages > Browser\]\n/); for (const l of bad) assert.ok(gh.includes(l), l);
+});
+test('more failures than fit: the first ones and the last ones stay, and it stays short', () => {
+  const s = squeeze(Array.from({ length: 700 }, (_, i) => `FAIL tests/part-${String.fromCharCode(97 + i % 26)}${String.fromCharCode(97 + (i / 26 | 0) % 26)}.test.js  the total of the ${['cart', 'shop', 'slip', 'plan'][i % 4]} is wrong in case ${String.fromCharCode(97 + (i / 7 | 0) % 26)}`).join('\n') + '\nTests: 700 failed, 3 passed');
+  assert.match(s, /part-aa\.test/); assert.match(s, /Tests: 700 failed/); assert.match(s, /lines left out/); assert.ok(s.length < 12500, 'too long: ' + s.length);
+});

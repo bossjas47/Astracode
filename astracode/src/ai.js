@@ -189,17 +189,21 @@ export async function* fixTagBreak(gen) {
   }
   if (hold) yield { t: hold };
 }
+// บางกลุ่มเซิร์ฟเวอร์ของผู้ให้บริการพังแล้วส่งเลข error มาเป็นคำตอบ (200 แต่ทั้งคำตอบคือ "503" · เจอ 26 ธ.ค. กับคำขอที่มีรูป): นับเป็นโมเดลตอบไม่ได้ แล้วไปตัวสำรอง · คำถามที่คำตอบเป็นตัวเลขได้ ไม่นับ
+const CODE_ONLY = /^\s*(?:429|5\d\d)\s*$/, NUMBERS = /\d|กี่|เท่าไ|เท่าใด|รหัส|เลข|สถานะ|how (?:many|much)|number|status|code|http|error/i; export const CODE_SAID = 'the answer was only an error code';
+const lastSaid = msgs => { const c = (msgs || []).findLast?.(x => x?.role === 'user')?.content; return typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p?.text || '').join(' ') : ''; };
 async function* callModelGuard(...args) {
-  let head = '', held = [], open = true; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
+  let head = '', held = [], open = true, thought = false; // เก็บข้อความช่วงแรกไว้ก่อน (≤ 48 ตัวอักษร) เพื่อตรวจว่าเป็นข้อความปฏิเสธไหม
   try { for await (const e0 of fixTagBreak(callModelTidy(...args))) {
     if (e0.ka) { yield e0; continue; } // สัญญาณว่ายังทำงาน: ไม่ใช่ข้อความ ไม่นับในการตรวจข้อความปฏิเสธ
     let e = e0;
     if (typeof e.t === 'string' && ZW_ANY.test(e.t)) { const t = stripZW(e.t); if (!t) continue; e = { ...e, t }; }
-    if (e.th && !held.length) { yield e; continue; } // ความคิดส่งต่อทันที ข้อความปฏิเสธสำเร็จรูปมาเป็นข้อความเสมอ (เดิมกักความคิดไว้จนคำตอบเริ่ม ลูกค้าเห็นจอเงียบเป็นนาที)
+    if (e.th) thought = true; if (e.th && !held.length) { yield e; continue; } // ความคิดส่งต่อทันที ข้อความปฏิเสธสำเร็จรูปมาเป็นข้อความเสมอ (เดิมกักความคิดไว้จนคำตอบเริ่ม ลูกค้าเห็นจอเงียบเป็นนาที)
     if (open) {
       if (typeof e.t === 'string') head += e.t;
       if (typeof e.t === 'string' || e.th) { held.push(e); if (head.length < 48 && !e.usage) continue; }
       if (UPSTREAM_REFUSAL.test(head)) throw new Error('upstream 422: pool refused the request (' + head.trim().slice(0, 40) + ')');
+      if ((e.stop_reason || e.usage) && !thought && CODE_ONLY.test(head) && !NUMBERS.test(lastSaid(args[2]))) { const code = head.trim(); held = []; throw new Error(`upstream ${code}: ${CODE_SAID}`); }
       if (head.length >= 48 || !(typeof e.t === 'string' || e.th)) { open = false; for (const h of held) yield h; held = []; if (typeof e.t === 'string' || e.th) continue; }
     }
     yield e;
@@ -1584,7 +1588,7 @@ export async function runChat(env, J, send, st) {
         if (st.gone) break; // ผู้ใช้กดหยุด: ไม่ต้องลอง/แจ้ง error
         if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !part.trim() && !partTh && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
-        await event(env, refused ? 'refused' : 'error', model.id, e.message.slice(0, 300));
+        await event(env, refused ? 'refused' : e.message.includes(CODE_SAID) ? 'empty' : 'error', model.id, e.message.slice(0, 300));
         const fb = !part.trim() && (!partTh || refused) && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
         if (fb && usage) { const c = await bill(); early.cost += c; early.in += usage.fresh + usage.read + usage.write; early.out += usage.out; early.read += usage.read; if (walletBal != null) walletBal = Math.max(0, walletBal - c); usage = null; } // เปลี่ยนตัวกลางงาน: รอบที่ตัวเดิมทำไปแล้วคิดราคาของตัวเดิม
         if (fb) { partTh = ''; sigs = []; await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
