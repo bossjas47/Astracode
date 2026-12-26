@@ -35,3 +35,11 @@ test('a face can be drawn in every mood and as a still stamp', () => {
     assert.equal(new Set(shots).size, 8, id + ' looks different in every mood'); for (const s of shots) assert.ok(!/undefined|NaN/.test(s), id);
   }
 });
+
+test('the logo is one drawing: the page, the tab icon and the older art file all show the same dots', () => {
+  assert.equal(DOTS.LOGO.length, 16); for (const r of DOTS.LOGO) assert.match(r, /^[.bcdgGkry]{16}$/);
+  const paths = DOTS.logoPaths(); assert.ok(!/undefined|NaN/.test(paths)); assert.ok(DOTS.logo(32).includes('width="24" height="32"') && DOTS.logo(32).includes(paths));
+  assert.ok(read('icon.svg').includes(paths), 'run node tools/icons.mjs after changing the logo'); assert.ok(JSON.parse(read('k4art.js').match(/window\.K4ART = (\{.*\});?/)[1]).defs.includes(paths), 'k4art.js');
+  const seen = (t, glow) => { const m = new Map(); DOTS.logoDots((x, y, c) => m.set(x + ',' + y, c), t, glow); return m; }, open = seen(1, false), shut = seen(4.1, false);
+  assert.equal(open.size, DOTS.LOGO.join('').replaceAll('.', '').length); assert.equal(open.get('5,7'), '#ffffff'); assert.notEqual(shut.get('5,7'), '#ffffff', 'it blinks'); assert.notEqual(open.get('4,3'), seen(1, true).get('4,3'), 'brighter edge on a dark ground');
+});

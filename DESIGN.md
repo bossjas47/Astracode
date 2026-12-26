@@ -75,6 +75,7 @@ Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, 
 
 ## The crystal and the Dexes
 
+- **The logo** is the crystal's face in 16×16 lit dots (chosen by the owner, 26 Dec 2026). Up to 48 px the dots touch and there is no tile, so every dot lands on whole pixels: use heights of 16, 32 or 48. Above that the dots have gaps, on the dark tile for app icons. The word Kyber beside it stays Inter semibold in ink. One drawing in `astracode/public/dots.js` (`LOGO`); `node tools/icons.mjs` rebuilds every file, `brand/` included.
 - **The crystal** is Kyber's mascot: the logo's cyan, indigo and pink with one orange light inside. New chat, the thinking line and the not-found page. It can be switched off in Settings. Never next to prices, errors about money or admin pages.
 - **Dex faces** are one colour each on a near-black tile (18 faces, 8 colours). The face shows the state: idle, thinking, working, asks you, done, asleep, in trouble.
 - Reduced motion or a slow device gets the same picture standing still, never an empty space.

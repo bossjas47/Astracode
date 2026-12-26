@@ -56,7 +56,7 @@ button:hover,summary:hover{background:var(--wash);color:var(--ink)}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-.logo{width:29px;height:29px;stroke:none}
+.logo{width:24px;height:32px;stroke:none;shape-rendering:crispEdges}
 .grow,main,#thread,#scroll,.history{flex:1;min-width:0;min-height:0}
 .col,main,#thread,aside{display:flex;flex-direction:column;min-height:0}
 small,.small,summary{font-size:12px;color:var(--muted);font-weight:400}
@@ -479,7 +479,7 @@ dialog:has(#read){width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;ma
 .readFoot>.pill,.readFoot>.primary{flex:none}
 }
 `;
-const DEX_LOGO = `<symbol id="mark" viewBox="0 0 512 512">      <rect width="512" height="512" rx="112" fill="#0e1116"/><defs><linearGradient id="kg" gradientUnits="userSpaceOnUse" x1="160" y1="316" x2="400" y2="76"><stop offset="0" stop-color="#14b8d9"/><stop offset=".5" stop-color="#4b4fe0"/><stop offset="1" stop-color="#d9409a"/></linearGradient><clipPath id="kc"><rect x="0" y="120" width="512" height="272"/></clipPath><clipPath id="ka"><rect x="160" y="120" width="400" height="272"/></clipPath></defs><g transform="translate(256 256) scale(1) translate(-256 -256) translate(-34 0)"><g clip-path="url(#kc)"><line x1="250" y1="236" x2="430" y2="446" stroke="#eef0f6" stroke-width="58"/><line x1="140" y1="336" x2="400" y2="76" stroke="url(#kg)" stroke-width="58" clip-path="url(#ka)"/><rect x="148" y="0" width="58" height="512" fill="#eef0f6"/></g></g>    </symbol>`;
+const DEX_LOGO = `<symbol id="mark" viewBox="2 0 12 16">${DOTS.logoPaths()}</symbol>`;
 // ช่องลับอยู่ใน input เท่านั้น · ผู้เรียกคืนเฉพาะข้อมูลที่แสดงได้
 function secretBox({ label, onSave, onRemove, saved }) {
   const box = document.createElement('div');
@@ -576,7 +576,6 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) .sidein{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:6px 8px 8px}
 :host(.v1) .shead{display:flex;align-items:center;height:44px;flex:none;margin:0 -2px 4px}
 :host(.v1) .shead a{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:9px;padding:0 4px;color:var(--v-ink);text-decoration:none;font-size:16px}
-:host(.v1) .shead .logo{width:24px;height:24px}
 :host(.v1) .list{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none;margin:0 -2px;padding:0 2px 24px;display:block;-webkit-mask-image:linear-gradient(to top,transparent,#000 26px);mask-image:linear-gradient(to top,transparent,#000 26px)}
 :host(.v1) aside .v-it,:host(.v1) aside .v-it:hover{justify-content:flex-start}
 :host(.v1) aside .v-it.on{background:var(--v-fill2);color:var(--v-ink)}
