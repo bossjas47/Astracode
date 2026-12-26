@@ -15,6 +15,8 @@ import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { DEV_NAMES, devTools, runDevTool } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
+import { likeness, wantsLike } from './likeness.js';
+import { READ_SYS, measurePicture } from './picmap.js';
 import { filesIn, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
@@ -1359,9 +1361,9 @@ export async function runChat(env, J, send, st) {
   const artOn = !pid && !studio && !dexRun && toolsNow().some(x => x.function.name === 'artifact'); const told = artOn && !isUncen(m) ? hist.map(x => x.role === 'assistant' && typeof x.content === 'string' ? { ...x, content: artHint(x.content) } : x) : hist;
   let msgs = sources.length || tail || oldNote ? told.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : told, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
-  const sideCall = async (sm, mm, sys, maxTokens, streamTh) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
+  const sideCall = async (sm, mm, sys, maxTokens, streamTh, more) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
     let txt = '', us = null;
-    try { for await (const e of callModel(env, sm, mm, { effort: null, system: sys, maxTokens, userId: u.id })) { if (e.t) { txt += e.t; if (streamTh) { think += e.t; await send({ th: e.t }); } } if (e.usage) us = e.usage; if (st.gone) break; } }
+    try { for await (const e of callModel(env, sm, mm, { effort: null, system: sys, maxTokens, userId: u.id, ...more })) { if (e.t) { txt += e.t; if (streamTh) { think += e.t; await send({ th: e.t }); } } if (e.usage) us = e.usage; if (st.gone) break; } }
     catch (e) { console.log('side', sm.name, e.message); }
     if (us) smartCost += await logUsage(env, u.id, sm, us, { wallet: overflow, plan, units: overflow !== 'wallet', src: 'chat', ref: J.ref }).catch(() => 0) || 0;
     return txt.trim();
@@ -1452,6 +1454,33 @@ export async function runChat(env, J, send, st) {
   let chatChecked = 0;
   const dexEye = kit?.look ? workLook(env, kit.files, { start: q => begin('see', q), end: async (S, seen) => { const p = []; for (const x of seen?.pics || []) { const at = await putImage(env, u.id, 'image/jpeg', x.url.slice(x.url.indexOf(',') + 1)).catch(() => ''); if (at) p.push([x.view, at]); } await steps.end(S, !!seen, { n: seen?.errs.length || 0, r: seen?.errs.join('\n'), p }); } }) : null;
   const advCode = async code => { if (chatChecked || code.split('\n').length < 25) return ''; const a = await advReview(['answer'], code, code.split('\n').length); if (a) chatChecked = 2; return a; };
+  // ผู้ใช้ให้รูปมาแล้วขอให้เหมือนรูป: วัดรูปให้ก่อนเริ่มเขียน (picmap.js) ทำหน้าเสร็จแล้วระบบเทียบให้เอง (likeness.js)
+  let ruled = false;
+  const workFiles = async () => ws ? ws.files : await chatWork(env, u.id, cid, hist, out, await openFiles()), like = env.BROWSER && model.vision && useTools && J.images.length && !dexRun && !kit && !studio && !J.bg && !J.sub && J.perm !== 'plan' && wantsLike(qText) && extraTools().some(t => t.function.name === 'match_picture') ? likeness({
+    page: async () => (await workFiles()).get('index.html') || '',
+    compare: async first => {
+      await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
+      const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files: await workFiles(), pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
+      for (const x of (r.pics || []).filter(x => x.view === 'match')) { const at = await putImage(env, u.id, 'image/jpeg', x.b64).catch(() => ''); if (at) p.push([x.view, at]); }
+      await steps.end(S, r.ok, { q: r.q || '', ...(r.n != null && { n: r.n }), r: r.result, p }); return r;
+    },
+  }) : null;
+  // ตัวอ่านคำในรูป (settings.reader_model) คิดกับลิมิตของผู้ใช้เหมือนโมเดลเสริมอื่น · ไม่ส่งรูปของคนที่ใช้ Uncen ไปโมเดลอื่น และไม่ใช้กับเครดิตเฉพาะโมเดล
+  const reader = async sheets => {
+    const id = isUncenAny(model) || J.free || J.mc || J.cc ? 0 : +(await getSetting(env, 'reader_model').catch(() => 0)) || 0, sm = id && id !== model.id ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1 AND vision=1').bind(id).first() : null, rm = sm && await modelDown(env, sm.id) ? await fallbackFor(env, sm, { vision: true }).catch(() => null) : sm;
+    return rm && !isUncenAny(rm) ? sideCall(rm, [{ role: 'user', content: [{ type: 'text', text: 'Read every numbered line.' }, ...sheets.map(b => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b } }))] }], READ_SYS, 5000, false, { effort: rm.effort && rm.effort !== 'none' ? 'low' : null, signal: AbortSignal.timeout(45e3) }) : '';
+  };
+  const ruler = async () => {
+    await send({ round: 1, of: 4, doing: 'วัดตำแหน่งกับขนาดจากรูป' }); const S = await begin('rule', ''), pic = (await picturesOf(env, u.id, J.picRefs, J.images)).at(-1), M = await measurePicture({ env, who: 'u' + u.id, paid: plan?.price > 0, pic, read: reader }).catch(() => null), p = [];
+    for (const x of M?.pics.filter(x => x.view === 'measure') || []) { const at = await putImage(env, u.id, 'image/jpeg', x.b64).catch(() => ''); if (at) p.push([x.view, at]); }
+    await steps.end(S, !!M, M ? { n: M.n, of: M.of, r: M.text, p } : {}); if (!M) return; ruled = usedDev = true; const x = msgs.at(-1), had = Array.isArray(x.content) ? x.content : [{ type: 'text', text: String(x.content || '') }];
+    msgs = [...msgs.slice(0, -1), { ...x, content: [...had, { type: 'text', text: '[Added by Kyber, not written by the user]\n' + M.text }, ...M.pics.filter(q => q.view === 'sheet').map(q => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + q.b64 } }))] }];
+  };
+  const withPics = x => [{ type: 'text', text: x.note }, ...x.pics.map(p => ({ type: 'image_url', image_url: { url: p.url } }))];
+  const likeNext = async () => { // → เหมือน eyes: { note, pics } หรือ null
+    if (!like || st.gone || (ws ? !touched.size : !artUsed() && !out.includes('[[art:'))) return null; const x = await like.next({ msgs, how: ws ? 'your file tools' : 'the artifact tool (id of the page you made, and edits)' }); if (!x?.back) return x && { ...x, pics: x.pics.map(p => ({ url: 'data:image/jpeg;base64,' + p.b64 })) };
+    const id = ws ? 0 : +[...out.matchAll(/\[\[art:(\d+)\|/g)].at(-1)?.[1] || 0, r = id ? await artifactTool(env, u, cid, { id, html: x.back, title: [...out.matchAll(/\[\[art:\d+\|\d+\|([^\]]*)\]\]/g)].at(-1)?.[1] || '' }).catch(() => null) : null; if (r?.ok) { out += r.emit; await send({ t: r.emit }); } return null; // รอบแก้สุดท้ายแย่ลง: กลับไปฉบับที่เหมือนที่สุด
+  };
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || chatChecked >= 2 || !part) return '';
     const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
@@ -1497,6 +1526,7 @@ export async function runChat(env, J, send, st) {
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
+  if (like && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
@@ -1678,9 +1708,9 @@ export async function runChat(env, J, send, st) {
             await steps.end(S, r.ok, { r: r.result, ...(r.ok && { n: r.errs, p: shots }) });
           }
           else if (DEV_NAMES.includes(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
-            const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
-            await steps.end(S, r.ok, { ...r.step, ...(r.q && { q: r.q }), ...(r.n != null && { n: r.n }), ...(r.sources?.length && { l: pagesOf(r.sources), hosts: hostsOf(r.sources) }), r: r.result, p: shots });
+            r = await runDevTool(tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
+            await steps.end(S, r.ok, { ...(r.kind && { k: r.kind }), ...r.step, ...(r.q && { q: r.q }), ...(r.n != null && { n: r.n }), ...(r.sources?.length && { l: pagesOf(r.sources), hosts: hostsOf(r.sources) }), r: r.result, p: shots });
           }
           else if (tname === 'background') r = await bgTool(env, J, args, st);
           else if (tname === 'make_tool') r = await makeTool(env, u, cid, args, st);
@@ -1789,7 +1819,7 @@ export async function runChat(env, J, send, st) {
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
         // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม
         if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || adv?.m && openTodo().length)) continue;
-        const note = await reviewNote(round, part); if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
+        const note = await reviewNote(round, part), more = !note && !waitsForPage(part, !!pid) ? await likeNext() : null; if (more) { pics = true; msgs.push({ role: 'user', content: withPics(more) }); await send({ round: round + 2, of: maxRounds + 3, doing: 'แก้ให้เหมือนรูป' }); continue; } if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
       if (pyStop || askStop) break; // หน้าเว็บรัน Python / รอผู้ใช้อนุญาต แล้วส่งผลกลับเป็นข้อความถัดไป
@@ -1820,10 +1850,10 @@ export async function runChat(env, J, send, st) {
           const S = await begin('page', page.title), r = await artifactTool(env, u, cid, { title: page.title, html: page.html }).catch(() => null); await steps.end(S, !!r?.ok);
           if (r?.ok) { const at = from + page.at, cut = out.length - at, rest = r.emit + out.slice(at + page.len); out = out.slice(0, at) + rest; await send({ cut, t: rest }); await event(env, 'artpaste', model.id).catch(() => {}); }
         }
-        break;
+        if (note !== null && !waitsForPage(part, !!pid)) eyes = await likeNext(); note = eyes?.note || ''; if (!note) break;
       }
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
-      holdPics(); msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: eyes?.pics?.length ? [{ type: 'text', text: note }, ...eyes.pics.map(x => ({ type: 'image_url', image_url: { url: x.url } }))] : note }]; if (eyes?.pics?.length) pics = true;
+      holdPics(); msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: eyes?.pics?.length ? withPics(eyes) : note }]; if (eyes?.pics?.length) pics = true;
       await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
     }
     if (cumIn >= inMax) { // คำตอบเดียวใช้ input เกินเพดาน: ไม่อ่านไฟล์เพิ่ม ให้ทำต่อจากที่มี (รอบถัดไปถ้ายังขออ่านอีกก็จบเลย)

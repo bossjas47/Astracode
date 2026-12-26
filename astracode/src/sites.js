@@ -8,6 +8,7 @@ import { err, esc, json, limited, planOf, ip, allowedModels, pickBucket, usageSt
 import { artPaid, artifactTool } from './artifacts.js';
 import { notify } from './billing.js';
 import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
+import { scan } from './seccheck.js';
 
 export const SITE_DEFAULT = 3, SITE_VERS = 5, SITE_FILES = 300, SITE_FILE_MAX = 10e6, SITE_TOTAL = 25e6, FORM_MAX = 10e3, SITE_REPORT_ALERT = 3;
 export const SITE_TABLES = [
@@ -94,8 +95,16 @@ const metaKey = slug => 'https://cache.internal/site-meta/' + slug;
 async function dropMeta(slug) { try { if (typeof caches !== 'undefined') await caches.default.delete(metaKey(slug)); } catch { /* ไม่มีแคช */ } }
 
 // อัปโหลดเวอร์ชันใหม่จากต้นทางปัจจุบัน
-async function publishVersion(env, u, site, dex = false) {
+// ทุกไฟล์ของเว็บเปิดอ่านได้ทุกคน: มีคีย์หรือความลับติดไป = ยังไม่เผยแพร่ บอกว่าอยู่ตรงไหนก่อน (กฎล้วน ๆ ไม่เรียกโมเดล) · ผู้ใช้ยืนยันเองได้ (sure)
+const LEAK = new Set(['key', 'service-role', 'secret', 'env']), TEXT = /\.(?:html?|m?[jt]s|[jt]sx|css|json|txt|xml|ya?ml|env)$|(?:^|\/)\.env/i;
+export function leaksIn(files) {
+  const dec = new TextDecoder(), m = new Map(files.filter(f => TEXT.test(f.path) && f.bytes.byteLength < 1e6).map(f => [f.path, dec.decode(f.bytes)]));
+  try { return scan(m).filter(x => x.sev === 3 && LEAK.has(x.id)).slice(0, 8).map(x => ({ file: x.file, line: x.line, t: x.t, th: x.th })); } catch (e) { console.log('leaksIn', String(e?.message || e).slice(0, 120)); return []; }
+}
+const pubErr = e => (e.leaks ? json({ error: e.message, code: 'leak', leaks: e.leaks }, 409) : err(e.message));
+async function publishVersion(env, u, site, dex = false, sure = false) {
   const { files, size } = buildFiles(await sourceFiles(env, u, site.src, site.src_id), site.slug);
+  if (!dex && !sure) { const l = leaksIn(files); if (l.length) throw Object.assign(new Error(`ยังไม่ได้เผยแพร่: มีความลับติดไปกับเว็บ (${l[0].file} บรรทัด ${l[0].line})`), { leaks: l }); }
   const now = Date.now();
   // จองเลขเวอร์ชันก่อนอัปโหลด: กดเผยแพร่พร้อมกันสองครั้งได้คนละเลข ไฟล์ไม่ปนกัน
   const { ver } = await env.DB.prepare("INSERT INTO site_versions (site_id,ver,files,size,created_at) SELECT id, MAX(ver, COALESCE((SELECT MAX(ver) FROM site_versions WHERE site_id=?1),0))+1, '[]', 0, ?2 FROM sites WHERE id=?1 RETURNING ver").bind(site.id, now).first();
@@ -180,9 +189,9 @@ async function publishSource(env, u, b, dex) {
     try { site = await env.DB.prepare('INSERT INTO sites (user_id,slug,title,src,src_id,created_at,updated_at,dex_task) VALUES (?,?,?,?,?,?,?,?) RETURNING *').bind(u.id, c.slug, title, src, srcId, now, now, dex?.task || null).first(); } catch { return err('ชื่อนี้มีคนใช้แล้ว'); }
   }
   try {
-    const r = await publishVersion(env, u, site, !!dex);
+    const r = await publishVersion(env, u, site, !!dex, b.sure === true);
     return json({ ok: true, site: view({ ...site, ver: r.ver, live_ver: null, dex_made: !!dex }), ...r, url: dex && dex.origin + '/s/' + site.slug + '/' });
-  } catch (e) { if (!existing) await wipe(env, site); return err(e.message); }
+  } catch (e) { if (!existing) await wipe(env, site); return pubErr(e); }
 }
 
 // API ของเจ้าของ /api/sites*
@@ -230,7 +239,7 @@ export async function sitesApi(req, env, u, path, M, url) {
     if (site.status === 'banned') return err('เว็บนี้ถูกระงับโดยผู้ดูแล', 403);
     if (!await siteQuota(env, u)) return err('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน', 403);
     if (await limited(env, 'sitepub:' + u.id, 30, 3600e3)) return err('เผยแพร่ถี่เกินไป ลองใหม่ภายหลัง', 429);
-    try { return json({ ok: true, ...(await publishVersion(env, u, site)) }); } catch (e) { return err(e.message); }
+    try { return json({ ok: true, ...(await publishVersion(env, u, site, false, (await body()).sure === true)) }); } catch (e) { return pubErr(e); }
   }
   if (sub === '/rollback' && M === 'POST') {
     const b = await body(), v = await env.DB.prepare("SELECT ver FROM site_versions WHERE site_id=? AND ver=? AND files<>'[]'").bind(site.id, +b.ver).first();

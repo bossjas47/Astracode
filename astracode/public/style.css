@@ -678,6 +678,11 @@ a.tk { color: var(--porcelain); padding: 12px 4px; border-top: 1px solid var(--s
 .sheet-msg { margin: 0; color: var(--ash); font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
 .sheet-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 .sheet-acts .btn { flex: 1; }
+.leaks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 40vh; overflow: auto; }
+.leaks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
+.leaks .ic { flex: none; margin-top: 2px; color: var(--ash); }
+.leaks b { display: block; font-weight: 600; }
+.leaks small { display: block; font-size: 13px; color: var(--ash); overflow-wrap: anywhere; }
 
 .tk-c { color: #8a93bd; font-style: italic; }
 .tk-s { color: #9ece6a; }
