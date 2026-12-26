@@ -136,6 +136,7 @@ input[type=checkbox] { width: auto; min-height: 0; }
 .tw table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
 .tw th, .tw td { padding: 8px 12px; border-bottom: 1px solid var(--steel); text-align: left; white-space: nowrap; }
 .tw th { color: var(--ash); font-weight: 500; }
+.msg .b .tw :is(th, td) { min-width: 5em; white-space: normal; overflow-wrap: break-word; } /* ข้อความยาวในช่องตัดบรรทัด ไม่ถูกบังที่ขอบขวา */
 #cmsgs .tw th, #cmsgs .tw td { min-width: 5.5em; padding: 8px 6px; white-space: normal; overflow-wrap: break-word; }
 .code { background: #111114; border: 1px solid var(--hair); border-radius: 16px; margin: 0 0 12px; overflow: hidden; }
 .code-h { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; font-size: 12px; color: var(--ash); border-bottom: 1px solid var(--steel); }

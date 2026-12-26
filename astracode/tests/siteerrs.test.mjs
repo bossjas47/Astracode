@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addPlan } from './helpers.mjs';
-import { errShim, fileOf, scrub, siteErrorsTool } from '../src/siteerrs.js';
+import { errShim, fileOf, ownScripts, scrub, siteErrorsTool } from '../src/siteerrs.js';
 
 const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))); }, get: async k => (m.has(k) ? { body: m.get(k), size: m.get(k).length, text: async () => new TextDecoder().decode(m.get(k)) } : null), delete: async ks => { for (const k of [].concat(ks)) m.delete(k); } }; };
 async function setup() {
@@ -17,7 +17,7 @@ const E = { k: 'error', m: "Uncaught TypeError: Cannot read properties of undefi
 
 test('visitor errors: grouped, with file, line and code; private details are not kept', async () => {
   const { t, u, pid, api, site, hit } = await setup(), page = await (await t.call('/s/cart-shop/')).text();
-  assert.ok(page.includes(errShim('cart-shop'))); assert.equal(page.split('\n').length, 2, 'line numbers of the page stay the same'); new Function(/<script>([\s\S]*?)<\/script>/.exec(errShim('cart-shop'))[1]);
+  assert.ok(page.includes(errShim('cart-shop'))); assert.equal(page.split('\n').length, 2, 'line numbers of the page stay the same'); assert.ok(page.includes('<script crossorigin src="js/cart.js">'), 'without this the browser only says "Script error."'); new Function(/<script>([\s\S]*?)<\/script>/.exec(errShim('cart-shop'))[1]);
   assert.equal((await hit(E)).status, 204); await hit(E); await hit({ k: 'promise', m: 'Error: no user somchai@mail.com phone 081-234-5678', f: '', s: 'Error\n    at load (https://kyber.test/s/cart-shop/js/cart.js:1:1)', p: '/s/cart-shop/about' });
   for (const b of [{ k: 'error', m: 'Script error.', p: '/' }, { ...E, f: 'https://ads.example/x.js', s: '' }, { ...E, m: 'ResizeObserver loop completed' }, { k: 'zzz', m: 'x' }]) assert.equal((await hit(b)).status, 204); await hit(E, { 'user-agent': 'Googlebot/2.1' });
   assert.equal((await api('')).data.sites[0].errs, 2); const d = (await api(`/${site.id}/errors`)).data; assert.equal(d.errors.length, 2); const a = d.errors[0];
@@ -34,4 +34,8 @@ test('visitor errors: a new version starts clean, hiding works, other people see
 });
 test('visitor errors: addresses to files and hidden details', () => {
   assert.equal(fileOf('/s/a-b/', 'a-b'), 'index.html'); assert.equal(fileOf('https://x/s/a-b/shop/about#x', 'a-b'), 'shop/about.html'); assert.equal(fileOf('https://cdn/x.js', 'a-b'), ''); assert.equal(scrub('GET /x?token=abc123&u=1 failed'), 'GET /x?… failed'); assert.equal(scrub('line 12 of 340'), 'line 12 of 340');
+});
+test('visitor errors: only the site\'s own script files are asked for in the way that lets the browser name the file', () => {
+  const f = h => ownScripts(h, 'zub'); for (const h of ['<script src="a.js">', "<script defer src='./js/a.js?v=1'>", '<script type="module" src=../a.js>', '<script\n src="/s/zub/a.js">', '<script async src="เมนู.js">']) assert.equal(f(h), h.replace('<script', '<script crossorigin'));
+  for (const h of ['<script src="https://cdn.example/a.js">', '<script src="//cdn.example/a.js">', '<script src="/other.js">', '<script src="/s/other/a.js">', '<script crossorigin="use-credentials" src="a.js">', '<script src="a.js" crossorigin>', '<script src="">', '<script data-src="a.js">', '<script>const src = "a.js";', '<scripts src="a.js">', '<script src="data:text/javascript,1">']) assert.equal(f(h), h);
 });

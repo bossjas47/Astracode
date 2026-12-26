@@ -59,13 +59,23 @@ jobs:
           H=$(git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16)
           cd astracode
           W="npx --yes wrangler@4.162.0"
-          build() { timeout -k 10 "$1" $W containers build -p -t "kyber-agentbox:$H" container; } # ปกติ 3-4 นาที · เคยค้างเกิน 17 นาที
+          R="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID"
+          whole() { timeout -k 10 "$1" $W containers build -p -t "kyber-agentbox:$H" container; }
+          # ชั้นหนัก (apt + npm ราว 1 GB) อยู่ในอิมเมจฐาน ส่งขึ้นคลังเดือนละครั้งหรือเมื่อแก้ Dockerfile ส่วนนั้น · รอบอื่นส่งแค่โค้ดของเรา (26 ธ.ค. ส่งทั้งก้อนใช้ 7 นาทีถึงเกิน 15 นาที)
+          heavy() { sed '/^COPY app\//,$d' container/Dockerfile; }
+          B=$( { heavy; cat container/package.json; date +%Y-%m; } | sha1sum | cut -c1-16)
+          base() { grep -q "kyber-agentbase .*$B" /tmp/images && return 0; rm -rf /tmp/agentbase; mkdir -p /tmp/agentbase && heavy > /tmp/agentbase/Dockerfile && cp container/package.json /tmp/agentbase/ && timeout -k 10 840 $W containers build -p -t "kyber-agentbase:$B" /tmp/agentbase; }
+          light() {
+            base && rm -rf /tmp/agentfast && cp -r container /tmp/agentfast && { echo "FROM $R/kyber-agentbase:$B"; sed -n '/^COPY app\//,$p' container/Dockerfile; } > /tmp/agentfast/Dockerfile \
+              && $W containers registries credentials --pull --push --expiration-minutes=30 --json > /tmp/cred.json && node -p 'JSON.parse(require("fs").readFileSync("/tmp/cred.json", "utf8")).password' | docker login --password-stdin -u "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/cred.json", "utf8")).username')" registry.cloudflare.com \
+              && timeout -k 10 420 $W containers build -p -t "kyber-agentbox:$H" /tmp/agentfast; local r=$?; rm -f /tmp/cred.json; return $r
+          }
           # สร้างหรือส่งอิมเมจใหม่ไม่ผ่าน: ใช้อิมเมจของรุ่นล่าสุดที่อยู่ในคลังแล้ว เครื่องคลาวด์ของลูกค้าไม่หายไปทั้งรอบ
           last() ( cd ..; git fetch -q --depth=40 origin "$GITHUB_SHA" || true; for c in $(git rev-list -n 40 "$GITHUB_SHA"); do h=$(export GIT_INDEX_FILE=/tmp/oldindex; git read-tree "$c" && git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16); if grep -q "$h" /tmp/images; then echo "$h"; exit 0; fi; done )
           timeout 90 $W containers images list > /tmp/images 2>/dev/null || true
-          if grep -q "$H" /tmp/images; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          elif build 420 || { echo "the build stopped or took too long: once more"; build 240; }; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          elif O=$(last) && [ -n "$O" ]; then echo "::warning::the new cloud image could not be sent: this release keeps the image $O of an earlier one"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$O"
+          if grep -q "$H" /tmp/images; then echo "image $H already in the registry: no build"; IMG="$R/kyber-agentbox:$H"
+          elif light || { echo "the light build did not work: the whole image instead"; whole 420; }; then IMG="$R/kyber-agentbox:$H"
+          elif O=$(last) && [ -n "$O" ]; then echo "::warning::the new cloud image could not be sent: this release keeps the image $O of an earlier one"; IMG="$R/kyber-agentbox:$O"
           else echo "could not check or build the image: building during deploy"; IMG=./container/Dockerfile; fi
           { cat wrangler.toml; sed "s|^image = .*|image = \"$IMG\"|" wrangler.cloud.extra.toml; } > wrangler.cloud.toml
       - uses: cloudflare/wrangler-action@v3
