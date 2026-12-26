@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan, readSSE } from './helpers.mjs';
 import { readLinks, smartSearch, webSearch } from '../src/ai.js';
+import { stepper } from '../src/steps.js';
 import { logTool, ensureToolCost } from '../src/toolcost.js';
 
 test('only OK Tavily responses count, including empty searches and fallback extraction', async tt => {
@@ -65,4 +66,9 @@ test('admin saves tool rates and helper cap, and sees period costs separate from
   const { data } = await t.json('/api/admin/model-pnl?days=7', { cookie });
   assert.deepEqual(data.models, []);
   assert.deepEqual(data.tools, { search: { n: 1, qty: 1, cost: 0.1 }, extract: { n: 1, qty: 1, cost: 0.2 }, container: { n: 1, qty: 5400, cost: 4.5 }, total: 4.8 });
+});
+test('choosing search words: when the helper model fails, the step ends and the question itself is searched', async tt => {
+  const { DB, env } = await makeEnv({ TAVILY_KEY: 'fake', K: 'k' }); addModel(DB, { name: 'Cheap', base_url: 'https://model.example/v1' }); tt.mock.method(globalThis, 'fetch', async url => String(url).includes('api.tavily.com') ? Response.json({ results: [] }) : new Response('no', { status: 400 }));
+  const steps = stepper(() => {}); await smartSearch(env, { id: 12 }, [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'and the price? https://shop.example/x' }], { uid: 12, src: 'chat' }, steps);
+  assert.deepEqual(steps.all.map(s => [s.k, s.st === 'run']), [['words', false], ['search', false]]); assert.equal(steps.all[0].q, 'and the price?');
 });

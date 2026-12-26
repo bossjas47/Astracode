@@ -30,3 +30,10 @@ test('a file read again: only what changed, as long as the first reading is stil
   assert.match(again(M, './x.js', num(L)), /has not changed since you read it/); const t = again(M, 'x.js', num(now)); assert.match(t, /61\tconst other = 1;/); assert.ok(t.length < 900); assert.equal(again(M, 'y.js', num(now)), '');
   assert.equal(again([...M, { role: 'assistant', tool_calls: [{ id: 'b', function: { name: 'read_file', arguments: '{"path":"x.js"}' } }] }, { role: 'tool', tool_call_id: 'b', content: again(M, 'x.js', num(L)) }], 'x.js', num(L)), '', 'asked twice: the whole file'); assert.equal(again([M[0], { ...M[1], content: '[old] ' + num(L).slice(0, 900) }], 'x.js', num(L)), '', 'trimmed: the whole file');
 });
+test('web_fetch: a discussion comes whole from the site itself, a long page is read on from where it stopped, a closed door is said plainly', async () => {
+  const { Workspace } = require('../agenttools.js'), asked = [], page = '<title>x</title><p>' + 'word '.repeat(12000) + 'END</p>';
+  const ws = new Workspace(os.tmpdir(), { ask: async () => true, fetchImpl: async u => { asked.push(String(u)); return /busy\.example/.test(u) ? new Response('no', { status: 429 }) : /hn\.algolia|firebaseio/.test(u) ? Response.json({ id: 12, title: 'A new database', author: 'ann', points: 5, text: '', created_at_i: 1.7e9, children: [{ id: 13, author: 'bob', text: 'It lost my data <p>twice', created_at_i: 1.7e9, children: [] }] }) : new Response(page, { headers: { 'content-type': 'text/html' } }); } });
+  const t = await ws.web_fetch({ url: 'https://news.ycombinator.com/item?id=12' }); assert.match(t, /^A new database/); assert.match(t, /It lost my data/); assert.ok(!asked.some(u => /news\.ycombinator/.test(u)), 'read from the public interface');
+  const one = await ws.web_fetch({ url: 'https://long.example/a' }); assert.match(one, /^HTTP 200/); assert.match(one, /To read on: web_fetch with start=40000/); assert.match(await ws.web_fetch({ url: 'https://long.example/a', start: 40000 }), /END$/);
+  assert.match(await ws.web_fetch({ url: 'https://forum.busy.example/t/help/5' }), /^Error: forum\.busy\.example is turning our server away/);
+});

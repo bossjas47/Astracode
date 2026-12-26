@@ -6,9 +6,9 @@ import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { ownSearch, remember } from './search.js';
-import { readThread, shutSite, threadOf } from './threads.js';
+import { readThread, shutSite, threadNote, threadOf, threadShut } from './threads.js';
 import { decodeBody } from './searchbot.js';
-import { factsOf, isApp, isMd, mdOf, pageFacts } from './webtext.js';
+import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artHint, artNudge, artPaid, artSkipped, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
@@ -897,16 +897,16 @@ const openLinks = async (text, meta, steps) => {
   for (const [i, u] of urls.entries()) { const p = l.find(x => x.url === u); await steps.end(S[i], !!p, { r: p?.text }); } return l;
 };
 /** เปิดหน้าไม่ได้: บอกโมเดลว่าเพราะอะไรและควรทำอะไรต่อ */
-export const noPage = url => shutSite(url) || 'could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.';
+export const noPage = url => shutSite(url) || threadNote(url) || 'could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.';
 const linksIn = text => [...new Set(String(text || '').replace(/\[\[file:[\s\S]*?\[\[\/file\]\]/g, '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 2);
-export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0 } = {}) {
+export async function readLinks(text, { env = null, uid, src, max = 20000, start = 0, whole = false } = {}) { // whole = แนบทุกตัวอักษรบนหน้าไว้ใน seen (ตรวจแหล่งอ้างอิง)
   const urls = linksIn(text);
   const cut = (url, title, body) => { const more = Math.max(0, body.length - start - max); return { url, title, text: body.slice(start, start + max) + (more ? `\n\n[${more} more characters not shown. To read on, call web_fetch again with the same url and start=${start + max}.]` : ''), more }; };
   return (await Promise.all(urls.map(async url => {
     let u; try { u = new URL(url); } catch { return null; }
     if (!/^https?:$/.test(u.protocol) || /^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname) || u.port) return null;
-    let title = '', body = '';
-    if (threadOf(url)) { const t = await remember('thread', url, v => (v.text ? 600 : 0), async () => (await readThread(url, { env: env || {}, ms: 9000 })) || {}); if (t.text) return cut(url, t.title, t.text); } // กระทู้: โพสต์เต็มกับทุกคำตอบ จาก API ของเว็บนั้น
+    let title = '', body = '', seen = '';
+    if (threadOf(url)) { const t = await remember('thread', url, v => (v.text ? 600 : 0), async () => (await readThread(url, { env: env || {}, ms: 9000 })) || {}); if (t.text) return cut(url, t.title, t.text); if (threadShut(url)) return null; } // กระทู้: โพสต์เต็มกับทุกคำตอบ จาก API ของเว็บนั้น
     const get = (at = u, accept = 'text/html,text/plain,application/json,application/pdf', ms = 12000) => fetch(at, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KyberReader/1.0)', accept, 'accept-language': 'th,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(ms) }).catch(() => null);
     let r = await get(); if (r && r.status >= 500 && r.status !== 501) { r.body?.cancel().catch(() => {}); await new Promise(f => setTimeout(f, 500)); r = await get(); } // เว็บสะดุด: ลองอีกครั้งเดียว
     const ct = r?.headers.get('content-type') || '';
@@ -917,11 +917,11 @@ export async function readLinks(text, { env = null, uid, src, max = 20000, start
       } catch { /* ไฟล์เสีย/ใหญ่เกิน: ไปทางสำรอง */ }
     } else if (r?.ok && /text\/|json/.test(ct)) {
       const raw = decodeBody(new Uint8Array(await r.arrayBuffer()).subarray(0, 3000000), ct);
-      if (/html/i.test(ct) || /^\s*<(?:!doctype|html|head|body)/i.test(raw)) { const f = pageFacts(raw, url); title = f.title.slice(0, 200); body = f.text; if (body.length < 200 && f.desc) body = (f.desc + '\n' + body).trim(); } else body = raw.trim(); // ไฟล์ข้อความและโค้ดส่งตามจริง ไม่ลบเครื่องหมาย < >
+      if (/html/i.test(ct) || /^\s*<(?:!doctype|html|head|body)/i.test(raw)) { const f = pageFacts(raw, url); title = f.title.slice(0, 200); body = f.text; if (whole) seen = seenText(raw); if (body.length < 200 && f.desc) body = (f.desc + '\n' + body).trim(); } else body = raw.trim(); // ไฟล์ข้อความและโค้ดส่งตามจริง ไม่ลบเครื่องหมาย < >
       if (body.length < 300 && /html/i.test(ct) && isApp(raw) && mdOf(url)) { const m = await get(mdOf(url), 'text/markdown,text/plain;q=0.9', 5000), mt = m?.headers.get('content-type') || '', t = m?.ok ? await m.text().catch(() => '') : ''; if (t && isMd(mt, mdOf(url), t)) { const f = factsOf({ type: mt, url: mdOf(url), text: t }, url); if (f.text.length > body.length) { title = f.title.slice(0, 200); body = f.text; } } } // คู่มือที่เป็นแอป JS: อ่านฉบับ .md ของหน้าเดียวกัน
     }
     if (body.length <= 80 && env) { body = await webExtract(env, url, { uid, src }); title ||= u.hostname; }
-    return body.length > 80 ? cut(url, title, body) : null;
+    return body.length > 80 ? { ...cut(url, title, body), ...(seen && { seen }) } : null;
   }))).filter(Boolean);
 }
 const PDF_MAX = 12e6; // Worker มีหน่วยความจำ 128MB: ไฟล์ + ข้อความที่แตกออกต้องอยู่ในนั้น
@@ -997,21 +997,22 @@ export const familyHint = m => {
   if (n.includes('gpt') || m.provider === 'responses') return 'Do not ask for confirmation before making a change the user asked for; make it. Do not use "..." or "rest of file unchanged" placeholders inside path= blocks. Batch all READ lines in one reply.';
   return 'Copy SEARCH text exactly from the file, and put path=<file> on the opening fence line of every file block.';
 };
+const clipQ = q => q.replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 // ค้นเว็บแบบหลายคำค้น: ให้โมเดลถูกสุดเขียนคำค้น 1-3 คำจากบทสนทนา (คำถามต่อเนื่องอย่าง "แล้วราคาล่ะ" ค้นตรงๆ ไม่เจอ) แล้วค้นพร้อมกัน รวมผลไม่ซ้ำ
 export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' }, steps = stepper(null, false)) {
   const last = String(hist.at(-1)?.content || '').replace(/\n\n\[\[file:[\s\S]*$/, '').slice(0, 1500);
-  let queries = [last];
+  let queries = [last], W = null;
   if ((env.SEARCHIDX || env.TAVILY_KEY) && (hist.length > 1 || last.length > 120)) try {
     const m = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') ORDER BY cost_in+cost_out").all()).results.find(x => env[x.key_name]);
     if (m) {
       const ctx = hist.slice(-5).map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${String(x.content || '').slice(0, 500)}`).join('\n');
-      const W = await steps.start('words'); let outT = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 8000); // ช้าเกิน 8 วินาที = ใช้คำถามเดิมค้นเลย
+      W = await steps.start('words'); let outT = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 8000); // ช้าเกิน 8 วินาที = ใช้คำถามเดิมค้นเลย
       try { for await (const e of callModel(env, m, [{ role: 'user', content: ctx }], { effort: null, maxTokens: 120, signal: ac.signal, system: 'Write 1 to 3 web search queries that would find the facts needed to answer the last user message. Resolve pronouns from the conversation. One query per line, no numbering, no quotes, nothing else. Use the language most likely to find good sources.' })) { if (e.t) outT += e.t; if (e.usage) usage = e.usage; } } finally { clearTimeout(timer); }
       if (usage) await logUsage(env, u.id, m, usage, { units: false, src: 'system' });
       const qs = outT.split('\n').map(x => x.replace(/^[\s\d.)\-*"']+|["']+$/g, '').trim()).filter(x => x.length > 2 && x.length < 200).slice(0, 3);
       if (qs.length) queries = qs; await steps.end(W, true, { n: queries.length, q: queries.join(' · '), r: queries.join('\n') });
     }
-  } catch { /* ใช้คำถามเดิม */ }
+  } catch { await steps.end(W, true, { n: 1, q: clipQ(last) }); /* ใช้คำถามเดิม */ }
   const seen = new Set(), out = [], lists = await Promise.all(queries.map(async q => { const S = await steps.start('search', q), l = await webSearch(env, q, false, { ...meta, see: hs => steps.grow(S, { hosts: hs }, 250) }); await steps.end(S, l.length > 0, { n: l.length, hosts: hostsOf(l), l: pagesOf(l), r: l.length ? '' : l.down ? SEARCH_DOWN : l.note }); return l; }));
   const turns = [lists.filter(l => !l.weak), lists.filter(l => l.weak)]; // หยิบสลับกันทีละคำค้น ไม่อย่างนั้นคำค้นแรกได้ครบทั้ง 8 ที่ · คำค้นที่ไม่เจอหน้าตรง ๆ ได้ที่ที่เหลือ
   for (const t of turns) for (let i = 0; i < 8; i++) for (const l of t) { const r = l[i]; if (r && !seen.has(r.url)) { seen.add(r.url); out.push(r); } }
@@ -1488,6 +1489,7 @@ export async function runChat(env, J, send, st) {
   // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
   const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
   let depTry = -1, advSeen = -1, advLines = 0, fixing = false; /* advLines = บรรทัดโค้ดที่เขียนในคำตอบนี้ · fixing = กำลังแก้ตามที่ที่ปรึกษาเจอ */ const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
+  const proof = PROOF.test(qText.split(/\n\n\[(?:ไฟล์|เนื้อหา)/)[0]) && !/^(?:\[|ตรวจผลลัพธ์อัตโนมัติ)/.test(qText); let proofs = 0;
   const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
   const look = async () => { if (!ws || !touched.size || edits === advSeen) return ''; advSeen = edits; const a = await advReview([...touched].slice(-6), '', advLines); fixing = !!a; return a; }, minor = p => /declared but never called/.test(p); // ฟังก์ชันที่ไม่ได้เรียกใช้ไม่ทำให้ผลผิด: ไม่กันที่ปรึกษาอ่านงาน
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
@@ -1895,6 +1897,7 @@ export async function runChat(env, J, send, st) {
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
         // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม
         if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || adv?.m && openTodo().length)) continue;
+        if (wrote && proof && !said(part) && proofs < 2 && round < roundCap - 1 && J.perm !== 'plan' && !st.gone && !st.late?.() && !late() && !waitsForPage(part, !!pid)) { proofs++; continue; } // ผู้ใช้สั่งให้เช็กด้วย แต่โมเดลเพิ่งแก้ไฟล์โดยยังไม่พูดอะไร: ให้มันเช็กต่อ ไม่ตัดจบ
         const note = await reviewNote(round, part), more = !note && !waitsForPage(part, !!pid) ? await likeNext() : null; if (more) { pics = true; msgs.push({ role: 'user', content: withPics(more) }); await send({ round: round + 2, of: maxRounds + 3, doing: 'แก้ให้เหมือนรูป' }); continue; } if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
@@ -2145,6 +2148,8 @@ export function effortTag(m, effort) {
 // ใช้เมื่อคำขอใหญ่พอ (≥ 2,000 token) และรายงานมาไม่ถึง 25% ของที่ประมาณ · ส่วนที่อ่านจาก cache คงไว้
 export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.fresh || 0) + (u.read || 0) + (u.write || 0); if (est >= 2000 && seen < est * 0.25) { u.fresh = Math.max(0, est - (u.read || 0) - (u.write || 0)); u.est = true; } return u; };
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
+// คำสั่งที่มีส่วน "แล้วเช็ก / วัดซ้ำ / ลองดู" ต่อท้าย: แก้ไฟล์อย่างเดียวยังไม่จบงาน
+const PROOF = /เช็[กค]|ตรวจ|ทดสอบ|เทสต?์?|ลอง|วัด|เทียบ|ให้แน่ใจ|\b(?:verify|check|test|try|measure|compare|make sure|confirm)\b/i;
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ในหน้า Code (แพลนชำระเงิน)
 // ---------- zip ที่แนบในแชต: เครื่องมืออ่านไฟล์ให้ AI ----------

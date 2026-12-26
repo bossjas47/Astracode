@@ -2,15 +2,12 @@
 // ไฟล์นี้ไม่แตะเครือข่าย ฐานข้อมูล หรือโมเดล: อ่าน robots.txt, sitemap, feed, หน้าเว็บ แยกคำไทย และคัดท่อนที่ตรงคำถาม
 // ใช้ร่วมกันโดยตัวเก็บหน้าเว็บ (searchbot.js), คลัง (searchindex.js) และตัวตอบคำค้น (search.js)
 import { DEV, JOIN, LOAN, SAME } from './searchwords.js';
+import { bareHost, unent } from './textbits.js';
+export { bareHost, unent };
 
 export const BOT_NAME = 'kyberbot', BOT_UA = 'Mozilla/5.0 (compatible; KyberBot/1.0; +https://kyber.hypatir.dev/bot)';
 
 // ---------- ตัวอักษร ----------
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', ndash: '-', mdash: '-', hellip: '...', lsquo: "'", rsquo: "'", sbquo: "'", ldquo: '"', rdquo: '"', bdquo: '"', copy: '©', reg: '®', trade: '™', deg: '°', times: '×', middot: '·', bull: '•', laquo: '«', raquo: '»', larr: '←', rarr: '→', zwnj: '', zwj: '', shy: '', euro: '€', pound: '£', yen: '¥', frac12: '1/2', plusmn: '±' };
-export const unent = s => String(s ?? '').replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,7}));/gi, (m, d, h, n) => {
-  if (n) return ENT[n] ?? ENT[n.toLowerCase()] ?? m;
-  const c = d ? +d : parseInt(h, 16); try { return c === 160 ? ' ' : c ? String.fromCodePoint(c) : ''; } catch { return ''; }
-});
 const flat = s => unent(unent(String(s ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]*>/g, ' '))).replace(/<[^>]*>/g, ' ').replace(/[\s\u200b\u200e\u200f\ufeff]+/g, ' ').trim();
 export const isThai = s => /[\u0E01-\u0E5B]/.test(s);
 export const thaiShare = s => { const t = String(s || ''); let th = 0, all = 0; for (let i = 0; i < t.length && all < 4000; i++) { const c = t.charCodeAt(i); if (c >= 0x0E01 && c <= 0x0E5B) { th++; all++; } else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c > 0x00BF) all++; } return all ? th / all : 0; };
@@ -25,7 +22,6 @@ export function cleanUrl(u, base) {
   return x.href.length > 900 ? '' : x.href;
 }
 export const hostOf = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
-export const bareHost = h => String(h).toLowerCase().replace(/^www\d?\./, '');
 // เลขประจำหน้า 53 บิต: ไม่สนใจ http/https, www และ / ท้าย จึงไม่เก็บหน้าเดียวกันซ้ำ
 export function hash53(s) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -187,6 +183,11 @@ export function pageFacts(raw, url = '') {
   const L = /ld\+json/i.test(html) ? ldFacts(html) : { who: [], sells: [] }, tight = text.replace(/\s+/g, ''), fresh = L.sells.filter(x => !tight.includes(x.replace(/^(?:ถาม|ราคา \/ Price|งาน \/ Event): /, '').split('\n')[0].replace(/\s+/g, '')) ); if (fresh.length) text = `## ข้อมูลที่เว็บระบุไว้\n${fresh.join('\n').slice(0, 1400)}\n${text}`; // ราคาที่หน้าเว็บวาดด้วยสคริปต์
   const reach = near === null ? '' : [...L.who, near].filter(Boolean).join('\n').slice(0, 1300); if (reach) { const cut = text.length > 1700 ? text.indexOf('\n', 1500) : -1; text = cut > 0 && cut < 2600 ? `${text.slice(0, cut)}\n## ติดต่อ (contact)\n${reach}\n${text.slice(cut + 1)}` : `${text}\n## ติดต่อ (contact)\n${reach}`; }
   return { title: (title || slugText(base)).slice(0, 300), h1: h1.slice(0, 300), site: site.slice(0, 80), desc: (attr(head, 'og:description') || attr(head, 'description')).slice(0, 600), text, pub, mod, canon, noindex: /\b(noindex|none|noai)\b/.test(robots), nofollow: /\b(nofollow|none)\b/.test(robots), lang: thaiShare(text || title) > .25 ? 'th' : (/<html\b[^>]*\blang\s*=\s*["']?([a-z]{2})/i.exec(head)?.[1] || '').toLowerCase() };
+}
+/** ทุกตัวอักษรที่คนเห็นบนหน้า รวมหัว ท้าย แถบข้าง และวันที่ในป้ายกำกับ: ใช้เช็กว่าตัวเลขอยู่บนหน้านั้นไหม ไม่ใช่ใช้อ่านเนื้อหา */
+export function seenText(raw) {
+  const html = noBulk(String(raw || '')).slice(0, 1500000).replace(/<!--[\s\S]*?-->/g, ' '), tags = [...html.matchAll(/\b(?:datetime|content)\s*=\s*"([^"]{4,300})"/gi)].slice(0, 80).map(m => m[1]), ld = [...html.matchAll(/<script\b[^>]*ld\+json[^>]*>([\s\S]*?)<\/script/gi)].slice(0, 6).map(m => m[1].slice(0, 20000));
+  return [flat(html.replace(/<(script|style|template|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ')), unent(tags.join(' \n ')), ld.join(' ')].join('\n').slice(0, 400000);
 }
 // หน้าที่เว็บส่งเป็น markdown: คู่มือบางเว็บเป็นแอป JS ที่ HTML ไม่มีเนื้อหา แต่มีฉบับ .md ให้โปรแกรมอ่าน (aistudio.google.com/docs/….md)
 export const isMd = (type, url, text) => (/markdown/i.test(type) || (/text\/plain/i.test(type) && /\.(?:mdx?|txt|rst)(?:\?|$)/i.test(url))) && !/^\s*<(?:!doctype|html)/i.test(String(text).slice(0, 300));

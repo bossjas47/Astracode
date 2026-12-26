@@ -337,6 +337,13 @@ test('Code self-check: work is done but the checklist was left open → one shor
   assert.deepEqual(kinds, ['selfcheck', 'selfcheck_ok']);
 });
 
+test('Code: when the user also asked for a check, a silent edit is not the end of the answer; without that request it is', async () => {
+  const go = (ask, first = '') => codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'เช็กแล้ว หน้าอื่นเหมือนเดิม') : toolSSE(res, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], first), { 'a.js': 'let a = 1\n' }, ask);
+  const two = await go('เปลี่ยนค่า แล้วเช็กว่าหน้าอื่นไม่เปลี่ยนตาม'); assert.equal(two.hits.length, 2); assert.match(two.text, /หน้าอื่นเหมือนเดิม/);
+  assert.equal((await go('เปลี่ยนค่าเป็น 2')).hits.length, 1); assert.equal((await go('เปลี่ยนค่า แล้วเช็กด้วย', SUMMARY_TH)).hits.length, 1, 'it already reported');
+  assert.equal((await go('เปลี่ยนค่า\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\ntests/check.js')).hits.length, 1, 'file names are not a request'); assert.equal((await go('[ผลการรันเทสต์อัตโนมัติ]\nเทสต์ไม่ผ่าน')).hits.length, 1);
+});
+
 test('Code self-check: the model answers the reminder without changing anything → it ends there instead of asking three times', async () => {
   const { hits, kinds } = await codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'เสร็จแล้วครับ โค้ดถูกต้องอยู่แล้ว')
     : toolSSE(res, [td(['เพิ่มปุ่ม', 'pending']), ['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], 'แก้แล้ว'), { 'a.js': 'let a = 1\n' });

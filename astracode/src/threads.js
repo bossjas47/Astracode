@@ -2,7 +2,7 @@
 // เว็บพูดคุยส่วนใหญ่วาดหน้าด้วยสคริปต์หรือกันบอต เปิดหน้าตรง ๆ จึงได้แค่หัวเรื่องหรือไม่ได้อะไรเลย
 // ที่นี่อ่านจาก API สาธารณะของเว็บนั้นเอง (ไม่ใช้บัญชี ไม่ใช้คุกกี้) ได้โพสต์เต็มกับคำตอบและคอมเมนต์ เรียงตามที่คนเห็นด้วยมากก่อน
 // เว็บที่บอกใน robots.txt ว่าไม่ให้อ่าน (reddit, x, lobsters, ซับของ youtube) ไม่อ่าน และบอกโมเดลตรง ๆ ว่าเพราะอะไร
-import { bareHost, unent } from './webtext.js';
+import { bareHost, unent } from './textbits.js';
 
 const UA = 'Mozilla/5.0 (compatible; KyberReader/1.0; +https://kyber.hypatir.dev/bot)', MAX = 220000;
 const SE = { 'stackoverflow.com': 'stackoverflow', 'serverfault.com': 'serverfault', 'superuser.com': 'superuser', 'askubuntu.com': 'askubuntu', 'mathoverflow.net': 'mathoverflow.net', 'stackapps.com': 'stackapps' };
@@ -32,9 +32,13 @@ export function shutSite(url) {
   return name ? `${name} does not let automated readers open its pages, so nothing from it was read. Do not guess what it says and do not try other addresses of the same site. Tell the user, and offer to work from the text if they paste it here.` : '';
 }
 
-const J = async (url, { ms = 6000, headers = {}, env = {} } = {}) => {
-  const gh = url.startsWith('https://api.github.com/'), r = await fetch(url, { headers: { 'user-agent': UA, accept: gh ? 'application/vnd.github+json' : 'application/json', ...(gh && env.GITHUB_TOKEN ? { authorization: 'Bearer ' + env.GITHUB_TOKEN } : {}), ...headers }, signal: AbortSignal.timeout(ms) });
-  if (!r.ok) { r.body?.cancel().catch(() => {}); throw Object.assign(new Error('status ' + r.status), { status: r.status }); } return r.json();
+// เว็บตอบว่า "ขอบ่อยเกินไป" (429): หยุดถามเว็บนั้นตามเวลาที่มันบอก ไม่เวียนถามซ้ำ
+const BUSY = new Map(), hostOf = u => new URL(u).hostname, rest = h => { const b = BUSY.get(h); if (b && b < Date.now()) BUSY.delete(h); return BUSY.has(h); };
+const J = async (url, { ms = 6000, headers = {}, env = {}, get = fetch } = {}) => {
+  const h = hostOf(url), no = status => Object.assign(new Error('status ' + status), { status }); if (rest(h)) throw no(429);
+  const gh = h === 'api.github.com', r = await get(url, { headers: { 'user-agent': UA, accept: gh ? 'application/vnd.github+json' : 'application/json', ...(gh && env.GITHUB_TOKEN ? { authorization: 'Bearer ' + env.GITHUB_TOKEN } : {}), ...headers }, signal: AbortSignal.timeout(ms) });
+  if (r.status === 429) { if (BUSY.size > 200) BUSY.clear(); BUSY.set(h, Date.now() + Math.min(900, Math.max(60, +r.headers.get('retry-after') || 300)) * 1000); }
+  if (!r.ok) { r.body?.cancel().catch(() => {}); throw no(r.status); } return r.json();
 };
 /** HTML ของคอมเมนต์ → ข้อความ เก็บโค้ด ลิงก์ และรายการไว้ */
 export const plain = h => unent(String(h ?? '').replace(/<pre[^>]*>\s*(?:<code[^>]*>)?/gi, '\n```\n').replace(/(?:<\/code>)?\s*<\/pre>/gi, '\n```\n').replace(/<\/?code[^>]*>/gi, '`').replace(/<li[^>]*>/gi, '\n- ').replace(/<a\b[^>]*href="(https?:[^"]+)"[^>]*>([^]*?)<\/a>/gi, (_, u, t) => { const s = t.replace(/<[^>]+>/g, '').trim(); return !s || s.startsWith('http') || s.endsWith('…') || s.endsWith('...') ? u : `${s} (${u})`; }).replace(/<\/(?:p|h\d|ul|ol|blockquote|div|tr)>|<p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -107,13 +111,22 @@ const READ = {
   },
 };
 /** อ่านกระทู้ทั้งกระทู้ → { title, text, at, n, url } · null = ไม่ใช่กระทู้หรืออ่านไม่ได้ (ผู้เรียกเปิดหน้าแบบปกติต่อ) */
-export async function readThread(url, { env = {}, ms = 6000 } = {}) {
-  const t = threadOf(url); if (!t) return null;
+export async function readThread(url, { env = {}, ms = 6000, get = fetch } = {}) {
+  const t = threadOf(url); if (!t) return null; const no = why => { if (WHY.size > 200) WHY.clear(); WHY.set(url, why); return null; };
   try {
-    const d = await READ[t.site](t, { env, ms }); if (!d) return null;
+    const d = await READ[t.site](t, { env, ms, get }); if (!d) return no('gone'); WHY.delete(url);
     const x = page(url, d); return d.short ? { ...x, text: `${d.head}\n\n${d.body}`, thin: true } : x.text.length > 60 ? x : null;
-  } catch (e) { console.log('thread', t.site, e?.message); return null; }
+  } catch (e) { console.log('thread', t.site, e?.message); return no(e?.status === 429 ? 'busy' : e?.status === 404 || e?.status === 410 ? 'gone' : ''); }
 }
+// อ่านกระทู้ไม่ได้เพราะอะไร: บอกโมเดลตรง ๆ จะได้ไม่เดาเนื้อหาและไม่ลองซ้ำ
+const WHY = new Map();
+export function threadNote(url) {
+  const w = WHY.get(url), t = w && threadOf(url); if (!t) return ''; const name = bareHost(new URL(url).hostname);
+  return w === 'busy' ? `${name} is turning our server away for the moment (too many requests), so nothing from this discussion was read. Do not guess what it says and do not open it again in this answer. Use another source, or tell the user that this one could not be read.`
+    : `${name} says this discussion does not exist (removed, or the address is wrong). Nothing was read. Do not guess what it said: search for it, or use another source.`;
+}
+/** เว็บนี้กำลังขอให้พัก: ไม่ต้องลองเปิดหน้าแบบปกติซ้ำ */
+export const threadShut = url => ['busy', 'gone'].includes(WHY.get(url));
 
 // ---------- ค้นหาคนที่เคยคุยเรื่องนี้ ----------
 // คำถามที่คำตอบอยู่ในประสบการณ์ของคน: ดีไหม เทียบกัน เจอปัญหา รีวิว · ถาม Hacker News (คลังค้นเปิดให้ใช้ฟรี) แล้วอ่านทั้งกระทู้
