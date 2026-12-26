@@ -21,7 +21,7 @@ import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
-import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_OUT, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorTool } from './advisor.js';
+import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_OUT, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool } from './advisor.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
@@ -1334,7 +1334,7 @@ export async function runChat(env, J, send, st) {
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
     const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
-    return system + (zipAny ? ZIP_SYS : '') + end + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
+    return system + (zipAny ? ZIP_SYS : '') + end + (adv?.m && useTools ? advisorNote(adv.name, !!pid) : '') + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
   };
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {

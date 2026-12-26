@@ -33,11 +33,12 @@ test('the brief: the request, the latest conversation and only the named files, 
   assert.equal(adviceText('Test Opus', '', 2), ''); assert.equal(adviceText('Test Opus', "I'm sorry, I can't help with that.", 2), '', 'a refusal is no advice'); assert.match(adviceText('Test Opus', 'Do x', 1), /1 more question allowed/); assert.match(adviceText('Test Opus', 'Do x', 0), /No more questions/);
 });
 test('off by default: no tool, no event, nothing asked', async () => {
-  const w = await world((n, b, res) => { say(res, 'ok'); end(res); }), r = await w.ask(); assert.ok(!names(w.seen.main[0]).includes('ask_advisor')); assert.equal(r.info, undefined); assert.equal(w.seen.adv.length, 0);
+  const w = await world((n, b, res) => { say(res, 'ok'); end(res); }), r = await w.ask(); assert.ok(!names(w.seen.main[0]).includes('ask_advisor')); assert.doesNotMatch(sysOf(w.seen.main[0]), /ask_advisor/); assert.equal(r.info, undefined); assert.equal(w.seen.adv.length, 0);
 });
 test('on: the model asks, the advice comes back to it, the step shows name and cost, and it is booked by itself', async () => {
   const w = await world(once), r = await w.ask({ advisor: { max: 3 } }); assert.deepEqual(r.info, { id: w.a.id, name: 'Test Opus', max: 3 });
   assert.ok(names(w.seen.main[0]).includes('ask_advisor')); assert.equal(w.seen.adv.length, 1); const q = w.seen.adv[0]; assert.ok(!q.tools?.length, 'the advisor gets no tools'); assert.match(q.messages[1].content, /cannot double book[\s\S]*Is SELECT then INSERT enough\?/);
+  assert.match(sysOf(w.seen.main[0]), /Advisor: the user turned on ask_advisor, which reaches Test Opus/); assert.equal(sysOf(w.seen.main[1]), sysOf(w.seen.main[0]), 'the instructions do not change between rounds, so the prompt cache survives');
   const back = w.seen.main[1].messages.at(-1); assert.equal(back.role, 'tool'); assert.match(back.content, /Advice from Test Opus:\nUse a unique index[\s\S]*2 more questions allowed/);
   const s = r.steps.find(x => x.k === 'adv'); assert.deepEqual([s.st, s.app, s.q], ['ok', 'Test Opus', 'Is SELECT then INSERT enough?']); assert.ok(s.pct > 0 || s.b > 0, 'the cost is on the step'); assert.match(s.r, /unique index/);
   const rows = w.db.prepare('SELECT model_id, src, units FROM usage ORDER BY id').all(); assert.deepEqual(rows.map(x => [x.model_id, x.src === 'advisor']).sort(), [[w.m.id, false], [w.a.id, true]].sort()); assert.ok(rows.find(x => x.src === 'advisor').units > 0);
@@ -64,7 +65,7 @@ test('a silent advisor is replaced once by a strong model of another provider; t
   assert.match(w.seen.main[1].messages.at(-1).content, /Advice from Other Astra:\nUse a row lock\./); assert.deepEqual(names(w.seen.main[0]), names(w.seen.main[2])); assert.deepEqual(w.db.prepare("SELECT src, units>0 paid FROM usage WHERE model_id IN (?,?) ORDER BY id").all(w.a.id, o.id).map(x => [x.src, x.paid]), [['system', 0], ['advisor', 1], ['advisor', 1]]);
 });
 test('Uncen and strong main models: the advisor stays off and the page is told why', async () => {
-  for (const [mainName, off] of [['Small Uncen', 'uncen'], ['Main Opus', 'strong']]) { const w = await world((n, b, res) => { say(res, 'ok'); end(res); }, { mainName }), r = await w.ask({ advisor: { max: 3, first: true } }); assert.deepEqual(r.info, { off }); assert.ok(!names(w.seen.main[0]).includes('ask_advisor')); assert.equal(w.seen.adv.length, 0); }
+  for (const [mainName, off] of [['Small Uncen', 'uncen'], ['Main Opus', 'strong']]) { const w = await world((n, b, res) => { say(res, 'ok'); end(res); }, { mainName }), r = await w.ask({ advisor: { max: 3, first: true } }); assert.deepEqual(r.info, { off }); assert.ok(!names(w.seen.main[0]).includes('ask_advisor')); assert.doesNotMatch(sysOf(w.seen.main[0]), /ask_advisor/); assert.equal(w.seen.adv.length, 0); }
 });
 test('who pays: Wallet when there is no plan (in baht), nobody without money, and the list shows an estimate', async () => {
   const w = await world(once, { plan: false, balance: 50 }), r = await w.ask({ advisor: { max: 3 } }); assert.equal(r.info.name, 'Test Opus'); const s = r.steps.find(x => x.k === 'adv'); assert.ok(s.b > 0 && s.pct === undefined);
