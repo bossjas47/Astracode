@@ -348,3 +348,8 @@ test('Kyber V1: OpenDex wears the same glass as the site, and a shared class nam
   const part = v1.slice(to, v1.indexOf('/* ── เกาะซ้าย')), rest = (v1.slice(0, to) + v1.slice(v1.indexOf('/* ── เกาะซ้าย'))).replace(/\/\*[\s\S]*?\*\//g, ''); assert.ok(part.includes('.v-pick .v-hero'));
   for (const c of panels) { assert.doesNotMatch(rest, new RegExp(`(^|[,}\\s])html\\.v1(\\[[^\\]]+\\])* (#app )?\\.${c}\\s*[,{]`), c + ' is a panel: another part of the style sheet must not style it'); for (const [f, t] of files) assert.doesNotMatch(t, new RegExp(`class="([^"]* )?${c}[ "]`), `${f}: ${c} is the name of a panel`); }
 });
+
+test('model picker: the big name drops the maker, but never leaves only a number', () => {
+  const line = readFileSync(new URL('../public/v1.js', import.meta.url), 'utf8').match(/^ {2}const short = name => .*$/m)[0], short = new Function(line + '\nreturn short;')();
+  for (const [a, b] of [['Orbit 4.7', 'Orbit 4.7'], ['Orbit 4.7 Fast', '4.7 Fast'], ['Nova Large 5.6', 'Large 5.6'], ['Solo', 'Solo'], ['Auto', 'Auto']]) assert.equal(short(a), b);
+});
