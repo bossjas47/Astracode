@@ -11,7 +11,7 @@ const years = t => (t ? (Date.now() - Date.parse(t)) / 31557600e3 : 0); // ป�
 const line = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // ---------- รุ่น (semver เท่าที่ package.json ใช้) ----------
-const V = v => { const m = /^[v=\s]*(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([\w.-]+))?/.exec(String(v)); return m ? [+m[1], +(m[2] || 0), +(m[3] || 0), m[4] || ''] : null; };
+export const V = v => { const m = /^[v=\s]*(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([\w.-]+))?/.exec(String(v)); return m ? [+m[1], +(m[2] || 0), +(m[3] || 0), m[4] || ''] : null; };
 export function cmp(a, b) {
   a = V(a); b = V(b); if (!a || !b) return 0;
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
@@ -49,15 +49,15 @@ export function askedPkg(s, reg = '') {
   return { reg: n[1].startsWith('@') ? 'npm' : reg || 'npm', name: n[1], want: (n[2] || '').trim() };
 }
 const kept = new Map(), KEEP = 10 * 60e3; // ถามแพ็กเกจเดิมซ้ำในคำตอบเดียวกันบ่อย
-async function once(key, f) { const at = kept.get(key); if (at && Date.now() - at.t < KEEP) return at.v; const v = await f(); if (kept.size > 300) kept.clear(); kept.set(key, { t: Date.now(), v }); return v; }
+export async function once(key, f) { const at = kept.get(key); if (at && Date.now() - at.t < KEEP) return at.v; const v = await f(); if (kept.size > 300) kept.clear(); kept.set(key, { t: Date.now(), v }); return v; }
 export const forget = () => kept.clear();
 
 // ---------- npm ----------
-const npmPath = n => n.replace('/', '%2f'), npmDoc = (n, v = 'latest') => once(`n:${n}@${v}`, () => J(NPM + npmPath(n) + '/' + encodeURIComponent(v)));
+const npmPath = n => n.replace('/', '%2f'); export const npmDoc = (n, v = 'latest') => once(`n:${n}@${v}`, () => J(NPM + npmPath(n) + '/' + encodeURIComponent(v)));
 /** รุ่นทั้งหมดที่ยังมีคนใช้ (รายการเล็กกว่าเอกสารเต็มของแพ็กเกจมาก) */
 const npmVersions = n => once('nv:' + n, async () => Object.keys((await J('https://api.npmjs.org/versions/' + npmPath(n) + '/last-week').catch(() => null))?.downloads || {}).filter(v => /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(v)));
 /** รุ่นที่ช่วงนี้จะติดตั้งจริง · null = ไม่มีรุ่นที่ตรง · undefined = บอกไม่ได้ */
-async function npmPick(name, want, latest) {
+export async function npmPick(name, want, latest) {
   if (!want || satisfies(latest, want)) return latest;
   if (/^[\w-]+$/.test(want) && !/^\d/.test(want)) return (await npmDoc(name, want))?.version ?? null; // แท็ก เช่น next, beta
   if (/^[v=]?\d+\.\d+\.\d+/.test(want)) return (await npmDoc(name, want.replace(/^[v=]+/, '')))?.version ?? null;
@@ -82,8 +82,8 @@ async function npmHoles(list) {
 }
 
 // ---------- PyPI ----------
-const pyDoc = (n, v) => once(`p:${n.toLowerCase()}@${v || ''}`, () => J(`${PYPI}${encodeURIComponent(n)}/${v ? encodeURIComponent(v) + '/' : ''}json`, undefined, 9000).then(d => d && { info: { ...d.info, description: '' }, at: day(d.urls?.[0]?.upload_time_iso_8601), holes: (d.vulnerabilities || []).filter(x => !x.withdrawn).map(x => ({ id: (x.aliases || []).find(a => /^CVE/.test(a)) || x.id, fix: x.fixed_in || [] })), vers: v ? null : Object.entries(d.releases || {}).filter(([, f]) => f?.some(x => !x.yanked)).map(([k]) => k) }));
-const pyCmp = (a, b) => { const p = s => String(s).split(/[.+-]/).map(x => parseInt(x, 10) || 0), x = p(a), y = p(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+export const pyDoc = (n, v) => once(`p:${n.toLowerCase()}@${v || ''}`, () => J(`${PYPI}${encodeURIComponent(n)}/${v ? encodeURIComponent(v) + '/' : ''}json`, undefined, 9000).then(d => d && { info: { ...d.info, description: '' }, at: day(d.urls?.[0]?.upload_time_iso_8601), holes: (d.vulnerabilities || []).filter(x => !x.withdrawn).map(x => ({ id: (x.aliases || []).find(a => /^CVE/.test(a)) || x.id, fix: x.fixed_in || [] })), vers: v ? null : Object.entries(d.releases || {}).filter(([, f]) => f?.some(x => !x.yanked)).map(([k]) => k) }));
+export const pyCmp = (a, b) => { const p = s => String(s).split(/[.+-]/).map(x => parseInt(x, 10) || 0), x = p(a), y = p(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 export function pySatisfies(v, want) {
   return String(want || '').split(',').map(s => s.trim()).filter(Boolean).every(s => {
     const m = /^(===?|>=|<=|~=|!=|<|>|)\s*([\w.*+-]+)$/.exec(s); if (!m) return true; const [, op, w] = m, base = w.replace(/\.\*$/, ''), under = (`${v}.`).startsWith(base + '.');

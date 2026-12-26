@@ -2,6 +2,9 @@
 // เพิ่มเครื่องมือ = เพิ่มนิยามใน DEFS และตัวทำงานใน RUN ที่เดียว · ผลลัพธ์รูปเดียวกันทุกตัว:
 //   { ok, result (ข้อความที่ AI อ่าน), label (บรรทัดสั้นในประวัติ), pics: [{ view, b64 }], q (ชื่อขั้น), n (จำนวนที่เจอ), sources: [{ title, url }] }
 // ctx = { env, who: ตัวนับลิมิต เช่น 'u12' หรือ 'k34', uid, paid, sees: โมเดลอ่านรูปได้, files: Map path → ข้อความ (โปรเจกต์หรือไฟล์ที่ AI ทำ) หรือ null, pictures: [dataURL] รูปที่ผู้ใช้แนบ เก่าไปใหม่ }
+import { findFix } from './findfix.js';
+import { versionDocs } from './pkgdocs.js';
+
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d });
 const def = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 
@@ -16,7 +19,7 @@ export const DEV_NAMES = Object.keys(DEFS);
 /** นิยามเครื่องมือที่ใช้ได้ตอนนี้ · want = ชื่อที่ต้องการ (ไม่ใส่ = ทั้งหมด) · ที่ต้องใช้เบราว์เซอร์จะหายไปเมื่อไม่มี */
 export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && (env.BROWSER || !['use_page', 'match_picture'].includes(n))).map(n => DEFS[n]);
 
-const RUN = {};
+const RUN = { find_fix: findFix, version_docs: versionDocs };
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 export async function runDevTool(name, args, ctx) {
   if (!RUN[name]) return { ok: false, result: 'Error: this tool is not available here.', label: name };
