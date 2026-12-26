@@ -60,7 +60,7 @@ async function fcmAuth(sa) {
 const QUIET = { chat_done: ['Tap to read it', 'แตะเพื่ออ่าน'], job_done: ['Tap to see the result', 'แตะเพื่อดูผล'], needs_you: ['Tap to see what it wants to do', 'แตะเพื่อดูว่าจะทำอะไร'], admin: ['Open the admin area on the web', 'เปิดหลังบ้านในเว็บ'] };
 export function fcmMessage({ token, app, lang }, msg) {
   const th = lang === 'th', url = String(msg.url || '/'), quiet = app === 2 && QUIET[/^\/admin\b/.test(url) ? 'admin' : msg.kind];
-  const [title, body] = msg[th ? 'th' : 'en'] || [msg.title, quiet ? quiet[+th] : msg.body], T = String(title || 'Kyber').slice(0, 80), B = String(body || '').slice(0, 300);
+  const [title, body] = (app === 2 && msg[th ? 'th' : 'en']) || [msg.title, quiet ? quiet[+th] : msg.body], T = String(title || 'Kyber').slice(0, 80), B = String(body || '').slice(0, 300);
   const extra = { ...(msg.kind ? { kind: msg.kind } : {}), ...(msg.chat_id ? { chat_id: String(msg.chat_id) } : {}) };
   if (app !== 2) return { token, notification: { title: T, body: B }, data: { url, ...extra }, android: { priority: 'HIGH' } };
   return { token, data: { title: T, message: B, body: JSON.stringify({ url, ...extra }), channelId: msg.kind || 'general', ...(msg.kind === 'needs_you' ? { categoryId: 'needs_you' } : {}), ...(msg.chat_id ? { tag: 'chat:' + msg.chat_id } : {}) }, android: { priority: 'HIGH', ttl: '86400s' } };

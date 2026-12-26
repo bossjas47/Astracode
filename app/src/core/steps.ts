@@ -18,6 +18,8 @@ export type Step = {
   bad?: number; err?: number;
   /** วัดรูป: ข้อความกี่บรรทัด · ลองใช้หน้าเว็บ: มีกี่ขั้น ติดที่ขั้นไหน หรือหยุดก่อนขั้นไหนเพราะจ่ายเงินหรือลบจริง */
   of?: number; halt?: number; held?: number;
+  /** เช็กแหล่งอ้างอิง: แก้ให้ตรงกับแหล่งแล้วกี่จุด · วัดความเร็ว: of กับ was = วินาทีของครั้งนี้กับครั้งก่อน */
+  fx?: number; was?: number;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
@@ -64,6 +66,15 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   helper: { icon: 'users', doing: ['กำลังเรียกผู้ช่วย', 'Starting a helper'], done: ['แบ่งงานให้ผู้ช่วย', 'Gave a part to a helper'], many: ['ผู้ช่วย # คน', '# helpers'] },
   match: { icon: 'image', doing: ['กำลังเทียบกับรูปต้นแบบ', 'Comparing with your picture'], done: ['เทียบกับรูปต้นแบบ', 'Compared with your picture'], many: ['เทียบกับรูป # รอบ', 'compared # times'] },
   sec: { icon: 'shield', doing: ['กำลังตรวจความปลอดภัยของโค้ด', 'Checking the code for security'], done: ['ตรวจความปลอดภัยของโค้ด', 'Checked the code for security'], many: ['ตรวจความปลอดภัย # รอบ', 'checked security # times'] },
+  map: { icon: 'folder', doing: ['กำลังดูแผนที่โค้ด', 'Looking at the code map'], done: ['ดูแผนที่โค้ด', 'Looked at the code map'], many: ['ดูแผนที่โค้ด # ครั้ง', 'used the code map # times'] },
+  all: { icon: 'pen', doing: ['กำลังเปลี่ยนทั้งโปรเจกต์', 'Changing the whole project'], done: ['เปลี่ยนทั้งโปรเจกต์', 'Changed the whole project'], many: ['เปลี่ยนทั้งโปรเจกต์ # ครั้ง', '# project-wide changes'] },
+  tests: { icon: 'check', doing: ['กำลังเลือกเทสต์ที่เกี่ยว', 'Choosing the tests of this change'], done: ['เลือกเทสต์ที่เกี่ยว', 'Chose the tests of this change'], many: ['รันเทสต์ที่เกี่ยว # รอบ', 'ran the related tests # times'] },
+  api: { icon: 'server', doing: ['กำลังลองยิง API', 'Calling the API'], done: ['ลองยิง API', 'Called the API'], many: ['ลองยิง API # รอบ', 'tried the API # times'] },
+  sql: { icon: 'server', doing: ['กำลังลอง SQL บนฐานข้อมูลจำลอง', 'Trying the SQL on a test database'], done: ['ลอง SQL บนฐานข้อมูลจำลอง', 'Tried the SQL on a test database'], many: ['ลอง SQL # รอบ', 'tried SQL # times'] },
+  pics: { icon: 'image', doing: ['กำลังถ่ายทุกหน้าเทียบก่อนและหลังแก้', 'Comparing every page before and after'], done: ['เทียบทุกหน้าก่อนและหลังแก้', 'Compared every page before and after'], many: ['เทียบทุกหน้า # รอบ', 'compared every page # times'] },
+  speed: { icon: 'clock', doing: ['กำลังวัดความเร็วเว็บ', 'Measuring the page speed'], done: ['วัดความเร็วเว็บ', 'Measured the page speed'], many: ['วัดความเร็ว # รอบ', 'measured speed # times'] },
+  errs: { icon: 'monitor', doing: ['กำลังดูบั๊กจากคนใช้จริง', 'Reading errors from real visitors'], done: ['ดูบั๊กจากคนใช้จริง', 'Read errors from real visitors'] },
+  cite: { icon: 'check', doing: ['กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'Opening the cited links to check them'], done: ['เช็กแหล่งอ้างอิง', 'Checked the sources'], many: ['เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };
 /** ชื่อช่องของคำสั่งที่ AI ส่ง */
@@ -154,6 +165,15 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'adv' && !run) o.push(s.full ? (th ? 'ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง' : 'All questions used, so the model decided alone') : s.st === 'bad' ? (th ? 'ไม่ได้คำแนะนำ โมเดลทำต่อเอง' : 'No advice this time, the model went on alone') : '', money(s, lang));
   else if (s.k === 'see' && s.st === 'ok') o.push(n ? (th ? `หน้านี้มีข้อผิดพลาด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} on the page`) : '');
   else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? (th ? `เช็กไม่ได้ ${s.err} ตัว` : `${s.err} could not be checked`) : s.bad ? (th ? `ต้องแก้ ${s.bad} ตัว` : `${s.bad} to fix`) : th ? 'ใช้ได้ทุกตัว' : 'All good');
+  else if (s.k === 'map' && s.st === 'ok' && s.n != null) o.push(th ? `ใช้อยู่ ${n} จุด` : `used in ${n} ${n === 1 ? 'place' : 'places'}`);
+  else if (s.k === 'all' && s.st === 'ok') o.push(th ? `แก้ ${n} ไฟล์` : `${n} ${n === 1 ? 'file' : 'files'} changed`);
+  else if (s.k === 'tests' && s.st === 'ok') o.push(th ? `${n} ไฟล์` : `${n} ${n === 1 ? 'file' : 'files'}`);
+  else if (s.k === 'api' && s.st === 'ok') o.push(n ? (th ? `ยิง ${s.of} คำขอ เจอ ${n} จุดที่ต้องแก้` : `${s.of} requests, ${n} to fix`) : th ? `ตอบถูกครบ ${s.of} คำขอ` : `All ${s.of} answers are right`);
+  else if (s.k === 'sql' && s.st === 'ok') o.push(n ? (th ? `ลอง ${s.of} คำสั่ง เจอ ${n} จุดที่ต้องดู` : `${s.of} statements, ${n} to look at`) : th ? `ผ่านครบ ${s.of} คำสั่ง` : `All ${s.of} statements are fine`);
+  else if (s.k === 'pics' && s.st === 'ok') o.push(!s.of ? (th ? 'เก็บหน้าก่อนแก้ไว้แล้ว' : 'Kept the pages from before') : n ? (th ? `ดู ${s.of} หน้า เปลี่ยนโดยไม่ได้สั่ง ${n} หน้า` : `${s.of} pages, ${n} changed without being asked`) : th ? `ดู ${s.of} หน้า ไม่มีหน้าไหนเปลี่ยนโดยไม่ตั้งใจ` : `${s.of} pages, none changed by accident`);
+  else if (s.k === 'speed' && s.st === 'ok') o.push(s.was ? (th ? `เนื้อหาหลักขึ้นใน ${s.of} วินาที เดิม ${s.was}` : `Main content in ${s.of} s, was ${s.was}`) : th ? `เนื้อหาหลักขึ้นใน ${s.of} วินาที` : `Main content in ${s.of} s`, n ? (th ? `มีจุดที่ทำให้ช้า ${n} จุด` : `${n} ${n === 1 ? 'thing slows' : 'things slow'} it down`) : '');
+  else if (s.k === 'errs' && s.st === 'ok') o.push(n ? (th ? `เจอ ${n} ปัญหา` : `${n} ${n === 1 ? 'problem' : 'problems'}`) : th ? 'ยังไม่มีปัญหา' : 'No problems');
+  else if (s.k === 'cite' && !run) o.push(s.st === 'bad' ? (th ? 'เปิดแหล่งอ้างอิงไม่ได้' : 'The sources could not be opened') : s.fx ? (th ? `แก้ให้ตรงกับแหล่งแล้ว ${s.fx} จุด` : `${s.fx} corrected to match the source`) : '', n ? (th ? `ยังไม่พบในแหล่ง ${n} จุด` : `${n} not found in the source`) : s.st === 'ok' && !s.fx ? (th ? `ตัวเลข ${s.of} ตัวตรงกับแหล่งที่อ้าง` : `${s.of} numbers match the sources`) : '');
   else if (s.k === 'match' && s.st === 'ok') o.push(th ? `เหมือน ${s.n} จาก 100` : `${s.n} of 100 alike`);
   else if (s.k === 'rule' && s.st === 'ok') o.push(th ? `กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด` : `${s.n} shapes, ${s.of} lines of text`);
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? (th ? `ติดที่ขั้น ${s.halt} จาก ${s.of}` : `Stuck at step ${s.halt} of ${s.of}`) : s.held ? (th ? `หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง` : `Stopped before step ${s.held}: it pays or deletes for real`) : th ? `ผ่านครบ ${s.of} ขั้น` : `All ${s.of} steps worked`);

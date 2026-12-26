@@ -389,6 +389,8 @@ test('the lock screen of the new app shows no answers, prompts or customer data 
   const { fcmMessage } = await import('../src/push.js'), body = 'ข้อความลับ a@b.co', of = (m, r = { token: NEW, app: 2, lang: 'th' }) => JSON.stringify(fcmMessage(r, { title: 'T', body, url: '/chat', ...m }));
   for (const m of [{ kind: 'job_done' }, { kind: 'needs_you' }, { kind: 'chat_done' }, { url: '/admin?tab=payments' }]) { assert.ok(!of(m).includes('ลับ'), JSON.stringify(m)); assert.ok(of(m, { token: OLD, app: null }).includes('ลับ'), 'the old app is unchanged'); }
   assert.ok(of({ kind: 'limit' }).includes('ลับ')); assert.ok(of({}).includes('ลับ'), 'plan and news messages are written for this');
+  const two = { kind: 'job_done', title: 'งานเบื้องหลังเสร็จแล้ว', en: ['Background work is done', 'Tap'], th: ['งานเสร็จ', 'แตะ'] }, old = JSON.parse(of(two, { token: OLD, app: null, lang: null })).notification;
+  assert.deepEqual([old.title, old.body], [two.title, body], 'the old app has no language of its own: it gets the text it always got'); assert.match(of(two), /งานเสร็จ/); assert.match(of(two, { token: NEW, app: 2, lang: 'en' }), /Background work is done/);
 });
 
 test('chat_done: sent once when nobody read the end, never for a stopped answer, never with chat text', async () => {
