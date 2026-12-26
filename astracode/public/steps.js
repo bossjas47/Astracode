@@ -39,6 +39,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   sec: ['shield', 'กำลังตรวจความปลอดภัยของโค้ด', 'ตรวจความปลอดภัยของโค้ด', 'Checking the code for security', 'Checked the code for security', 'ตรวจความปลอดภัย # รอบ', 'checked security # times'],
   map: ['folder', 'กำลังดูแผนที่โค้ด', 'ดูแผนที่โค้ด', 'Looking at the code map', 'Looked at the code map', 'ดูแผนที่โค้ด # ครั้ง', 'used the code map # times'],
   all: ['pen', 'กำลังเปลี่ยนทั้งโปรเจกต์', 'เปลี่ยนทั้งโปรเจกต์', 'Changing the whole project', 'Changed the whole project', 'เปลี่ยนทั้งโปรเจกต์ # ครั้ง', '# project-wide changes'],
+  tests: ['check', 'กำลังเลือกเทสต์ที่เกี่ยว', 'เลือกเทสต์ที่เกี่ยว', 'Choosing the tests of this change', 'Chose the tests of this change', 'รันเทสต์ที่เกี่ยว # รอบ', 'ran the related tests # times'],
   api: ['server', 'กำลังลองยิง API', 'ลองยิง API', 'Calling the API', 'Called the API', 'ลองยิง API # รอบ', 'tried the API # times'],
   sql: ['server', 'กำลังลอง SQL บนฐานข้อมูลจำลอง', 'ลอง SQL บนฐานข้อมูลจำลอง', 'Trying the SQL on a test database', 'Tried the SQL on a test database', 'ลอง SQL # รอบ', 'tried SQL # times'],
   pics: ['image', 'กำลังถ่ายทุกหน้าเทียบก่อนและหลังแก้', 'เทียบทุกหน้าก่อนและหลังแก้', 'Comparing every page before and after', 'Compared every page before and after', 'เทียบทุกหน้า # รอบ', 'compared every page # times'],
@@ -79,6 +80,13 @@ function wkInfo(m, s) {
   else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? L4(`เช็กไม่ได้ ${s.err} ตัว`, `${s.err} could not be checked`) : s.bad ? L4(`ต้องแก้ ${s.bad} ตัว`, `${s.bad} to fix`) : L4('ใช้ได้ทุกตัว', 'All good'));
   else if (s.k === 'map' && s.st === 'ok' && s.n != null) o.push(L4(`ใช้อยู่ ${s.n} จุด`, `used in ${s.n} ${s.n === 1 ? 'place' : 'places'}`));
   else if (s.k === 'all' && s.st === 'ok') o.push(L4(`แก้ ${s.n} ไฟล์`, `${s.n} ${s.n === 1 ? 'file' : 'files'} changed`));
+  else if (s.k === 'tests' && s.st === 'ok') o.push(L4(`${s.n} ไฟล์`, `${s.n} ${s.n === 1 ? 'file' : 'files'}`));
+  else if (s.k === 'api' && s.st === 'ok') o.push(s.n ? L4(`ยิง ${s.of} คำขอ เจอ ${s.n} จุดที่ต้องแก้`, `${s.of} requests, ${s.n} to fix`) : L4(`ตอบถูกครบ ${s.of} คำขอ`, `All ${s.of} answers are right`));
+  else if (s.k === 'sql' && s.st === 'ok') o.push(s.n ? L4(`ลอง ${s.of} คำสั่ง เจอ ${s.n} จุดที่ต้องดู`, `${s.of} statements, ${s.n} to look at`) : L4(`ผ่านครบ ${s.of} คำสั่ง`, `All ${s.of} statements are fine`));
+  else if (s.k === 'pics' && s.st === 'ok') o.push(!s.of ? L4('เก็บหน้าก่อนแก้ไว้แล้ว', 'Kept the pages from before') : s.n ? L4(`ดู ${s.of} หน้า เปลี่ยนโดยไม่ได้สั่ง ${s.n} หน้า`, `${s.of} pages, ${s.n} changed without being asked`) : L4(`ดู ${s.of} หน้า ไม่มีหน้าไหนเปลี่ยนโดยไม่ตั้งใจ`, `${s.of} pages, none changed by accident`));
+  else if (s.k === 'speed' && s.st === 'ok') o.push(s.was ? L4(`เนื้อหาหลักขึ้นใน ${s.of} วินาที เดิม ${s.was}`, `Main content in ${s.of} s, was ${s.was}`) : L4(`เนื้อหาหลักขึ้นใน ${s.of} วินาที`, `Main content in ${s.of} s`), s.n ? L4(`มีจุดที่ทำให้ช้า ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'thing slows' : 'things slow'} it down`) : '');
+  else if (s.k === 'errs' && s.st === 'ok') o.push(s.n ? L4(`เจอ ${s.n} ปัญหา`, `${s.n} ${s.n === 1 ? 'problem' : 'problems'}`) : L4('ยังไม่มีปัญหา', 'No problems'));
+  else if (s.k === 'cite' && s.st !== 'run') o.push(s.st === 'bad' ? L4('เปิดแหล่งอ้างอิงไม่ได้', 'The sources could not be opened') : s.fx ? L4(`แก้ให้ตรงกับแหล่งแล้ว ${s.fx} จุด`, `${s.fx} corrected to match the source`) : '', s.n ? L4(`ยังไม่พบในแหล่ง ${s.n} จุด`, `${s.n} not found in the source`) : s.st === 'ok' && !s.fx ? L4(`ตัวเลข ${s.of} ตัวตรงกับแหล่งที่อ้าง`, `${s.of} numbers match the sources`) : '');
   else if (s.k === 'rule' && s.st === 'ok') o.push(L4(`กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด`, `${s.n} shapes, ${s.of} lines of text`));
   else if (s.k === 'match' && s.st === 'ok') o.push(L4(`เหมือน ${s.n} จาก 100`, `${s.n} of 100 alike`));
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? L4(`ติดที่ขั้น ${s.halt} จาก ${s.of}`, `Stuck at step ${s.halt} of ${s.of}`) : s.held ? L4(`หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง`, `Stopped before step ${s.held}: it pays or deletes for real`) : L4(`ผ่านครบ ${s.of} ขั้น`, `All ${s.of} steps worked`));

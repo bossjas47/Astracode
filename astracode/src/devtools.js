@@ -1,11 +1,19 @@
 // เครื่องมือสำหรับคนเขียนโค้ดและทำเว็บ: รายการเดียวที่แชต หน้า Code, MCP (/v1/mcp) และ OpenDex ใช้ร่วมกัน
 // เพิ่มเครื่องมือ = เพิ่มนิยามใน DEFS และตัวทำงานใน RUN ที่เดียว · ผลลัพธ์รูปเดียวกันทุกตัว:
 //   { ok, result (ข้อความที่ AI อ่าน), label (บรรทัดสั้นในประวัติ), pics: [{ view, b64 }], q (ชื่อขั้น), n (จำนวนที่เจอ), sources: [{ title, url }], step: { ช่องเพิ่มของบรรทัดขั้นตอน } }
-// ctx = { env, who: ตัวนับลิมิต เช่น 'u12' หรือ 'k34', uid, paid, sees: โมเดลอ่านรูปได้, files: Map path → ข้อความ (โปรเจกต์หรือไฟล์ที่ AI ทำ) หรือ null, pictures: [dataURL] รูปที่ผู้ใช้แนบ เก่าไปใหม่ }
+// ctx = { env, who: ตัวนับลิมิต เช่น 'u12' หรือ 'k34', uid, paid, sees: โมเดลอ่านรูปได้, files: Map path → ข้อความ (โปรเจกต์หรือไฟล์ที่ AI ทำ) หรือ null, pictures: [dataURL] รูปที่ผู้ใช้แนบ เก่าไปใหม่,
+//         before: ไฟล์ก่อนแก้ (compare_pages), store: { get, put } เก็บฉบับก่อนแก้ข้ามการเรียก, pid: โปรเจกต์ที่เปิดอยู่ }
+import { checkSources } from './citecheck.js';
+import { codeMap } from './codekit.js';
+import { MAP_TOOL } from './codetools.js';
 import { findFix } from './findfix.js';
 import { matchPicture } from './matchpic.js';
+import { comparePages, pageSpeed } from './pagecheck.js';
 import { versionDocs } from './pkgdocs.js';
 import { checkSecurity } from './seccheck.js';
+import { siteErrorsTool } from './siteerrs.js';
+import { tryApi } from './tryapi.js';
+import { trySql } from './trysql.js';
 import { usePage } from './usepage.js';
 
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d });
@@ -17,14 +25,25 @@ const DEFS = {
   use_page: def('use_page', 'Use a page like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Works on the page you made here and on sites of the user. Never pays or deletes.', { url: S('Page to open. Leave out to use the page made here'), steps: { type: 'array', description: 'In order, up to 15', items: { type: 'object', properties: { do: { type: 'string', enum: ['click', 'fill', 'choose', 'press', 'expect', 'wait', 'open'] }, on: S('Visible text, label, placeholder or CSS selector'), text: S('Text to type, option to choose, key to press, text to expect, or address to open') }, required: ['do'] } }, device: { type: 'string', enum: ['pc', 'phone'] } }, ['steps']),
   match_picture: def('match_picture', 'Compare the page you made with the picture the user wants it to look like: score, marked differences, and which element is off by how much. Call it after building from a picture, fix what it lists, and call it again until it is close. With measure: true it only measures the picture (exact positions, sizes, colours, every line of text enlarged): do that once before you build.', { measure: { type: 'boolean', description: 'true = measure the picture, compare nothing' }, url: S('Page to compare. Leave out to use the page made here'), picture: N('Which attached picture, 1 = the first (default: the latest)'), picture_url: S('Address of the picture, when it is not attached'), part: S('CSS selector, when the picture shows only this part of the page'), width: N('Screen width the picture was made at, only when the result says the size is wrong') }),
   check_security: def('check_security', 'Check code for leaked keys, injection, unlocked pages and unsafe settings, with file and line. Use it before publishing and after writing login, payment, upload or database code.', { path: S('Only this file or folder. Leave out for everything') }),
+  code_map: MAP_TOOL,
+  try_sql: def('try_sql', 'Try SQL on a throwaway database filled with sample rows before it touches the real one: what comes back, which statements are slow and need an index, which would change or delete everything. SQLite, and most PostgreSQL and MySQL.', { sql: S('Statements to try, in order'), schema: S('CREATE TABLE statements. Leave out to use the .sql files here'), rows: N('Sample rows for each table (default 200)'), params: { type: 'array', items: {}, description: 'Values for ? or $1' } }),
+  try_api: def('try_api', 'Start the API you wrote in a closed test box and call it: checks every answer, also tries empty and wrong input, and keeps the requests as a test file. JavaScript and TypeScript servers (Express, Hono, Next.js routes, Workers, plain Node).', { requests: { type: 'array', description: 'In order, up to 25. {{name}} uses a value kept from an earlier answer', items: { type: 'object', properties: { method: S('GET when left out'), path: S('e.g. /api/todos?done=1'), headers: { type: 'object' }, body: { description: 'JSON or text' }, expect: { type: 'object', description: '{"status":201,"json":{"title":"milk"}}' }, keep: { type: 'object', description: '{"id":"data.id"}' } }, required: ['path'] } }, file: S('File that starts the server, when it is not plain'), env: { type: 'object', description: 'Environment values the server needs (made up ones)' }, rows: N('Sample rows for each table when the server uses a database'), save: S('File for the test, e.g. "test/api.test.js"') }, ['requests']),
+  compare_pages: def('compare_pages', 'Take pictures of every page before and after your change and list the pages that look different although nobody asked, with what moved, new errors and pages that now scroll sideways. Use it after changing shared CSS, a layout or a component.', { meant: { type: 'array', items: { type: 'string' }, description: 'Pages that were supposed to change' }, page: S('Start page, when it is not index.html'), device: { type: 'string', enum: ['pc', 'phone'] } }),
+  page_speed: def('page_speed', 'Measure how fast a page loads on a phone, say what makes it slow with the biggest gain first, and compare with the last measurement after a fix.', { url: S('Page to measure. Leave out to use the page made here') }),
+  site_errors: def('site_errors', 'Errors that real visitors ran into on the sites this user published on Kyber: message, file and line, how often, which device.', { site: S('Only this site (the name after /s/)') }),
+  check_sources: def('check_sources', 'Open every link you cite and check that the numbers in each sentence are really on that page. Use it before sending an answer or report with figures.', { text: S('The text with its links, as you would send it') }, ['text']),
 };
+const NEEDS = { use_page: 'BROWSER', match_picture: 'BROWSER', compare_pages: 'BROWSER', page_speed: 'BROWSER', try_sql: 'SCRATCH', try_api: 'LOADER' };
+const mapTool = async (a, { files }) => { const no = r => ({ ok: false, result: r, label: 'code map' }); if (!files?.size) return no('Error: there are no project files here yet.'); const r = codeMap(files, { find: a.find, path: a.path }); return { ok: r.ok, result: r.ok ? r.text.slice(0, 24000) + (r.text.length > 24000 ? '\n…(cut: narrow it with path)' : '') : 'Error: ' + r.text, n: r.n, label: 'code map', q: String(a.find || a.path || '').slice(0, 80) }; };
 /** use_page ฉบับเปิดได้เฉพาะหน้าที่เพิ่งทำ (OpenDex ให้มาเอง ไม่ต้องติ๊ก use_page ใน Studio): ไม่มีช่อง url จึงไปเว็บอื่นไม่ได้ */
 export const TRY_PAGE = (({ url: _, ...rest }) => def('try_page', 'Try the page you wrote in this reply like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Nothing is sent to the outside. Use it once the page has buttons, forms or menus that must work.', rest, ['steps']))(DEFS.use_page.function.parameters.properties);
 export const DEV_NAMES = Object.keys(DEFS);
+/** ระบบมีของที่เครื่องมือนี้ต้องใช้ไหม (เบราว์เซอร์ ฐานข้อมูลจำลอง กล่องปิด) */
+export const canRun = (env, n) => !NEEDS[n] || !!env[NEEDS[n]];
 /** นิยามเครื่องมือที่ใช้ได้ตอนนี้ · want = ชื่อที่ต้องการ (ไม่ใส่ = ทั้งหมด) · ที่ต้องใช้เบราว์เซอร์จะหายไปเมื่อไม่มี */
-export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && (env.BROWSER || !['use_page', 'match_picture'].includes(n))).map(n => DEFS[n]);
+export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && canRun(env, n)).map(n => DEFS[n]);
 
-const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity };
+const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources };
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 export async function runDevTool(name, args, ctx) {
   if (!RUN[name]) return { ok: false, result: 'Error: this tool is not available here.', label: name };

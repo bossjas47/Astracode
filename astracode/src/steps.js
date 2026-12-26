@@ -11,8 +11,8 @@ export const topicOf = s => { const t = String(s || ''), h = [...t.matchAll(/\*\
 
 const T = {
   web_search: ['search', 'query'], web_fetch: ['open', 'url'], read_file: ['read', 'path'], list_dir: ['list', 'path'], glob: ['find', 'pattern'], grep: ['find', 'pattern'], grep_files: ['find', 'pattern'],
-  edit_file: ['edit', 'path'], write_file: ['write', 'path'], delete_file: ['del', 'path'], code_map: ['map', 'find'], change_all: ['all'], artifact: ['page', 'title'], create_file: ['file', 'filename'], run_python: ['python'], generate_image: ['image', 'prompt'],
-  generate_video: ['video', 'prompt'], adult_media: ['image'], save_memory: ['mem', 'text'], search_chats: ['chats', 'query'], list_account_files: ['list'], read_account_file: ['read'], edit_account_file: ['edit', 'note'], make_tool: ['tool'], background: ['bg', 'title'], ask_advisor: ['adv', 'question'], see_page: ['see', 'url'], check_package: ['pkg'], find_fix: ['fix', 'error'], version_docs: ['docs', 'package'], use_page: ['use', 'url'], try_page: ['use'], run_steps: ['many', 'title'], start_helper: ['helper', 'task'], match_picture: ['match', 'url'], check_security: ['sec', 'path'], connectors: ['app'],
+  edit_file: ['edit', 'path'], write_file: ['write', 'path'], delete_file: ['del', 'path'], code_map: ['map', 'find'], run_tests: ['tests'], change_all: ['all'], artifact: ['page', 'title'], create_file: ['file', 'filename'], run_python: ['python'], generate_image: ['image', 'prompt'],
+  generate_video: ['video', 'prompt'], adult_media: ['image'], save_memory: ['mem', 'text'], search_chats: ['chats', 'query'], list_account_files: ['list'], read_account_file: ['read'], edit_account_file: ['edit', 'note'], make_tool: ['tool'], background: ['bg', 'title'], ask_advisor: ['adv', 'question'], see_page: ['see', 'url'], check_package: ['pkg'], find_fix: ['fix', 'error'], version_docs: ['docs', 'package'], use_page: ['use', 'url'], try_page: ['use'], run_steps: ['many', 'title'], start_helper: ['helper', 'task'], match_picture: ['match', 'url'], check_security: ['sec', 'path'], try_sql: ['sql'], try_api: ['api'], compare_pages: ['pics'], page_speed: ['speed', 'url'], site_errors: ['errs', 'site'], check_sources: ['cite'], connectors: ['app'],
 };
 const cut = (v, n) => { const s = typeof v === 'string' ? v : JSON.stringify(v, null, 1) ?? ''; return s.length > n ? s.slice(0, n) + '…' : s; };
 /** คำสั่งที่ AI ส่งให้เครื่องมือ ย่อให้พออ่าน (ไฟล์ยาวเก็บเฉพาะช่วงต้น) */
@@ -23,7 +23,7 @@ const RES = 4000, LOG = 160000; // ผลต่อขั้น · รวมต�
 export function toolStep(name, args = {}) {
   if (name === 'todo_write') return null;
   const [k, a] = T[name] || ['app']; let q = a ? args[a] : k === 'app' && name !== 'connectors' ? name : '';
-  if (/^(?:open|see|use|match)$/.test(k)) q = String(q || '').replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
+  if (/^(?:open|see|use|match|speed)$/.test(k)) q = String(q || '').replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
   if (k === 'list' && a) q ||= '/'; if (k === 'map') q ||= args.path || ''; if (k === 'all') q = `${args.from || ''} → ${args.to || ''}`; if (k === 'pkg' && Array.isArray(args.packages)) q = args.packages.filter(x => typeof x === 'string').join(', ');
   return { k, q: clip(q) };
 }

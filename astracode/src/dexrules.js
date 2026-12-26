@@ -7,7 +7,7 @@ import { connectorFetch } from './dexconn.js';
 import { ensureApprovals, askApproval, connCall, connToken, connTools } from './connectors.js';
 import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 import { OWN_URL } from './mytools.js';
-import { READS, toolOff } from './dextools.js';
+import { FOLLOW, READS, toolOff } from './dextools.js';
 import { LOG_MORE, squeezeOut } from './logs.js';
 
 const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
@@ -86,7 +86,7 @@ export function decide(ctx, meta, args) {
       JSON.stringify(args).length > 20000) return result('deny', 'Unavailable tool or invalid arguments');
   const operation = meta.operation || meta.name;
   const matches = r => (!r.server || r.server === meta.server) && (!r.channel || r.channel === args.channel) &&
-    ([operation, '*', ...(operation === 'web_search' ? ['search'] : operation === 'try_page' ? ['use_page'] : [])].includes(r.operation || r.tool) ||
+    ([operation, '*', ...(operation === 'web_search' ? ['search'] : operation === 'try_page' ? ['use_page', 'see_page'] : FOLLOW[operation] ? [FOLLOW[operation]] : [])].includes(r.operation || r.tool) ||
       (r.operation === 'publish' && meta.public !== false && r.effect === 'deny'));
   const rules = [ctx.rules, ctx.workspaceRules].flatMap(rs => (rs || []).filter(matches).sort((a,b) => String(a.id).localeCompare(String(b.id))));
   const deny = rules.find(r => r.effect === 'deny');
@@ -97,7 +97,7 @@ export function decide(ctx, meta, args) {
   const allow = rules.find(r => r.effect === 'allow' && r.server === meta.server && r.tool === operation && r.channel === args.channel && r.binding && r.binding === meta.binding);
   if (allow && meta.verified && meta.public === false && operation === 'post_message' && typeof args.text === 'string' &&
       Object.keys(args).every(k => ['text','channel'].includes(k))) return result('allow', 'Verified private channel', allow);
-  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','try_page','ask_advisor','save_memory','run_steps','start_helper'].includes(operation)) return result('allow', 'Built-in action');
+  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','try_page','try_api','try_sql','ask_advisor','save_memory','run_steps','start_helper'].includes(operation)) return result('allow', 'Built-in action');
   return meta.read === true ? result('allow', 'Verified read') : result('ask', 'Unverified effect');
 }
 

@@ -13,7 +13,7 @@ import { assembledSection } from './dexslot.js';
 import { isWriter, talkSheet } from './dexwrite.js';
 import { clean, ensure, release, DEX_MAX, PROMPT, priorSection, subsSection, ROLES, askModel, teamOf, spentToday, projectOk } from './dex.js';
 import { asset, bounded, digest, fail, files, readDexPage } from './dexassets.js';
-import { fitTools, KIT, kitNote, MEM_KIT, READ_KIT, runFit, STOCK, TOOL_NAMES, TOOLSET, toolsOf } from './dextools.js';
+import { fitTools, FOLLOW, KIT, kitNote, MEM_KIT, READ_KIT, runFit, STOCK, TOOL_NAMES, TOOLSET, toolsOf } from './dextools.js';
 
 export function ensureCreative(env) { return ensure(env).then(() => schemaOnce(env, 'dexcreative', migrate.toString(), () => migrate(env))); }
 async function migrate(env) {
@@ -328,7 +328,7 @@ export async function compileDex(env, uid, cfg, context) {
   const allowed = (name, server) => !denies.some(r => !r.channel && (!r.server || r.server === server) && [name, '*', name === 'web_search' ? 'search' : name].includes(r.tool || r.operation));
   // เครื่องมือชุดใหม่: เสนอเฉพาะที่เข้ากับงาน และกฎไม่ได้สั่งให้ถามก่อน (เครื่องมือในตัวรอคำอนุญาตกลางงานไม่ได้ ถามก่อน = ไม่ทำ)
   const asks = new Set([...w.rules, ...c.rules].filter(r => r.effect === 'ask' && !r.server && !r.channel).map(r => r.tool || r.operation)), free = t => allowed(t) && !asks.has(t) && !asks.has('*');
-  const auto = [...(c.memoryEnabled ? MEM_KIT : []), ...(c.tools.includes('see_page') && free('see_page') && free('use_page') ? ['try_page'] : []), 'run_steps', ...(c.tools.some(t => ['search', 'web_search', 'web_fetch'].includes(t)) ? ['start_helper'] : [])];
+  const auto = [...(c.memoryEnabled ? MEM_KIT : []), ...(c.tools.includes('see_page') && free('see_page') && free('use_page') ? ['try_page'] : []), ...Object.entries(FOLLOW).filter(([n, by]) => n !== 'try_page' && c.tools.includes(by) && free(by)).map(x => x[0]), 'run_steps', ...(c.tools.some(t => ['search', 'web_search', 'web_fetch'].includes(t)) ? ['start_helper'] : [])];
   const kit = context.kit === false ? [] : fitTools([...c.tools, ...auto], c, runFit(context)).filter(free);
   const write = writer ? { ...context.write, prior: earlier, refs: [...(c.memoryEnabled && memory?.length ? [{ name: 'memory', text: memory.join('\n') }] : []), ...excerpts] } : undefined, sheet = talk ? talkSheet(c, { write }) : '';
   let turn = PROMPT({ ...c, alone_list: c.alone }, { ...context, sideHelp: kit.includes('start_helper'), canLook: kit.includes('search_chats'), write, prior: null, subs: null, assembled: null, evidence: null, text: context.text ?? context.sample }).trim();

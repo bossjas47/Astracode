@@ -42,6 +42,8 @@ export async function errorsOf(env, site, max = 20) {
 }
 export async function errorCounts(env, sites) { if (!sites.length) return {}; await ensure(env); const rows = (await env.DB.prepare(`SELECT site_id, ver, COUNT(*) c FROM site_errors WHERE hid IS NULL AND site_id IN (${sites.map(() => '?').join(',')}) GROUP BY site_id, ver`).bind(...sites.map(s => s.id)).all()).results, out = {}; for (const s of sites) out[s.id] = rows.filter(r => r.site_id === s.id && r.ver === (s.live_ver || s.ver)).reduce((n, r) => n + r.c, 0); return out; }
 const ago = (t, now = Date.now()) => { const m = Math.max(1, Math.round((now - t) / 6e4)); return m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+/** จำนวนปัญหาจากคนใช้จริงของเว็บที่เผยแพร่จากโปรเจกต์นี้ (หน้า Code จึงเสนอ site_errors) */
+export async function openErrors(env, uid, pid) { await ensure(env); return (await env.DB.prepare("SELECT COUNT(*) c FROM site_errors e JOIN sites s ON s.id=e.site_id WHERE s.user_id=? AND s.src='project' AND s.src_id=? AND e.hid IS NULL AND e.ver>=COALESCE(s.live_ver,s.ver)").bind(uid, pid).first())?.c || 0; }
 export const errText = l => l.map((r, i) => `${i + 1}. ${r.msg}\n   ${r.kind === 'file' ? `on ${r.page}` : `${r.file}:${r.line} (page ${r.page})`}, ${r.n} time${r.n > 1 ? 's' : ''}, last ${ago(r.last_at)}, ${r.ua}${r.old ? ` · seen in v${r.ver}, not since the newer version` : ''}${r.stack && r.stack.includes('\n') ? '\n   called from: ' + r.stack.split('\n').slice(0, 4).join(' <- ') : ''}${r.code ? '\n' + r.code.replace(/^/gm, '     ') : ''}`).join('\n');
 
 /** เครื่องมือของ AI: เว็บของเจ้าของแชตหรือเจ้าของคีย์เท่านั้น */

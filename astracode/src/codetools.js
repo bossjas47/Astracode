@@ -4,7 +4,7 @@
 // แต่ตรวจกับไฟล์จริงก่อน (ข้อความเดิมต้องพบที่เดียว) ผิดก็บอกโมเดลให้แก้ในคำตอบเดียวกัน ไม่ต้องให้ผู้ใช้ส่งข้อความตามอีกรอบ
 import { applyEdits, codeWarning, findBlock, problemOf } from './edits.js';
 import { FILE_LIMIT, PATH_RE } from './projects.js';
-import { changeAll, codeMap, lineDiff, reread } from './codekit.js';
+import { changeAll, codeMap, isTest, lineDiff, reread, testCommands, testsFor } from './codekit.js';
 
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
@@ -12,6 +12,10 @@ const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number',
 // สองตัวนี้ใช้ข้อความเดียวกันทุกที่ (หน้า Code, แอปคอม, Kyber Cloud, /v1/mcp, OpenDex) · ตัวทำงานอยู่ใน codekit.js
 export const MAP_TOOL = fn('code_map', 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', { find: S('Name to look for'), path: S('File or folder (narrows find)') });
 export const CHANGE_TOOL = fn('change_all', 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', { action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: B('replace: from is a regular expression ($1 works in to)') }, ['action', 'from', 'to']);
+
+export const TEST_TOOL = fn('run_tests', 'Run only the tests that belong to the files you changed, found through the imports. They run after this reply; the next message has the result and, when known, which tests were failing before your change.', { files: { type: 'array', items: { type: 'string' }, description: 'Other files whose tests to run' } });
+/** โปรเจกต์มีเทสต์: จึงเสนอ run_tests */
+export const hasTests = files => [...files.keys()].some(isTest);
 
 export const CODE_TOOLS = [
   fn('read_file', 'Read a project file. Returns lines prefixed with their line number and a tab (the prefix is not part of the file). Call several read_file at once to read several files in one turn. Use offset/limit for big files. Reading a file again gives only the lines that changed.', { path: S('File path relative to the project root'), offset: N('First line to read (1-based)'), limit: N('Number of lines (default 2000)'), full: B('Give the whole file again') }, ['path']),
@@ -25,7 +29,7 @@ export const CODE_TOOLS = [
   fn('delete_file', 'Delete a project file.', { path: S('File path') }, ['path']),
   fn('todo_write', 'Show the user a live checklist of the steps of this task. Call it before starting work with 3 or more steps, then again each time a step starts or finishes. Always send the whole list; keep exactly one step in_progress while working.', { todos: { type: 'array', description: 'All steps, in order', items: { type: 'object', properties: { content: S('The step, short, in the language the user writes in'), status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, ['todos']),
 ];
-export const CODE_TOOL_NAMES = new Set(CODE_TOOLS.map(t => t.function.name));
+export const CODE_TOOL_NAMES = new Set([...CODE_TOOLS.map(t => t.function.name), 'run_tests']);
 export const WRITE_TOOLS = new Set(['edit_file', 'write_file', 'delete_file', 'change_all']);
 // รายการงานที่หน้าเว็บแสดงสด (todo_write) · ตัดให้สั้นและสถานะถูกต้อง
 export const todosOf = a => (Array.isArray(a?.todos) ? a.todos : []).slice(0, 15).map(t => ({ content: String(t?.content || '').replace(/\s+/g, ' ').trim().slice(0, 140), status: ['pending', 'in_progress', 'completed'].includes(t?.status) ? t.status : 'pending' })).filter(t => t.content);
@@ -153,6 +157,11 @@ export function codeTool(ws, name, a = {}) {
   if (name === 'code_map') {
     const r = codeMap(F, a), t = r.text.length > Math.max(4000, ws.budget) ? r.text.slice(0, Math.max(4000, ws.budget)) + '\n…(cut)' : r.text; ws.budget -= t.length;
     return { result: r.ok ? t : 'Error: ' + t, emit: '', ok: r.ok, label: 'ดูแผนที่โค้ด ' + String(a.find || path || 'ทั้งโปรเจกต์').slice(0, 60), n: r.n };
+  }
+  if (name === 'run_tests') {
+    const label = 'รันเทสต์ที่เกี่ยว', own = (Array.isArray(a.files) ? a.files : a.files ? [a.files] : []).map(clean).filter(p => F.has(p)), changed = [...new Set([...F.keys(), ...ws.orig.keys()])].filter(p => F.get(p) !== ws.orig.get(p)), mine = [...changed, ...own], any = [...F.keys()].filter(isTest).length;
+    if (!mine.length) return fail(`nothing has been changed yet, so there is no test to pick. Give files (${any} test files in the project).`, label); const tests = [...new Set([...mine.filter(p => isTest(p) && F.has(p)), ...testsFor(F, mine)])].slice(0, 30); if (!tests.length) return fail(`no test belongs to ${mine.slice(0, 6).join(', ')}. ${any ? `The project has ${any} other test files.` : 'The project has no tests.'}`, label);
+    const cmds = testCommands(F, tests); return { result: `OK: ${tests.length} of ${any} test files belong to this change: ${tests.slice(0, 12).join(', ')}${tests.length > 12 ? ', …' : ''}. They run as soon as this reply ends (do not write a RUN line for them). Finish the changes you still have to make, then end the reply with one short line; the result comes in the next message.`, emit: `\n\n${cmds.map(c => 'RUN ' + c).join('\n')}\n\n`, ok: true, label, n: tests.length };
   }
   if (name === 'change_all') {
     const label = ({ rename: 'เปลี่ยนชื่อ ', move: 'ย้าย ' }[a.action] || 'แทนที่ ') + `${String(a.from || '').slice(0, 40)} → ${String(a.to || '').slice(0, 40)}`, r = changeAll(F, a); if (r.error) return fail(r.error, label);

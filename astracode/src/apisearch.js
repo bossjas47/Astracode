@@ -6,8 +6,8 @@ import { SEARCH_DOWN, noPage, readLinks, webSearch } from './ai.js';
 import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
-import { devTools, runDevTool } from './devtools.js';
-import { upHow, upLink, upOf } from './upfiles.js';
+import { canRun, devTools, runDevTool } from './devtools.js';
+import { upBefore, upHow, upLink, upOf } from './upfiles.js';
 import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';
 
 export const SEARCH_HOUR = 60, FETCH_HOUR = 200, PKG_HOUR = 200, ASK_HOUR = 30; // ต่อ key ต่อชั่วโมง · ค้นเว็บใช้ตัวนับเดียวกับ /v1/web_search
@@ -54,13 +54,19 @@ export function claudeStream(msg, content, usage) {
 }
 
 // ---------- MCP ----------
-const TITLE = { find_fix: 'Find the fix for an error', version_docs: 'Docs for the exact version', use_page: 'Use a page like a person', match_picture: 'Compare the page with a picture', check_security: 'Security check' };
-const SEND = 'For files on this computer, call it once: the result gives one command that sends the folder (Kyber keeps it for 2 hours).';
+const TITLE = { find_fix: 'Find the fix for an error', version_docs: 'Docs for the exact version', use_page: 'Use a page like a person', match_picture: 'Compare the page with a picture', check_security: 'Security check', code_map: 'Map of the code', try_sql: 'Try SQL on a test database', try_api: 'Call the API you wrote', compare_pages: 'Pages before and after a change', page_speed: 'Page speed', site_errors: 'Errors from real visitors', check_sources: 'Check the sources' };
+const SEND = 'For files on this computer, call it once: the result gives one command that sends the folder (Kyber keeps it for 2 hours).', NO_OPEN = new Set(['check_security', 'code_map', 'try_sql', 'try_api', 'compare_pages']);
 const LOCAL = { // ในโปรแกรมบนเครื่องลูกค้า: ไฟล์อยู่ที่เครื่องนั้น ไม่ได้อยู่กับเรา
   use_page: `Use a page like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Works on HTML files of this project and on sites of the user. Never pays or deletes. ${SEND}`,
   match_picture: `Compare a page of this project with the picture it should look like: score, marked differences, and which element is off by how much. Fix what it lists, send the files again and call it again until it is close. With measure: true it only measures the picture (exact positions, sizes, colours, every line of text enlarged): do that once before you build. ${SEND}`,
   check_security: `Check the code of this project for leaked keys, injection, unlocked pages and unsafe settings, with file and line. Use it before publishing and after writing login, payment, upload or database code. ${SEND}`,
+  code_map: `Where a function, class, route or CSS class is defined and every place that uses it, with line numbers; or the outline of one file; or of the whole project. Worth it on a big project before changing something others call. ${SEND}`,
+  try_sql: `Try SQL on a throwaway database filled with sample rows before it touches the real one: what comes back, which statements are slow and need an index, which would change or delete everything. SQLite, and most PostgreSQL and MySQL. Put the CREATE TABLE statements in schema.`,
+  try_api: `Start the API of this project in a closed test box and call it: checks every answer, also tries empty and wrong input, and gives the requests back as a test file. JavaScript and TypeScript servers (Express, Hono, Next.js routes, Workers, plain Node). ${SEND}`,
+  compare_pages: `Pictures of every page before and after a change, and the pages that look different although nobody asked: what moved, new errors, pages that now scroll sideways. Call it once BEFORE you change shared CSS, a layout or a component (it keeps the state), then again after. HTML pages; for a project with a build step send the build output. ${SEND}`,
+  page_speed: `Measure how fast a page loads on a phone, say what makes it slow with the biggest gain first, and compare with the last measurement after a fix. Give url for a site, or leave it out for the HTML files of this project. ${SEND}`,
 };
+const MORE = { compare_pages: { reset: { type: 'boolean', description: 'Keep the files as they are now as the new state before the change' } } };
 let tools = null; // สร้างตอนใช้ครั้งแรก: โมดูลเหล่านี้ import วนกัน อ่าน seeTool กับ pkgTool ตอนโหลดไฟล์ไม่ได้
 const TOOLS = () => tools ||= [
   { name: 'web_search', title: 'Search the web', description: 'Search the web (Kyber\'s own index plus live official sources, Thai and English). Use it for anything newer than your training or that you are not sure of: library versions, API changes, error messages, documentation, prices, news. Returns the best pages with the passages that match, so one search is often enough. Cite the pages you used.',
@@ -69,20 +75,20 @@ const TOOLS = () => tools ||= [
     inputSchema: { type: 'object', properties: { url: { type: 'string' }, start: { type: 'integer', description: 'Character to continue from (default 0)' } }, required: ['url'] } },
   { name: 'check_package', title: 'Check packages', description: pkgTool.function.description, inputSchema: pkgTool.function.parameters },
   { name: 'see_page', title: 'See a web page', description: seeTool.function.description, inputSchema: seeTool.function.parameters },
-  ...devTools({ BROWSER: 1 }).map(({ function: f }) => ({ name: f.name, title: TITLE[f.name], description: LOCAL[f.name] || f.description, inputSchema: f.parameters })),
-].map(t => ({ ...t, annotations: { title: t.title, readOnlyHint: t.name !== 'use_page', destructiveHint: false, idempotentHint: t.name !== 'use_page', openWorldHint: t.name !== 'check_security' } }));
+  ...devTools({ BROWSER: 1, SCRATCH: 1, LOADER: 1 }).map(({ function: f }) => ({ name: f.name, title: TITLE[f.name], description: LOCAL[f.name] || f.description, inputSchema: MORE[f.name] ? { ...f.parameters, properties: { ...f.parameters.properties, ...MORE[f.name] } } : f.parameters })),
+].map(t => ({ ...t, annotations: { title: t.title, readOnlyHint: t.name !== 'use_page', destructiveHint: false, idempotentHint: t.name !== 'use_page', openWorldHint: !NO_OPEN.has(t.name) } }));
 /** ask_advisor: มีเฉพาะเมื่อลูกค้าต่อด้วย ?advisor=1 (หรือ ?advisor=ชื่อโมเดล) เพราะคิดเงินตามโมเดลที่ถาม */
 const advTool = name => ({ name: 'ask_advisor', title: 'Ask a stronger model', annotations: { title: 'Ask a stronger model', readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   description: `Ask ${name}, a stronger model, one question about a hard point; you still do the work. Use it before you commit to an approach on a task with real difficulty (tricky algorithm, concurrency, data model, security, unclear bug), when a fix has failed once, and when you are not sure your result is right. It sees only what you send, so put the code and errors in context. Each question costs the user money: at most 3 per task.`,
   inputSchema: { type: 'object', properties: { question: { type: 'string', description: 'One specific question, with your current idea and what you tried' }, context: { type: 'string', description: 'The task, the relevant code (whole functions or files), exact errors. Up to 60,000 characters' } }, required: ['question', 'context'] } });
 const advisorOf = async (env, k, want, slug) => { const ok = String(k.kmodels || '').split(',').map(s => s.trim()).filter(Boolean), l = (await env.DB.prepare("SELECT id,name,provider,aka,key_name FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()).results.filter(m => canAdvise(m) && (!ok.length || ok.includes(slug(m)))), a = l.find(m => slug(m) === want) || pickAdvisor(l); if (!a) return null;
   const id = await standIn(env, a.id, a.key_name, l), alt = l.find(m => m.id === id); return alt && await mute(env, a.id) ? [alt] : alt ? [a, alt] : [a]; }; // [ตัวที่ถาม, ตัวแทนเมื่อตัวแรกไม่ตอบ]
-/** find_fix, version_docs, use_page, match_picture, check_security · สามตัวหลังต้องมีไฟล์: ยังไม่ได้ส่งมา = ตอบคำสั่งส่งไฟล์ให้โปรแกรมรัน */
+/** เครื่องมือใน devtools.js · ตัวที่อยู่ใน LOCAL ต้องมีไฟล์: ยังไม่ได้ส่งมา = ตอบคำสั่งส่งไฟล์ให้โปรแกรมรัน */
 async function devTool(env, k, name, a) {
-  const local = !!LOCAL[name], web = name !== 'check_security' && /^https?:\/\//i.test(String(a.url || '')), up = local ? await upOf(env, k.kid) : { files: null, pictures: [] }, link = local ? await upLink(env, k.kid) : '';
-  const folder = local && !web && !(name === 'match_picture' && a.measure === true), pic = name === 'match_picture' && !a.picture_url, lack = [folder && !up.files && 'the files', pic && !up.pictures.length && 'the picture'].filter(Boolean);
+  const local = !!LOCAL[name], web = !NO_OPEN.has(name) && /^https?:\/\//i.test(String(a.url || '')), up = local ? await upOf(env, k.kid) : { files: null, pictures: [] }, link = local ? await upLink(env, k.kid) : '';
+  const folder = local && !web && !(name === 'match_picture' && a.measure === true) && !(name === 'try_sql' && (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || '')))), pic = name === 'match_picture' && !a.picture_url, lack = [folder && !up.files && 'the files', pic && !up.pictures.length && 'the picture'].filter(Boolean);
   if (lack.length) return link ? { text: `Nothing was checked yet: ${lack.join(' and ')} ${lack.length > 1 || folder && !up.files ? 'are' : 'is'} on this computer. This sends ${lack.join(' and ')} to Kyber, which keeps them for 2 hours.\n${folder && !up.files ? 'C' + upHow(link, pic).slice(1) : `curl -sS --data-binary @picture.png '${link}'`}\nThen call ${name} again with the same arguments.`, bad: true } : { text: 'Sending files is not available now. Give a public url instead.', bad: true };
-  const r = await runDevTool(name, a, { env, who: 'k' + k.kid, uid: k.id, paid: k.balance > 0 || !!k.plan_id && k.plan_expires > Date.now(), sees: true, files: folder ? up.files : null, pictures: up.pictures });
+  const r = await runDevTool(name, a, { env, who: 'k' + k.kid, uid: k.id, paid: k.balance > 0 || !!k.plan_id && k.plan_expires > Date.now(), sees: true, files: folder ? up.files : null, pictures: up.pictures, ...(name === 'compare_pages' && { store: upBefore(env, k.kid) }) }); if (r.save) r.result += `\n\nWrite it to ${r.save.path}:\n\`\`\`js\n${r.save.text}\n\`\`\``;
   const age = Math.round((Date.now() - up.at) / 60e3); return { text: r.result + (folder ? `\n\nThis was done on the ${up.files.size} files sent ${age < 1 ? 'just now' : age === 1 ? '1 minute ago' : age + ' minutes ago'}. After you change files, send them again before the next call, in the same folder:\ntar czf - --exclude=node_modules --exclude=.git --exclude='.env*' . | curl -sS --data-binary @- '${link}'` : ''), pics: r.pics, bad: !r.ok };
 }
 async function useTool(env, k, name, a, adv) {
@@ -112,9 +118,9 @@ async function answer(env, k, m, adv) {
   if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.method !== 'string') return m && typeof m === 'object' && ('result' in m || 'error' in m) ? null : no(m?.id, -32600, 'Invalid request');
   if (m.id === undefined || m.id === null) return null; // การแจ้ง (notifications/*): ไม่ต้องตอบ
   const p = m.params && typeof m.params === 'object' ? m.params : {};
-  if (m.method === 'initialize') return ok(m.id, { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'kyber', title: 'Kyber tools', version: '1.2.0' }, instructions: `web_search finds current pages and returns the matching passages; web_fetch reads one page in full. Search before you guess about anything newer than your training. check_package asks npm and PyPI before you add a dependency. see_page opens a public page in a real browser and returns pictures and JavaScript errors. find_fix looks up an error message, version_docs reads the docs of the exact version in use. After building a page: use_page goes through it step by step, match_picture compares it with a design picture. check_security goes over the code before it is published.${adv?.m ? ` ask_advisor puts one hard question to ${adv.m.name}.` : ''}` });
+  if (m.method === 'initialize') return ok(m.id, { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'kyber', title: 'Kyber tools', version: '1.3.0' }, instructions: `web_search finds current pages and returns the matching passages; web_fetch reads one page in full. Search before you guess about anything newer than your training. check_package asks npm and PyPI before you add a dependency. see_page opens a public page in a real browser and returns pictures and JavaScript errors. find_fix looks up an error message, version_docs reads the docs of the exact version in use. After building a page: use_page goes through it step by step, match_picture compares it with a design picture. check_security goes over the code before it is published. code_map finds where a name is defined and used. try_api starts the server you wrote and calls it, try_sql runs SQL on a throwaway database. compare_pages shows which pages a change touched, page_speed what makes a page slow, site_errors what broke for visitors of sites on Kyber. check_sources opens the links you cite and checks the numbers.${adv?.m ? ` ask_advisor puts one hard question to ${adv.m.name}.` : ''}` });
   if (m.method === 'ping') return ok(m.id, {});
-  if (m.method === 'tools/list') return ok(m.id, { tools: [...TOOLS().filter(t => !['see_page', 'use_page', 'match_picture'].includes(t.name) || env.BROWSER), ...(adv?.m ? [advTool(adv.m.name)] : [])] });
+  if (m.method === 'tools/list') return ok(m.id, { tools: [...TOOLS().filter(t => (t.name !== 'see_page' || env.BROWSER) && canRun(env, t.name)), ...(adv?.m ? [advTool(adv.m.name)] : [])] });
   if (m.method === 'resources/list') return ok(m.id, { resources: [] });
   if (m.method === 'resources/templates/list') return ok(m.id, { resourceTemplates: [] });
   if (m.method === 'prompts/list') return ok(m.id, { prompts: [] });
