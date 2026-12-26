@@ -7,7 +7,7 @@ const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): �
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
 const HARD_STATUS = new Set([400, 402, 403, 404]), HARD_RE = /insufficient[ _]?(credit|balance|funds)|out of credit|credit (exhausted|balance)|quota exceeded|unavailable on the selected|model (is )?(not available|unavailable|not found|does not exist)|no available channel/i;
 // เครื่องมือที่อ่านอย่างเดียว: รันพร้อมกันได้ในรอบเดียว · ที่เหลือ (แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้) รันทีละอันตามลำดับ กันไฟล์ชนกัน
-const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
+const READ_TOOLS = new Set(['read_file', 'code_map', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax', 'web_search', 'web_fetch', 'task', 'read_document', 'screenshot_url']);
 const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'make_document']);
 const NO_SPILL = new Set(['read_file', 'read_document', 'task', 'ask_user']); // ผลที่โมเดลขอดูเต็ม ๆ (เนื้อไฟล์ที่จะแก้ / รายงานผู้ช่วย): ไม่เก็บลงไฟล์
 const STUCK_N = 3;
@@ -24,6 +24,7 @@ const CLAIM_RE = /(tests?|เทสต์|ทดสอบ|build|บิลด์|
 
 const { runScript } = require('./script');
 const { cmdOf, isLog, squeezeOut } = require('./logs');
+const { reread } = require('./codekit');
 const sleep = (ms, signal) => new Promise((ok, no) => {
   if (signal?.aborted) return no(new Error('หยุดแล้ว'));
   const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('หยุดแล้ว')); }, { once: true });
@@ -307,6 +308,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       out = maskSecrets(out);
       const ok = !out.startsWith('Error');
       if (!ok) { stats.toolErrors++; stats.perTool[name].errors++; }
+      if (ok && name === 'read_file' && !args.full && args.offset == null && args.limit == null) { const t = again(messages, args.path, out); if (t) { stats.rereads = (stats.rereads || 0) + 1; stats.rereadSaved = (stats.rereadSaved || 0) + out.length - t.length; out = t; } }
       // ผลยาว: เก็บเต็มลงไฟล์ ส่งแค่หัว/ท้าย (ประหยัด context และให้โมเดลเจาะอ่านเฉพาะบรรทัดที่ต้องการ)
       if (out.length > SPILL_AT && spill && !NO_SPILL.has(name)) {
         const p = await Promise.resolve(spill(out, { name, id: tc.id })).catch(() => null);
@@ -443,6 +445,13 @@ function track(state, name, args, out, ok) {
 // usage ของทุกผู้ให้บริการเป็นรูปเดียว · ไม่มีข้อความ (เหตุการณ์ถูกเก็บและดึงซ้ำ ต้องเล็ก) · astra (ลิมิต/เงินที่หักจริง) ส่งต่อตามเดิม
 const usageOf = (u = {}) => ({ prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0, cached_tokens: u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? u.prompt_cache_hit_tokens ?? 0, ...(u.astra ? { astra: u.astra } : {}) });
 
+// อ่านไฟล์เดิมซ้ำ: ถ้าเนื้อหาเต็มที่เคยส่งยังอยู่ในบทสนทนา (ไม่ถูกย่อหรือตัด) ส่งเฉพาะบรรทัดที่เปลี่ยน · ถามซ้ำอีกทั้งที่ไม่เปลี่ยน = ให้ทั้งไฟล์
+const LINE_NO = /^ *\d+\t/, plainOf = t => { const l = String(t).split('\n'); return l.length > 1 && l.every(x => LINE_NO.test(x)) ? l.map(x => x.replace(LINE_NO, '')).join('\n') : null; };
+function again(messages, p, out) {
+  const now = plainOf(out); if (now === null) return ''; const norm = x => String(x || '').replace(/^\.[\\/]/, ''), ids = new Set(); for (const m of messages) for (const c of m.role === 'assistant' && m.tool_calls || []) if (c.function?.name === 'read_file') { let a; try { a = JSON.parse(c.function.arguments || '{}'); } catch { continue; } if (norm(a.path) === norm(p) && a.offset == null && a.limit == null) ids.add(c.id); }
+  let told = false; for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]; if (m.role !== 'tool' || !ids.has(m.tool_call_id) || typeof m.content !== 'string') continue; if (/ has not changed since you read it /.test(m.content.slice(0, 400))) { told = true; continue; } const was = plainOf(m.content); if (was === null) continue; return told && was === now ? '' : reread(norm(p), was, now); } return '';
+}
+
 async function compact({ post, model, messages, onEvent, state = null, pinned = null }) {
   const sys = messages[0]?.role === 'system' ? messages[0] : null, body = messages.slice(sys ? 1 : 0);
   const asst = body.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0);
@@ -494,4 +503,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
 
 // ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400 invalid request): เก็บตัวหลังสุด
 function uniqueTools(list) { const m = new Map(); for (const t of list) m.set(t.function?.name ?? t.name, t); return m.size === list.length ? list : [...m.values()]; }
-module.exports = { usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, again, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

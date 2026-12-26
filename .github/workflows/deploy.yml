@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['astracode/**', 'desktop/agent.js', 'desktop/agenttools.js', 'desktop/tools.js', 'desktop/localfs.js', 'desktop/android.js', 'desktop/office.js', 'desktop/skills.js', 'desktop/hub.js', 'desktop/plugmake.js', 'desktop/swarm.js', 'desktop/script.js', 'desktop/logs.js']
+    paths: ['astracode/**', 'desktop/agent.js', 'desktop/agenttools.js', 'desktop/tools.js', 'desktop/localfs.js', 'desktop/android.js', 'desktop/office.js', 'desktop/skills.js', 'desktop/hub.js', 'desktop/plugmake.js', 'desktop/swarm.js', 'desktop/script.js', 'desktop/logs.js', 'desktop/codekit.js', 'desktop/worktools.js']
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -72,7 +72,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          F="desktop/agent.js desktop/clip.js desktop/clipkit.js desktop/agenttools.js desktop/tools.js desktop/localfs.js desktop/android.js desktop/office.js desktop/skills.js desktop/hub.js desktop/plugmake.js desktop/swarm.js desktop/script.js desktop/logs.js"
+          F="desktop/agent.js desktop/clip.js desktop/clipkit.js desktop/agenttools.js desktop/tools.js desktop/localfs.js desktop/android.js desktop/office.js desktop/skills.js desktop/hub.js desktop/plugmake.js desktop/swarm.js desktop/script.js desktop/logs.js desktop/codekit.js desktop/worktools.js"
           mkdir -p astracode/container/app
           cp $F astracode/container/app/
           cp -r desktop/vskills astracode/container/app/

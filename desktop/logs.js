@@ -1,4 +1,4 @@
-// คัดลอกจาก astracode/src/logs.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/logs.test.js บอกคำสั่ง
+// คัดลอกจาก astracode/src/logs.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
 // ย่อ log ยาว (ผลเทส ติดตั้ง build) ก่อนส่งให้โมเดล: เหลือ error คำเตือน สรุป ต้นและท้าย · ลูกค้าเปลืองลิมิตน้อยลงและโมเดลไม่ต้องหาเข็มในกองฟาง
 // กติกา: 1) ทำเฉพาะผลของคำสั่งที่พ่น log ห้ามแตะผลที่เป็นเนื้อไฟล์ (cat, sed, git diff) เพราะโมเดลต้องคัดลอกไปแก้ไฟล์ให้ตรงตัว
 //        2) ข้อความเดิมต้องได้ผลเดิมทุกครั้ง ไม่มีเวลาหรือสุ่ม: ประวัติถูกส่งซ้ำทุกรอบและ prompt cache ต้องยังใช้ได้
@@ -77,6 +77,8 @@ function squeeze(text, { min = LOG_MIN, max = LOG_MAX, more = 'If you need what 
   return `${got}\n\n[Shortened by Kyber: ${n} lines to ${kept}. Problems, summaries and the end were kept${dup ? '; lines that repeat a problem already shown were left out' : ''}${stamped ? '; the time in front of each line was removed' : ''}. ${more}]`;
 }
 
+/** วิธีดูส่วนที่ตัดออก เมื่อ log มาจากแอปหรือ API ที่ต่อไว้ (OpenDex) */
+const LOG_MORE = 'If you need what was left out, ask the same tool for a narrower part.';
 /** ย่อผลหนึ่งอัน · lv = isLog(คำสั่ง) */
 const squeezeOut = (text, lv, opt) => (lv === 2 || (lv === 1 && String(text).length >= (opt?.min || LOG_MIN) && looksLog(text)) ? squeeze(text, opt) : text);
 /** ย่อผลเครื่องมือในประวัติของคำขอ (รูปแบบ chat completions) · คืนจำนวนตัวอักษรที่ลดได้ทั้งหมดและเฉพาะรอบล่าสุด (fresh นับครั้งเดียวต่อผลหนึ่งอัน) */
@@ -112,4 +114,4 @@ function squeezeRuns(text, max = 6000) {
     return m[0] + (s.length <= max * 2 ? s : `${s.slice(0, max / 3)}\n…(ตัดกลาง)…\n${s.slice(-max * 2 / 3)}`) + all.slice(body.length) + p.slice(end);
   }).join('');
 }
-module.exports = { LOG_MIN, cmdOf, isLog, looksLog, squeeze, squeezeOut, squeezeTools, squeezeRaw, squeezeRuns };
+module.exports = { LOG_MIN, cmdOf, isLog, looksLog, squeeze, LOG_MORE, squeezeOut, squeezeTools, squeezeRaw, squeezeRuns };

@@ -2,24 +2,31 @@
 // โหมด Code: อ่าน/ค้น/แก้ไฟล์โปรเจกต์ผ่าน tool แทนบรรทัด READ/GREP/LIST และบล็อก path= ที่โมเดลต้องพิมพ์เอง
 // การแก้ไฟล์ไม่เขียนลงฐานข้อมูลตรงๆ: แปลงเป็นบล็อก path= / SEARCH-REPLACE / DELETE ต่อท้ายคำตอบ หน้าเว็บจึงตรวจ/นำไปใช้/ย้อนกลับได้เหมือนเดิม
 // แต่ตรวจกับไฟล์จริงก่อน (ข้อความเดิมต้องพบที่เดียว) ผิดก็บอกโมเดลให้แก้ในคำตอบเดียวกัน ไม่ต้องให้ผู้ใช้ส่งข้อความตามอีกรอบ
-import { codeWarning, findBlock, problemOf } from './edits.js';
+import { applyEdits, codeWarning, findBlock, problemOf } from './edits.js';
 import { FILE_LIMIT, PATH_RE } from './projects.js';
+import { changeAll, codeMap, lineDiff, reread } from './codekit.js';
 
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
 
+// สองตัวนี้ใช้ข้อความเดียวกันทุกที่ (หน้า Code, แอปคอม, Kyber Cloud, /v1/mcp, OpenDex) · ตัวทำงานอยู่ใน codekit.js
+export const MAP_TOOL = fn('code_map', 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', { find: S('Name to look for'), path: S('File or folder (narrows find)') });
+export const CHANGE_TOOL = fn('change_all', 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', { action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: B('replace: from is a regular expression ($1 works in to)') }, ['action', 'from', 'to']);
+
 export const CODE_TOOLS = [
-  fn('read_file', 'Read a project file. Returns lines prefixed with their line number and a tab (the prefix is not part of the file). Call several read_file at once to read several files in one turn. Use offset/limit for big files.', { path: S('File path relative to the project root'), offset: N('First line to read (1-based)'), limit: N('Number of lines (default 2000)') }, ['path']),
+  fn('read_file', 'Read a project file. Returns lines prefixed with their line number and a tab (the prefix is not part of the file). Call several read_file at once to read several files in one turn. Use offset/limit for big files. Reading a file again gives only the lines that changed.', { path: S('File path relative to the project root'), offset: N('First line to read (1-based)'), limit: N('Number of lines (default 2000)'), full: B('Give the whole file again') }, ['path']),
   fn('list_dir', 'List the files under a folder of the project, with sizes.', { path: S('Folder, "" or "." for the whole project') }),
   fn('glob', 'Find project files by name pattern, e.g. "**/*.js" or "src/*.css".', { pattern: S('Glob pattern') }, ['pattern']),
   fn('grep', 'Search the contents of every project file with a regular expression (case-insensitive). Returns path:line: text, max 200 hits.', { pattern: S('Regular expression'), glob: S('Only files matching this glob, e.g. "*.js"') }, ['pattern']),
+  MAP_TOOL,
   fn('edit_file', 'Change an existing file by replacing exact text. old_string must be copied from the current file (without the line-number prefix) and match exactly one place: add neighbouring lines to make it unique. Use replace_all to change every occurrence. Several edit_file calls may go in one turn; they apply in order.', { path: S('File path'), old_string: S('Exact text to replace'), new_string: S('Replacement text'), replace_all: B('Replace every occurrence') }, ['path', 'old_string', 'new_string']),
   fn('write_file', 'Create a new file, or replace a whole file when you rewrite most of it. Give the complete content; never use "..." placeholders.', { path: S('File path relative to the project root'), content: S('Complete file content') }, ['path', 'content']),
+  CHANGE_TOOL,
   fn('delete_file', 'Delete a project file.', { path: S('File path') }, ['path']),
   fn('todo_write', 'Show the user a live checklist of the steps of this task. Call it before starting work with 3 or more steps, then again each time a step starts or finishes. Always send the whole list; keep exactly one step in_progress while working.', { todos: { type: 'array', description: 'All steps, in order', items: { type: 'object', properties: { content: S('The step, short, in the language the user writes in'), status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, ['todos']),
 ];
 export const CODE_TOOL_NAMES = new Set(CODE_TOOLS.map(t => t.function.name));
-export const WRITE_TOOLS = new Set(['edit_file', 'write_file', 'delete_file']);
+export const WRITE_TOOLS = new Set(['edit_file', 'write_file', 'delete_file', 'change_all']);
 // รายการงานที่หน้าเว็บแสดงสด (todo_write) · ตัดให้สั้นและสถานะถูกต้อง
 export const todosOf = a => (Array.isArray(a?.todos) ? a.todos : []).slice(0, 15).map(t => ({ content: String(t?.content || '').replace(/\s+/g, ' ').trim().slice(0, 140), status: ['pending', 'in_progress', 'completed'].includes(t?.status) ? t.status : 'pending' })).filter(t => t.content);
 // โหมด Plan: ให้ AI อ่าน/ค้นอย่างเดียวแล้วเสนอแผน ยังไม่แก้ไฟล์
@@ -31,6 +38,7 @@ PLAN MODE IS ON: the user wants a plan before any change.
 - Reply with a short numbered plan: what you will change, in which files, and how you will check it works. Mention risks or questions if any.
 - End by asking the user to approve the plan. They will press "Start building" to let you do it.`;
 
+const rewriteOf = (F, p, c) => (F.has(p) ? '' : c); // ไฟล์ใหม่ (ปลายทางของการย้าย) ต้องส่งทั้งไฟล์ จึงห้ามมีบรรทัด ```
 const LANG = { js: 'js', mjs: 'js', cjs: 'js', jsx: 'jsx', ts: 'ts', tsx: 'tsx', html: 'html', htm: 'html', css: 'css', json: 'json', md: 'md', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', svg: 'svg', xml: 'xml', txt: 'text', vue: 'vue', svelte: 'svelte' };
 const langOf = p => LANG[(p.split('.').pop() || '').toLowerCase()] || '';
 const fence = (path, body) => `\n\n\`\`\`${langOf(path)} path=${path}\n${body.replace(/\n$/, '')}\n\`\`\`\n`;
@@ -38,6 +46,16 @@ const FENCE_LINE = /^[ \t]*```/m; // บรรทัดที่ขึ้นต�
 const isImg = c => typeof c === 'string' && c.startsWith('data:');
 export const globRe = g => new RegExp('^' + String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '.*') + '$', 'i');
 const clean = p => String(p ?? '').trim().replace(/^\.\//, '').replace(/^\/+/, '');
+
+/** จากเนื้อหาเดิมเป็นเนื้อหาใหม่ด้วยบล็อก SEARCH/REPLACE เท่าที่ต่าง (หน้าเว็บใช้ทีละคู่ตามลำดับ) · ทำแล้วไม่ตรงหรือยาวกว่าเดิม = ส่งทั้งไฟล์ */
+function rewrite(path, before, after) {
+  const a = before.split('\n'), b = after.split('\n'), parts = []; let cur = before;
+  for (const [x, y, u, v] of lineDiff(a, b)) {
+    let i = x, j = y, k = u, l = v, find = ''; for (let pad = 0; pad < 40; pad++) { find = a.slice(i, j).join('\n'); if (find.trim() && !/^\n|\n$/.test(find) && cur.split(find).length === 2) break; find = ''; if (i > 0 && (pad % 2 === 0 || j >= a.length)) { i--; k--; } else if (j < a.length) { j++; l++; } else break; }
+    if (!find) return fence(path, after); const put = b.slice(k, l).join('\n'); cur = cur.replace(find, () => put); parts.push(`<<<<<<< SEARCH\n${find}\n=======\n${put}\n>>>>>>> REPLACE`);
+  }
+  const body = parts.join('\n'); return !parts.length || body.length > after.length || FENCE_LINE.test(body) || applyEdits(before, body).content !== after.replace(/\n?$/, '\n') ? fence(path, after) : `\n\n\`\`\`${langOf(path)} path=${path}\n${body}\n\`\`\`\n`;
+}
 
 // ไฟล์ของคำตอบนี้: เนื้อหาปัจจุบัน + การแก้ที่ทำไปแล้วในคำตอบเดียวกัน (อ่านซ้ำแล้วเห็นของที่แก้)
 // แก้ไฟล์ไม่สำเร็จเพราะหา old_string ไม่เจอ: ส่งบรรทัดที่ใกล้ที่สุดพร้อมเลขบรรทัดกลับไปด้วย โมเดลแก้ได้ในรอบเดียว ไม่ต้อง read_file ใหม่ทั้งไฟล์
@@ -88,7 +106,7 @@ export function verifyWork(ws, touched) {
   return out;
 }
 // orig = ไฟล์ก่อนคำตอบนี้ (ใช้แยกว่าอะไรเป็นของใหม่) · known = ไฟล์ที่มีจริงแต่ไม่ได้โหลด (รูป/ฟอนต์ใน repo ที่เชื่อมไว้)
-export const codeWorkspace = (rows, known = []) => ({ files: new Map(rows.map(r => [r.path, r.content])), orig: new Map(rows.map(r => [r.path, r.content])), known: new Set(known), budget: 200e3 });
+export const codeWorkspace = (rows, known = []) => ({ files: new Map(rows.map(r => [r.path, r.content])), orig: new Map(rows.map(r => [r.path, r.content])), known: new Set(known), read: new Map(), budget: 200e3 });
 
 // คืน { result: ข้อความให้โมเดล, emit: ข้อความต่อท้ายคำตอบ (การแก้ไฟล์), ok, label: ป้ายให้หน้าเว็บ }
 export function codeTool(ws, name, a = {}) {
@@ -99,9 +117,11 @@ export function codeTool(ws, name, a = {}) {
     if (!F.has(path)) return fail(`file not found: ${path}. Use list_dir or glob to see the files.`, label);
     const c = F.get(path);
     if (isImg(c)) return { result: c.startsWith('data:image/') ? `${path} is an image (~${Math.round(c.length / 1365)}KB). Use it in HTML with <img src="${path}"> or in CSS with url(${path}).` : `${path} is a binary file (${c.slice(5, c.indexOf(';'))}, ~${Math.round(c.length / 1365)}KB). It cannot be read as text; refer to it by its path.`, emit: '', ok: true, label };
+    const old = ws.read.get(path); if (old && !a.offset && !a.limit && !a.full) { ws.read.set(path, { text: c, told: old.text === c }); const t = old.told && old.text === c ? '' : reread(path, old.text, c); if (t) { ws.budget -= t.length; return { result: t, emit: '', ok: true, label }; } } // เคยส่งทั้งไฟล์ให้แล้วในคำตอบนี้ · ถามซ้ำอีกครั้งทั้งที่ไม่เปลี่ยน = ส่งทั้งไฟล์
     const L = c.split('\n'), from = Math.max(1, Math.floor(+a.offset || 1)), n = Math.min(Math.max(1, Math.floor(+a.limit || 2000)), 5000);
     let text = L.slice(from - 1, from - 1 + n).map((l, i) => `${String(from + i).padStart(6)}\t${l}`).join('\n');
     const cap = Math.max(4000, Math.min(100e3, ws.budget)); if (text.length > cap) text = text.slice(0, cap) + '\n…(cut: read the rest with offset)';
+    else if (from === 1 && n >= L.length && !L.some(l => l.length > 2e5)) ws.read.set(path, { text: c });
     ws.budget -= text.length;
     const more = from - 1 + n < L.length ? `\n(${L.length} lines in total: read more with offset=${from + n})` : '';
     return { result: (text || '(empty file)') + more, emit: '', ok: true, label };
@@ -129,6 +149,17 @@ export function codeTool(ws, name, a = {}) {
       const L = c.split('\n'); for (let i = 0; i < L.length && hits.length < 200; i++) if (L[i].length < 2000 && re.test(L[i])) hits.push(`${p}:${i + 1}: ${L[i].trim().slice(0, 200)}`);
     }
     return { result: hits.join('\n') || '(no match)', emit: '', ok: true, label };
+  }
+  if (name === 'code_map') {
+    const r = codeMap(F, a), t = r.text.length > Math.max(4000, ws.budget) ? r.text.slice(0, Math.max(4000, ws.budget)) + '\n…(cut)' : r.text; ws.budget -= t.length;
+    return { result: r.ok ? t : 'Error: ' + t, emit: '', ok: r.ok, label: 'ดูแผนที่โค้ด ' + String(a.find || path || 'ทั้งโปรเจกต์').slice(0, 60), n: r.n };
+  }
+  if (name === 'change_all') {
+    const label = ({ rename: 'เปลี่ยนชื่อ ', move: 'ย้าย ' }[a.action] || 'แทนที่ ') + `${String(a.from || '').slice(0, 40)} → ${String(a.to || '').slice(0, 40)}`, r = changeAll(F, a); if (r.error) return fail(r.error, label);
+    const W = [...r.writes].filter(([p, c]) => c === null || c !== F.get(p)), stuck = W.filter(([p, c]) => c !== null && (isImg(c) && a.action === 'move' || !PATH_RE.test(p) || c.length > FILE_LIMIT || FENCE_LINE.test(rewriteOf(F, p, c)))).map(x => x[0]);
+    if (stuck.length) return fail(`nothing was changed: ${stuck.slice(0, 5).join(', ')} ${a.action === 'move' ? 'cannot be moved here (a picture, a file with \`\`\` lines, or a path that is not allowed)' : 'has \`\`\` lines that cannot go through this tool. Leave it out with glob'}. ${a.action === 'move' ? 'Move the other files one by one.' : ''}`, label);
+    let emit = ''; for (const [p, c] of W) emit += c === null ? `\n\nDELETE path=${p}\n` : F.has(p) ? rewrite(p, F.get(p), c) : fence(p, c); if (emit.length > 6e5) return fail('this changes too much text for one answer: narrow it with glob or path', label);
+    for (const [p, c] of W) c === null ? F.delete(p) : F.set(p, c.replace(/\n?$/, '\n')); return { result: 'OK: ' + r.text, emit, ok: true, label, write: true, paths: W.map(x => x[0]), n: W.length };
   }
   if (name === 'edit_file') {
     const label = 'แก้ ' + path;
@@ -161,7 +192,7 @@ export function codeTool(ws, name, a = {}) {
     if (content.length > FILE_LIMIT) return fail('content is over 500KB', label);
     if (FENCE_LINE.test(content)) return fail('the content has a line starting with ``` which cannot be written; use ~~~ fences for code examples inside markdown', label);
     const warn = problemOf(path, content.replace(/\n?$/, '\n'), F.get(path));
-    F.set(path, content.replace(/\n?$/, '\n'));
+    F.set(path, content.replace(/\n?$/, '\n')); ws.read.set(path, { text: F.get(path) }); // เขียนเอง = เห็นเนื้อหาแล้ว
     return { result: `OK: ${path} written (${content.length} chars)${warn ? ' (warning: ' + warn + ')' : ''}`, emit: fence(path, content), ok: true, label, write: true };
   }
   if (name === 'delete_file') {
