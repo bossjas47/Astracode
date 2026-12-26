@@ -29,8 +29,10 @@ export class Frame {
   disc(x: number, y: number, r: number, rgb: number, a = 1): void { this.dot(x, y, -r, rgb, a); }
   /** แสงฟุ้งเป็นวง: วงโปร่งซ้อนกัน จางออกไปจนหมดที่รัศมี r */
   glow(x: number, y: number, r: number, rgb: number, a: number, rings = 7): void { let had = 0; for (let i = 0; i < rings; i++) { const t = 1 - (i + 0.5) / rings, want = a * (1 - t) ** 1.6, add = (want - had) / (1 - had); if (add > 0.004) this.disc(x, y, r * (1 - i / rings), rgb, add); had = Math.max(had, want); } }
+  /** แสงฟุ้งหลังช่องไฟที่ชิดกัน (เห็นแค่ตามร่อง): สี่เหลี่ยมซ้อนพอ ใช้ตัววาดเดียวกับจุด */
+  haze(x: number, y: number, r: number, rgb: number, a: number): void { for (const k of [1.7, 1.2, 0.7]) this.dot(x, y, r * k, rgb, a / 3); }
   /** สำหรับเทสต์และหน้าตัวอย่างในเบราว์เซอร์ */
   at(i: number): { x: number; y: number; size: number; rgb: number; a: number } { const k = i * 4, c = this.c[k + 3]!; return { x: this.f[k]!, y: this.f[k + 1]!, size: this.f[k + 2]!, rgb: c & 0xffffff, a: (c >>> 24) / 255 }; }
 }
 /** ภาพหนึ่งชิ้น: วาดหนึ่งเฟรมลงกระดาน คืน true = ยังขยับต่อ · still = ลดการเคลื่อนไหว ให้วาดภาพนิ่งที่สวยที่สุดแล้วคืน false */
-export interface Art { step(out: Frame, dt: number, still: boolean): boolean; /** ตัววาดใส่ให้: เรียกเมื่อมีอะไรเปลี่ยนหลังหยุดไปแล้ว */ wake?: () => void; /** ภาพต่อวินาทีตอนนี้ */ readonly fps: number }
+export interface Art { step(out: Frame, dt: number, still: boolean): boolean; /** ตัววาดใส่ให้: เรียกเมื่อมีอะไรเปลี่ยนหลังหยุดไปแล้ว */ wake?: () => void; /** ภาพต่อวินาทีตอนนี้ (น้อยกว่า 1 ได้: รอหลายวินาทีก่อนภาพหน้า) */ readonly fps: number }

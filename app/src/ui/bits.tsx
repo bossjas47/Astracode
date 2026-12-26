@@ -9,6 +9,7 @@ import { fall } from './fall';
 import { Icon, type IconName } from './Icon';
 import { Edge, Field } from './live/board';
 import { PetArt } from './live/crystal';
+import { useShown } from './live/first';
 import { Live, useStill } from './live/Live';
 import { StripArt } from './live/strip';
 import { usePref } from './usePref';
@@ -97,15 +98,8 @@ function Breath({ layer, w, h, wait, low }: { layer: Layer; w: number; h: number
   const style = useAnimatedStyle(() => ({ opacity: v.value }));
   return <Animated.View style={[StyleSheet.absoluteFill, style]} renderToHardwareTextureAndroid><Svg width={w} height={h} aria-hidden>{layer.map(p => <Path key={p.color} fill={p.color} d={p.d} />)}</Svg></Animated.View>;
 }
-/** จอแรกหลังเปิดแอป: ช่องพิมพ์ขึ้นก่อน แสงตามมาเฟรมถัดไป · แสงเต็มจอมีหลายพันจุด วาดนานกว่าของอื่นบนหน้ารวมกัน */
-let lit = false;
-const useLit = (): boolean => {
-  const [on, set] = useState(lit);
-  useEffect(() => { if (on) return; let next = 0; const first = requestAnimationFrame(() => { next = requestAnimationFrame(() => { lit = true; set(true); }); }); return () => { cancelAnimationFrame(first); cancelAnimationFrame(next); }; }, [on]);
-  return on;
-};
 export const Dots = memo(function Dots({ layers, w, h }: { layers: Layer[]; w: number; h: number }) {
-  if (!useLit()) return null;
+  if (!useShown()) return null;
   return <View pointerEvents="none" style={{ width: w, height: h }}>{layers.map((l, i) => <Breath key={i} layer={l} w={w} h={h} wait={i * 700} low={i ? 0.25 : 1} />)}</View>;
 });
 /** ปลุกแสงเต็มจอ: ผู้ใช้พิมพ์หรือแตะอยู่ (ไม่มีใครแตะ 20 วินาทีแสงจะนิ่งเพื่อประหยัดแบต) */
@@ -115,7 +109,7 @@ const ints = (stops: readonly string[]): number[] => stops.map(x => parseInt(x.s
 type FieldProps = { w: number; h: number; dock: number; effort: Effort; wide?: number; /** false = แสงดูดกลับเข้าช่องพิมพ์ */ lit?: boolean; /** ที่ต้องเว้นแสง: x, y, กว้าง, สูง, มุม, เว้นรอบ, ระยะจาง ต่อกันไป */ quiet?: number[] };
 const NONE: number[] = [];
 /** แสงเต็มจอตอนเริ่ม · dock = ระยะจากขอบล่างถึงกลางช่องพิมพ์ · Android ขยับเองในเครื่อง (modules/kyber-dots) */
-export const LightField = memo(function LightField(p: FieldProps) { return Field ? <LiveField {...p} /> : <CalmField {...p} />; });
+export const LightField = memo(function LightField(p: FieldProps) { const on = useShown(); return !Field ? <CalmField {...p} /> : on ? <LiveField {...p} /> : null; });
 function LiveField({ w, h, dock, effort, wide = w, lit = true, quiet = NONE }: FieldProps) {
   const { c } = useTheme(), still = useStill(), [n, set] = useState(0), F = Field!, stops = useMemo(() => ints(c.ember), [c]), source = useMemo(() => [(w - wide) / 2 + 8, h - dock - 29, wide - 16, 58, 29], [w, h, wide, dock]);
   useEffect(() => { stirs.add(set); return () => { stirs.delete(set); }; }, []);
@@ -123,12 +117,13 @@ function LiveField({ w, h, dock, effort, wide = w, lit = true, quiet = NONE }: F
 }
 /** ไฟรอบขอบช่องพิมพ์: ถ่านนิ่งข้างปุ่มส่งสว่างตามลิมิตที่เหลือ · AI ทำงาน = วิ่งรอบขอบ · w h = ขนาดช่องพิมพ์ */
 export const EdgeLight = memo(function EdgeLight({ w, h, effort, left, busy, flash = 0 }: { w: number; h: number; effort: Effort; left: number; busy: boolean; flash?: number }) {
-  const { c } = useTheme(), still = useStill(), stops = useMemo(() => ints(c.ember), [c]), layers = useMemo(() => Edge ? null : ember(w, h, c.ember), [w, h, c]), at = { position: 'absolute' as const, left: -12, top: -12 };
+  const { c } = useTheme(), still = useStill(), on = useShown(), stops = useMemo(() => ints(c.ember), [c]), layers = useMemo(() => Edge ? null : ember(w, h, c.ember), [w, h, c]), at = { position: 'absolute' as const, left: -12, top: -12 };
+  if (!on) return null;
   if (Edge) return <Edge pointerEvents="none" style={[at, { width: w + 24, height: h + 24 }]} stops={stops} dark={c.dark} power={POWER[effort]} left={left} busy={busy} still={still} flash={flash} />;
   return <View pointerEvents="none" style={at}><Dots layers={layers!} w={w + 24} h={h + 24} /></View>;
 });
 function CalmField({ w, h, dock, effort, wide = w, lit = true }: FieldProps) {
-  const { c } = useTheme(), power = POWER[effort], on = useLit(), late = useRef(!on);
+  const { c } = useTheme(), power = POWER[effort], on = useShown(), late = useRef(!on);
   const layers = useMemo(() => on ? field(w, h, { x: (w - wide) / 2 + 8, y: h - dock - 28, w: wide - 16, h: 56, r: 28 }, c.ember, c.dark, power) : null, [on, w, h, wide, dock, c, power]);
   if (!layers || !lit) return null;
   return (

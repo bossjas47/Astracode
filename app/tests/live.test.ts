@@ -63,6 +63,8 @@ test('moving art: keeps moving, never draws outside its budget, stands still whe
     assert.ok(top > 150 && top < 2600, k + ' ' + top); out.clear(); assert.equal(h.step(out, 0.03, true), false); const a = JSON.stringify(list(out)); out.clear(); h.step(out, 0.03, true); assert.equal(JSON.stringify(list(out)), a, 'ภาพนิ่งต้องเหมือนเดิมทุกเฟรม');
   }
   const pet = new PetArt(104, 2), out = new Frame(720); assert.equal(pet.step(out, 0.03, false), true); assert.ok(out.n > 250 && out.n < 720);
+  let draws = 0; for (let t = 0; t < 120; t += 1 / pet.fps) { out.clear(); pet.step(out, 1 / pet.fps, false); draws++; } assert.ok(draws < 12 * 40 + 60, 'ทิ้งไว้สองนาทีต้องพัก: ' + draws); assert.equal(pet.step(out, 0.1, false), true);
+  pet.set('work', 0.68); assert.equal(pet.fps, 20, 'มีงานแล้วตื่น');
 });
 test('makers: logos and names the same as the website', () => {
   const app = web('app.js'), svg = JSON.parse(/const VENDOR_SVG = (\{.*?\});/s.exec(app)![1]!) as Record<string, string>;

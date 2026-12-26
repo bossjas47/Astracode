@@ -64,16 +64,19 @@ export class PetArt implements Art {
   private t = 0; private grid = new Float64Array(26 * 26); private size: number; private mood: Mood = 'idle'; private power = 0.46; private solid: boolean;
   /** px = พิกเซลต่อ dp: ช่องเล็กกว่า 4 พิกเซลวางชิดกันให้ภาพคม */
   constructor(size: number, px: number) { this.size = size; this.solid = size / 26 * px < 4; }
-  get fps(): number { return this.mood === 'idle' || this.mood === 'sleep' ? 12 : 20; }
-  set(mood: Mood, power: number): void { if (mood === this.mood && power === this.power) return; this.mood = mood; this.power = power; this.wake?.(); }
+  /** ว่างเกิน 40 วินาที: ยืนนิ่งแล้วกะพริบตาเป็นครั้งคราว ไม่กินแบตตอนเปิดหน้าทิ้งไว้ */
+  private get tired(): boolean { return this.mood === 'idle' && this.t > 40; }
+  private blink = false;
+  get fps(): number { return this.tired ? (this.blink ? 1 / 0.15 : 1 / 4.05) : this.mood === 'idle' || this.mood === 'sleep' ? 12 : 20; }
+  set(mood: Mood, power: number): void { if (mood === this.mood && power === this.power) return; this.mood = mood; this.power = power; this.t = 0; this.wake?.(); }
   step(out: Frame, dt: number, still: boolean): boolean {
-    this.t += dt; const g = this.grid, u = this.size / 26; g.fill(0);
+    this.t += dt; if (this.tired) this.blink = !this.blink; const g = this.grid, u = this.size / 26, t = still ? 1 : this.tired ? (this.blink ? 4.12 : 1.9) : this.t; g.fill(0);
     crystal((x, y, rgb, a = 1) => {
       x = Math.round(x); y = Math.round(y); if (x < -1 || y < -1 || x > 24 || y > 24 || a <= 0) return;
       const i = (y + 1) * 26 + x + 1, was = g[i]!; let k = clamp(a);
       if (k < 1 && was) { const c = (was - 1) & 0xffffff, m = (s: number): number => Math.round(lerp((c >> s) & 255, (rgb >> s) & 255, k)); rgb = (m(16) << 16) | (m(8) << 8) | m(0); k = 1; }
       g[i] = rgb + 1 + Math.round(k * 255) * 0x1000000;
-    }, this.mood, still ? 1 : this.t, this.power, (x, y, r, a) => out.glow((x + 1.5) * u, (y + 1.5) * u, r * u, 0xffa45c, a, 4));
+    }, this.mood, t, this.power, (x, y, r, a) => out.haze((x + 1.5) * u, (y + 1.5) * u, r * u, 0xffa45c, a));
     for (let i = 0; i < 676; i++) { const v = g[i]!; if (v) out.dot((i % 26 + 0.5) * u, ((i / 26 | 0) + 0.5) * u, this.solid ? u + 0.05 : u * 0.84, (v - 1) & 0xffffff, Math.floor((v - 1) / 0x1000000) / 255); }
     return !still;
   }
