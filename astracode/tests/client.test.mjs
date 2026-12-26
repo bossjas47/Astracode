@@ -28,6 +28,7 @@ test('a RUN line is found after a step mark, over several lines, and never insid
   const M = '\u2063\u2063';
   assert.deepEqual(ctx.runsOf(`แก้แล้วครับ${M}RUN node check.mjs\nSTOP${M}`), ['node check.mjs']);
   assert.deepEqual(ctx.runsOf('RUN npm test\n  RUN node a.js  \nRUN node b.js\nRUN node c.js'), ['npm test', 'node a.js', 'node b.js']); // สูงสุด 3 คำสั่ง
+  assert.deepEqual(ctx.runsOf(`RUN npm test${M}แก้อีกจุด${M}RUN npm test`), ['npm test']); // สั่งซ้ำในคำตอบเดียว = รันครั้งเดียว
   assert.deepEqual(ctx.runsOf('```bash\nRUN npm test\n```\nWe RUN it later.\nRUNNING'), []);
   const here = "node --input-type=module - <<'EOF'\nimport { f } from './s.js';\nREAD path=x\nRUN not a command\n  EOF2\nconsole.log(`${f(1)}`);\nEOF";
   assert.deepEqual(ctx.runsOf(`ตรวจ${M}RUN ${here}\nRUN node b.js\nสรุป`), [here, 'node b.js']);

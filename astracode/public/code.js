@@ -902,7 +902,7 @@ function runSpans(t) {
   }
   return out;
 }
-const runsOf = text => runSpans(bareText(text)).map(r => r.cmd).slice(0, 3);
+const runsOf = text => [...new Set(runSpans(bareText(text)).map(r => r.cmd))].slice(0, 3); // คำสั่งเดิมซ้ำในคำตอบเดียว = รันครั้งเดียว
 const cmdHead = c => c.includes('\n') ? c.slice(0, c.indexOf('\n')) + ' …' : c; // คำสั่งหลายบรรทัด: แสดงบรรทัดแรก
 const swapRuns = (t, f) => { let o = '', i = 0; for (const r of runSpans(t)) { o += t.slice(i, r.at) + f(r.cmd); i = r.end; } return o + t.slice(i); };
 function nodeFrame() {

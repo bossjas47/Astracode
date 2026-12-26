@@ -1624,6 +1624,7 @@ export async function runChat(env, J, send, st) {
       }
     }
     if (J.bg && st.late?.() && bgCap > round) bgCap = round; // ใกล้หมดเวลาของตัวรัน: ไม่รันเครื่องมือเพิ่ม ให้เขียนผลที่มี แล้วรอบถัดไปทำต่อ (bg.js)
+    const lost = !tcs.size && (pid || J.bg) && !st.gone && out.endsWith(part) ? lostCall(part, toolsNow()) : null; if (lost) { out = out.slice(0, -part.length); await send({ cut: part.length }); part = ''; tcs.set(0, lost); }
     const toolCalls = [...tcs.values()], roundCap = J.bg ? bgCap : ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN ? 12 : artUsed() ? 8 : 5; // แก้หน้าที่ทำไว้: อ่าน แก้ แก้ซ้ำเมื่อข้อความไม่ตรง · connector (เช่น สร้างของใน Roblox) ต้องเรียกเครื่องมือหลายรอบ
     if (studio?.draft) {
       if (toolCalls.length) await send({ dexTrace: toolCalls.map(t => ({ name: t.function.name, decision: 'simulated', ms: 0 })) });
@@ -1677,7 +1678,7 @@ export async function runChat(env, J, send, st) {
             const p0 = String(args.path || '').replace(/^\.?\//, '');
             // เขียนทับทั้งไฟล์ที่มีอยู่แล้วโดยยังไม่ได้อ่านในคำตอบนี้ = ไม่ยอม (กันทับงานเดิมของผู้ใช้) · edit_file ต้องรู้ข้อความเดิมอยู่แล้วจึงผ่านได้
             if (tname === 'write_file' && p0 && blindOverwrite({ path: p0, content: args.content }, ws.files, H.read, live ? live.mine() : touched)) r = { result: `Error: ${p0} already exists and you have not read it in this task, so it was NOT overwritten. Call read_file on it first, then change it with edit_file (or write_file with the complete new content).`, emit: '', ok: false, label: 'ไม่ได้เขียนทับ ' + p0 + ' (ยังไม่ได้อ่าน)' };
-            else if (tname === 'delete_file' && ws.files.has(p0) && !J.bg && runNeeds(part, p0)) r = { result: `Kept for now: your RUN line needs ${p0} and runs after this reply. Delete it in the next reply, when you have the output.`, emit: '', ok: true, label: 'เก็บไว้ก่อน ' + p0 }; // ลบไฟล์ทดสอบในคำตอบเดียวกับที่สั่งรัน: หน้าเว็บใช้การแก้ไฟล์ก่อนรันเสมอ คำสั่งจึงหาไฟล์ไม่เจอ
+            else if (tname === 'delete_file' && ws.files.has(p0) && !J.bg && runNeeds(out, p0)) r = { result: `Kept for now: your RUN line needs ${p0} and runs after this reply. Delete it in the next reply, when you have the output.`, emit: '', ok: true, label: 'เก็บไว้ก่อน ' + p0 }; // ลบไฟล์ทดสอบในคำตอบเดียวกับที่สั่งรัน: หน้าเว็บใช้การแก้ไฟล์ก่อนรันเสมอ คำสั่งจึงหาไฟล์ไม่เจอ
             else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; if (ADV_CODE.test(p0)) advLines += String(args.content ?? args.new_string ?? '').split('\n').length; live?.dirty.add(p0); } }
             if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
@@ -2023,8 +2024,16 @@ export function waitsForPage(part, code = false) {
   const t = String(part || ''); if (/^```ask\s*$/m.test(t)) return true;
   const bare = t.replace(/```[\s\S]*?```/g, ''); return code && (/^[\u2063\s]*RUN\s+\S/m.test(bare) || /^[\u2063 \t]*IMAGE[ \t]+\S.*?(?:->|→)[ \t]*\S+[ \t]*$/m.test(bare));
 }
-// บรรทัด RUN ใช้ไฟล์นี้ไหม
-export const runNeeds = (part, path) => [...String(part || '').replace(/```[\s\S]*?```/g, '').matchAll(/^[\u2063\s]*RUN\s+(.+)$/gm)].some(m => m[1].includes(path.split('/').pop()));
+// โมเดลพิมพ์อาร์กิวเมนต์ของเครื่องมือออกมาเป็นข้อความทั้งรอบ (เช่น {"todos":[…]}) โดยไม่ได้เรียกเครื่องมือ: เดิมลูกค้าเห็น JSON ดิบแล้วงานจบทั้งที่ยังไม่ได้ทำ
+// รับเฉพาะเมื่อตรงกับเครื่องมือเดียวพอดี · คีย์ที่ขึ้นต้นด้วย _ เป็นของแถมจากผู้ให้บริการ
+export function lostCall(part, tools) {
+  const s = String(part || '').replace(/\u2063/g, '').trim(); if (s[0] !== '{' || s.at(-1) !== '}') return null;
+  let a; try { a = JSON.parse(s); } catch { return null; }
+  const keys = Object.keys(a).filter(k => k[0] !== '_'), hit = !keys.length ? [] : (tools || []).filter(t => { const p = t.function.parameters || {}; return p.required?.length && keys.every(k => p.properties?.[k]) && p.required.every(k => keys.includes(k)); });
+  return hit.length === 1 ? { index: 0, id: 'call_' + rand(10), type: 'function', function: { name: hit[0].function.name, arguments: JSON.stringify(Object.fromEntries(keys.map(k => [k, a[k]]))) } } : null;
+}
+// มีบรรทัด RUN ในคำตอบนี้ที่ใช้ไฟล์นี้ไหม (ทั้งคำตอบ: หน้าเว็บรันเมื่อคำตอบจบ ไม่ใช่ตอนที่โมเดลพิมพ์)
+export const runNeeds = (text, path) => [...String(text || '').replace(/```[\s\S]*?```/g, '').matchAll(/(?:^|\u2063)[ \t]*RUN[ \t]+(.+)$/gm)].some(m => m[1].includes(path.split('/').pop()));
 // รอแค่ผลรันคำสั่ง (ไม่ได้รอรูปหรือคำตอบจากผู้ใช้)
 export const runsOnly = part => { const bare = String(part || '').replace(/```[\s\S]*?```/g, ''); return /^[\u2063\s]*RUN\s+\S/m.test(bare) && !/^```ask\s*$/m.test(part) && !/^[\u2063 \t]*IMAGE[ \t]/m.test(bare); };
 // ข้อความที่ระบบส่งให้โมเดลเมื่อตรวจแล้วยังเหลืองาน · เหลือแค่ปิดรายการ = ให้ติ๊กแล้วจบ ไม่ต้องอ่านไฟล์หรือสรุปซ้ำ

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';
+import { runNeeds } from '../src/ai.js';
 import { ADVISOR_SYS, adviceText, advisorBrief, advSkip, canAdvise, pickAdvisor } from '../src/advisor.js';
 
 const put = (res, o) => res.write('data: ' + JSON.stringify(o) + '\n\n'), end = (res, why = 'stop', out = 5) => { put(res, { choices: [{ delta: {}, finish_reason: why }], usage: { prompt_tokens: 1000, completion_tokens: out } }); res.end('data: [DONE]\n\n'); };
@@ -89,6 +90,9 @@ test('work that ends with a RUN line is read by the advisor before the page runs
   const a = await go({ max: 3 }); assert.equal(a.n, 2); assert.match(a.last, /a1 = 100;/); assert.match(a.text, /RUN node check\.mjs/);
   assert.equal((await go({ max: 3, used: 3 })).n, 0, 'three questions were asked earlier in this job'); assert.equal((await go({ max: 3, used: 2 })).n, 1);
   const c = await go({ max: 3 }, true); assert.equal(c.n, 2); assert.doesNotMatch(c.text, /DELETE path=/, 'the page still has the file when it runs the line'); assert.match(JSON.stringify(c.main[1].messages), /Kept for now/);
+});
+test('a file is kept while a RUN line anywhere in the answer still needs it', () => {
+  const M = '\u2063\u2063'; assert.ok(runNeeds(`Written.${M}RUN node test/check.mjs\nSTOP${M}Now cleaning up.`, 'test/check.mjs')); assert.ok(!runNeeds(`Written.${M}RUN npm test`, 'check.mjs')); assert.ok(!runNeeds('```\nRUN node check.mjs\n```\nWe RUN node check.mjs later', 'check.mjs'));
 });
 test('a helper that is never called does not keep the advisor from reading the work', async () => {
   const body = Array.from({ length: 90 }, (_, i) => `export const a${i} = ${i};`).join('\n') + '\nfunction neverUsed(x) {\n  return x + 1;\n}\n';
