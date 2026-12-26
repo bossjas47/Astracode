@@ -1044,7 +1044,9 @@ async function syncDisk(first) {
 async function localRun(cmd) {
   if (await DESK.isServer(cmd.split('\n')[0])) return localServe(cmd);
   await saveNow(); showRun(true); runTab('term');
-  termOut(`$ ${cmdHead(cmd)}\n`, 'cmd'); runSay.t = 'กำลังรันในเครื่อง...';
+  termOut(`$ ${cmdHead(cmd)}\n`, 'cmd');
+  if (cmd.includes('\n') && osName() === 'win') { const stderr = 'This is a Windows shell, so a heredoc (<<EOF) does not work here. Write the script to a file and run that file.'; termOut(stderr + '\n[exit 1]\n', 'err'); return { code: 1, stdout: '', stderr }; }
+  runSay.t = 'กำลังรันในเครื่อง...';
   const d = await DESK.run(lkey(), cmd, o => { if (o.out) termOut(o.out); if (o.err) termOut(o.err, 'err', true); }).catch(x => ({ code: 1, stdout: '', stderr: x.message }));
   if (d.denied) termOut(d.stderr + '\n', 'err', true);
   termOut(`[exit ${d.code}]\n`, d.code ? 'err' : 'muted');
