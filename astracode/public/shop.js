@@ -248,11 +248,11 @@ async function pricing() {
   const [d, lb] = await Promise.all([api('/pricing'), api('/leaderboard').catch(() => [])]);
   const L = L4;
   let per = 'M', famOn = '', query = '', all = false; try { per = localStorage.getItem('per') || (V ? 'Q' : 'M'); if (per === 'Q' && !V) per = 'M'; } catch { /* ไม่มีที่เก็บ */ }
-  const unit = () => per === 'Q' ? L('ต่อหนึ่งคำถาม', 'of one question') : per === 'M' ? L('ต่อ 1M token', 'per 1M tokens') : L('ต่อ 1K token', 'per 1K tokens'), f = v => money(toCur(per === 'K' ? v / 1000 : v));
+  const unit = () => per === 'M' ? L('ต่อ 1M token', 'per 1M tokens') : L('ต่อ 1K token', 'per 1K tokens'), f = v => money(toCur(per === 'K' ? v / 1000 : v));
   const planName = id => d.plans.find(p => p.id === id)?.name;
   const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: '2-digit' });
   const period = p => L('โปรโมชั่น', 'Promotion') + (p.start && p.end ? ` ${day(p.start)} – ${day(p.end)}` : p.end ? L(' ถึง ', ' until ') + day(p.end) : p.start ? L(' ตั้งแต่ ', ' from ') + day(p.start) : '');
-  const fam = k4Fam, fams = ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek', 'Other'].filter(k => d.models.some(m => fam(m.name) === k));
+  const fam = n => /uncen/i.test(n) ? 'Uncen' : k4Fam(n), fams = ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek', 'Grok', 'Uncen', 'Other'].filter(k => d.models.some(m => fam(m.name) === k));
   // ถูกกว่าราคาทางการกี่ % (เทียบที่ Output เหมือนหน้าแรก) · ราคาทางการตั้งเป็น USD ต่อ 1M token ในหลังบ้าน
   const offPct = m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0 ? Math.round((1 - m.out / (m.official.out * usdRate())) * 100) : 0;
   const cheapest = d.plans.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0];
@@ -277,7 +277,7 @@ async function pricing() {
   const rowQ = m => row(m).replace(/<\/th>[\s\S]*?<\/tr>/, () => '</th>' + V.qCells(m) + '</tr>').replace('colspan="6"', 'colspan="4"');
   const PREVIEW = 8;
   const rows = () => {
-    const q = query.toLowerCase().trim(), hit = d.models.filter(m => (!famOn || fam(m.name) === famOn) && m.name.toLowerCase().includes(q)), pv = !famOn && !q, vis = pv && !all ? hit.slice(0, PREVIEW) : hit;
+    const q = query.toLowerCase().trim(), hit = d.models.filter(m => (!famOn || fam(m.name) === famOn) && m.name.toLowerCase().includes(q)), pv = !famOn && !q, vis = pv && !all ? leadModels(hit, PREVIEW) : hit;
     $('#k4Rows').innerHTML = vis.map(per === 'Q' ? rowQ : row).join(''); $('.token-prices').hidden = !hit.length; $('#k4Empty').hidden = !!hit.length; $('#k4Clear').hidden = !query;
     $('#results-count').textContent = (vis.length === hit.length ? hit.length : L(`${vis.length} จาก ${hit.length}`, `${vis.length} of ${hit.length}`)) + L(' โมเดล', hit.length === 1 ? ' model' : ' models');
     const mo = $('#k4MoreM'); mo.hidden = !pv || hit.length <= PREVIEW; mo.setAttribute('aria-expanded', String(all)); mo.querySelector('span').textContent = all ? 'Show fewer models' : `Show all ${d.models.length} models`;
@@ -292,7 +292,7 @@ async function pricing() {
   const proof = () => !sm ? '' : `<section class="proof k-wrap section" aria-labelledby="k4ProofH"><div class="proof-copy reveal">
       <h2 id="k4ProofH">${L('ดูผลงานก่อนจ่าย', 'See it before you pay.')}</h2>
       <p class="subline">${L(`prompt เดียว ส่งครั้งเดียวผ่าน API ของเรา ${esc(show.model)} เขียนฉาก 3D นี้ในรอบเดียว`, `One prompt, sent once through the API. ${esc(show.model)} wrote this 3D scene in a single pass.`)}</p>
-      <p class="unit-caption">${unit()}</p><dl><div><dt>Input</dt><dd>${pr(sm, 'in')}</dd></div>${+sm.cache > 0 ? `<div><dt>Cache read</dt><dd>${pr(sm, 'cache')}</dd></div>` : ''}<div><dt>Output</dt><dd>${pr(sm, 'out')}</dd></div></dl>
+      <p class="unit-caption">${per === 'Q' ? L('ต่อ 1M token', 'per 1M tokens') : unit()}</p><dl><div><dt>Input</dt><dd>${pr(sm, 'in')}</dd></div>${+sm.cache > 0 ? `<div><dt>Cache read</dt><dd>${pr(sm, 'cache')}</dd></div>` : ''}<div><dt>Output</dt><dd>${pr(sm, 'out')}</dd></div></dl>
       <div class="actions">${tryBtn(sm, 'primary', `Try this model ${k4i('arrow')}`)}<a class="text-btn" href="/developers">API docs ${k4i('arrow', 'icon arrow')}</a></div></div>
     <figure class="k-showcase reveal"><div class="scene k4-scene"><iframe id="prImg" src="/showcase/${show.file}" title="${esc(L(show.alt_th, show.alt_en))}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>
       <div class="model-label glass">${k4Logo(show.model)} ${esc(show.model)}</div><button type="button" class="drag" id="prLive">${k4i('rotate-ico', 'icon rotate-ico')} <span>${L('แตะเพื่อหมุนดู 3D', 'Tap to rotate in 3D')}</span></button></div>
@@ -312,19 +312,19 @@ async function pricing() {
       <section class="rates k-wrap section" id="models" aria-labelledby="k4RatesH">
         <div class="section-head"><div><h2 id="k4RatesH">${L('จ่ายตาม token', 'Pay per token')}</h2><p class="subline">${L('ใช้ผ่าน Wallet หรือ API ก็ได้ Kyber รองรับ API ทั้งแบบ OpenAI และ Anthropic', 'Use your Wallet or the API. Kyber supports both OpenAI and Anthropic API formats.')}</p></div>
           <a class="k-btn secondary" href="/developers">Get an API key ${k4i('up-right')}</a></div>
-        <div class="filters" id="k4Filters"><div class="providers-filter" role="group" aria-label="${L('กรองตามค่าย', 'Filter by provider')}"><button type="button" data-fam="" aria-pressed="${!famOn}">${UI1 ? L('ทั้งหมด', 'All') : 'All'}</button>${fams.map(k => `<button type="button" data-fam="${k}" aria-pressed="${famOn === k}">${k === 'Other' ? '' : k4Logo(k)}${k}</button>`).join('')}</div>
+        <div class="filters" id="k4Filters"><div class="providers-filter" role="group" aria-label="${L('กรองตามค่าย', 'Filter by provider')}"><button type="button" data-fam="" aria-pressed="${!famOn}">${UI1 ? L('ทั้งหมด', 'All') : 'All'}</button>${fams.map(k => `<button type="button" data-fam="${k}" aria-pressed="${famOn === k}">${['Other', 'Uncen'].includes(k) ? '' : k4Logo(k)}${k}</button>`).join('')}</div>
           <div class="search-box">${k4i('search')}<input type="search" id="k4Search" placeholder="${UI1 ? L('ค้นหาโมเดล', 'Search models') : 'Search models'}" aria-label="${UI1 ? L('ค้นหาโมเดล', 'Search models') : 'Search models'}" spellcheck="false" autocomplete="off" value="${esc(query)}"><button type="button" class="k-icon-btn" aria-label="Clear search" id="k4Clear" hidden>${k4i('close')}</button></div></div>
-        <div class="quotes"><div class="table-options"><div class="k-legend"><strong>${L(`ราคา${unit()}`, `Price ${unit()}`)}</strong><span>Kyber &nbsp; <s>${L('ราคาทางการ', 'Official price')}</s></span></div>
+        <div class="quotes"><div class="table-options"><div class="k-legend"><strong>${per === 'Q' ? L('ค่าใช้จ่ายบน Kyber', 'Cost on Kyber') : L(`ราคา${unit()}`, `Price ${unit()}`)}</strong><span>${per === 'Q' ? `${L('ต่อคำถาม', 'Per question')} &nbsp; ${L('ต่อเดือน', 'Per month')}` : `Kyber &nbsp; <s>${L('ราคาทางการ', 'Official price')}</s>`}</span></div>
           <div class="display-options">${seg('per', V ? [['Q', L('ต่อคำถาม', 'Per question')], ['M', L('ต่อ 1M token', 'Per 1M tokens')]] : [['M', '1M'], ['K', '1K']], L('หน่วย', 'Token unit'))}${k4Cur()}</div></div>
-          <table class="token-prices${per === 'K' ? ' precise' : per === 'Q' ? ' perq' : ''}"><caption class="sr-only">${L('ราคา Kyber เทียบราคาทางการ', 'Kyber rates and official prices')}</caption><thead><tr>${per === 'Q' ? `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col"><span class="sr-only">${L('ขนาด', 'Size')}</span></th><th scope="col">${L('ต่อคำถาม', 'Per question')}</th><th scope="col">${L('ต่อเดือน', 'Per month')}</th>` : `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">Input</th><th scope="col">Cache read</th><th scope="col">Cache write</th><th scope="col">Output</th><th scope="col">${L('ประหยัด', 'Savings')}</th>`}</tr></thead><tbody id="k4Rows"></tbody></table></div>
+          <table class="token-prices${per === 'K' ? ' precise' : per === 'Q' ? ' perq' : ''}"><caption class="sr-only">${per === 'Q' ? L('ค่าใช้จ่ายต่อคำถามและต่อเดือน', 'Cost per question and per month') : L('ราคา Kyber เทียบราคาทางการ', 'Kyber rates and official prices')}</caption><thead><tr>${per === 'Q' ? `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col"><span class="sr-only">${L('ขนาด', 'Size')}</span></th><th scope="col">${L('ต่อคำถาม', 'Per question')}</th><th scope="col">${L('ต่อเดือน', 'Per month')}</th>` : `<th scope="col">${L('โมเดล', 'Model')}</th><th scope="col">Input</th><th scope="col">Cache read</th><th scope="col">Cache write</th><th scope="col">Output</th><th scope="col">${L('ประหยัด', 'Savings')}</th>`}</tr></thead><tbody id="k4Rows"></tbody></table></div>
         <div id="k4Empty" hidden><p>${L('ไม่มีโมเดลที่ตรงกับตัวกรอง', 'No models match these filters.')}</p><button type="button" class="text-btn" id="k4Reset">Clear filters ${k4i('close')}</button></div>
         <div class="results"><p id="results-count" role="status"></p><button type="button" class="text-btn" id="k4MoreM" aria-controls="k4Rows" aria-expanded="false"><span></span>${k4i('chevron')}</button></div>
-        <p class="rate" id="price-note">${L(`คิดเงินเป็นบาท ราคาดอลลาร์ใช้อัตรา $1 = ฿${usdRate()} · ตัวเลขที่ขีดฆ่าคือราคาทางการ · โมเดลที่แพงกว่าใช้ลิมิตแพลนเร็วกว่า · แตะชื่อโมเดลเพื่อดูรายละเอียด`, `Billed in baht. USD prices use $1 = ฿${usdRate()}. The struck-through figure is the official price. Pricier models use your plan limit faster. Tap a model for details.`)}</p>
+        <p class="rate" id="price-note">${L(`คิดเงินเป็นบาท ราคาดอลลาร์ใช้อัตรา $1 = ฿${usdRate()} · ${per === 'Q' ? '' : 'ตัวเลขที่ขีดฆ่าคือราคาทางการ · '}โมเดลที่แพงกว่าใช้ลิมิตแพลนเร็วกว่า · แตะชื่อโมเดลเพื่อดูรายละเอียด`, `Billed in baht. USD prices use $1 = ฿${usdRate()}. ${per === 'Q' ? '' : 'The struck-through figure is the official price. '}Pricier models use your plan limit faster. Tap a model for details.`)}</p>
         ${d.note ? `<p class="rate k4-dnote">${esc(d.note)}</p>` : ''}</section>
       ${proof()}
       <section class="section k-wrap k4-two" aria-labelledby="k4CalcH"><div><h2 id="k4CalcH">${L('คำนวณค่าใช้จ่าย', 'Estimate your cost')}</h2><p class="subline">${L('เลือกโมเดล ใส่จำนวนข้อความและความยาว ยอดรวมคิดจากรายการราคาเดียวกับที่ระบบหักจริง', 'Pick a model and enter how much you send. The total comes from the same price list you are billed from.')}</p></div><div class="k4-calc">
         <div class="k4-form">
-          <label class="k4-wide">${L('โมเดล', 'Model')}<select id="cm">${d.models.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+          <label class="k4-wide">${L('โมเดล', 'Model')}<select id="cm">${d.models.map(m => `<option value="${m.id}"${m === (d.models.find(isPick) || d.models[0]) ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
           <label>${L('ข้อความต่อวัน', 'Messages a day')}<input id="cn" type="number" inputmode="numeric" min="1" value="30"></label>
           <label>${L('คำถาม + ประวัติแชต (token/ข้อความ)', 'Question and history (tokens per message)')}<input id="ci" type="number" inputmode="numeric" min="0" value="2000"></label>
           <label>${L('คำตอบ (token/ข้อความ)', 'Answer (tokens per message)')}<input id="co" type="number" inputmode="numeric" min="0" value="500"></label>

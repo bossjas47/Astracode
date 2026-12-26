@@ -15,7 +15,7 @@ const CW_TPL = [
 const cwExt = p => (/\.(\w+)$/.exec(p)?.[1] || '').toLowerCase();
 const cwIcon = p => ({ xlsx: 'sheet', csv: 'sheet', docx: 'filetext', pdf: 'filetext', pptx: 'layers', png: 'image', jpg: 'image', jpeg: 'image', md: 'filetext', txt: 'filetext', html: 'web' })[cwExt(p)] || 'file';
 const cwOk = () => !!me?.plan?.cowork;
-const cwModel = () => me.models.find(m => m.name === CW_MODEL) || me.models.find(m => /^Claude (Sonnet|Opus)/.test(m.name)); // ชื่อหลักไม่มีในแพลน: ใช้ Claude Sonnet/Opus ตัวอื่นที่มี
+const cwModel = () => me.models.find(m => m.name === CW_MODEL) || me.models.filter(m => /^Claude (Sonnet|Opus)/.test(m.name)).sort((a, b) => a.multiplier - b.multiplier)[0]; // ชื่อหลักไม่มีในแพลน: ใช้ Claude Sonnet/Opus ตัวอื่นที่มี
 const TOOL_TH = { bash: 'Running command', read_file: 'Reading file', write_file: 'Writing file', edit_file: 'Editing file', list_dir: 'Looking at folder', glob: 'Finding files', grep: 'Searching files', web_search: 'Searching the web', web_fetch: 'Reading web page', browser: 'Using browser', make_document: 'Creating document', read_document: 'Reading document', todo_write: 'Updating plan', ask_user: 'Asking you', script: 'Doing several steps' };
 
 // ---------- รายการงาน (แถบข้าง) ----------

@@ -14,11 +14,11 @@ export const MEET_TABLES = [
   "CREATE TABLE IF NOT EXISTS meeting_segs (meeting_id INTEGER NOT NULL, n INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', dur REAL NOT NULL DEFAULT 0, lines TEXT, error TEXT, tries INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (meeting_id, n))",
 ];
 
-// โมเดลถอดเสียง: ตั้งในหลังบ้าน (meeting_model) หรือ Gemini ตัวแรกที่มีคีย์
+// โมเดลถอดเสียง: ตั้งในหลังบ้าน (meeting_model) หรือ Gemini ที่กินลิมิตน้อยสุดที่มีคีย์
 export async function meetModel(env) {
   const id = +(await getSetting(env, 'meeting_model')) || 0;
   const rows = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') ORDER BY sort, id").all()).results.filter(m => env[m.key_name]);
-  return (id && rows.find(m => m.id === id)) || rows.find(m => /gemini/i.test(m.name + ' ' + m.api_model)) || null;
+  return (id && rows.find(m => m.id === id)) || rows.filter(m => /gemini/i.test(m.name + ' ' + m.api_model)).sort((a, b) => a.multiplier - b.multiplier)[0] || null;
 }
 
 const SEG_PROMPT = `You transcribe one part of a meeting recording. Output ONLY JSON lines, one per utterance, nothing else:

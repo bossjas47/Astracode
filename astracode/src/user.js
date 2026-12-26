@@ -527,7 +527,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'image_prompt_model'));
     let pick = ms.find(x => x.id === set) || ms.find(x => /6\.1\s*sol/i.test(x.name)) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, b) => a.multiplier - b.multiplier)[0]; // ค่าเริ่มต้น ChatGPT 6.1 Sol ถ้าแพลนมี
     if (!pick) return err('แพลนของคุณยังไม่มีโมเดลที่ช่วยเขียน prompt ได้', 403);
-    if (imgs.length && !pick.vision) pick = ms.find(x => x.vision) || pick; if (!pick.vision) imgs = []; // ต้องอ่านรูปได้ถึงจะใช้รูปตัวอย่าง
+    if (imgs.length && !pick.vision) pick = [...ms].sort((a, b) => a.multiplier - b.multiplier).find(x => x.vision) || pick; if (!pick.vision) imgs = []; // ต้องอ่านรูปได้ถึงจะใช้รูปตัวอย่าง
     const m = await DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first();
     const msg = [{ role: 'user', content: (text || 'Create an image inspired by the attached picture.') + (imgs.length ? '\n\n(Attached picture(s) are inspiration only.)' : '') }];
     // effort ต่ำ: ถ้าไม่ส่ง โมเดลคิดได้จะคิดนานตามค่าเริ่มต้น ทำให้ผู้ใช้รอค้าง

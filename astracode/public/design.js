@@ -9,7 +9,7 @@ window.KD = (() => {
   // ---------- โปรเจกต์ในหน้า Code ----------
   const CODE = {
     code: true, shown: true, src: '/preview.html', get key() { return IDE.pid; }, get gen() { return IDE.gen; }, get frame() { return IDE.frame; }, get stage() { return $('#out'); }, get under() { return $('#out'); }, get shell() { return $('.ide'); }, get list() { return $('#cmsgs'); },
-    get msgs() { return IDE.msgs; }, get busy() { return !!IDE.busy; }, get halted() { return IDE.round === 99; }, get cloud() { return !!IDE.cloud; }, get model() { return me.models.find(x => x.id === +$('#cmodel')?.value) || me.models[0]; }, get dev() { return IDE.dev; }, set dev(v) { IDE.dev = v; },
+    get msgs() { return IDE.msgs; }, get busy() { return !!IDE.busy; }, get halted() { return IDE.round === 99; }, get cloud() { return !!IDE.cloud; }, get model() { return me.models.find(x => x.id === +$('#cmodel')?.value) || startModel(); }, get dev() { return IDE.dev; }, set dev(v) { IDE.dev = v; },
     paths: () => [...IDE.files.keys()].filter(p => !isImg(p) && !isDataBin(IDE.files.get(p))), content: p => content(p), has: p => has(p), del: async p => { await delFile(p); dropFile(p); }, write: l => writeFiles(l), build: p => buildHtml(p),
     over(m) { IDE.over = m && new Map([...m, ...[...IDE.files].filter(([p]) => !m.has(p) && (isImg(p) || isDataBin(IDE.files.get(p))))]); }, // รูปและไฟล์ไบนารีใช้ของปัจจุบัน
     run: forAI => run(forAI), ready: () => settled(IDE), fit: () => fitOut(), shot: o => shot(o), logs: () => IDE.logs, pane: p => { if (!wide()) setPane(p); }, say: o => codeSend(o), redraw: () => drawAI(), status: t => setStatus(t), unapply: m => { delete m._prev; m.applied = null; saveApplied(m); },
