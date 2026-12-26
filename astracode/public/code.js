@@ -1116,6 +1116,7 @@ async function imagesForAI(msg, list) {
   IDE.applyNext = true;
   if (IDE.round <= 5) await codeSend({ text: text + '\n\nใส่รูปลงในโค้ดตามที่ต้องการ แล้วสรุปสั้นๆ ถ้าสร้างรูปไม่สำเร็จให้ใช้ CSS หรือ SVG แทน' });
 }
+const runCut = s => s.length > 60000 ? s.slice(0, 20000) + '\n…(ตัดกลาง)…\n' + s.slice(-40000) : s; // เซิร์ฟเวอร์ย่อต่อให้เหลือ error กับสรุป (src/logs.js)
 // หลัง AI แก้ไฟล์: โปรเจกต์มี scripts.test → รัน npm test เอง ไม่ผ่านส่งผลให้ AI แก้ (สูงสุด 2 รอบต่อคำสั่ง) · true = รันแล้ว
 async function autoTest() {
   let ts = ''; try { ts = JSON.parse(IDE.files.get('package.json') || '{}').scripts?.test || ''; } catch { /* package.json พัง */ }
@@ -1123,16 +1124,15 @@ async function autoTest() {
   const g = IDE.gen; setStatus('กำลังรัน npm test...'); const d = await nodeRun('npm test').catch(x => ({ code: 1, stderr: x.message })); if (IDE.gen !== g) return true;
   if (d.code === 0) { setStatus('เทสต์ผ่าน ✓'); toast('npm test ผ่าน ✓', 'ok'); return true; }
   const out = (d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : ''); IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
-  await codeSend({ text: `[ผลการรันเทสต์อัตโนมัติ]\n$ npm test\n(exit ${d.code})\n${out.length > 6000 ? out.slice(0, 2000) + '\n…(ตัดกลาง)…\n' + out.slice(-4000) : out || '(ไม่มีผลลัพธ์)'}\n\nเทสต์ไม่ผ่าน แก้โค้ดให้ผ่าน (ห้ามแก้หรือลบเทสต์เพื่อให้ผ่าน เว้นแต่เทสต์ผิดจริง) แล้วสรุปสั้นๆ` });
+  await codeSend({ text: `[ผลการรันเทสต์อัตโนมัติ]\n$ npm test\n(exit ${d.code})\n${runCut(out) || '(ไม่มีผลลัพธ์)'}\n\nเทสต์ไม่ผ่าน แก้โค้ดให้ผ่าน (ห้ามแก้หรือลบเทสต์เพื่อให้ผ่าน เว้นแต่เทสต์ผิดจริง) แล้วสรุปสั้นๆ` });
   return true;
 }
 async function runForAI(msg, cmds) {
   const g = IDE.gen, bad = await applyChanges(changesOf(msg.content, undefined, activeRef()), msg); if (IDE.gen !== g) return;
   if (bad.length) { drawAI(); return feedBack(bad); } // ไฟล์พัง: ไม่รันคำสั่ง ส่งกลับให้ AI แก้ก่อน
   msg.ran = true; drawAI();
-  const cut = s => s.length > 6000 ? s.slice(0, 2000) + '\n…(ตัดกลาง)…\n' + s.slice(-4000) : s;
   let text = '[ผลการรันคำสั่ง]';
-  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmdHead(cmd)}\n(exit ${d.code})\n${cut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
+  for (const cmd of cmds) { const d = await nodeRun(cmd); text += `\n\n$ ${cmdHead(cmd)}\n(exit ${d.code})\n${runCut((d.stdout || '') + (d.stderr ? '\n[stderr]\n' + d.stderr : '')) || '(ไม่มีผลลัพธ์)'}`; if (IDE.gen !== g) return; }
   IDE.round = (IDE.round ?? 0) + 1; setPane('ai');
   if (IDE.round <= (IDE.agent ? 12 : 5)) await codeSend({ text: text + '\n\nดูผลแล้วแก้ต่อถ้ายังมีปัญหา ถ้าผ่านแล้วให้สรุปสั้นๆ' });
 }

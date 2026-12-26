@@ -294,7 +294,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   }
   if (path === '/api/keys') {
     if (M === 'GET') {
-      const rows = (await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,flex,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results;
+      const rows = (await DB.prepare('SELECT id,name,prefix,created_at,last_used,budget,models,use_plan,ip_allow,expires_at,memory,boost,flex,full_log,CASE WHEN spent_month=? THEN spent ELSE 0 END spent FROM api_keys WHERE user_id=? AND revoked=0 ORDER BY id DESC').bind(monthKey(), u.id).all()).results;
       if (rows.some(k => k.models)) { const ms = (await DB.prepare('SELECT name, aka FROM models WHERE active=1').all()).results; for (const k of rows) if (k.models) k.models = currentNames(k.models, ms); }
       return json(rows);
     }
@@ -316,6 +316,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if ((r = path.match(/^\/api\/keys\/(\d+)$/)) && M === 'PUT') { // งบต่อเดือน (บาท) และโมเดลที่ key นี้ใช้ได้
     const b = await req.json();
     if (Object.keys(b).length === 1 && 'boost' in b) { await DB.prepare('UPDATE api_keys SET boost=? WHERE id=? AND user_id=? AND revoked=0').bind(b.boost ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // Kyber Boost เปิด/ปิดต่อ key
+    if (Object.keys(b).length === 1 && 'full_log' in b) { await DB.prepare('UPDATE api_keys SET full_log=? WHERE id=? AND user_id=? AND revoked=0').bind(b.full_log ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // ไม่ย่อ log ของ key นี้ (logs.js)
     if (Object.keys(b).length === 1 && 'flex' in b) { await DB.prepare('UPDATE api_keys SET flex=? WHERE id=? AND user_id=? AND revoked=0').bind(b.flex ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // โมเดลล่ม: ใช้โมเดลใกล้เคียงแทน เปิด/ปิดต่อ key
     if (Object.keys(b).length === 1 && 'memory' in b) { await DB.prepare('UPDATE api_keys SET memory=? WHERE id=? AND user_id=? AND revoked=0').bind(b.memory ? 1 : null, r[1], u.id).run(); return json({ ok: true }); } // Kyber Memory เปิด/ปิดต่อ key (ไม่แตะค่าอื่น)
     const budget = b.budget === '' || b.budget == null ? null : Math.round(+b.budget * 10000) / 10000;

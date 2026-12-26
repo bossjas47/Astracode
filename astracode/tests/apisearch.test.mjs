@@ -49,7 +49,7 @@ test('MCP at /v1/mcp: hello, tool list, search and reading a page with the Kyber
   try {
     const hi = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } }); assert.equal(hi.d.result.protocolVersion, '2025-06-18'); assert.equal(hi.d.result.serverInfo.name, 'kyber');
     assert.notEqual((await rpc('initialize', { protocolVersion: '1999-01-01' })).d.result.protocolVersion, '1999-01-01'); assert.equal((await rpc('notifications/initialized', {}, null)).status, 202); assert.deepEqual((await rpc('ping')).d.result, {});
-    const { tools } = (await rpc('tools/list')).d.result; assert.deepEqual(tools.map(x => x.name), ['web_search', 'web_fetch', 'check_package']); // ไม่มีเบราว์เซอร์และไม่ได้เปิดที่ปรึกษา: ไม่มีสองเครื่องมือนั้น
+    const { tools } = (await rpc('tools/list')).d.result; assert.deepEqual(tools.map(x => x.name), ['web_search', 'web_fetch', 'check_package', 'find_fix', 'version_docs', 'check_security']); // ไม่มีเบราว์เซอร์และไม่ได้เปิดที่ปรึกษา: ไม่มีเครื่องมือที่ต้องใช้สองอย่างนั้น
     assert.ok(tools.every(x => x.inputSchema.type === 'object' && x.annotations.readOnlyHint && x.description.length < 600));
     const s = (await rpc('tools/call', { name: 'web_search', arguments: { query: 'zebrafetch retry option' } })).d.result; assert.equal(s.isError, false); assert.match(s.content[0].text, /https:\/\/docs\.lib-zz\.dev\/retry\n[\s\S]*default 3/);
     const f = (await rpc('tools/call', { name: 'web_fetch', arguments: { url: 'https://docs.lib-zz.dev/retry' } })).d.result; assert.equal(f.isError, false); assert.match(f.content[0].text, /default 3/);

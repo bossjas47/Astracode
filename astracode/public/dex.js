@@ -337,6 +337,35 @@ a.pill{display:inline-flex;text-decoration:none}
 .tick small{display:block;font-weight:400}
 .ticks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 .item .tick{margin:0;flex:1;min-width:0}
+.toolSet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px;margin:0 0 12px;padding:4px 14px 8px;border:1px solid var(--line);border-radius:14px;min-width:0}
+.toolSet legend{padding:0 6px;margin-left:-6px;font-size:13px;font-weight:600;color:var(--muted)}
+.toolSet label.tick{margin:0;padding:10px 0;min-height:44px;align-items:flex-start}
+/* ขั้นตอนที่ Dex ทำ (หน้างาน) */
+.did{list-style:none;margin:0;padding:0}
+.did:empty{display:none}
+.did>li{border-top:1px solid var(--line);font-size:14px;padding:2px 0}
+.did>li:first-child{border-top:0}
+.did details{margin:0}
+.did summary,.stepHead{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:11px 0;color:var(--ink);font-size:14px;font-weight:400;line-height:1.5;list-style:none}
+.did summary{cursor:pointer;border-radius:9px}
+.did summary::-webkit-details-marker{display:none}
+.did summary>small,.stepHead>small{line-height:21px;white-space:nowrap}
+.did summary>span,.stepHead>span{flex:1;min-width:0}
+.did span small{display:block}
+.did svg{margin-top:1px;color:var(--muted)}
+.did summary>svg:last-child{width:14px;height:14px;margin:4px 0 0 -4px;transition:transform .15s}
+.did [open]>summary>svg:last-child{transform:rotate(90deg)}
+.did [data-st=bad] svg:first-child{color:var(--accent)}
+.did q{quotes:none;color:var(--body)}
+.did q:before,.did q:after{content:""}
+.did small{font-variant-numeric:tabular-nums}
+.did details>div{padding:0 0 10px 28px}
+.did .shots{display:flex;gap:8px;padding:0 0 12px 28px}
+.did .shots a{display:block;height:132px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.did .shots img{display:block;height:100%;width:auto;max-width:100%;object-fit:cover;object-position:top}
+.did pre.code{height:auto;max-height:260px;margin:0 0 6px}
+.did .pulse{width:8px;height:8px;margin:7px 5px;flex:none;border-radius:50%;background:var(--accent)}
+.lanes .did>li{font-size:13px}
 .studio-inline{gap:8px;margin:10px 0}
 .studio-inline input,.studio-inline select{border:1px solid var(--line-hi);border-radius:10px;padding:9px 10px;background:var(--paper)}
 .studio-inline input{flex:1}
@@ -395,10 +424,10 @@ dialog:has(#room){width:min(1120px,96vw)}
 .replay .actions{margin-top:10px}
 @media(max-width:900px){.lanes{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.lanes{grid-template-columns:1fr}dialog:has(#room){width:100%;padding:16px}.rail li{font-size:11px}}
-@media(prefers-reduced-motion:no-preference){.lane pre span{animation:arrive .45s ease-out}}
+@media(prefers-reduced-motion:no-preference){.lane pre span{animation:arrive .45s ease-out}.did .pulse{animation:skel .8s ease-in-out infinite alternate}}
 @keyframes arrive{from{color:var(--accent);opacity:.45}}
 hr{border:none;border-top:1px solid var(--line);margin:18px 0}
-@media(max-width:640px){.studio .pair:has(>:nth-child(3)),.ticks{grid-template-columns:1fr}}
+@media(max-width:640px){.studio .pair:has(>:nth-child(3)),.ticks,.toolSet{grid-template-columns:1fr}}
 /* งานเขียน: ช่องพิมพ์ แถบคำสั่ง ข้อความยาว และหน้าอ่าน */
 #compose{align-items:flex-end}
 .composer textarea{flex:1;width:auto;margin:0;padding:8px 6px;border:0;background:none;resize:none;font-size:15px;line-height:1.5;max-height:38dvh;overflow:auto;scrollbar-width:thin}
@@ -411,6 +440,8 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 #doc{margin:0 8px 8px}
 .docChip{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:5px 5px 5px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px;line-height:1.4}
 .docChip small{display:block}
+.docChip img{width:36px;height:36px;object-fit:cover;border-radius:7px}
+.minePics{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.minePics img{display:block;height:84px;max-width:180px;object-fit:cover;border-radius:10px}
 #doc .over{color:var(--accent);font-weight:600}
 .work{display:block;width:100%;margin-top:4px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .work:hover{background:var(--surface);border-color:var(--muted)}
@@ -1084,7 +1115,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const box = () => $w('#compose textarea');
   function docChip() {
     const d = cur >= 0 ? dexOf(cur) : null, [max, file] = takes(d), n = draft.trim().length;
-    return (docBusy ? `<span class="docChip" role="status">${icon('file')}${L4('กำลังอ่านไฟล์…', 'Reading the file…')}</span>` : doc && doc.dex === cur ? `<span class="docChip">${icon('file')}<span class="grow">${esc(doc.name)}<small>${chars(doc.text.length)}</small></span>${btn('undoc', 'x', '', '', L4('เอาไฟล์ออก', 'Remove the file'))}</span>` : '')
+    return (docBusy ? `<span class="docChip" role="status">${icon('file')}${L4('กำลังอ่านไฟล์…', 'Reading the file…')}</span>` : doc && doc.dex === cur ? `<span class="docChip">${(doc.pics || []).map(u => `<img src="${u}" alt="${L4('รูปที่แนบ', 'Attached picture')}">`).join('') || icon('file')}<span class="grow">${doc.text ? `${esc(doc.name)}<small>${chars(doc.text.length)}</small>` : L4(`${doc.pics.length} รูป`, `${doc.pics.length} picture${doc.pics.length > 1 ? 's' : ''}`)}</span>${btn('undoc', 'x', '', '', L4('เอาไฟล์ออก', 'Remove the file'))}</span>` : '')
       + (n > max * .85 ? `<small class="${n > max ? 'over' : ''}" role="status">${num(n)} / ${num(max)}</small>` : '') + (n > max && d && !doc && file >= n ? btn('asdoc', 'clip', L4('แนบเป็นไฟล์แทน', 'Attach it as a file instead'), 'pill') : '');
   }
   const tooLong = (d, n) => L4(`ข้อความยาว ${num(n)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(takes(d)[0])} แบ่งส่ง${takes(d)[1] ? 'หรือแนบเป็นไฟล์' : ''}`, `This message has ${num(n)} characters and ${d.name} takes ${num(takes(d)[0])} at a time. Send it in parts${takes(d)[1] ? ' or attach it as a file' : ''}.`);
@@ -1117,13 +1148,25 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     }
     return t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
   }
+  const PIC = /^image\/(?:png|jpeg|webp|gif)$/, PICS = 3;
+  async function shrinkPic(f) { // ส่งเป็น JPEG ด้านยาวไม่เกิน 1,600 พิกเซล: พอให้โมเดลอ่านรายละเอียด และไม่เกินเพดานของเซิร์ฟเวอร์
+    const im = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(im.width * k), height: Math.round(im.height * k) }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); im.close?.();
+    for (const q of [.86, .7, .5]) { const u = c.toDataURL('image/jpeg', q); if (u.length < 19e5) return u; } throw new Error(L4('รูปนี้ใหญ่เกินไป', 'This picture is too large.'));
+  }
+  async function attachPic(f, d) {
+    if (docBusy) return; if (isWriter(d)) return tell(L4(`${d.name} รับเฉพาะไฟล์ข้อความ`, `${d.name} takes text files only.`), 'bad');
+    const had = doc?.dex === d.id ? doc : null; if (had?.pics?.length >= PICS) return tell(L4(`แนบได้ครั้งละ ${PICS} รูป`, `Attach up to ${PICS} pictures at a time.`), 'bad');
+    docBusy = true; dockParts(); try { const u = await shrinkPic(f); doc = { ...had, dex: d.id, pics: [...(had?.pics || []), u] }; } catch (x) { tell(x.name === 'InvalidStateError' ? L4('เปิดรูปนี้ไม่ได้', 'This picture could not be opened.') : x.message, 'bad'); }
+    docBusy = false; dockParts(); box()?.focus();
+  }
   async function attachDoc(f) {
-    const d = dexOf(cur), max = takes(d)[1]; if (!f || !d || docBusy) return;
-    docBusy = true; doc = null; dockParts();
+    const d = dexOf(cur), max = takes(d)[1]; if (!f || !d || docBusy) return; if (PIC.test(f.type)) return attachPic(f, d);
+    docBusy = true; if (!doc?.pics) doc = null; dockParts();
     try {
       const t = await readDoc(f); if (!t) throw new Error(L4('ไฟล์นี้ไม่มีข้อความ', 'There is no text in this file.'));
       if (t.length > max) throw new Error(L4(`ไฟล์นี้ยาว ${num(t.length)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(max)} แบ่งไฟล์แล้วส่งทีละส่วน`, `This file has ${num(t.length)} characters and ${d.name} takes ${num(max)} at a time. Split it and send the parts one by one.`));
-      doc = { name: f.name.slice(0, 120), text: t, dex: d.id };
+      doc = { ...(doc?.dex === d.id && doc.pics && { pics: doc.pics }), name: f.name.slice(0, 120), text: t, dex: d.id };
     } catch (x) { tell(x.message, 'bad'); }
     docBusy = false; dockParts(); box()?.focus();
   }
@@ -1228,7 +1271,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const t = tab === 'Tasks', d = cur >= 0 ? dexOf(cur) : null;
     if (d && capped(d)) return `<div class="wrap"><div id="strip"></div><div class="composer row"><small class="grow" style="padding-left:8px">${L4('หยุดจนเที่ยงคืน หรือเพิ่มเพดานวันนี้', 'Paused until midnight or until you raise the cap')}</small>${btn('edit:' + d.id, '', 'Raise cap', 'pill')}</div></div>`;
     const reads = d && takes(d)[1]; // ตัวละครไม่รับไฟล์ · รวมทุก Dex ยังไม่รู้ว่าส่งถึงใคร
-    return `<div class="wrap"><div class="card" id="mentions"></div><div id="strip"></div>${UI1 && start ? crew() : ''}<div id="doc"></div><form class="composer row${UI1 ? ' v-isle' : ''}" id="compose">${UI1 ? V1.plate() : ''}${reads ? btn('attach', 'clip', '', 'round', L4('แนบไฟล์ข้อความ Word หรือ PDF', 'Attach a text file, Word or PDF')) : ''}<textarea rows="1" aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : isWriter(d) ? hint(d) : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}"></textarea>${btn('send', 'up', '', 'primary round', 'Send')}</form>${reads ? `<input type="file" id="docfile" hidden aria-label="${L4('เลือกไฟล์', 'Choose a file')}" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.html,.json,.docx,.pdf,text/plain,application/pdf">` : ''}</div>`;
+    return `<div class="wrap"><div class="card" id="mentions"></div><div id="strip"></div>${UI1 && start ? crew() : ''}<div id="doc"></div><form class="composer row${UI1 ? ' v-isle' : ''}" id="compose">${UI1 ? V1.plate() : ''}${reads ? btn('attach', 'clip', '', 'round', isWriter(d) ? L4('แนบไฟล์ข้อความ Word หรือ PDF', 'Attach a text file, Word or PDF') : L4('แนบไฟล์หรือรูป', 'Attach a file or picture')) : ''}<textarea rows="1" aria-label="${t ? 'Add a task' : 'Message'}" autocomplete="off" spellcheck="false" placeholder="${t ? 'Add a task…' : cur < 0 ? 'Message @ a Dex' : isWriter(d) ? hint(d) : cur === starterLead && !thread.msgs.some(m => !m.who) ? 'Ask your Lead for something bigger, e.g. Build a one-page store for my bakery' : 'Message ' + name(cur)}"></textarea>${btn('send', 'up', '', 'primary round', 'Send')}</form>${reads ? `<input type="file" id="docfile" hidden aria-label="${L4('เลือกไฟล์', 'Choose a file')}" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.html,.json,${'.docx,.pdf,text/plain,application/pdf' + (isWriter(d) ? '' : ',image/png,image/jpeg,image/webp')}">` : ''}</div>`;
   }
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
@@ -1289,7 +1332,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const by = m.who;
     if (!by && m.kind === 'handoff') return '';
     const x = m.data || {};
-    if (!by) return `<div class="mine">${cur < 0 ? '<small>' + L4('ถึง ', 'to ') + name(m.dex_id) + '</small>' : ''}${text(said(m.body))}${x.chars > m.body.length ? '…' : ''}${x.doc ? `<small>${esc(x.doc.name)} · ${chars(x.doc.chars)}</small>` : x.chars ? `<small>${chars(x.chars)}</small>` : ''}</div>`;
+    if (!by) return `<div class="mine">${cur < 0 ? '<small>' + L4('ถึง ', 'to ') + name(m.dex_id) + '</small>' : ''}${text(said(m.body))}${x.chars > m.body.length ? '…' : ''}${x.doc ? `<small>${esc(x.doc.name)} · ${chars(x.doc.chars)}</small>` : x.chars ? `<small>${chars(x.chars)}</small>` : ''}${x.pics?.length ? `<div class="minePics">${x.pics.filter(u => /^(?:\/api\/img\/|data:image\/jpeg;)/.test(u)).map(u => `<img src="${esc(u)}" alt="${L4('รูปที่แนบ', 'Attached picture')}" loading="lazy">`).join('')}</div>` : ''}</div>`;
     if (m.kind === 'connect') return post(by, m.at, connectionCard(thread.connections?.find(a => a.id === x.spec_id)));
     if (m.kind === 'brief') return post(by, m.at, `<div class="row kicker">${icon('sun')} Morning brief</div><div class="headline">${esc(m.body)}</div>`);
     if (m.kind === 'plan') return post(by, m.at, planCard(D.jobs.find(j => j.id === x.job_id)) || '<small>Plan · ' + esc(m.body) + '</small>');
@@ -1302,7 +1345,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (m.kind === 'computer') return post(by, m.at, runCard((thread.runs || []).find(r => r.id === x.run_id), m.body));
     if (m.kind === 'report' && x.run_id) { const r = (thread.runs || []).find(r => r.id === x.run_id); return post(by, m.at, text(m.body) + (r?.final && r.final.length > m.body.length ? `<details class="full"><summary>Full report</summary>${text(r.final)}</details>` : '') + (r?.changed?.length ? `<div class="files">${r.changed.slice(0, 12).map(esc).join('<br>')}${r.changed.length > 12 ? '<br>+' + (r.changed.length - 12) + ' more' : ''}</div>` : '')); }
     const left = Array.isArray(x.files) ? x.files.filter(f => f !== x.work?.name) : []; // ตัวฉบับเปิดจากการ์ดแล้ว ไม่ซ้ำในบรรทัดไฟล์
-    return post(by, m.at, (x.work && x.task_id ? workCard(+x.task_id, x.work, m.body) : m.kind === 'report' ? prose(m.body) : text(m.body)) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && left.length ? `<p class="dfiles">Files: ${left.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, dex_id: by, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }) : ''));
+    return post(by, m.at, (x.work && x.task_id ? workCard(+x.task_id, x.work, m.body) : m.kind === 'report' ? prose(m.body) : text(m.body)) + (m.kind === 'report' && /^\/api\/img\//.test(x.image || '') ? `<a href="${esc(x.image)}" target="_blank" rel="noopener"><img class="shot" src="${esc(x.image)}" alt="Image made by ${esc(name(by))}" loading="lazy"></a>` : '') + (m.kind === 'report' && x.task_id && left.length ? `<p class="dfiles">Files: ${left.map(f => `<a href="/api/dex/item/${+x.task_id}/file?name=${encodeURIComponent(f)}" download="${esc(f)}">${esc(f)}</a>${/\.html$/i.test(f) ? `<button type="button" data-act="publish-file:${+x.task_id}" data-name="${esc(f)}">Publish</button>` : ''}`).join(' · ')}</p>` : '') + (m.kind === 'report' && x.task_id ? runActions({ ...(D.tasks.find(t => t.id === x.task_id) || { id: +x.task_id, dex_id: by, status: 'done', html: x.files?.filter(n => /\.html$/i.test(n)) }), steps: Date.now() - m.at < 14 * 864e5 ? +x.steps || 0 : 0 }) : ''));
   }
   const RUN_ST = { queued: 'Waiting for your computer', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', denied: 'Discarded' };
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? 'Waiting for Kyber Cloud' : RUN_ST[r.status] || esc(r.status);
@@ -1653,12 +1696,30 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const redo = t => redoBtn(t) && `<div class="actions runActions">${redoBtn(t)}</div>`;
   function runActions(t, read = false) { // read = รายการที่ไม่มีการ์ดของงานให้กดอ่าน (แท็บ Tasks)
     const actions = t.status === 'working' ? btn('watch:' + t.id, 'bolt', 'Watch live', 'pill accent') : finished(t) ?
-      redoBtn(t) + (read && t.work ? btn('read:' + t.id, 'book', L4('อ่าน', 'Read'), 'pill') : '') + (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '')
+      redoBtn(t) + (t.steps ? btn('watch:' + t.id, 'check', L4(`ทำอะไรไปบ้าง · ${t.steps} ขั้น`, `What it did · ${t.steps} step${t.steps > 1 ? 's' : ''}`), 'pill') : '') + (read && t.work ? btn('read:' + t.id, 'book', L4('อ่าน', 'Read'), 'pill') : '') + (t.status === 'done' && t.html?.length ? btn('preview:' + t.id, 'web', 'Preview', 'pill') : '')
       + (isWriter(dexOf(t.dex_id)) ? '' : btn('replay:' + t.id, '', 'Share replay', 'pill') + btn('review:' + t.id, '', 'Review run', 'pill', 'Review run · A new review uses a little of this Dex’s budget.')) : ''; // งานเขียนเป็นเรื่องส่วนตัว: ไม่ชวนแชร์เป็นลิงก์สาธารณะ
     return actions ? `<div class="actions runActions">${actions}</div>` : '';
   }
+  // ขั้นตอนที่ Dex ทำจริง: คำเดียวกับหน้าแชต (WK_K ใน steps.js) · รายละเอียดเต็มขอเมื่อกดเปิด
+  const stepCost = s => s.b > 0 ? money(s.b) : s.pct > 0 ? L4(`${s.pct}% ของลิมิตเดือน`, `${s.pct}% of the monthly limit`) : '';
+  const stepRow = (s, who) => {
+    const info = [wkInfo({}, s), s.k === 'adv' ? stepCost(s) : ''].filter(Boolean).join(' · ');
+    const row = `${s.st === 'run' ? '<i class="pulse"></i>' : ic(s.st === 'bad' ? 'alert' : (WK_K[s.k] || WK_K.app)[0])}<span><b>${wkWord(s)}</b>${s.q ? ` <q data-notr>${esc(s.q)}</q>` : ''}${info ? `<small>${esc(info)}</small>` : ''}</span><small>${s.ms >= 950 ? wkSec(s.ms) : ''}</small>`;
+    return `<li data-st="${esc(s.st)}">${s.more ? `<details data-step="${who}:${s.id}"><summary>${row}${ic('right')}</summary><div></div></details>` : `<div class="stepHead">${row}</div>`}
+      ${s.p?.length ? `<div class="shots">${s.p.filter(([, u]) => /^\/api\/img\//.test(u)).map(([v, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" loading="lazy" alt="${v === 'phone' ? L4('หน้าจอบนมือถือ', 'On a phone') : v === 'pc' ? L4('หน้าจอบนคอม', 'On a computer') : L4('ภาพจากเครื่องมือ', 'Picture from the tool')}"></a>`).join('')}</div>` : ''}</li>`;
+  };
+  const stepMore = s => s ? (s.l?.length ? `<p class="small">${s.l.filter(([, u]) => /^https?:/i.test(u)).map(([t, u]) => `<a class="accent" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>` : '') + (s.a ? `<pre class="code" data-notr tabindex="0">${esc(Object.entries(s.a).map(([k, v]) => k + ': ' + v).join('\n'))}</pre>` : '') + (s.r ? `<pre class="code" data-notr tabindex="0">${esc(s.r)}</pre>` : '') : empty(L4('ไม่มีรายละเอียดของขั้นนี้แล้ว', 'The details of this step are gone.'));
+  function paintSteps(box, steps, who, task) {
+    const sig = JSON.stringify(steps || []); if (box.dataset.sig === sig || typeof wkWord !== 'function') return; box.dataset.sig = sig;
+    const open = new Map([...box.querySelectorAll('details[open]')].map(d => [d.dataset.step, d.querySelector('div').innerHTML])); // วาดใหม่แล้วที่เปิดอ่านอยู่ยังเปิด
+    box.innerHTML = (steps || []).map(s => stepRow(s, who)).join('');
+    for (const d of box.querySelectorAll('details')) {
+      if (open.has(d.dataset.step)) { d.querySelector('div').innerHTML = open.get(d.dataset.step); d.open = true; }
+      d.addEventListener('toggle', async () => { const to = d.querySelector('div'); if (!d.open || to.childElementCount) return; to.innerHTML = `<small role="status">${L4('กำลังโหลด…', 'Loading…')}</small>`; try { const all = (await api('/dex/live/' + task + '?steps=1')).steps[who] || []; to.innerHTML = stepMore(all.find(s => s.id === +d.dataset.step.split(':')[1])); } catch (x) { to.innerHTML = `<small role="alert">${esc(x.message)}</small>`; } });
+    }
+  }
   const elapsed = ms => Math.floor(Math.max(0, ms) / 60000) + ':' + String(Math.floor(Math.max(0, ms) / 1000) % 60).padStart(2, '0');
-  function paintRoom(room, { task, stage, stages = [], main, lanes, now }) {
+  function paintRoom(room, { task, stage, stages = [], main, steps: did = [], lanes, now }) {
     const end = finished(task), fail = task.status === 'failed' || stage === 'failed';
     const state = fail ? 'failed' : end ? task.status : stage;
     const steps = ['think', 'split', 'assemble', 'check', end || fail ? state : 'done'], pos = steps.indexOf(state);
@@ -1672,14 +1733,15 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       let node = parent.querySelector(lead ? '.leadLane' : `[data-idx="${l.idx}"]`);
       if (!node) {
         node = document.createElement('div'); node.className = 'lane' + (lead ? ' leadLane' : ''); if (!lead) node.dataset.idx = l.idx;
-        node.innerHTML = '<div class="row"></div><div class="grow"></div><div class="actions small meta"></div><pre class="code"></pre>';
+        node.innerHTML = '<div class="row"></div><div class="grow"></div><div class="actions small meta"></div><ol class="did"></ol><pre class="code"></pre>';
         if (lead) room.insertBefore(node, helpers); else parent.append(node);
       }
-      const [head, part, meta, pre] = node.children, label = [l.slot, l.file].filter(Boolean).map(esc).join(' · ');
+      const [head, part, meta, list, pre] = node.children, label = [l.slot, l.file].filter(Boolean).map(esc).join(' · ');
       const status = lead ? state : l.status;
       head.innerHTML = `${lead ? mark(task.dex_id) : ''}<b class="grow">${lead ? name(task.dex_id) : L4('ผู้ช่วย ', 'Helper ') + (l.idx + 1)}</b><small class="${status === 'done' ? 'good' : 'accent'}">${(lead && !end && DOING[status]) || STAGE[status] || esc(status)}</small>`;
       part.hidden = lead; part.innerHTML = text(l.task) + (label ? `<div class="small">${label}</div>` : '');
       meta.innerHTML = `<span>${lead ? L4('ตัวหลัก', 'Main Dex') : elapsed(l.ms)}</span><span>${l.chars ? chars(l.chars) : ''}</span>`;
+      list.setAttribute('aria-label', L4('สิ่งที่ทำ', 'What it did')); paintSteps(list, lead ? did : l.steps, lead ? 'main' : String(l.idx), task.id);
       // tail เลื่อนได้เมื่อยาวเกิน 900 ตัว เทียบส่วนท้ายเดิมก่อนเน้นเฉพาะข้อความใหม่
       const old = pre.textContent, tail = l.status === 'failed' ? reason(l.tail) : l.tail;
       const delta = l.chars - Number(pre.dataset.chars || 0);
@@ -1888,7 +1950,15 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const levelsOf = id => { const m = (me.models || []).find(x => String(x.id) === String(id)); const l = id === 'auto' ? DEX_LEVELS.auto : (m?.effort_levels || '').trim() || DEX_LEVELS[m?.effort] || ''; return EFFORTS.filter(e => l.split(',').map(x => x.trim()).includes(e)); };
   const effortOpts = (id, v) => ({ '': 'Default', ...Object.fromEntries(levelsOf(id).map(e => [e, e === 'on' ? 'Thinking on' : e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1)])) });
   const SECS = [['behavior', 'Behavior'], ['tools', 'Tools and APIs'], ['memory', 'Rules and memory'], ['triggers', 'Webhooks'], ['versions', 'Versions'], ['test', 'Test']];
-  const TOOLS = { web_search: ['Web search', 'Search the web for each task'], web_fetch: ['Read web pages', 'Open a public page by its link'], generate_image: ['Make images', 'Create images with your image model'] };
+  const TOOL_SETS = [ // เครื่องมือในตัวเป็นหมวด · อันเดียวกับ TOOL_NAMES ใน src/dextools.js
+    [L4('เว็บ', 'Web'), { web_search: [L4('ค้นเว็บ', 'Web search'), L4('ค้นเว็บเมื่องานต้องใช้ข้อมูล', 'Searches the web when a task needs facts')], web_fetch: [L4('อ่านหน้าเว็บ', 'Read web pages'), L4('เปิดหน้าเว็บสาธารณะจากลิงก์', 'Opens a public page by its link')],
+      see_page: [L4('ดูหน้าเว็บจริง', 'See web pages'), L4('ดูภาพหน้าเว็บบนคอมและมือถือ และตรวจหน้าที่ตัวเองทำก่อนส่ง', 'Looks at a page on PC and phone, and checks its own page before handing it in')], use_page: [L4('ลองใช้หน้าเว็บ', 'Try out web pages'), L4('กดปุ่มและกรอกฟอร์มจริงในเบราว์เซอร์ ไม่จ่ายเงินและไม่ลบอะไร', 'Clicks and fills in forms in a real browser. Never pays or deletes')] }],
+    [L4('เขียนโค้ด', 'Coding'), { find_fix: [L4('หาวิธีแก้ error', 'Look up errors'), L4('หาคนที่เจอ error เดียวกันและวิธีแก้', 'Finds others who had the same error, and the fix')], version_docs: [L4('อ่านคู่มือตามเวอร์ชัน', 'Docs for your version'), L4('อ่านคู่มือของไลบรารีเวอร์ชันที่ใช้จริง', 'Reads the docs of the exact version in use')],
+      check_package: [L4('เช็กแพ็กเกจ', 'Check packages'), L4('ดูว่ามีจริง ยังดูแลอยู่ และไม่มีช่องโหว่', 'Checks that packages exist, are kept up and are safe')], check_security: [L4('ตรวจความปลอดภัย', 'Security check'), L4('หาคีย์ที่หลุดและจุดเสี่ยงในโค้ดที่เขียน', 'Looks for leaked keys and weak spots in its code')] }],
+    [L4('รูปภาพ', 'Pictures'), { generate_image: [L4('สร้างรูป', 'Make images'), L4('สร้างรูปด้วยโมเดลรูปของคุณ', 'Creates images with your image model')], match_picture: [L4('เทียบกับรูปต้นแบบ', 'Match a picture'), L4('เทียบหน้าเว็บที่ทำกับรูปที่คุณแนบ', 'Compares its page with the picture you attach')] }],
+    [L4('ตัวช่วยที่มีค่าใช้จ่าย', 'Extra help, costs more'), { ask_advisor: [L4('ถามโมเดลที่เก่งกว่า', 'Ask a stronger model'), L4('ถามเฉพาะจุดยาก ไม่เกิน 3 ครั้งต่องาน คิดเงินเท่ากับใช้โมเดลนั้นเอง ใช้กับ Dex ที่ใช้โมเดล Uncen ไม่ได้', 'Asks about hard points, up to 3 times a job. Each question is charged like using that model. Not for a Dex on an Uncen model')] }],
+  ], TOOLS = Object.assign({}, ...TOOL_SETS.map(x => x[1])), toolName = k => TOOLS[k]?.[0] || k;
+  const toolTicks = (c, list) => list.map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('');
   const EVENT_NAME = { 'task.done': 'Task finished', 'task.failed': 'Task failed', 'job.planned': 'Job planned', 'job.done': 'Job finished', 'job.stopped': 'Job stopped', 'card.created': 'Card created', 'card.decided': 'Card decided', 'watch.changed': 'Watched page changed' };
   const FIELD_MSG = { custom: 'Custom instructions can be up to 8,000 characters.', personality: 'Personality can be up to 500 characters.', tone: 'Tone can be up to 80 characters.', language: 'Use a language code such as en or th, or auto.', effort: 'This model does not support that effort level. Pick another level or Default.', temperature: 'Temperature must be between 0 and 1.', subagents: 'Sub-agents must be between 0 and 4.', subEffort: 'This model does not support that helper effort. Pick another level or Same as Dex.', baseRev: 'A newer version was saved somewhere else. Studio reloaded it; make your change again.', model: 'That model is not available on your plan.', api: 'One of the chosen APIs no longer exists.', connectors: 'A connection is no longer available. Reconnect it or turn it off here.', rules: 'Each rule needs a tool name.', skills: 'One of the chosen skills is no longer available.', budget: "This Dex has used today's cap.", studio: 'Too many Studio requests. Wait a minute and try again.', prompt: 'The prompt is too long. Shorten the custom instructions.', blocked: 'The instructions contain text Kyber does not allow.', text: 'Notes are 1 to 240 characters.', memory: 'A Dex keeps up to 20 notes. Delete one first.', spec: 'Kyber could not read that spec. It must be OpenAPI 3.0 or 3.1 as JSON, up to 512 KB.', hash: 'The spec changed after the preview. Preview it again.', card: 'That is not a Dex card exported from Kyber.', name: 'Give it a name.', goal: 'Give it a goal.' };
   const studioErr = x => FIELD_MSG[x?.data?.field || x?.message] || x?.message || 'Something went wrong.';
@@ -2008,8 +2078,10 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const skills = (lib.skills || []).filter(s => s.enabled !== false).slice(0, 40).map(s => chk('skill', s.id, c.skills.includes(s.id), esc(s.name), esc((s.description || '').slice(0, 90)))).join('');
     const apiRows = apis.filter(a => a.status !== 'draft').map(a => { const writes = a.operations.filter(o => o.risk !== 'read').length; return `<div class="row item">${chk('api', a.id, c.api.includes(a.id), esc(a.name), `${esc(a.origin)} · ${a.operations.length} operations${writes ? ` · ${writes} ask first` : ''}${a.auth !== 'none' ? ' · ' + (a.has_credential ? 'credential saved' : 'no credential') : ''}`)}<span class="grow"></span>${btn('apidel:' + a.id, 'trash', '', '', 'Remove ' + a.name)}</div>`; }).join('');
     const pv = S.apiPreview;
-    if (w) return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).slice(0, 2).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}<h2>Skills</h2>${skills || empty('No skills yet.')}<div class="actions sticky"><button class="primary">Save tools</button></div></form>`;
-    return `<form id="stools" class="studio"><h2>Built-in tools</h2>${Object.entries(TOOLS).map(([k, [t, h]]) => chk('tool', k, c.tools.includes(k) || (k === 'web_search' && c.tools.includes('search')), t, h)).join('')}
+    if (w) return `<form id="stools" class="studio"><h2>Built-in tools</h2><fieldset class="toolSet">${toolTicks(c, Object.entries(TOOL_SETS[0][1]).slice(0, 2))}</fieldset><h2>Skills</h2>${skills || empty('No skills yet.')}<div class="actions sticky"><button class="primary">Save tools</button></div></form>`;
+    return `<form id="stools" class="studio"><h2>Built-in tools</h2><p class="small">${L4('แต่ละงานได้เฉพาะเครื่องมือที่เข้ากับงานนั้น ตัวที่อ่านอย่างเดียวไม่ต้องขออนุญาต', 'Each job gets only the tools that fit it. Tools that only read never ask first.')}</p>
+      ${TOOL_SETS.map(([title, set]) => `<fieldset class="toolSet"><legend>${title}</legend>${toolTicks(c, Object.entries(set))}</fieldset>`).join('')}
+      ${(own => own ? `<fieldset class="toolSet"><legend>${L4('เครื่องมือที่คุณสร้าง', 'Tools you made')}</legend>${own.tools.map(t => chk('own', t, !!c.connectors.find(x => x.id === own.id)?.tools.includes(t), esc(own.titles?.[t] || t))).join('')}</fieldset>` : '')((lib.connectors || []).find(s => s.own))}
       <h2>This Dex can use</h2><div id="dexAccess">${dexAccess(lib, c)}</div>
       <h2>Skills</h2>${skills || empty('No skills yet.')}
       <h2>Your APIs</h2><p class="small">${L4('อ่านข้อมูลได้ทันที คำขอที่แก้หรือส่งข้อมูลต้องให้คุณอนุมัติทุกครั้ง', 'Reads run right away. Calls that change or send data wait for your approval every time.')} Up to 5 per Dex.</p>${apiRows || empty('No APIs imported yet.')}
@@ -2026,13 +2098,13 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   function sMemory(c) {
     const notes = S.notes || [], dec = S.decisions || [];
-    const rules = (c.rules || []).map((r, n) => `<div class="row item"><span class="chip">${esc(r.effect === 'allow' ? 'Does alone' : r.effect === 'deny' ? 'Never' : 'Asks first')}</span><span class="grow">${esc(r.tool || r.operation)}${r.server ? ` <small>connection ${r.server}</small>` : ''}</span>${btn('rdel:' + n, 'trash', '', '', 'Remove rule')}</div>`).join('');
-    return `<h2>Rules</h2><p class="small">${L4('กฎของ Dex ตัวนี้ใช้ร่วมกับกฎของทั้ง workspace · Never ชนะเสมอ', 'Rules for this Dex add to your workspace rules. "Never" always wins. Anything irreversible still asks first unless you allow it here.')}</p>${rules || empty('No rules for this Dex yet.')}
-      <form id="srule" class="row studio-inline">${sel('effect', { ask: 'Asks first', allow: 'Does alone', deny: 'Never' }, 'ask')}<input name="tool" maxlength="120" required placeholder="Tool name, for example send_email or *" aria-label="Tool name"><button class="pill">Add rule</button></form>
+    const rules = (c.rules || []).map((r, n) => `<div class="row item"><span class="chip">${esc(r.effect === 'allow' ? 'Does alone' : r.effect === 'deny' ? 'Never' : 'Asks first')}</span><span class="grow">${esc(toolName(r.tool || r.operation))}${r.server ? ` <small>connection ${r.server}</small>` : ''}</span>${btn('rdel:' + n, 'trash', '', '', 'Remove rule')}</div>`).join('');
+    return `<h2>Rules</h2><p class="small">${L4('กฎของ Dex ตัวนี้ใช้ร่วมกับกฎของทั้ง workspace · Never ชนะเสมอ เครื่องมือในตัวรอคำตอบกลางงานไม่ได้ ตั้งให้ถามก่อน = Dex ข้ามเครื่องมือนั้น', 'Rules for this Dex add to your workspace rules. "Never" always wins. Anything irreversible still asks first unless you allow it here. A built-in tool cannot wait for an answer in the middle of a job, so "Asks first" makes the Dex skip it.')}</p>${rules || empty('No rules for this Dex yet.')}
+      <form id="srule" class="row studio-inline">${sel('effect', { ask: 'Asks first', allow: 'Does alone', deny: 'Never' }, 'ask')}<input name="tool" maxlength="120" required list="toolNames" placeholder="Tool name, for example send_email or *" aria-label="Tool name"><datalist id="toolNames">${Object.entries(TOOLS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</datalist><button class="pill">Add rule</button></form>
       <h2>Memory</h2>${c.memoryEnabled ? '' : `<p class="small">Memory is off for this Dex. Turn it on under Behavior.</p>`}
       ${notes.map(n => `<div class="row item"><span class="grow">${esc(n.text)}<small>${esc(n.source || 'manual')}</small></span>${btn('ndel:' + n.id + ':' + n.rev, 'trash', '', '', 'Delete note')}</div>`).join('') || empty('No notes yet.')}
       ${notes.length < 20 ? `<form id="snote" class="row studio-inline"><input name="text" maxlength="240" required placeholder="Add a note this Dex should remember" aria-label="New note"><button class="pill">Add note</button></form>` : ''}
-      <h2>Decision history</h2>${dec.length ? dec.slice(0, 40).map(x => `<div class="row item"><span class="chip">${esc(x.effect)}</span><span class="grow">${esc(x.operation)}${x.target ? ' · ' + esc(String(x.target).slice(0, 80)) : ''}<small>${when(x.at)} · ${esc(x.result || '')}${x.reason ? ' · ' + esc(x.reason) : ''}</small></span>${x.suggestion && c.memoryEnabled ? btn('nsugg:' + x.cardId, 'plus', 'Remember', 'small') : ''}</div>`).join('') : empty('Nothing decided yet.')}`;
+      <h2>Decision history</h2>${dec.length ? dec.slice(0, 40).map(x => `<div class="row item"><span class="chip">${esc(x.effect)}</span><span class="grow">${esc(toolName(x.operation))}${x.target && x.target !== '•••' ? ' · ' + esc(String(x.target).slice(0, 80)) : ''}<small>${when(x.at)} · ${esc(x.result || '')}${x.reason ? ' · ' + esc(x.reason) : ''}</small></span>${x.suggestion && c.memoryEnabled ? btn('nsugg:' + x.cardId, 'plus', 'Remember', 'small') : ''}</div>`).join('') : empty('Nothing decided yet.')}`;
   }
   function sTriggers() {
     const h = S.hook || { enabled: false, recent: [] }, subs = S.subs || { events: [], subscriptions: [] }, dels = S.dels || [];
@@ -2054,9 +2126,9 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   function sTest() {
     const t = S.test, p = S.preview;
     return `<form id="stest" class="studio"><label>Sample message<textarea name="sample" rows="4" maxlength="4000" placeholder="Write what you would ask this Dex">${esc(S.sample || '')}</textarea></label>
-      <div class="actions">${btn('tprev', 'file', 'Show the prompt', 'pill')}<button class="primary">Run a test</button></div><small>${L4('ทดสอบเรียกโมเดลจริงหนึ่งครั้ง (คิดเงิน) เครื่องมือเป็นแบบจำลอง ไม่มีอะไรถูกแก้หรือส่งออกไป', 'A test makes one real model call, which is billed. Tools are simulated: nothing is changed or sent.')}</small></form>
+      <div class="actions">${btn('tprev', 'file', 'Show the prompt', 'pill')}<button class="primary">Run a test</button></div><small>${L4('ทดสอบเรียกโมเดลจริง (คิดเงิน) เครื่องมือที่อ่านอย่างเดียวทำงานจริง ที่เหลือเป็นแบบจำลอง ไม่มีอะไรถูกแก้หรือส่งออกไป', 'A test calls the real model, which is billed. Tools that only read run for real, the others are simulated: nothing is changed or sent.')}</small></form>
       ${p ? `<h2>Prompt</h2><pre class="code">${esc(p.systemAppend || '')}${p.userText ? '\n\n— message —\n' + esc(p.userText) : ''}</pre>${(p.warnings || []).length ? `<p class="small">${p.warnings.map(esc).join(' · ')}</p>` : ''}` : ''}
-      ${t ? `<h2>Result</h2><div class="card"><p>${text(typeof t.output === 'string' ? t.output : JSON.stringify(t.output, null, 2))}</p><small>${t.cost ? money(t.cost) + ' · ' : ''}${(t.tools || []).map(x => esc(x.name)).join(', ')}${(t.warnings || []).length ? ' · ' + t.warnings.map(esc).join(' · ') : ''}</small></div>` : ''}`;
+      ${t ? `<h2>Result</h2><div class="card"><p>${text(typeof t.output === 'string' ? t.output : JSON.stringify(t.output, null, 2))}</p><small>${t.cost ? money(t.cost) + ' · ' : ''}${(t.tools || []).map(x => esc(toolName(x.name)) + (x.decision === 'simulated' ? L4(' (จำลอง)', ' (simulated)') : x.decision === 'did not work' ? L4(' (ไม่สำเร็จ)', ' (did not work)') : '')).join(', ')}${(t.warnings || []).length ? ' · ' + t.warnings.map(esc).join(' · ') : ''}</small></div>` : ''}`;
   }
   async function exportDex(id) {
     try { const card = await api('/dex/' + id + '/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(card, null, 2)], { type: 'application/json' })); a.download = (dexOf(id)?.name || 'dex').replace(/[^\w-]+/g, '-').toLowerCase() + '.dex.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -2207,7 +2279,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     cancel.onclick = close;
   }
   function dexAccess(lib, c, checks) {
-    return (lib.connectors || []).map(s => chk('conn', s.id, checks?.get(s.id) ?? c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length + ' tools')).join('') || empty('Add or enable a connection below to use its tools.');
+    return (lib.connectors || []).filter(s => !s.own).map(s => chk('conn', s.id, checks?.get(s.id) ?? c.connectors.some(x => x.id === s.id), esc(s.name || 'Connection ' + s.id), s.tools.length <= 4 ? esc(s.tools.join(', ')) : s.tools.length + ' tools')).join('') || empty('Add or enable a connection below to use its tools.');
   }
   function studioConnections(host) {
     const state = S;
@@ -2311,8 +2383,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
         text = t;
       }
       if (input && tab === 'Chat') input.readOnly = false; // พิมพ์ข้อความถัดไปรอได้เลย
-      undo = soon(target, text.length > 1500 ? text.slice(0, 600) : text, has ? { doc: { name: has.name, chars: has.text.length } } : text.length > 1500 ? { chars: text.length } : null);
-      const typed = draft; await api('/dex/' + target + '/run', { method: 'POST', body: { text, ...(has ? { source: { name: has.name, text: has.text } } : {}) } });
+      undo = soon(target, text.length > 1500 ? text.slice(0, 600) : text, has ? { ...(has.text && { doc: { name: has.name, chars: has.text.length } }), ...(has.pics && { pics: has.pics }) } : text.length > 1500 ? { chars: text.length } : null);
+      const typed = draft; await api('/dex/' + target + '/run', { method: 'POST', body: { text, ...(has?.text ? { source: { name: has.name, text: has.text } } : {}), ...(has?.pics ? { pictures: has.pics } : {}) } });
       if (draft === typed) draft = ''; if (has && doc === has) doc = null; if (chosen && tab === 'Tasks') tell('Task added');
     } catch (x) {
       undo();
@@ -2531,6 +2603,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       if (!S.lib) return tell('Reload Tools and APIs before saving.', 'bad');
       const fd = new FormData(f), lib = S.lib;
       const connectors = fd.getAll('conn').map(Number).map(id => { const tools = lib.connectors.find(x => x.id === id)?.tools || []; return { id, tools: S.c.connectors.find(x => x.id === id)?.tools.filter(t => tools.includes(t)) ?? tools }; });
+      const own = lib.connectors.find(x => x.own), mine = fd.getAll('own'); if (own && mine.length) connectors.push({ id: own.id, tools: mine });
       if (connectors.length > 10) return tell('Pick up to 10 connections for one Dex.', 'bad');
       const api0 = fd.getAll('api').map(Number); if (api0.length > 5) return tell('Pick up to 5 APIs for one Dex.', 'bad');
       return studioSave({ tools: fd.getAll('tool'), connectors, skills: fd.getAll('skill'), api: api0 }, 'Tools saved'); }

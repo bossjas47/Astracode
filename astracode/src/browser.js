@@ -7,7 +7,7 @@ import { getSetting } from './billing.js';
 import { safeUrl } from './dexwatch.js';
 
 export const SEE_HOUR = 20, SEE_FREE = 8; // หน้าเว็บต่อคนต่อชั่วโมง: แพลนเสียเงิน / ฟรี
-const HOUR = 3600e3, CAP_SEE = 20 * HOUR, CAP_CHECK = 9 * HOUR; // เพดานต่อเดือน: ที่ผู้ใช้สั่ง / ที่ระบบตรวจเอง (อยู่ในโควตาที่รวมมาแล้ว)
+const HOUR = 3600e3; export const CAP_SEE = 20 * HOUR, CAP_CHECK = 9 * HOUR; // เพดานต่อเดือน: ที่ผู้ใช้สั่ง / ที่ระบบตรวจเอง (อยู่ในโควตาที่รวมมาแล้ว)
 const monthKey = () => 'br_ms:' + new Date().toISOString().slice(0, 7);
 export const browserMs = async env => +(await getSetting(env, monthKey()).catch(() => 0)) || 0;
 const spent = (env, ms) => ms > 0 && env.DB.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+?2').bind(monthKey(), Math.round(ms)).run().catch(() => {});
@@ -28,7 +28,7 @@ const B64 = `const b64 = b => { if (typeof Buffer !== 'undefined') return Buffer
 
 // ---------- เปิดหน้าเว็บจริง ----------
 export const VIEWS = { pc: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
-const PHONE_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+export const PHONE_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 const seeCode = o => `async ({ page, browser }) => {
   const O = ${JSON.stringify(o)}; ${B64}
   const quiet = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
@@ -52,7 +52,7 @@ const seeCode = o => `async ({ page, browser }) => {
   return (await Promise.all(jobs.map(j => j.catch(e => ({ err: String(e && e.message || e).slice(0, 200) }))))).filter(Boolean);
 }`;
 /** เว็บที่ตัวกรองครอบครัวของ Cloudflare ปิดไว้ (เนื้อหาผู้ใหญ่ มัลแวร์): ไม่เปิดและไม่ถ่ายภาพ · ถามไม่ได้ = ไม่บล็อก */
-async function blockedSite(host) {
+export async function blockedSite(host) {
   try {
     const d = await (await fetch(`https://family.cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2500) })).json();
     return (d.Answer || []).some(a => a.data === '0.0.0.0');

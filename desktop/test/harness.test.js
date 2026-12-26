@@ -80,12 +80,18 @@ test('harness: reads run in parallel, writes run alone and in order, results kee
 
 test('harness: long output is spilled to a file (head + tail + path); read_file output is never spilled', async () => {
   const big = 'บรรทัด\n'.repeat(4000), spilled = [];
-  const s = script([{ calls: [['bash', { command: 'npm test' }], ['read_file', { path: 'big.txt' }]] }, { text: 'ok' }]);
+  const s = script([{ calls: [['bash', { command: 'cat big.txt' }], ['read_file', { path: 'big.txt' }]] }, { text: 'ok' }]);
   const { messages } = await run(s, { callTool: async () => big, spill: async (t, i) => { spilled.push([t.length, i.name]); return '.kyber-tmp/out-1.txt'; } });
   const [b, r] = messages.filter(m => m.role === 'tool').map(m => m.content);
   assert.deepEqual(spilled, [[big.length, 'bash']]);
   assert.ok(b.length < 12000 && b.includes('.kyber-tmp/out-1.txt') && b.includes('4,001 บรรทัด'));
   assert.ok(r.length > SPILL_AT); // เนื้อไฟล์ที่โมเดลขออ่าน: ส่งเต็ม
+});
+
+test('harness: a long test log keeps the failure that sits in the middle, and names the file with everything', async () => {
+  const ok = Array.from({ length: 900 }, (_, i) => `ok ${i} - passes`).join('\n'), log = `${ok}\nnot ok 901 - sums\n  Error: expected 3 got 4\n${ok}\n# fail 1\n`;
+  const { messages } = await run(script([{ calls: [['bash', { command: 'npm test' }]] }, { text: 'ok' }]), { callTool: async () => log, spill: async () => '.kyber-tmp/out-2.txt' }), t = messages.find(m => m.role === 'tool').content;
+  assert.ok(t.length < 4000, String(t.length)); assert.match(t, /expected 3 got 4/); assert.match(t, /\.kyber-tmp\/out-2\.txt/);
 });
 
 test('harness: secrets in tool output are masked', async () => {

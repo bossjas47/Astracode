@@ -1,7 +1,9 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { BAD_GATEWAY, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { takeUp } from './upfiles.js';
+import { squeezeRaw, squeezeTools } from './logs.js';
 import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
@@ -126,6 +128,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (path === '/v1/dex/openapi.json' && req.method === 'GET') { const { DEX_OPENAPI } = await import('./dexspec.js'); return out(DEX_OPENAPI, 200, { 'cache-control': 'public, max-age=300' }); } // สเปก OpenDex Public API: ไม่ต้องใช้ key
+  if (path.startsWith('/v1/up/')) return takeUp(req, env, path.slice(7)); // ไฟล์ที่ Claude Code, Codex ฯลฯ ส่งให้เครื่องมือใน MCP: ลิงก์มีลายเซ็น ไม่ใช้ key (upfiles.js)
   let walletKey = null; // ล็อก Wallet ทีละคำขอ: ต้องปลดทุกทางออก (สำเร็จ/ผิดพลาด) ไม่งั้นผู้ใช้ติดล็อก 3 นาที
   try {
     const isCall = req.method === 'POST' && ['/v1/chat/completions', '/v1/images/generations', '/v1/images/edits', '/v1/embeddings'].includes(path);
@@ -383,6 +386,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (!hist.length || !['user', 'tool'].includes(hist.at(-1).role)) return fail('messages ต้องลงท้ายด้วยข้อความของ user หรือ tool', 400);
     let visionFb = null; // โมเดลที่ขออ่านรูปไม่ได้: ส่งไปตัวสำรองที่อ่านรูปได้แทน (ไม่ต้องให้ต้นทางตอบ 400 ก่อน) · ไม่มีตัวสำรองที่อ่านรูปได้ = แจ้งลูกค้าเหมือนเดิม
     if (hist.some(x => hasImg(x.content)) && !m.vision && m.provider !== 'image' && !(visionFb = await fallbackFor(env, m, { vision: true }).catch(() => null))) return fail(`โมเดล "${slug(m)}" ไม่รองรับการส่งรูปภาพ`, 400);
+    // ผลเทส ติดตั้ง และ build ยาว ๆ: ย่อเหลือ error กับสรุป (logs.js) ก่อนถึงโมเดล · ปิดได้ต่อ key หรือด้วย header เดียวกับข้างล่าง · โมเดลขอฉบับเต็มเองได้ด้วย # full
+    const logs = isImg || isEmb || k.kfull || req.headers.get('x-kyber-full-context') === '1' ? null : squeezeTools(hist);
+    if (logs?.saved && Array.isArray(b._raw?.messages)) b._raw = { ...b._raw, messages: squeezeRaw(b._raw.messages) };
+    if (logs?.fresh) ctx.waitUntil(env.DB.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+?2').bind('log_saved:' + monthKey(), logs.fresh).run().catch(() => {})); // ตัวอักษรที่ลดได้ รวมทั้งเดือน (log ละครั้ง) ไม่เก็บว่าเป็นของใคร
     // กันลิมิตหมดไว: เครื่องมืออย่าง OpenCode ที่ตั้ง context ไว้ใหญ่ (เดิมเราแนะนำ 1M) ส่งบทสนทนา 300K+ token ทุกรอบ · ประวัติยาวเกิน ~150K token = ย่อผลเครื่องมือเก่า (เก็บ 6 รอบล่าสุดเต็ม)
     // ผลเดิมของข้อความเดิมย่อแบบเดียวกันทุกครั้ง → prompt cache ส่วนต้นยังใช้ได้ · ปิดได้ด้วย header x-kyber-full-context: 1
     // Claude Eco: ผู้ให้บริการแคชได้แค่ ~21% (วัดจริง) ส่งบริบทยาวซ้ำ = จ่ายเกือบเต็มทุกรอบ → ย่อผลเก่าตั้งแต่ ~60K token
@@ -530,7 +537,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           wd.done(); const e = wd.err(e0);
           if (!content && !reasoning && !tcs.size && await waitHeld(e)) { attempt--; continue; }
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
-          await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
+          await later(event(env, e.message.includes(CODE_SAID) ? 'empty' : 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
           if (!content && !reasoning && !tcs.size && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
           const fb = attempt < hops && !content && !reasoning && !tcs.size ? await nextFallback(activeModel) : null;
           if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }
@@ -600,7 +607,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (!sentAny && !gone && await waitHeld(e)) { attempt--; continue; }
             if (/^no response from the model/.test(e.message) && !sentAny) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
-            await later(event(env, 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
+            await later(event(env, e.message.includes(CODE_SAID) ? 'empty' : 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
             if (!sentAny && healN < healMax && healable(e.message, activeModel, twin(activeModel))) { await healLog(/no response/.test(e.message) ? 'timeout' : 'error'); attempt--; continue; } // Self-Heal: ลองโมเดลเดิมซ้ำก่อน
             const fb = attempt < hops && !sentAny ? await nextFallback(activeModel) : null;
             if (fb && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'error: ' + e.message.slice(0, 120), 'api', k.id)); activeModel = fb; continue; }
