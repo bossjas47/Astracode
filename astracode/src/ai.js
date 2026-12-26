@@ -1,7 +1,7 @@
 import { logTool } from './toolcost.js';
 import { wire } from './bigbody.js';
 import { beginNative, completeNative, dispatchConnector, sureRead } from './dexrules.js';
-import { runSteps, STEP_READS, stepsDef } from './manysteps.js';
+import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.js';
 import { readDexPage } from './dexassets.js';
 import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
@@ -18,7 +18,7 @@ import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
 import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
-import { filesIn, helperDef, tidyArgs, workLook } from './dextools.js';
+import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
@@ -1331,7 +1331,7 @@ export async function runChat(env, J, send, st) {
   if (adv) await send({ advisor: adv.m ? { id: adv.m.id, name: adv.m.name, max: adv.max } : { off: adv.off } });
   // run_steps: เครื่องมืออ่านที่รอบนี้มี + แอปและ API ที่อ่านอย่างเดียวแน่ ๆ · start_helper: ผู้ช่วยทำงานข้าง ๆ ระหว่างที่ Dex ทำส่วนของตัวเอง (dexsub.js)
   const inSteps = kit?.names.includes('run_steps') && J.dexPolicy && toolsOn(env) ? [...webTools(searchOn).map(t => t.function.name).filter(n => !studio || studio.tools.includes(n)), ...STEP_READS.slice(2).filter(n => kit.names.includes(n)), ...[...mcpMap].filter(([, v]) => sureRead(v.sv, v.name)).map(([n]) => n).slice(0, 16), ...(studio?.apiTools || []).filter(t => !/needs the user's approval\]/.test(t.function.description)).map(t => t.function.name).slice(0, 16)] : [];
-  const helpers = [], helpMemo = {}, maxHelp = kit?.names.includes('start_helper') && kit.helper ? kit.helper.max : 0;
+  const dead = new Set(), asides = [], helpers = [], helpMemo = {}, maxHelp = kit?.names.includes('start_helper') && kit.helper ? kit.helper.max : 0;
   const dexExtra = () => !kit ? [] : [...(adv?.m ? [advisorTool(adv.name, adv.max, false)] : []), ...(env.BROWSER && kit.names.includes('see_page') ? [seeTool] : []), ...(kit.names.includes('check_package') ? [pkgTool] : []), ...devTools(env, kit.names), ...MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? mine && canSave : mine && canLook), ...(env.BROWSER && kit.names.includes('try_page') ? [TRY_PAGE] : []), ...(inSteps.length ? [stepsDef(inSteps)] : []), ...(maxHelp ? [helperDef(maxHelp)] : [])];
   let fitted; const extraTools = () => !useTools ? [] : dexRun ? dexExtra() : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool, ...devTools(env, fitted ||= fitChat({ hist, images: J.images, code: !!pid, kind }))], EXTRA = new Set(['ask_advisor', 'see_page', 'check_package', 'try_page', 'run_steps', 'start_helper', ...DEV_NAMES]);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
@@ -1407,8 +1407,8 @@ export async function runChat(env, J, send, st) {
         ok = true; return found.map(f => ({ title: f.title, url: f.url, text: String(f.content || '').slice(0, 2500) }));
       }
       if (name === 'web_fetch') {
-        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: 12000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error('could not open this page');
-        if (!links.some(x => x.url === pg.url)) links.push(pg); ok = true; return `${pg.title ? pg.title + '\n' : ''}${pg.text}`;
+        const pg = (await readLinks(String(args.url || ''), { env, ...webMeta, max: PAGE_ALL, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0]; if (!pg) throw new Error('could not open this page');
+        if (!links.some(x => x.url === pg.url)) links.push({ url: pg.url, title: pg.title, text: '' }); const page = pageOut(pg); ok = true; return page;
       }
       if (name === 'check_package') { const c = await checkPackages(args); ok = c.list.length > 0; if (!ok) throw new Error(c.text); return c.text; }
       const r = await runDevTool(name, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: false, files: null, pictures: [] }); ok = r.ok; if (!ok) throw new Error(r.result); return r.result;
@@ -1729,6 +1729,7 @@ export async function runChat(env, J, send, st) {
     }
     if (toolCalls.length && !st.gone && round >= roundCap && (pid || J.bg)) roundsOut = true;
     if (toolCalls.length && /^[\s.…]*[.…][\s.…]*$/.test(part) && out.endsWith(part)) { out = out.slice(0, -part.length); await send({ cut: part.length }); part = ''; } // บางโมเดลพิมพ์แค่ "..." คั่นก่อนเรียกเครื่องมือ
+    if (dexRun && toolCalls.length && isAside(part) && out.endsWith(part) && !toolCalls.some(t => /^(?:save_memory|generate_image)$/.test(t.function.name))) asides.push([out.length - part.length, part]);
     if (toolCalls.length && !st.gone && round <= roundCap) { // รอบสุดท้าย (= roundCap): ไม่รันเครื่องมือ ตอบกลับว่าครบรอบ ให้โมเดลสรุปเป็นข้อความ
       holdPics();
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}), ...(sigs.length === 1 && partTh.length <= 60000 ? { reasoning_content: partTh, reasoning_signature: sigs[0], reasoning_by: model.api_model } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด) · Claude: ต้องมีลายเซ็นด้วย ไม่งั้นความคิดถูกตัดทิ้ง แล้วโมเดลเล็กมักจบด้วยคำตอบว่างหลังเครื่องมือ
@@ -1768,10 +1769,11 @@ export async function runChat(env, J, send, st) {
           else if (tname === 'start_helper') {
             const task = String(args.task || '').trim().slice(0, 1500), h = !task ? { error: 'task is empty.' } : helpers.length >= maxHelp ? { error: `all ${maxHelp} helpers of this run are used. Do this part yourself.` } : late() ? { error: 'there is no time left for a helper in this run. Finish with what you have.' } : await import('./dexsub.js').then(x => x.startHelper(env, u, kit.helper, task, J.ref, helpers.length, helpMemo));
             if (h.error) r = { result: 'Error: ' + h.error, ok: false, label: 'ผู้ช่วย' };
-            else { const me = { n: helpers.length + 1, task, res: null, told: false }; me.p = h.run.then(x => { me.res = x; }, e => { me.res = { text: '', status: String(e?.message || e).slice(0, 200) }; }); helpers.push(me); r = { result: `Helper ${me.n} is working on it. Go on with your own part now; do not do this part yourself. The result arrives in a later message.`, ok: true, label: 'ผู้ช่วยคนที่ ' + me.n }; }
+            else { const me = { n: helpers.length + 1, task, res: null, told: false }; me.p = h.run.then(x => { me.res = x; }, e => { me.res = { text: '', status: String(e?.message || e).slice(0, 200) }; }); helpers.push(me); r = { result: `Helper ${me.n} is working on it. Go on with your own part now; do not do this part yourself. The result arrives in a later message. When you have nothing else to do, end this turn with one short line: Kyber waits for the helpers and brings you their results.`, ok: true, label: 'ผู้ช่วยคนที่ ' + me.n }; }
           }
           else if (tname === 'try_page' || DEV_NAMES.includes(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; outside = true;
+            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; if (!/^(?:try_page|check_security)$/.test(tname)) outside = true; // สองตัวนี้ดูแต่ของที่ตัวเองทำ
+            if (dexRun && !r.ok && /^Error: there (?:is no page|are no project files) here/.test(r.result)) r.result = 'Error: you have not written any file yet, so there is nothing to look at. Do not call this tool again until the work exists. Write the complete file now, in this reply, as a fenced block that starts with ```html file=index.html (or the language and name it needs). The tool reads it from there.';
             if (tname === 'match_picture' && r.score >= 0) { if (likeAt != null && small(r.score - likeAt)) r.result = r.result.replace(/\n*Fix these, then call match_picture again\.[\s\S]*$/, '') + '\n\n' + ENOUGH; likeAt = Math.max(likeAt ?? 0, r.score); }
             const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
             await steps.end(S, r.ok, { ...(r.kind && { k: r.kind }), ...r.step, ...(r.q && { q: r.q }), ...(r.n != null && { n: r.n }), ...(r.sources?.length && { l: pagesOf(r.sources), hosts: hostsOf(r.sources) }), r: r.result, p: shots });
@@ -1804,9 +1806,9 @@ export async function runChat(env, J, send, st) {
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
             await steps.end(S, found.length > 0, { n: found.length, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
-            const pg = studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
+            const page = String(args.url || '').trim(), again = dexRun && dead.has(page), pg = again ? null : studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
-            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) };
+            r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: could not open this page (blocked, not readable text, or not reachable). Try another source from the search results.', ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
           await steps.end(S, r.ok, { r: r.result }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
@@ -1923,7 +1925,7 @@ export async function runChat(env, J, send, st) {
           const S = await begin('page', page.title), r = await artifactTool(env, u, cid, { title: page.title, html: page.html }).catch(() => null); await steps.end(S, !!r?.ok);
           if (r?.ok) { const at = from + page.at, cut = out.length - at, rest = r.emit + out.slice(at + page.len); out = out.slice(0, at) + rest; await send({ cut, t: rest }); await event(env, 'artpaste', model.id).catch(() => {}); }
         }
-        if (note !== null && !waitsForPage(part, !!pid)) eyes = await likeNext(); note = eyes?.note || ''; if (!note) break;
+        if (note !== null && !waitsForPage(part, !!pid)) eyes = await likeNext(); note = eyes?.note || ''; if (!note) { if (asides.length && lastPart.trim().length >= 200) await swap(dropAsides(out, asides)); break; }
       }
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
       holdPics(); msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: eyes?.pics?.length ? withPics(eyes) : note }]; if (eyes?.pics?.length) pics = true;

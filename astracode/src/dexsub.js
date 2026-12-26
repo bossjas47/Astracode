@@ -74,7 +74,7 @@ async function oneSub(env, d, u, part, x, studio, idx = 0, ref = null) {
   await steps.flush(true);
   const ok = !!text.trim();
   await tk.end(ok, text.trim(), status);
-  return { task, slot: part.slot || null, file: part.file || null, status, text: ok ? clip(text.trim(), 60000) : '' };
+  return { task, slot: part.slot || null, file: part.file || null, status: ok || status !== 'ok' ? status : 'it wrote no answer', text: ok ? clip(text.trim(), 60000) : '' };
 }
 
 // งบรายวันของ Dex หรือเพดานของ job หมดแล้ว = ไม่เปิดผู้ช่วย

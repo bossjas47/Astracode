@@ -52,6 +52,9 @@ export function fitTools(names, d, { text = '', files = [], pictures = 0, own = 
     search_chats: own && !out, save_memory: own, try_page: web && MAKES.test(text) && !names.includes('use_page'), run_steps: many, start_helper: helpers > 0 && (many || d.role === 'research') };
   const may = ROLE_KIT[d.role]; return KIT.filter(n => names.includes(n) && fit[n] && (!may || may.includes(n))); // ลำดับเดียวกันเสมอ
 }
+// ประโยคสั้นที่โมเดลพูดก่อนเรียกเครื่องมือ ("เดี๋ยวเปิดหน้านี้ดู") ไม่ใช่เนื้อหาของรายงาน: เอาออกเมื่อคำตอบสุดท้ายเขียนเสร็จ · มีโค้ด หัวข้อ รายการ หรือตาราง = เนื้อหา ไม่แตะ
+export const isAside = part => { const t = String(part || '').trim(); return !!t && t.length <= 400 && !/```|^\s*(?:#|[-*+|>]\s|\d+[.)]\s)|\n\s*\n[\s\S]*\n\s*\n/m.test(t); };
+export const dropAsides = (out, list) => list.reduceRight((t, [at, part]) => t.slice(at, at + part.length) === part ? t.slice(0, at) + t.slice(at + part.length).replace(/^\s+/, '') : t, out);
 /** ผู้ช่วยทำงานข้าง ๆ (dexsub.js startHelper) */
 export const helperDef = n => ({ type: 'function', function: { name: 'start_helper', description: `Start a helper that researches one part of this task on the side, with your model, while you go on with another part. It starts at once; its result arrives in a later message. Use it when two or more parts can be looked up independently: start all helpers in the same turn, then do one part yourself. A helper sees only the task you write, can search and read, and cannot change or send anything. Up to ${n} per task; not for a small question.`, parameters: { type: 'object', properties: { task: { type: 'string', description: 'One concrete part, with every fact, name and link it needs and what to bring back' } }, required: ['task'] } } });
 /** รอบนี้เข้ากับเครื่องมือไหน: อ่านจากข้อมูลที่ dex.js ส่งให้โมเดล (ใช้ทั้ง Dex เดิมและ Dex ที่ตั้งใน Studio)

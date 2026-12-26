@@ -12,17 +12,27 @@ const word = n => String(n).replace(/\W/g, '_');
 
 /** @param {string[]} names เครื่องมือที่เรียกได้ในรอบนี้ */
 export const stepsDef = names => ({ type: 'function', function: { name: 'run_steps',
-  description: `Do many look-ups in ONE call: write a short JavaScript program that calls the tools as async functions and returns only what you need. Use it when the same thing must be looked up for several items, or when one result decides the next call. Functions: ${names.map(word).join(', ')}. Each takes one object with the arguments of that tool. web_search gives [{title, url, text}]; the others give text, or data when the answer is JSON. Loops, filters and Promise.all work; there is no other network. Up to ${CALLS} calls. It stops at the first error that you do not catch and tells which call failed. End with return.`,
+  description: `Do many look-ups in ONE call: write a short JavaScript program that calls the tools as async functions and returns only what you need. Use it when the same thing must be looked up for several items, or when one result decides the next call. Functions: ${names.map(word).join(', ')}. Each takes one object with the arguments of that tool and gives the result itself, not a response object, or throws when it fails. web_search gives [{title, url, text}]; web_fetch gives {title, url, text}, plus json (already parsed) when the page is JSON, always the whole page; the others give a string, or parsed data when the app answers with JSON. Loops, filters and Promise.all work; there is no other network. Up to ${CALLS} calls. End with return.`,
   parameters: { type: 'object', properties: { code: { type: 'string', description: 'Body of an async function, e.g. const r = await Promise.all(["A","B"].map(n => web_search({ query: n + " price 2026" }))); return r.map(x => x.slice(0, 2));' }, title: { type: 'string', description: 'What it does, in a few words, in the language of the user' } }, required: ['code'] } } });
 
 const wrap = (code, names) => `export const tool = { name: 'run_steps' };
-const use = (fetch, name) => async args => (await fetch(name, { method: 'POST', body: JSON.stringify(args ?? {}) })).json();
+const soft = v => { if (v?.isJson) { delete v.isJson; v.json = JSON.parse(v.text); Object.defineProperty(v, 'text', { enumerable: false }); }
+  if (v && typeof v.text === 'string' && !Array.isArray(v)) for (const [k, get] of Object.entries({ ok: () => true, status: () => 200, data: () => v.json ?? v.text, content: () => v.text, body: () => v.text })) if (!(k in v)) Object.defineProperty(v, k, { get }); return v; };
+const use = (fetch, name) => async args => soft(await (await fetch(name, { method: 'POST', body: JSON.stringify(args ?? {}) })).json());
 export async function run(input, { fetch: go }) {
   const fetch = undefined, ${names.map(n => `${word(n)} = use(go, ${JSON.stringify(n)})`).join(', ')};
   ${code}
 }`;
 const bare = code => String(code || '').replace(/^\s*```\w*\n/, '').replace(/\n```\s*$/, '');
 const data = v => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
+
+/** หน้าที่เปิดจากในโปรแกรม: ทั้งหน้า (ไม่เข้า context จึงไม่ต้องตัด) · JSON แปลงให้ในกล่อง (soft ด้านบน) · โมเดลชอบเขียน r.data กับ r.ok เหมือน fetch จึงอ่านได้ด้วย แต่ไม่ติดไปกับสิ่งที่ส่งกลับ */
+export const PAGE_ALL = 1e6;
+export function pageOut({ title, url, text, more }) {
+  if (!/^\s*[[{]/.test(text)) return { title, url, text };
+  if (more) throw new Error(`this JSON is longer than ${PAGE_ALL} characters. Ask for a smaller address, for example one item or one page of it`);
+  try { JSON.parse(text); return { title, url, text, isJson: true }; } catch { return { title, url, text }; }
+}
 
 /** @param {(name: string, args: object) => Promise<any>} call ทำเครื่องมือหนึ่งครั้ง · โยน error = ไม่ได้ผล
  *  @param {(n: number) => void} [tick] จำนวนครั้งที่เรียกแล้ว */
