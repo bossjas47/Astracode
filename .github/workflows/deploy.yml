@@ -59,13 +59,15 @@ jobs:
           H=$(git ls-files -s astracode/container $F desktop/vskills | sha1sum | cut -c1-16)
           cd astracode
           W="npx --yes wrangler@4.162.0"
-          if $W containers images list 2>/dev/null | grep -q "$H"; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
-          elif $W containers build -p -t "kyber-agentbox:$H" container; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
+          build() { timeout -k 10 480 $W containers build -p -t "kyber-agentbox:$H" container; } # ปกติ 3-4 นาที · เคยค้างเกิน 17 นาที
+          if timeout 90 $W containers images list 2>/dev/null | grep -q "$H"; then echo "image $H already in the registry: no build"; IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
+          elif build || { echo "the build stopped or took too long: once more"; build; }; then IMG="registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/kyber-agentbox:$H"
           else echo "could not check or build the image: building during deploy"; IMG=./container/Dockerfile; fi
           { cat wrangler.toml; sed "s|^image = .*|image = \"$IMG\"|" wrangler.cloud.extra.toml; } > wrangler.cloud.toml
       - uses: cloudflare/wrangler-action@v3
         id: cloud
         continue-on-error: true
+        timeout-minutes: 12
         with:
           wranglerVersion: '4.162.0'
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -102,6 +104,7 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         if: steps.cloud.outcome == 'failure'
         continue-on-error: true
+        timeout-minutes: 15
         with:
           wranglerVersion: '4.162.0'
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
