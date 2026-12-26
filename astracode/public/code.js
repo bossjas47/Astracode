@@ -744,7 +744,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
 const runTarget = (p = IDE.active || '') => /\.html?$/i.test(p) ? [p] : has('index.html') ? ['index.html'] : /\.m?js$/i.test(p) ? [null, p] : null;
 async function run(forShot) { // forShot === true: รันเพื่อจับภาพให้ AI ตรวจ (ปุ่ม Run ส่ง event มา ไม่นับ)
   await saveNow(); IDE.loading = false;
-  const p = IDE.active || '';
+  const p = (forShot === true && IDE.show) || IDE.active || '';
   IDE.logs = []; IDE.probCon = []; drawProblems(); KRUN.draw(); if (isPhone()) showRun(true);
   if (/\.py$/i.test(p)) return runPython(p);
   // ไฟล์ HTML รันตัวเอง ไฟล์อื่นรัน index.html ของโปรเจกต์ ถ้าไม่มี index.html ค่อยรัน .js เดี่ยวๆ
@@ -2112,7 +2112,7 @@ function shot(opt = {}) { // opt: ratio = ความละเอียด · t
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function check() {
-  if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
+  if (IDE.busy) return; if (window.KD?.able(/\.html?$/i.test(IDE.active || '') ? IDE.active : !/\.py$/i.test(IDE.active || '') && has('index.html') ? 'index.html' : '')) return KD.check(runTarget()[0]); // หน้าเว็บ: ดูสองขนาดจอ วัด และลองกดปุ่ม (design.js)
   if (!/\.py$/i.test(IDE.active || '') && !runTarget()) return; // ไม่มีอะไรให้รัน (เช่นโปรเจกต์ที่มีแต่ไลบรารี): เดิมส่งข้อความ "รันได้เฉพาะ…" ของเราไปเป็น error AI เลยสร้าง index.html ที่ไม่มีใครสั่ง
   IDE.round = (IDE.round ?? 0) + 1; const g = IDE.gen;
   const m = me.models.find(x => x.id === +$('#cmodel').value) || startModel();
