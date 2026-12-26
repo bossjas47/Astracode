@@ -11,7 +11,7 @@ const STRONG = /\b(?:opus|astra)\b/i, CHAT = m => !['image', 'embedding', 'video
 export const canAdvise = m => !!m && CHAT(m) && STRONG.test(m.name) && !/\b(?:fast|eco)\b/i.test(m.name) && !isUncenAny(m);
 /** เหตุผลที่โมเดลหลักตัวนี้ไม่ใช้ที่ปรึกษา · '' = ใช้ได้ */
 export const advSkip = m => isUncenAny(m) ? 'uncen' : STRONG.test(m?.name || '') ? 'strong' : !CHAT(m || {}) ? 'kind' : '';
-const pickFrom = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bopus\b/i.test(x.name)) || l[0] || null; };
+export const pickAdvisor = (list, want) => { const l = list.filter(canAdvise); return l.find(x => x.id === want) || l.find(x => /\bopus\b/i.test(x.name)) || l[0] || null; };
 
 /** ที่ปรึกษาของคำตอบนี้: { m: แถวเต็มของโมเดล, pay: null (ลิมิตแพลน) | 'wallet' | 'overflow', max } หรือ { off: เหตุผล } */
 export async function advisorFor(env, J, ask) {
@@ -19,11 +19,11 @@ export async function advisorFor(env, J, ask) {
   const row = id => env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(id).first(), max = Math.min(ADV_CAP, Math.max(1, Math.floor(+ask.max) || ADV_MAX)), want = +ask.id || 0;
   let why = 'plan';
   if (!J.overflow && plan) { // จ่ายจากลิมิตแพลนเหมือนโมเดลหลัก
-    const a = pickFrom(await allowedModels(env, plan._planIds || plan.id), want);
+    const a = pickAdvisor(await allowedModels(env, plan._planIds || plan.id), want);
     if (a) { const [cap, st] = await Promise.all([capHit(env, u, plan, a), usageStatus(env, u, plan)]); if (!cap && st.pct4h < 100 && st.pctWeek < 100) return { m: await row(a.id), pay: null, max }; why = 'limit'; }
   }
   if (!(u.balance >= WALLET_MIN) || !(J.overflow || !plan || u.wallet_overflow || why === 'plan') || await dayCapHit(env, u.id)) return { off: why };
-  const a = pickFrom(await walletModels(env), want); return a ? { m: await row(a.id), pay: J.overflow || 'wallet', max } : { off: 'none' };
+  const a = pickAdvisor(await walletModels(env), want); return a ? { m: await row(a.id), pay: J.overflow || 'wallet', max } : { off: 'none' };
 }
 
 /** ที่ปรึกษาที่ผู้ใช้เลือกได้ พร้อมค่าใช้จ่ายโดยประมาณต่อคำถาม (อ่าน 9,000 เขียน 2,200 token): { b: บาท } หรือ { pct: % ของลิมิต } */
@@ -56,7 +56,7 @@ const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => p?
 const clip = (s, n) => { s = String(s || ''); return s.length > n ? `${s.slice(0, Math.floor(n * .7))}\n…(${s.length - n} characters left out)…\n${s.slice(-Math.floor(n * .3))}` : s; };
 const LOOK = 24000, REQ = 12000, FILE = 24000, FILES = 48000;
 /** สิ่งที่ที่ปรึกษาได้อ่าน: คำขอของผู้ใช้ · บทสนทนาและผลเครื่องมือล่าสุด · ไฟล์ที่โมเดลหลักระบุ · คำถาม (สั้นพอให้ค่าใช้จ่ายต่อคำถามคงที่) */
-export function advisorBrief({ request, msgs = [], files = [], read = () => null, question }) {
+export function advisorBrief({ request, msgs = [], files = [], read = () => null, question, room: req = REQ }) {
   const lines = []; let left = LOOK;
   for (const x of [...msgs].reverse()) {
     if (left <= 0) break; if (x.role === 'user' && textOf(x.content).startsWith(String(request).slice(0, 400)) && request) continue; // คำขออยู่ข้างบนแล้ว
@@ -69,7 +69,7 @@ export function advisorBrief({ request, msgs = [], files = [], read = () => null
     const c = read(p); if (typeof c !== 'string') { got.push(`<file path="${p}">not found</file>`); continue; }
     if (c.startsWith('data:') || room <= 0) continue; const t = clip(c, Math.min(FILE, room)); room -= t.length; got.push(`<file path="${p}">\n${t}\n</file>`);
   }
-  return [`<request>\n${clip(request, REQ)}\n</request>`, lines.length && `<conversation>\n${lines.join('\n\n')}\n</conversation>`, got.length && `<files>\n${got.join('\n')}\n</files>`, `<question>\n${clip(question, 6000)}\n</question>`].filter(Boolean).join('\n\n');
+  return [`<request>\n${clip(request, req)}\n</request>`, lines.length && `<conversation>\n${lines.join('\n\n')}\n</conversation>`, got.length && `<files>\n${got.join('\n')}\n</files>`, `<question>\n${clip(question, 6000)}\n</question>`].filter(Boolean).join('\n\n');
 }
 export const NO_ADVICE = 'The advisor gave no usable answer this time. Do not ask again about this point: decide yourself and finish the work.';
 const REFUSED = /^\s*(?:I(?:'|’)m sorry|I(?:'|’)m not able|I can(?:'|’)?t|I cannot|I won(?:'|’)t|ขอโทษ|ขออภัย)/i;
