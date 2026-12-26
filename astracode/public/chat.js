@@ -220,7 +220,7 @@ function laneDraw() {
     const bx = $('#f'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
   };
 }
-const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m => m.id === +$('#model')?.value) || me.models[0];
+const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m => m.id === +$('#model')?.value) || startModel();
 
 async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
@@ -232,7 +232,7 @@ async function chatView(id) {
   chat = { ...chat, id: id ? +id : null, qk: null, runEnded: false, msgs: id ? cached || await net || [] : [], busy: false, images: [], files: [], audio: [], agSid: null, startEnv: id ? null : (PCD && (localStorage.getItem('envLast') ?? (localStorage.getItem('pc') === '1' ? 'pc' : 'chat')) === 'pc' ? 'pc' : 'chat') };
   autoRetry = 0;
   for (const m of chat.msgs) if (typeof m.sources === 'string') try { m.sources = JSON.parse(m.sources); } catch { m.sources = null; }
-  const saved = localStorage.getItem('model'), opt = sel => me.models.filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  const saved = localStorage.getItem('model'), opt = sel => bySort(me.models).filter(m => !m.locked).map(m => `<option value="${m.id}" ${String(m.id) === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   const sideMode = curMode();
   app.innerHTML = `<div class="chat view${localStorage.getItem('sideOff') ? ' side-off' : ''}"><button type="button" class="side-on" id="sideon" aria-label="เปิดแถบข้าง" title="เปิดแถบข้าง">${ic('right', 'sm')}</button><aside class="side" id="side">
       <div class="side-top">
@@ -709,7 +709,7 @@ async function researchSheet() {
     ${jobs.filter(j => j !== busy).slice(0, 5).map(j => `<div class="mem tm" style="display:block"><b>${L[j.status] || j.status}</b> · ${when(j.created_at)}<br><small class="muted">${esc(j.prompt.slice(0, 100))}</small>${j.chat_id ? ` <a href="/chat?id=${j.chat_id}" data-chat="${j.chat_id}">เปิดรายงาน</a>` : ''}</div>`).join('')}</div>`, (d, close) => {
     d.querySelector('#rsgo')?.addEventListener('click', async e => {
       const typed = d.querySelector('#rsp').value.trim(); if (typed.length < 10) return toast('อธิบายสิ่งที่อยากรู้ให้ละเอียดขึ้นอีกหน่อย', 'bad');
-      const model_id = m?.id === 'auto' ? 'auto' : +(m?.id || me.models[0]?.id); e.target.disabled = true;
+      const model_id = m?.id === 'auto' ? 'auto' : +(m?.id || startModel()?.id); e.target.disabled = true;
       const prompt = (await clarifyRun(d.querySelector('.sheet-form'), 'research', typed))?.slice(0, 4000); if (prompt == null) { e.target.disabled = false; return; }
       try { await api('/agent', { method: 'POST', body: { model_id, prompt, research: true, effort: $('#effort')?.value || '' } }); close(); toast('เริ่มค้นคว้าแล้ว ปิดแอปได้ รายงานจะขึ้นเป็นแชตใหม่และส่งอีเมล', 'ok'); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
     });
@@ -1029,8 +1029,8 @@ async function schedSheet() {
   });
 }
 function schedForm(s = null, idea = null) {
-  const v = s || { title: idea?.[0] || '', prompt: idea?.[1] || '', hour: idea?.[2] ?? 8, days: 'daily', model_id: curModel()?.id || me.models[0]?.id, email: 0, search: 1 };
-  const models = me.models.filter(m => !m.locked && m.provider !== 'image');
+  const v = s || { title: idea?.[0] || '', prompt: idea?.[1] || '', hour: idea?.[2] ?? 8, days: 'daily', model_id: curModel()?.id || startModel()?.id, email: 0, search: 1 };
+  const models = pickOrder(me.models, v.model_id).filter(m => !m.locked && m.provider !== 'image');
   sheet(s ? 'Edit scheduled task' : 'New scheduled task', `<form class="sheet-form ws" id="schf">
     ${s ? '' : `<div class="chips">${SCH_IDEAS.map((x, i) => `<button type="button" class="btn out sm" data-idea="${i}">${esc(x[0])}</button>`).join('')}</div>`}
     <label>Name</label><input name="title" maxlength="60" required value="${esc(v.title)}" placeholder="Morning news digest">
@@ -1764,7 +1764,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       localStorage.setItem('pcAgent', '0'); modelUI();
     }
   }
-  if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const alt = pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image' && /code/.test(x.cats || '')) || pickOrder(me.models).find(x => !noAgent(x) && !x.locked && x.provider !== 'image'); if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
+  if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const can = pickOrder(me.models).filter(x => !noAgent(x) && !x.locked && x.provider !== 'image'), alt = can.filter(x => /code/.test(x.cats || '')).sort((a, b) => a.multiplier - b.multiplier)[0] || can[0]; if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!own && !regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value), imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet || own ? [] : chat.files, audio = quiet || own || !m?.audio ? [] : chat.audio || [];

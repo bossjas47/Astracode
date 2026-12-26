@@ -709,8 +709,8 @@ const pubPage = (here, html) => { if (!k4Pub()) return page((me ? appNav(here) :
 // แถบหัวของหน้าที่ล็อกอินแล้ว · ยังโหลด k4art.js ไม่ได้ก็ใช้แถบเดิม
 const appNav = here => UI1 ? (me ? V1.nav(here) : V1.head({ here })) : me && window.K4ART ? `<div class="k4 k4-page k4-pubh k4-apph">${k4Head({ here, app: true })}</div>` : nav();
 const K4_LOGO = { ChatGPT: 'openai', Claude: 'claude', Gemini: 'gemini', DeepSeek: 'deepseek' };
-const k4Fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek'].find(k => String(n || '').startsWith(k)) || 'Other';
-const k4Logo = n => { const f = K4_LOGO[k4Fam(n)]; return f ? k4i(f, 'k-logo ' + f) : k4i('other'); };
+const k4Fam = n => ['ChatGPT', 'Claude', 'Gemini', 'DeepSeek', 'Grok'].find(k => String(n || '').startsWith(k)) || 'Other';
+const k4Logo = n => { const f = K4_LOGO[k4Fam(n)]; return f ? k4i(f, 'k-logo ' + f) : k4Fam(n) === 'Grok' ? `<svg class="k-logo grok" viewBox="0 0 24 24" aria-hidden="true">${VENDOR_SVG.x}</svg>` : k4i('other'); };
 const k4NoDl = () => !!(window.astraDesktop || window.Capacitor?.isNativePlatform?.()); // ในแอปคอม/แอปมือถือ: ไม่ชวนดาวน์โหลดแอป
 // แถบหัวของหน้าสาธารณะ 4.0 · home = อยู่หน้าแรก (ลิงก์เลื่อนในหน้า) · here = path ของหน้านี้ (ไฮไลต์เมนู)
 function k4Head({ here = '', home = false } = {}) {
@@ -826,7 +826,7 @@ async function landing() {
   let cards = solo.slice(0, 4); if (feat && !cards.includes(feat)) cards = [...cards.slice(0, 3), feat];
   const rest = plans.filter(p => !cards.includes(p)).sort((a, b) => (a.seats > 1) - (b.seats > 1) || byP(a, b));
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา
-  const vs = pr.models.filter(m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0).map(m => ({ m, pct: Math.round((1 - m.out / (m.official.out * usdRate())) * 100) })).filter(x => x.pct > 0).slice(0, 6);
+  const vs0 = pr.models.filter(m => m.official?.in > 0 && m.official?.out > 0 && m.out > 0).map(m => ({ m, pct: Math.round((1 - m.out / (m.official.out * usdRate())) * 100) })).filter(x => x.pct > 0); const top6 = new Set(leadModels(vs0.map(x => x.m), 6)), vs = vs0.filter(x => top6.has(x.m));
   const cost = (l, ours, off) => `<td class="cost"><span class="colname">${l}</span>${curSign()}${money(toCur(ours))} <s><span class="sr-only">Official </span>${curSign()}${money(toCur(off * usdRate()))}</s></td>`;
   const vsRows = () => vs.map(({ m, pct }) => `<tr><th scope="row"><div>${k4Logo(m.name)}${esc(m.name)}</div></th>${cost('Input', m.in, m.official.in)}${cost('Output', m.out, m.official.out)}<td class="saving"><span>${L(`ถูกกว่า ${pct}%`, `${pct}% less`)}</span></td></tr>`).join('');
   const x = SHOWCASE[0], dl = !k4NoDl(), droid = /Android/i.test(navigator.userAgent);
@@ -1684,10 +1684,14 @@ function vendorLogo(name, cls = '') {
   const inner = /^data:image\//.test(custom || '') ? `<img src="${esc(custom)}" alt="">` : VENDOR_SVG[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${VENDOR_SVG[k]}</svg>` : `<b>${esc((vendorOf(name)[0] || '?').toUpperCase())}</b>`;
   return `<span class="vlogo ${cls}">${inner}</span>`;
 }
-// โมเดลใหม่ (new_until ยังไม่หมด) ขึ้นบนสุดจนผู้ใช้เปิดหน้าเลือกโมเดลเห็นครั้งหนึ่ง แล้วกลับไปตามลำดับปกติ (ป้าย "ใหม่" ยังอยู่จนหมดเวลา)
-const seenNew = () => { try { return JSON.parse(localStorage.getItem('newSeen') || '[]'); } catch { return []; } };
-const pickOrder = ms => { const s = seenNew(), fresh = m => m.new_until > Date.now() && !s.includes(m.id); return [...ms.filter(fresh), ...ms.filter(m => !fresh(m))]; };
-const newSeen = ms => { try { localStorage.setItem('newSeen', JSON.stringify([...new Set([...seenNew(), ...ms.filter(m => m.new_until > Date.now()).map(m => m.id)])].slice(-50))); } catch { /* ไม่มีที่เก็บ */ } };
+// ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมีเครดิตของมันเหลือ
+const bySort = ms => [...ms].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), pickOrder = (ms, keep = '') => bySort(ms.filter(m => m.public !== 0 || m.mcredit > 0 || String(m.id) === String(keep)));
+const isPick = m => !!m?.pick || /(^|,)\s*pick\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pick = ตัวแนะนำของค่าย (แตะค่ายแล้วได้ตัวนี้ก่อน · ขึ้นก่อนในหน้าราคา)
+// ยังไม่เคยเลือกโมเดล = ตัวแนะนำตัวแรกในแพลน ไม่ใช่ตัวแรกของรายการ (ตัวแรกคือรุ่นแรงสุดของค่ายแรก กินลิมิตเยอะ)
+const startModel = (ms = me?.models || []) => { const l = ms.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)), own = l.filter(m => !m.wallet), by = a => pickOrder(a).find(m => isPick(m) && !isUncen(m)) || [...a].sort((x, y) => isUncen(x) - isUncen(y) || x.multiplier - y.multiplier)[0]; return by(own) || by(l) || ms[0]; };
+const modelOpts = saved => { const l = bySort(me.models).filter(m => !m.locked), v = l.some(m => String(m.id) === saved) ? saved : String(startModel()?.id ?? ''); return l.map(m => `<option value="${m.id}" ${String(m.id) === v ? 'selected' : ''}>${esc(m.name)}</option>`).join(''); };
+// รายการสั้นบนหน้าแรก/หน้าราคา/หน้า API: ตัวแรกกับตัวแนะนำของแต่ละค่าย (n ตัวแรกตรง ๆ จะเป็นค่ายเดียวทั้งหมด)
+const leadModels = (l, n) => { const by = new Map(); for (const m of l) { const k = isUncen(m) ? '' : vendorOf(m.name); if (k && m.provider !== 'image') by.set(k, [...(by.get(k) || []), m]); } const top = new Set([...new Set([...by.values()].flatMap(g => [g.find(isPick), g[0]]).filter(m => m && !/^ashborn/i.test(m.name)).concat(l))].slice(0, n)); return l.filter(m => top.has(m)); };
 // หมวดตามงาน (ช่อง cats ในหลังบ้าน) · โมเดลสร้างรูปเข้าหมวดรูปเอง
 const MODEL_CATS = [['general', 'ทั่วไป'], ['code', 'เขียนโค้ด'], ['math', 'คณิต/ตรรกะ'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสาร'], ['image', 'สร้างรูป'], ['fast', 'เร็ว/ประหยัด'], ['special', 'เฉพาะทาง'], ['uncen', 'Uncensored']];
 const catsOf = m => [...new Set([...String(m.cats || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), ...(m.provider === 'image' ? ['image'] : [])])];
@@ -1734,7 +1738,7 @@ function modelSheet(which) {
   const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) && site?.uncen_notice === '1' ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
   const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
   const row = m => `<button type="button" class="np-row${String(m.id) === cur ? ' on' : ''}${m.locked ? ' lock' : ''}" data-v="${m.id}" data-q="${esc((m.name + ' ' + (m.note || '')).toLowerCase())}">${vendorLogo(m.name)}<span class="np-t"><b>${esc(m.name)}${tags(m)}</b><small><i class="np-dot" data-dot="${m.id}"></i>${line(m)}</small></span>${right(m)}${String(m.id) === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`;
-  const ms = pickOrder(me.models).filter(m => !(which === '#model' && typeof agentOn === 'function' && agentOn() && noAgent(m))), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
+  const ms = pickOrder(me.models, cur).filter(m => !(which === '#model' && typeof agentOn === 'function' && agentOn() && noAgent(m))), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
   const views = {
     rec: () => [...PICK_GROUPS, ['other', 'อื่น ๆ']].map(([k, l]) => { const g = ms.filter(m => groupOf(m) === k); return g.length ? `<div class="np-sec">${l}</div>${g.map(row).join('')}` : ''; }).join(''),
     all: () => ms.map(row).join(''),
@@ -1765,7 +1769,7 @@ function modelSheet(which) {
       list.innerHTML = views[view](); bind(); filt();
     });
     q.oninput = filt;
-    bind(); newSeen(me.models);
+    bind();
     if (!_mst) api('/model-stats').then(r => { _mst = r || {}; paint(); }).catch(() => {});
     d.querySelector('.sheet')?.classList.add('np-sheet');
   });

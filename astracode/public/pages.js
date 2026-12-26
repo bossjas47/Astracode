@@ -21,9 +21,9 @@ PAGES.developers = async () => {
   await Promise.all([k4Need(), UI1 && v1Need()]); const V = UI1 && window.V1P;
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
-  const first = pr.models[0] ? slug(pr.models[0].name) : 'model-name';
+  const m1 = pr.models.find(isPick) || pr.models[0], first = m1 ? slug(m1.name) : 'model-name';
   // โมเดลที่ใช้ได้จริงของผู้ใช้ (ล็อกอิน) · wallet = หักเงิน Wallet ไม่ใช้ลิมิตแพลน (โมเดลนอกแพลน / Uncen)
-  const cms = (me ? me.models.filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet })); // ตามแพลนจริง: Uncen ที่อยู่ในแพลนหักลิมิตแพลนเหมือนโมเดลอื่น (เดิมติดป้าย Wallet ทุกตัว)
+  const cms = (me ? pickOrder(me.models).filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet, pick: isPick(m) })); // ตามแพลนจริง: Uncen ที่อยู่ในแพลนหักลิมิตแพลนเหมือนโมเดลอื่น (เดิมติดป้าย Wallet ทุกตัว)
   const planMs = cms.filter(m => !m.wallet), pick0 = (planMs.find(m => /sonnet 5\.5/i.test(m.name)) || planMs[0] || cms[0])?.slug || first;
   let tab = me ? 'keys' : 'connect', ctool = 'Codex', cmodel = pick0, cos = /Win/i.test(navigator.platform || navigator.userAgent) ? 'win' : 'unix', setupRes = null;
   const canUse = !!me && (me.plan.paid || me.balance >= 1);
@@ -75,7 +75,7 @@ PAGES.developers = async () => {
         <div class="cstep"><b>1</b><span>เลือกโปรแกรม</span></div>
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="cstep"><b>2</b><span>เลือกโมเดลหลัก</span></div>
-        <div class="vchips k4d-ms" id="cmchips">${(planMs.length ? planMs : cms).slice(0, 6).map(m => `<button type="button" data-cm="${esc(m.slug)}" class="${m.slug === cmodel ? 'on' : ''}">${k4Logo(m.name)}${esc(m.name)}</button>`).join('')}</div>
+        <div class="vchips k4d-ms" id="cmchips">${leadModels(planMs.length ? planMs : cms, 6).map(m => `<button type="button" data-cm="${esc(m.slug)}" class="${m.slug === cmodel ? 'on' : ''}">${k4Logo(m.name)}${esc(m.name)}</button>`).join('')}</div>
         <select id="cm" aria-label="โมเดลหลัก"${cms.length > 6 ? '' : ' hidden'}>${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
         <div id="cmwarn"></div>
         <div class="cstep"><b>3</b><span>ติดตั้ง</span></div>
@@ -1104,11 +1104,11 @@ PAGES.cut = async () => {
 // ปิดชื่อโมเดลได้ (โหวตก่อนแล้วค่อยเฉลย) · ผลโหวตเก็บในเครื่องนี้เท่านั้น
 PAGES.arena = async () => {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
-  const ms = (me.models || []).filter(m => !m.locked && m.provider !== 'image' && m.provider !== 'embedding');
+  const ms = pickOrder(me.models || []).filter(m => !m.locked && m.provider !== 'image' && m.provider !== 'embedding');
   const wins = () => { try { return JSON.parse(localStorage.getItem('arenaWins') || '{}'); } catch { return {}; } };
   let n = 2, runs = [], ctrl = null, busy = false, voted = false;
-  const pickIds = () => { try { return JSON.parse(localStorage.getItem('arenaPick') || '[]'); } catch { return []; } };
-  const sel = i => `<label class="ar-pk">โมเดลที่ ${i + 1}<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map((m, j) => `<option value="${m.id}" ${String(pickIds()[i] ?? ms[Math.min(i, ms.length - 1)]?.id) === String(m.id) || (pickIds()[i] == null && j === i) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+  const pickIds = () => { try { return JSON.parse(localStorage.getItem('arenaPick') || '[]'); } catch { return []; } }, base = [...new Set([...ms.filter(m => isPick(m) && !isUncen(m)), ...ms])]; // ยังไม่เคยเลือก = ตัวแนะนำของแต่ละค่าย
+  const sel = i => `<label class="ar-pk">โมเดลที่ ${i + 1}<select class="ar-sel" data-i="${i}" aria-label="โมเดลที่ ${i + 1}">${ms.map(m => `<option value="${m.id}" ${String(pickIds()[i] ?? base[Math.min(i, ms.length - 1)]?.id) === String(m.id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
   page(nav() + `<div class="wrap arena k4-pg k4-ar"><header class="k4-th"><h1>Arena</h1><p>ถามครั้งเดียว ดูคำตอบจากหลายโมเดลพร้อมกัน แล้วเลือกตัวที่เหมาะกับงานของคุณ</p></header>
     ${ms.length < 2 ? `<section class="card"><p>แพลนนี้มีโมเดลให้เทียบไม่ถึง 2 ตัว</p><a class="btn blue" href="/plans">ดูแพลน</a></section>` : `
     <section class="card ar-form">

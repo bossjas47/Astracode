@@ -57,7 +57,7 @@ async function pricingBody(env) {
       plans: ps.results.map(({ limit_week, ...p }) => ({ ...p, limit_week: limit_week > 0 ? 1 : 0 })), // ส่งเฉพาะสถานะว่ามีลิมิตหรือไม่ (ไม่เปิดเผยงบต้นทุนจริงเป็นบาท)
       models: await Promise.all(ms.results.map(async m => {
         const p = await priceOf(env, m, false, mk), b = await priceOf(env, m, true, mk), on = promoOn(m);
-        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), note: m.note, pricey: /(^|,)\s*pricey\s*(,|$)/i.test(m.cats || ''),
+        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), note: m.note, pricey: /(^|,)\s*pricey\s*(,|$)/i.test(m.cats || ''), pick: /(^|,)\s*pick\s*(,|$)/i.test(m.cats || '') || undefined,
           in: p.in, out: p.out, cache: p.cache, cache_write: p.write, req: p.req || null, promo: on ? { pct: m.promo_pct, start: m.promo_start, end: m.promo_end, in: b.in, out: b.out, cache: b.cache, cache_write: b.write } : null,
           long: m.long_k > 0 ? { k: m.long_k, in: m.long_in > 0 ? m.long_in : 2, out: m.long_out > 0 ? m.long_out : 1.5 } : null, // ราคาขั้นที่ 2 เมื่อ context ยาว
           official: official[m.id] || null, plans: pm.results.filter(x => x.model_id === m.id).map(x => x.plan_id) };
@@ -74,7 +74,7 @@ async function plansBody(env) {
     p.x_free = free > 0 && p.price > 0 && !p.count_req ? Math.round(p.limit_week / free * 10) / 10 : null; // จำนวนจุดในภาพแพลน (สัดส่วนลิมิต) · ห้ามเขียนเทียบกับ Free ให้ลูกค้าเห็น: Free ไม่มีโควตา
     p.vs = base?.n > 0 && p.price > 0 && !p.count_req && !(p.days > 0 && p.days < 28) ? { of: base.of, x: Math.round(p.limit_week / base.n * 10) / 10 } : null; // ลิมิตเป็นกี่เท่าของแพลนรายเดือนที่เล็กที่สุด
     const fr = freeIds(p); delete p.free_models;
-    p.models = lists[i].map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
+    p.models = lists[i].filter(m => m.public !== 0).map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     p.featured = p.id === +featured;
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
     delete p.limit_week; delete p.limit_4h; delete p.use_4h; delete p.count_req;

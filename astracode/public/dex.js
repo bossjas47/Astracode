@@ -872,7 +872,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     { w: 1, uncen: 1, role: 'research', name: 'Open researcher', goal: 'Research sensitive topics in full, with sources and a plain answer.', kind: 'apps', glyph: 'astronaut', color: '#58b7ff', every: 24, alone: [7], budget: 20, pick: /gemini.*pro/i },
   ];
   const ROLE_HINT = { lead: 'Plans and hands out work', site: 'Web fixes and checks', repo: 'Code and pull requests', inbox: 'Email and short replies', release: 'Writing', research: 'Search and reading', design: L4('คิดและเขียนด้วยโมเดลนี้ รูปใช้โมเดลรูปให้เอง', 'Thinks and writes with this model, makes pictures with the image model'), custom: 'General help', writer: 'Stories in chapters', translator: 'Translation and rewriting', character: 'Talks in character' };
-  const models = (me.models || []).filter(m => !m.locked && !['embedding', 'image'].includes(m.provider)); // โมเดลที่ Dex ใช้คิดได้ · โมเดลรูปวาดได้อย่างเดียว ตัวรูปทำด้วยเครื่องมือของ Dex อยู่แล้ว
+  const models = pickOrder(me.models || []).filter(m => !m.locked && !['embedding', 'image'].includes(m.provider)); // โมเดลที่ Dex ใช้คิดได้ · โมเดลรูปวาดได้อย่างเดียว ตัวรูปทำด้วยเครื่องมือของ Dex อยู่แล้ว
   const modelName = id => id === 'auto' || !id ? 'Auto' : models.find(m => String(m.id) === String(id))?.name || (me.models || []).find(m => String(m.id) === String(id))?.name || 'Auto';
   const pickModel = re => re ? models.find(m => re.test(m.name))?.id || 'auto' : 'auto';
   const hm = t => new Date(t).toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit' });

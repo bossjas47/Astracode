@@ -853,7 +853,7 @@ test('noagent tag: picker hides tagged models in Agent mode and the warning says
   const fs = await import('node:fs'), app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), chatJs = fs.readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
   const noAgent = eval(app.match(/const noAgent = (m => [^;]+);/)[1]);
   assert.equal(noAgent({ cats: 'code,noagent' }), true); assert.equal(noAgent({ cats: 'code' }), false); assert.equal(noAgent({}), false);
-  assert.match(app, /pickOrder\(me\.models\)\.filter\(m => !\(which === '#model' && typeof agentOn === 'function' && agentOn\(\) && noAgent\(m\)\)\)/);
+  assert.match(app, /pickOrder\(me\.models, cur\)\.filter\(m => !\(which === '#model' && typeof agentOn === 'function' && agentOn\(\) && noAgent\(m\)\)\)/);
   assert.match(chatJs, /agentOn\(\) && noAgent\(curModel\(\)\)/);
 });
 

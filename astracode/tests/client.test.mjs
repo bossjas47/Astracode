@@ -353,3 +353,26 @@ test('model picker: the big name drops the maker, but never leaves only a number
   const line = readFileSync(new URL('../public/v1.js', import.meta.url), 'utf8').match(/^ {2}const short = name => .*$/m)[0], short = new Function(line + '\nreturn short;')();
   for (const [a, b] of [['Orbit 4.7', 'Orbit 4.7'], ['Orbit 4.7 Fast', '4.7 Fast'], ['Nova Large 5.6', 'Large 5.6'], ['Solo', 'Solo'], ['Auto', 'Auto']]) assert.equal(short(a), b);
 });
+
+// ---------- ลำดับโมเดล: เรียงตามช่อง sort อย่างเดียว · ค่าเริ่มต้นไม่ใช่รุ่นแพงสุด · รายการสั้นมีครบทุกค่าย ----------
+{
+  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), line = n => src.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
+  const F = new Function('me', 'esc', ['bySort', 'isPick', 'vendorOf', 'isUncen', 'startModel', 'modelOpts', 'leadModels'].map(line).join('\n') + '\nreturn { bySort, pickOrder, isPick, startModel, modelOpts, leadModels };');
+  const M = [ // แพลนก่อน แล้วโมเดลที่จ่ายจาก Wallet ต่อท้าย (แบบที่ /api/me ส่งมา)
+    { id: 1, name: 'Nova 9 Large', sort: 100, multiplier: 12, provider: 'openai' }, { id: 2, name: 'Nova 9 Mini', sort: 150, multiplier: .7, provider: 'openai', cats: 'general,pick' }, { id: 3, name: 'Orbit Big 9', sort: 200, multiplier: 5, provider: 'anthropic', new_until: Date.now() + 9e6 },
+    { id: 4, name: 'Orbit Mid 9', sort: 220, multiplier: 2, provider: 'anthropic', cats: 'code, pick' }, { id: 5, name: 'Nova 9 Uncen', sort: 700, multiplier: 1, provider: 'openai', cats: 'uncen,pick' }, { id: 6, name: 'Lumen Old', sort: 350, multiplier: 5, provider: 'openai', public: 0 },
+    { id: 7, name: 'Quill 9', sort: 300, multiplier: 4, provider: 'openai', cats: 'pick', wallet: true }, { id: 8, name: 'Nova Image 9', sort: 160, multiplier: 1, provider: 'image', wallet: true },
+  ];
+  test('model order: the admin\'s sort alone decides, a new model does not jump the queue, and a retired one only shows while it is in use', () => {
+    const f = F({ models: M }, x => x), ids = (...a) => f.pickOrder(...a).map(m => m.id);
+    assert.deepEqual(ids(M), [1, 2, 8, 3, 4, 7, 5]); assert.deepEqual(ids(M, '6'), [1, 2, 8, 3, 4, 7, 6, 5]); assert.deepEqual(ids(M.map(m => m.id === 6 ? { ...m, mcredit: 5 } : m)), [1, 2, 8, 3, 4, 7, 6, 5]); assert.deepEqual(M.map(m => m.id), [1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+  test('first model of a new visitor: the recommended one in the plan, never the most expensive one, a picture model or an uncensored one', () => {
+    const start = models => F({ models }, x => x).startModel()?.id;
+    assert.equal(start(M), 2); assert.equal(start(M.filter(m => m.id !== 2)), 4); assert.equal(start(M.filter(m => [1, 3, 5].includes(m.id))), 3); assert.equal(start(M.filter(m => [5, 7].includes(m.id))), 5); assert.equal(start(M.filter(m => [7, 8].includes(m.id))), 7); assert.equal(start([]), undefined);
+    const opts = saved => F({ models: M }, x => x).modelOpts(saved).match(/value="(\d+)" selected/g).join(); assert.equal(opts(null), 'value="2" selected'); assert.equal(opts('auto'), 'value="2" selected'); assert.equal(opts('6'), 'value="6" selected'); assert.equal(opts('99'), 'value="2" selected');
+  });
+  test('short lists show the strongest and the recommended model of every maker, in the same order', () => {
+    const f = F({ models: M }, x => x), l = f.pickOrder(M); assert.deepEqual(f.leadModels(l, 5).map(m => m.id), [1, 2, 3, 4, 7]); assert.deepEqual(f.leadModels(l, 6).map(m => m.id), [1, 2, 8, 3, 4, 7]); assert.deepEqual(f.leadModels(l.map(({ sort: _, cats, ...m }) => ({ ...m, pick: /pick/.test(cats || '') })), 5).map(m => m.id), [1, 2, 3, 4, 7]);
+  });
+}

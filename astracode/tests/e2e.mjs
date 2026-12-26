@@ -1388,7 +1388,7 @@ const FLOWS = [
   }],
   // ---------- หน้าตา V1 ----------
   ['V1 model panel: every part is on the screen of a phone from Chat and from Code; the effort dial follows drag, tap and arrow keys and goes out with the message', async () => {
-    const me = ME(0), out = []; me.models = [{ id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }, ...models];
+    const me = ME(0), out = []; me.models = [{ id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0, cats: 'pick' }, ...models];
     const parts = page => page.evaluate(() => ['.v-ptop', '.v-hero', '.v-names', '.v-effort', '.v-makers', '[data-all]'].filter(s => { const e = document.querySelector('.v-open ' + s), r = e?.getBoundingClientRect(); const g = document.querySelector('.v-open > .v-plate')?.getBoundingClientRect(); return !r || !g || r.height < 20 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth || r.top < g.top - 2 || r.bottom > g.bottom + 2 || r.left < g.left - 2 || r.right > g.right + 2; })); // ทุกส่วนต้องอยู่บนจอและอยู่ในแผ่นแก้วของแผง
     for (const [url, btn] of [['/code', '#nPick'], ['/chat', '#eff']]) {
       const { page, errs, calls } = await open(url, { '/api/me': me, '/api/projects': [] }); page.setDefaultTimeout(5000); await page.waitForTimeout(400); await page.click(btn); const dial = page.locator('.v-open .v-effort .dial'); await dial.waitFor(); await page.waitForTimeout(500);
@@ -1403,6 +1403,17 @@ const FLOWS = [
         none === 'Instant' && last === 'High' || `Home ${none}, End then left ${last}`, shut === 0 || 'the panel stays open', chip === 'High' || 'chip: ' + chip, body.effort === 'high' || 'sent: ' + body.effort); await page.close();
     }
     return out;
+  }],
+  ['V1 model panel: makers stay in the admin\'s order, uncensored models share one group, and a tap on a maker gives its recommended model', async () => {
+    const me = ME(0), out = [], m = (id, name, sort, x = {}) => ({ id, name, sort, provider: 'openai', multiplier: 1, vision: 0, effort: 'none', cap_pct: 0, ...x }); // Wallet ต่อท้ายแพลนแบบที่ /api/me ส่งมา
+    me.models = [m(1, 'Nova 9 Large', 100, { multiplier: 9 }), m(2, 'Nova 9 Mini', 150, { cats: 'pick' }), m(3, 'Orbit Big 9', 200, { new_until: Date.now() + 9e6 }), m(4, 'Nova 9 Uncen', 700), m(5, 'Lumen 9', 300), m(6, 'Quill Old', 350, { public: 0 }), m(7, 'Orbit Mid 9', 220, { cats: 'code,pick', wallet: true }), m(8, 'Tala Uncen Pro', 710, { cats: 'uncen,pick', wallet: true }), m(9, 'Sable 9', 400), m(10, 'Wren 9', 500)];
+    const { page, errs } = await open('/chat', { '/api/me': me }); page.setDefaultTimeout(5000); await page.waitForTimeout(400); await page.evaluate(() => document.getElementById('mdl').click()); await page.locator('.v-open .v-makers').waitFor(); await page.waitForTimeout(400);
+    const row = () => page.evaluate(() => [...document.querySelectorAll('.v-open .v-makers button')].map(b => (b.ariaChecked === 'true' ? '*' : '') + b.getAttribute('aria-label').replace('อัตโนมัติ', 'Auto')).join()), on = () => page.locator('.v-open .v-nmb[aria-checked=true]').innerText(), tap = async k => { await page.click(`.v-open [data-mk="${k}"]`); await page.waitForTimeout(350); };
+    out.push(await row() === '*Auto,Nova,Orbit,Lumen,Sable,Wren' || 'makers: ' + await row()); await tap('nova'); out.push(await on() === '9 Mini' || 'nova gives ' + await on()); await tap('orbit'); out.push(await on() === 'Mid 9' || 'orbit gives ' + await on());
+    await page.click('.v-open [data-all]'); await page.locator('.v-open .v-mlist section').first().waitFor(); const list = await page.evaluate(() => [...document.querySelectorAll('.v-open .v-mlist section')].map(s => (s.querySelector('h3 span:last-child')?.innerText.trim() || '') + ':' + [...s.querySelectorAll('.v-mrow .tx')].map(x => x.innerText.split('\n')[0].trim()).join('+')).join(' ').replace('อัตโนมัติ', 'Auto'));
+    out.push(list === ':Auto Nova:9 Large+9 Mini Orbit:Big 9+Mid 9 Lumen:Lumen 9 Sable:Sable 9 Wren:Wren 9 Uncen:Nova 9 Uncen+Tala Uncen Pro' || 'list: ' + list);
+    await page.click('.v-open .v-mrow:has-text("Tala Uncen Pro")'); await page.waitForTimeout(500); out.push(await row() === 'Auto,Nova,Orbit,Lumen,Sable,*Uncen' || 'after an uncensored one: ' + await row()); await tap('lumen'); out.push(await row() === 'Auto,Nova,Orbit,*Lumen,Sable,Uncen' || 'its group must stay within reach: ' + await row()); await tap('uncen'); out.push(await on() === 'Uncen Pro' || 'uncen gives ' + await on());
+    out.push(!errs.length || errs.join(' | ')); return out;
   }],
   ['a model with one level shows it in words, not as a slider (V1 and 5.0, Chat and Code), sends it, and leaves the saved level alone', async () => {
     const me = ME(0), out = []; me.models = [{ id: 6, name: 'DeepSeek One', provider: 'openai', multiplier: 1, vision: 0, effort: 'deepseek', effort_levels: 'high', cap_pct: 0 }, { id: 3, name: 'Opus', provider: 'anthropic', multiplier: 5, vision: 1, effort: 'anthropic', cap_pct: 0 }];
