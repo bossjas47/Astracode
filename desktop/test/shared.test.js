@@ -1,6 +1,6 @@
 // สำเนาของไฟล์ในเว็บที่แอปคอมและเครื่องคลาวด์ใช้ด้วย · ไม่ตรงกัน: รัน "node test/shared.test.js write" ในโฟลเดอร์ desktop
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
-const SHARED = ['logs.js', 'codekit.js'], from = f => path.join(__dirname, '../../astracode/src', f), to = f => path.join(__dirname, '..', f);
+const SHARED = ['logs.js', 'codekit.js', 'apikit.js'], from = f => path.join(__dirname, '../../astracode/src', f), to = f => path.join(__dirname, '..', f);
 const made = f => { const s = fs.readFileSync(from(f), 'utf8'), names = [...s.matchAll(/^export (?:const|(?:async )?function) (\w+)/gm)].map(m => m[1]); return `// คัดลอกจาก astracode/src/${f} (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง\n` + s.replace(/^export /gm, '') + 'module.exports = { ' + names.join(', ') + ' };\n'; };
 if (process.argv[2] === 'write') for (const f of SHARED) fs.writeFileSync(to(f), made(f));
 else {

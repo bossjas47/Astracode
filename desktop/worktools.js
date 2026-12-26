@@ -2,7 +2,7 @@
 // code_map: อะไรอยู่ที่ไหน ใครเรียก · change_all: เปลี่ยนชื่อ/ย้าย/แทนทั้งโปรเจกต์ · run_tests: เทสต์เฉพาะที่เกี่ยว บอกเฉพาะที่เพิ่งพัง · try_api: เปิดเซิร์ฟเวอร์แล้วยิง API จริง เก็บเป็นเทสต์
 const fs = require('fs/promises'), path = require('path'), os = require('os'), net = require('net');
 const { execFile, spawn } = require('child_process');
-const kit = require('./codekit');
+const kit = require('./codekit'), api = require('./apikit');
 const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:Dockerfile|Makefile|Procfile|\.env\.example)$/i;
 const LINKED = ['node_modules', '.venv', 'venv', 'vendor'], fwd = p => p.split(path.sep).join('/');
 
@@ -78,4 +78,63 @@ async function runTests(ws, a) {
   return `${head}\n${list.length ? `${list.length} new failure${list.length > 1 ? 's' : ''}:\n\n${list.slice(0, 12).map(x => x.why || x.name).join('\n\n')}${list.length > 12 ? `\n\n…and ${list.length - 12} more: ${list.slice(12, 40).map(x => x.name).join(' · ')}` : ''}` : tail ? 'It stopped with an error:' : 'Nothing new is broken.'}${tail ? '\n\n' + tail : ''}${note}`;
 }
 
-module.exports = { projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
+// ---------- ยิง API ที่เพิ่งเขียน: เปิดเซิร์ฟเวอร์จริงในเครื่อง เรียกเฉพาะ 127.0.0.1 แล้วปิดให้ ----------
+const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.once('error', no); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+const opens = port => Promise.any(['127.0.0.1', '::1'].map(host => new Promise((ok, no) => { const s = net.connect({ port, host }, () => { s.destroy(); ok(host); }); s.on('error', no); s.setTimeout(1500, () => { s.destroy(); no(new Error('slow')); }); }))).catch(() => '');
+/** คำสั่งเปิดเซิร์ฟเวอร์ของโปรเจกต์ · เดาไม่ได้ = '' */
+function startOf(files) {
+  let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const s = pkg.scripts || {}; for (const k of ['start', 'dev', 'serve', 'server']) if (s[k] && !/^\s*(?:vite|webpack|parcel|react-scripts)\b/.test(s[k])) { if (k === 'start' && /\bnext start\b|\bnode\s+(?:dist|build)\//.test(s[k]) && s.dev) continue; return 'npm run ' + k; }
+  if (files.has('manage.py')) return 'python3 manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `python3 -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `python3 -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
+  const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
+}
+function startServer(ws, cmd, port) {
+  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1' } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
+  return { log, line, stop: () => new Promise(ok => { if (log.code != null && win) return ok(); p.once('close', ok); setTimeout(ok, 3000).unref?.(); try { if (win) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { return ok(); } if (!win) setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, 1500).unref?.(); }) };
+}
+async function apiPlan(ws, a) {
+  const list = api.reqsOf(a.requests); if (!list.length) return { error: 'give requests, for example [{"method":"POST","path":"/api/todos","body":{"title":"milk"},"expect":{"status":201},"keep":{"id":"id"}},{"path":"/api/todos/{{id}}"}]' };
+  if (a.url) { let u; try { u = new URL(a.url); } catch { /* ไม่ใช่ URL */ } if (!u || !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname) || u.protocol !== 'http:') return { error: 'url must be a server on this computer, e.g. http://localhost:3000' }; return { list, base: u.origin }; }
+  const start = String(a.start || '').trim() || startOf(await projectFiles(ws)); return start ? { list, start } : { error: 'no command that starts the server was found. Pass start, e.g. "node server.js" (it gets the port in PORT).' };
+}
+async function tryApi(ws, a, plan) {
+  let srv = null, base = plan.base, port = 0; const t0 = Date.now();
+  try {
+    if (!base) {
+      port = Math.floor(+a.port) || await freePort(); if (+a.port && await opens(port)) return `Error: port ${port} is already in use. Pass url to call the server that runs there, or leave port out.`; srv = startServer(ws, plan.start, port); let host = '';
+      for (const end = Date.now() + 1000 * Math.min(180, +a.timeout_s || 60); !host && Date.now() < end && srv.log.code == null && !ws.signal?.aborted;) { await new Promise(r => setTimeout(r, 150)); host = await opens(port); if (!host) for (const m of srv.log.t.replace(/\u001b\[[\d;]*m/g, '').matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\bport)\D{0,3}(\d{2,5})\b/gi)) { const h = +m[1] !== port && await opens(+m[1]); if (h) { host = h; port = +m[1]; } } }
+      if (!host) return `Error: the server did not start (${srv.line})${srv.log.code != null ? `, it stopped with code ${srv.log.code}` : ': nothing listens after a minute'}.\n${srv.log.t.trim().slice(-2500)}`; base = `http://${host === '::1' ? '[::1]' : host}:${port}`;
+    }
+    const send = async o => { const t = Date.now(); try { const r = await fetch(base + o.path, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: AbortSignal.timeout(20e3) }), x = await r.text(); return { status: r.status, type: r.headers.get('content-type') || '', text: x.slice(0, 200000), ms: Date.now() - t, cookies: r.headers.getSetCookie?.() || [] }; } catch (e) { return { err: e.name === 'TimeoutError' ? 'no answer after 20 seconds' : 'no answer: ' + (e.cause?.code || e.message) }; } };
+    const r = await api.runReqs(plan.list, send, { probe: a.probe !== false, until: t0 + 170e3 }), bad = r.out.filter(x => x.bad?.length).length, good = r.out.filter(x => !x.skip && !x.bad.length).map(x => plan.list[r.out.indexOf(x)]); let kept = '';
+    if (a.save && good.length) { const p = api.testPath(a.save), w = await ws.call('write_file', { path: p, content: api.apiTest(good, { start: plan.start || '', port: +new URL(base).port || port }) }); kept = /^Error/.test(typeof w === 'string' ? w : '') ? `\n\nThe test was not saved: ${w}` : `\n\nSaved ${good.length} request${good.length > 1 ? 's' : ''} as a test: ${p}. Run it with: node --test ${p}`; }
+    return api.apiText(r, { how: srv ? `started with ${srv.line}, stopped again` : base, logs: srv && (bad || r.odd.length) ? srv.log.t.slice(-2500) : '' }) + kept;
+  } finally { await srv?.stop(); }
+}
+
+// ---------- เครื่องมือที่ทำงานบน Kyber: ส่งเฉพาะไฟล์ที่ต้องใช้ เก็บ 2 ชั่วโมงแล้วลบ (upfiles.js ของเว็บ) ----------
+const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
+/** Map(พาธ → Buffer) → .tar.gz */
+function tarGz(files) {
+  const out = [], head = (name, size, type) => { const b = Buffer.alloc(512), n = Buffer.from(name); n.copy(b, 0, 0, 100); b.write('0000644\0', 100); b.write('0000000\0', 108); b.write('0000000\0', 116); b.write(size.toString(8).padStart(11, '0') + ' ', 124); b.write('00000000000 ', 136); b.write('        ', 148); b.write(type, 156); b.write('ustar\u000000', 257); let s = 0; for (const x of b) s += x; b.write(s.toString(8).padStart(6, '0') + '\0 ', 148); return b; }, body = d => { out.push(d, Buffer.alloc((512 - d.length % 512) % 512)); };
+  for (const [p, d] of files) { const n = Buffer.from(p); if (n.length > 99) { const l = Buffer.concat([n, Buffer.from([0])]); out.push(head('././@LongLink', l.length, 'L')); body(l); } out.push(head(p, d.length, '0')); body(d); } out.push(Buffer.alloc(1024)); return require('zlib').gzipSync(Buffer.concat(out));
+}
+async function pack(ws, dir, want) { const m = new Map(); let n = 0; await ws.walk(dir, async (f, isDir) => { if (isDir) return; const rel = fwd(path.relative(dir, f)); if (SECRET.test(rel) || !want(rel)) return; const st = await fs.stat(f).catch(() => null); if (!st || st.size > 3e6) return; if (m.size >= 800 || (n += st.size) > 35e6) return false; const b = await fs.readFile(f).catch(() => null); if (b) m.set(rel, b); }); return m; }
+function kyber(ws) {
+  const k = ws.kyber, key = typeof k?.key === 'function' ? k.key() : k?.key; if (!k?.site || !key) return null; const f = k.fetch || fetch;
+  const rpc = async (method, params) => { const r = await f(k.site + '/v1/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: ws.signal }), d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error?.message || 'status ' + r.status); return d.result; };
+  return { send: async files => { const { url } = await rpc('kyber/upload'); if (!url) throw new Error('sending files is not available now'); const r = await f(url, { method: 'POST', body: tarGz(files), signal: ws.signal }); if (!r.ok) throw new Error((await r.text()).trim()); }, tool: async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }), l = r.content || [], t = l.filter(x => x.type === 'text').map(x => x.text).join('\n').replace(/\n\nThis was done on the \d+ files sent[\s\S]*$/, ''); return { text: r.isError && !/^Error/.test(t) ? 'Error: ' + t : t, images: l.filter(x => x.type === 'image').map(x => x.data) }; } };
+}
+/** ของที่จะส่ง: { files, was, say } · say = บรรทัดที่ผู้ใช้เห็นตอนขออนุญาต ('' = ไม่ส่งไฟล์) */
+async function kyberPlan(ws, name, a) {
+  if (name === 'site_errors' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^https?:\/\/(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
+  if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
+  const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => PAGES.test(p)); if (![...files.keys()].some(p => /\.html?$/i.test(p))) return { error: 'no HTML page was found there. For a project with a build step, build it first and give folder (dist, build or out).' };
+  let was = null; if (name === 'compare_pages') { const ch = new Map(), base = fwd(path.relative(ws.root, dir)); for (const [p, b] of await changesOf(ws)) { const rel = base ? (p.startsWith(base + '/') ? p.slice(base.length + 1) : null) : p; if (rel && PAGES.test(rel)) ch.set(rel, b); } if (!ch.size) return { error: 'no page file, CSS or script has been changed yet in this folder, so there is nothing to compare.' }; was = new Map(files); for (const [p, b] of ch) if (b === null) was.delete(p); else was.set(p, Buffer.from(b)); }
+  return { files, was, say: `ส่งไฟล์หน้าเว็บ ${files.size} ไฟล์ไปเปิดในเบราว์เซอร์ของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` };
+}
+async function kyberTool(ws, name, a, plan) {
+  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, ...args } = a;
+  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
+}
+
+module.exports = { startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
