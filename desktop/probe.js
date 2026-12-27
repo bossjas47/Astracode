@@ -194,7 +194,7 @@ const first = s => String(s || '').split('\n')[0].trim();
 /** เลือก exception ที่ทำให้พังจริง: ข้อความไปโผล่ในผลลัพธ์ หรือไม่มีใครรับ · นอกนั้นโปรแกรมรับไว้เองแล้ว */
 function pick(list, output) {
   const flat = String(output).replace(/\s+/g, ' '), by = new Map();
-  for (const x of list) { if (!x.f?.length) continue; const head = first(x.msg).replace(/\s+/g, ' '), body = head.replace(/^[\w$.]+(?: \[\w+\])?:\s*/, ''), k = head, old = by.get(k), told = x.un || (body.length > 3 && flat.includes(body)) || (!body && flat.includes(head)); if (!old) by.set(k, { ...x, n: 1, told }); else { old.n++; old.told ||= told; if (x.f.length > old.f.length && x.f[0].line === old.f[0].line) old.f = x.f; } }
+  for (const x of list) { if (!x.f?.length) continue; const head = first(x.msg).replace(/\s+/g, ' '), body = head.replace(/^[\w$.]+(?: \[\w+\])?:\s*/, ''), k = String(x.msg).replace(/\s+/g, ' ').slice(0, 300), old = by.get(k), told = x.un || (body.length > 3 && flat.includes(body)) || (!body && flat.includes(head)); if (!old) by.set(k, { ...x, n: 1, told }); else { old.n++; old.told ||= told; if (x.f.length > old.f.length && x.f[0].line === old.f[0].line) old.f = x.f; } }
   const all = [...by.values()], told = all.filter(x => x.told); return { told, quiet: all.filter(x => !x.told) };
 }
 const cut = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;

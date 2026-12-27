@@ -125,10 +125,16 @@ async function pack(ws, dir, want) { const m = new Map(); let n = 0; await ws.wa
 function kyber(ws) {
   const k = ws.kyber, key = typeof k?.key === 'function' ? k.key() : k?.key; if (!k?.site || !key) return null; const f = k.fetch || fetch;
   const rpc = async (method, params) => { const r = await f(k.site + '/v1/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: ws.signal }), d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error?.message || 'status ' + r.status); return d.result; };
-  return { send: async files => { const { url } = await rpc('kyber/upload'); if (!url) throw new Error('sending files is not available now'); const r = await f(url, { method: 'POST', body: tarGz(files), signal: ws.signal }); if (!r.ok) throw new Error((await r.text()).trim()); }, tool: async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }), l = r.content || [], t = l.filter(x => x.type === 'text').map(x => x.text).join('\n').replace(/\n\nThis was done on the \d+ files sent[\s\S]*$/, ''); return { text: r.isError && !/^Error/.test(t) ? 'Error: ' + t : t, images: l.filter(x => x.type === 'image').map(x => x.data) }; } };
+  const sendRaw = async body => { const { url } = await rpc('kyber/upload'); if (!url) throw new Error('sending files is not available now'); const r = await f(url, { method: 'POST', body, signal: ws.signal }); if (!r.ok) throw new Error((await r.text()).trim()); };
+  return { sendRaw, send: files => sendRaw(tarGz(files)), tool: async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }), l = r.content || [], t = l.filter(x => x.type === 'text').map(x => x.text).join('\n').replace(/\n\nThis was done on the \d+ files sent[\s\S]*$/, ''); return { text: r.isError && !/^Error/.test(t) ? 'Error: ' + t : t, images: l.filter(x => x.type === 'image').map(x => x.data) }; } };
 }
 /** ของที่จะส่ง: { files, was, say } · say = บรรทัดที่ผู้ใช้เห็นตอนขออนุญาต ('' = ไม่ส่งไฟล์) */
-async function kyberPlan(ws, name, a) {
+async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
+  if (picture) { // รูปที่หน้าควรเหมือน: ส่งรูปก่อน แล้วค่อยดูว่าต้องส่งหน้าเว็บด้วยไหม
+    if (!a.picture && !a.picture_url) return { error: 'give picture: the image file in this project the page should look like (or picture_url)' }; let pic = null; if (a.picture) { const f = ws.abs(a.picture); pic = await fs.readFile(f).catch(() => null); if (!pic) return { error: `no picture at ${a.picture}` }; if (!/\.(?:png|jpe?g|webp)$/i.test(f) || pic.length > 9e6) return { error: 'picture must be a PNG, JPEG or WebP file under 9 MB' }; }
+    const p = a.measure === true ? { say: '' } : await kyberPlan(ws, name, a); return p.error ? p : { ...p, pic, say: p.say || 'ส่งรูปไปเทียบที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)' };
+  }
+  if (needs === 'code') { const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => !!kit.kindOf(p) || TEXTY.test(p) || /\.(?:html?|css)$/i.test(p)); return files.size ? { files, say: `ส่งโค้ด ${files.size} ไฟล์ไปตรวจที่ Kyber (ไม่รวม .env · เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no code was found in that folder' }; }
   if (name === 'site_errors' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^https?:\/\/(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
   if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
   const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => PAGES.test(p)); if (![...files.keys()].some(p => /\.html?$/i.test(p))) return { error: 'no HTML page was found there. For a project with a build step, build it first and give folder (dist, build or out).' };
@@ -136,8 +142,8 @@ async function kyberPlan(ws, name, a) {
   return { files, was, say: `ส่งไฟล์หน้าเว็บ ${files.size} ไฟล์ไปเปิดในเบราว์เซอร์ของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` };
 }
 async function kyberTool(ws, name, a, plan) {
-  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, ...args } = a;
-  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
+  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...args } = a;
+  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
 module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };

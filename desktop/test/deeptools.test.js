@@ -26,6 +26,11 @@ test('debug_run: the values at the line that breaks, and at a watched line; secr
   } finally { await x.end(); }
   const no = await make(CART, { ask: async () => false }); try { assert.match(await no.ws.call('debug_run', { command: 'node cart.js' }), /^Error/); } finally { await no.end(); }
 });
+test('debug_run when only the comparison in the test fails: shows where the wrong value was made', async () => {
+  const x = await make({ 'package.json': '{"type":"module"}', 'src/cart.js': "export function total(items, rate = 1) {\n  let sum = 0;\n  for (const it of items) sum += it.price * it.qty - it.discount;\n  return sum * rate;\n}\nexport class Till {\n  constructor() { this.l = []; }\n  add(x) { this.l.push(x); return this; }\n  count() {\n    const n = this.l.length;\n    return n + 1;\n  }\n}\n",
+    'cart.test.js': "import test from 'node:test'; import assert from 'node:assert/strict'; import { total, Till } from './src/cart.js';\ntest('sum', () => { assert.equal(total([{ price: 10, qty: 2 }]), 20); });\ntest('till', () => {\n  const t = new Till();\n  t.add(1);\n  assert.equal(t.count(), 1);\n});\n" });
+  try { const t = await x.ws.call('debug_run', { command: 'node --test cart.test.js' }); assert.match(t, /NaN !== 20/); assert.match(t, /2 !== 1/); assert.match(t, /wrong value was made before/); assert.match(t, /src\/cart\.js:4 .*\n.*\n.*sum = NaN/); assert.match(t, /src\/cart\.js:11 .*\n.*\n.*n = 1/); assert.ok(!/never reached/.test(t)); } finally { await x.end(); }
+});
 test('debug_run on a server: the error the program swallowed, with the answers', async () => {
   const x = await make({ 'srv.js': "require('http').createServer((q, s) => { try { const user = null, id = q.url.length; s.end(user.name + id); } catch { s.statusCode = 500; s.end('{}'); } }).listen(process.env.PORT);\n" }); try { const t = await x.ws.call('debug_run', { command: 'node srv.js', requests: [{ path: '/abc' }] }); assert.match(t, /Cannot read properties of null \(reading 'name'\)/); assert.match(t, /user = null/); assert.match(t, /WRONG: GET \/abc -> 500/); } finally { await x.end(); }
 });

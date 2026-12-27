@@ -1,0 +1,1344 @@
+#!/usr/bin/env node
+// Kyber tools for Claude Code, Codex and OpenCode · https://kyber.hypatir.dev/coding
+// This file is put together from the parts below. It runs on your computer and talks to your coding program over stdin/stdout.
+'use strict';
+const parts = {}, kept = {}, part = name => { if (!kept[name]) { const m = kept[name] = { exports: {} }; parts[name](m, m.exports, x => (parts[x] ? part(x) : require(x))); } return kept[name].exports; };
+
+parts['./tools'] = (module, exports, require) => {
+// เครื่องมือในเครื่อง: ดูโฟลเดอร์ อ่านไฟล์ และรันคำสั่ง จำกัดอยู่ในโฟลเดอร์งานที่ผู้ใช้เลือกเท่านั้น
+const fs = require('fs/promises');
+const fsSync = require('fs');
+const path = require('path');
+const { exec, spawn } = require('child_process');
+const { StringDecoder } = require('string_decoder');
+
+// path จริงหลังตาม symlink: ส่วนที่ยังไม่มีบนดิสก์ (ไฟล์ที่กำลังจะสร้าง) ต่อท้ายโฟลเดอร์แม่ที่มีอยู่จริง
+function realOf(abs) {
+  const rest = [];
+  for (let cur = abs; ; cur = path.dirname(cur)) {
+    try { return path.join(fsSync.realpathSync.native(cur), ...rest.reverse()); }
+    catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e; if (path.dirname(cur) === cur) return abs; rest.push(path.basename(cur)); }
+  }
+}
+const inside = (r, abs) => abs === r || abs.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
+function safePath(root, p) {
+  if (!root) throw new Error('ยังไม่ได้เลือกโฟลเดอร์งาน');
+  const r = path.resolve(root), abs = path.resolve(r, String(p ?? '.'));
+  if (!inside(r, abs)) throw new Error('ไฟล์นี้อยู่นอกโฟลเดอร์งาน ไม่อนุญาต');
+  if (!inside(realOf(r), realOf(abs))) throw new Error('ไฟล์นี้ชี้ (symlink) ออกนอกโฟลเดอร์งาน ไม่อนุญาต'); // กัน symlink ในโฟลเดอร์ที่ชี้ไปไฟล์อื่นในเครื่อง
+  return abs;
+}
+
+async function localTool(root, name, a = {}) {
+  if (name === 'list_dir') {
+    const items = await fs.readdir(safePath(root, a.path), { withFileTypes: true });
+    return items.filter(x => !['node_modules', '.git'].includes(x.name)).slice(0, 500).map(x => (x.isDirectory() ? '[dir] ' : '') + x.name).join('\n') || '(ว่าง)';
+  }
+  if (name === 'read_file') {
+    const f = safePath(root, a.path), st = await fs.stat(f);
+    if (st.size > 2e6) return `Error: ไฟล์ใหญ่ ${Math.round(st.size / 1e6)}MB อ่านทั้งไฟล์ไม่ได้`;
+    const t = await fs.readFile(f, 'utf8'); return t.includes('\u0000') ? 'Error: ไม่ใช่ไฟล์ข้อความ' : t;
+  }
+  throw new Error('ไม่รู้จักเครื่องมือ ' + name);
+}
+
+// รันคำสั่งให้หน้าเว็บ: ส่งผลระหว่างทางทีละส่วน (onOut) · หมดเวลา/กดหยุด = ฆ่าทั้งกลุ่ม process (Windows ต้องใช้ taskkill /T) · timeout 0 = ไม่จำกัด (dev server)
+// ปิด stdin: คำสั่งที่ถาม y/n ได้คำตอบว่าง แล้วจบเอง ไม่ค้างรอ · Windows: chcp 65001 ให้ผลภาษาไทยเป็น UTF-8 (ค่าเดิม code page 874 อ่านแล้วเพี้ยน)
+const OUT_MAX = 200e3;
+function runCmd(cwd, cmd, { onOut = () => {}, timeout = 600e3, signal, env = process.env } = {}) {
+  return new Promise(ok => {
+    const win = process.platform === 'win32';
+    const p = spawn(win ? 'chcp 65001>nul & ' + cmd : cmd, { cwd, shell: true, windowsHide: true, detached: !win, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, FORCE_COLOR: '0', npm_config_yes: 'true', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+    let stdout = '', stderr = '', done = false;
+    const kill = () => { try { win ? exec(`taskkill /pid ${p.pid} /T /F`) : process.kill(-p.pid, 'SIGKILL'); } catch { /* จบไปแล้ว */ } };
+    const t = timeout ? setTimeout(() => { stderr += '\n(หมดเวลา ' + timeout / 1000 + ' วินาที หยุดคำสั่งแล้ว)'; kill(); }, timeout) : null;
+    signal?.addEventListener('abort', () => { stderr += '\n(หยุดแล้ว)'; kill(); });
+    const decOut = new StringDecoder('utf8'), decErr = new StringDecoder('utf8');
+    const take = (k, s) => { if (!s) return; if (k === 'out') { if (stdout.length < OUT_MAX) stdout += s; } else if (stderr.length < OUT_MAX) stderr += s; onOut(k, s); };
+    p.stdout.on('data', b => take('out', decOut.write(b))); p.stderr.on('data', b => take('err', decErr.write(b)));
+    const end = code => { if (done) return; done = true; clearTimeout(t); take('out', decOut.end()); take('err', decErr.end()); ok({ code: code ?? 1, stdout, stderr }); };
+    p.on('error', e => { stderr += e.message; end(1); }); p.on('close', end);
+  });
+}
+// dev server: เห็นพอร์ตในผลลัพธ์ (localhost:5173 ฯลฯ) · คำสั่งที่ไม่จบเอง ต้องรันเบื้องหลังแทนรันแล้วรอ
+const portOf = s => +(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/.exec(String(s).replace(/\x1b\[[0-9;]*m/g, '')) || [])[1] || null;
+const SERVER_CMD = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve|preview|watch)\b|\b(vite|nodemon|live-server|http-server|serve)\b(?!-)|\bnext\s+(dev|start)\b|\bpython3?\s+-m\s+http\.server\b|\bflask\s+run\b|\buvicorn\b|\bphp\s+-S\b|\bng\s+serve\b|--watch\b/i;
+const isServer = cmd => SERVER_CMD.test(String(cmd));
+
+// คำสั่งที่ลบ/ทับข้อมูล ปิดเครื่อง แก้ระบบ ส่งงานขึ้นที่อื่น หรือโหลดสคริปต์จากเน็ตมารัน: ถามทุกครั้งแม้เปิดรันอัตโนมัติ
+// คำต้องเป็นคำสั่งเดี่ยวๆ: ไม่นับเมื่อติดขีด/จุด/ทับ เช่น Format-List, Format-Table (แค่จัดรูปผลลัพธ์), ชื่อไฟล์ kill.py, โฟลเดอร์ \rd\ · เดิมจับผิดจน "ทำเองทั้งหมด" ยังถามรัวๆ
+const DANGER = /(?<![\w.\\/-])(rm|rmdir|rd|del|erase|format|mkfs|diskpart|shutdown|reboot|reg|regedit|taskkill|kill|pkill|chmod|chown|sudo|runas|takeown|icacls|bcdedit|cipher|move|mv|dd|shred|truncate)(?![\w.\\/-])|remove-item|move-item|rename-item|clear-content|clear-item|set-itemproperty|remove-itemproperty|stop-service|stop-computer|restart-computer|format-volume|stop-process|set-executionpolicy|invoke-expression|\biex\b|\biwr\b|invoke-webrequest|git\s+(push|reset|clean|checkout|rebase|branch\s+-D)|git\s+push\b[^\n]*\s-f\b|--force|:\(\)\s*\{|\b(curl|wget)\b[^\n]*\|\s*(sh|bash|pwsh|powershell|python3?|perl|ruby|node|php)\b|npm\s+(publish|unpublish)|>\s*[\w./\\:-]*\.(env|bat|cmd|ps1)\b/i;
+const isDanger = cmd => DANGER.test(String(cmd));
+
+module.exports = { localTool, safePath, runCmd, isDanger, isServer, portOf };
+};
+
+parts['./logs'] = (module, exports, require) => {
+// คัดลอกจาก astracode/src/logs.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
+// ย่อ log ยาว (ผลเทส ติดตั้ง build) ก่อนส่งให้โมเดล: เหลือ error คำเตือน สรุป ต้นและท้าย · ลูกค้าเปลืองลิมิตน้อยลงและโมเดลไม่ต้องหาเข็มในกองฟาง
+// กติกา: 1) ทำเฉพาะผลของคำสั่งที่พ่น log ห้ามแตะผลที่เป็นเนื้อไฟล์ (cat, sed, git diff) เพราะโมเดลต้องคัดลอกไปแก้ไฟล์ให้ตรงตัว
+//        2) ข้อความเดิมต้องได้ผลเดิมทุกครั้ง ไม่มีเวลาหรือสุ่ม: ประวัติถูกส่งซ้ำทุกรอบและ prompt cache ต้องยังใช้ได้
+//        3) ไม่คุ้ม (เหลือเกิน 70%) = ส่งของเดิม
+const LOG_MIN = 6000, LOG_MAX = 11000; // ตัวอักษร: สั้นกว่านี้ไม่ย่อ · ย่อแล้วยาวได้ประมาณนี้
+
+// พ่น log แน่ ๆ: ย่อได้เลย
+const NOISY = /(?:^|[\s;&|(/])(?:(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:test|t|i|ci|install|add|update|upgrade|audit|publish|pack|rebuild|run|run-script|build|lint|start|dev|typecheck|check|e2e|\S*:\S+)|yarn(?=\s*(?:$|&&|;|2>))|pip3?\s+(?:install|download|wheel|uninstall)|uv\s+(?:pip\s+install|sync|add|lock)|poetry\s+(?:install|add|update|build)|pipenv\s+install|conda\s+(?:install|create|update|env)|pytest|tox|nox|ruff|mypy|(?:python3?|py)\s+-m\s+(?:pytest|unittest|pip\s+install|build)|node\s+(?:-\S+\s+)*--test|deno\s+test|bun\s+test|jest|vitest|mocha|ava|cypress|playwright|tsc|vue-tsc|eslint|biome|webpack|vite|rollup|esbuild|turbo|nx|next|nuxt|astro|expo|gradlew?|mvnw?|sbt|cargo|rustc|go\s+(?:test|build|vet|mod|get|install)|dotnet|msbuild|swift|xcodebuild|flutter|dart|composer|phpunit|php\s+artisan|bundle|rspec|rake|rails|make|cmake|ninja|meson|bazel|docker(?:-compose|\s+compose)?\s+(?:build|pull|push|up|buildx)|podman\s+(?:build|pull)|terraform\s+(?:init|apply)|ansible-playbook|apt|apt-get|yum|dnf|apk|brew|choco|winget|(?:wrangler|vercel|netlify|firebase)\s+(?:deploy|build|publish)|prisma\s+(?:migrate|generate|db)|alembic|ctest|g\+\+|gcc|clang|gh\s+run\s+(?:watch|view\b[^;&|]*\s--log(?:-failed)?)|gh\s+api\b[^;&|]*\/logs|glab\s+(?:ci\s+(?:trace|view)|job\s+trace))(?=$|[\s.;&|)'"])/;
+// อาจเป็นข้อมูลที่โมเดลขอดูเอง (สคริปต์ รายการเครื่อง ค่าตั้ง): ย่อเฉพาะเมื่อเนื้อผลเป็น log จริง (looksLog)
+const MAYBE = /(?:^|[\s;&|(/])(?:node|python3?|py|deno|bun|bunx|npx|uv|uvx|poetry|pipenv|php|ruby|java|npm|pnpm|yarn|pip3?|conda|docker|docker-compose|podman|kubectl|helm|terraform|ansible|wrangler|vercel|netlify|firebase|gcloud|aws|supabase|drizzle-kit|prisma|mix|go\s+run|bash|sh|\.\/[\w./-]+)(?=$|[\s.;&|)])/;
+// โมเดลขอฉบับเต็ม: ต่อท้ายคำสั่งด้วย # full
+const FULL = /(?:#|\brem|::)\s*full\s*['"]?\s*$/im;
+// เนื้อไฟล์หรือผลที่ต้องตรงตัว · อยู่ในคำสั่งเดียวกับ log ก็ไม่ย่อ
+const EXACT = /(?:^|[\s;&|(])(?:cat|bat|less|more|sed\s+-n|awk|jq|diff|git\s+(?:diff|show|blame|log|status|grep)|xxd|hexdump|base64|curl|wget|psql|mysql|sqlite3|rg|grep|find|ls|tree|get-content|type|gc)(?=$|\s)/i, PIPE = /\|\s*(?:tail|head|grep|egrep|rg|less|tee|cat|sort|uniq)\b[^|;&]*/g;
+const SHELL = /bash|shell|exec|command|terminal|^run$|run_(?:in|cmd|script|tests?)|powershell|cmd$/i;
+/** คำสั่งที่โมเดลรัน จากการเรียกเครื่องมือหนึ่งครั้ง · '' = ไม่ใช่การรันคำสั่ง */
+function cmdOf(name, args) {
+  if (!SHELL.test(String(name || ''))) return ''; let a = args; if (typeof a === 'string') try { a = JSON.parse(a); } catch { return ''; }
+  const c = a?.command ?? a?.cmd ?? a?.script ?? a?.input ?? a?.code; return Array.isArray(c) ? c.join(' ') : typeof c === 'string' ? c : '';
+}
+/** 2 = คำสั่งที่พ่น log · 1 = ต้องดูเนื้อผลก่อน · 0 = ห้ามย่อ */
+const isLog = cmd => { const c = String(cmd || '').replace(PIPE, ' '); return FULL.test(c) || EXACT.test(c) ? 0 : NOISY.test(c) ? 2 : MAYBE.test(c) ? 1 : 0; };
+
+const ANSI = /\u001b(?:\[[\d;?]*[A-Za-z]|\][^\u0007]*\u0007|[()][A-Z0-9])/g;
+const BAD = /\b(?:error|errors|exception|traceback|panic(?:ked)?|fatal|segfault|undefined reference|unresolved|cannot|can't|couldn't|unable to|not found|denied|refused|failed|failure|failures|FAIL|ERR!|assert(?:ion)?(?:error)?|timed? ?out|killed|oom|unexpected|invalid|missing|mismatch)\b|\bE\s{2,}|error\[E\d|error TS\d|^\s*[✗✕✖×⨯●]\s|^not ok\b|^\s*[-+]\s*(?:expected|received|actual)\b|\b(?:Expected|Received|Actual)\b:/i;
+// บรรทัดที่บอกตรง ๆ ว่าอะไรพัง (ต่างจากบรรทัดที่แค่มีคำว่า error อยู่ในประโยค): log ยาวแค่ไหนก็ต้องเหลือไว้ก่อน
+const SURE = /^\s*(?:FAIL(?:ED|URE)?\b|not ok\b|[✗✕✖×●]\s|##\[error\]|(?:fatal|panic|error|ERROR)(?:\[[^\]]*\])?\s*:|\[?ERROR\]?\b|npm (?:ERR!|error)|E\s{2,}\S|Traceback|(?:[\w.]+\.)?[A-Z]\w*(?:Error|Exception)\b|--- FAIL|ไม่ผ่าน)|\S+[:(]\d+[:,]\d+\)?:? (?:- )?(?:fatal )?error\b|\b[1-9]\d* (?:\S+ ){0,2}fail(?:ed|ing|ures?)\b|# fail [1-9]|\bexit(?:ed)?(?: with)?(?: code)?:? [1-9]/;
+// เวลาหน้าบรรทัด (GitHub Actions, docker logs) และชื่องานกับขั้นที่ gh run view --log ใส่ไว้หน้าทุกบรรทัด
+const STAMP = /^(?:([^\t]{1,80})\t([^\t]{1,80})\t)?\uFEFF?\[?(?:\d{4}-\d\d-\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|\s?[+-]\d\d:?\d\d)?\]?(?:\s|$)/;
+const FINE = /\b0 (?:errors?|failed|failures?|problems)\b|\bno (?:errors?|failures?|problems|issues)\b|\berrors?:\s*0\b|\bfailed:\s*0\b|error[-_ ]?(?:handler|handling|boundary|page|codes?)\b.*(?:✓|√|PASS|ok\b)/i;
+const WARN = /\bwarn(?:ing)?s?\b|\bdeprecat/i, SUM = /^\s*(?:=+ .* =+$|(?:Tests?|Test Suites|Test Files|Snapshots|Suites|Time|Duration|Ran|Total|Result|Found|Done|Finished|Built|Build|Successfully|added|removed|changed|audited|# (?:pass|fail|tests|skipped)|\d+ (?:passing|failing|pending|passed|failed|problems?|errors?|warnings?|vulnerabilities|tests?)|exit(?:ed)?\b|process exited|coverage|All files))/i;
+const FRAME = /^\s*(?:at\s.+[:(]|File ".*", line \d+|\d+:\s+0x|from .*:\d+:in )/, LIB = /node_modules|site-packages|node:internal|\/usr\/lib|\/rustc\/|internal\/|<anonymous>|<frozen/;
+const KINDS = [['passed tests', /^\s*(?:[✓✔√]|ok (?:\d+\b|\s+\S)|ok\t|---$|\.\.\.$|duration_ms:|type: '(?:test|suite)'|# Subtest:|1\.\.\d+$|PASS\b|--- PASS|\S.*\bPASSED\b|test .* \.\.\. ok$|\[\s*OK\s*\])/], ['download and install lines', /^\s*(?:Downloading|Downloaded|Fetching|Fetched|Collecting|Using cached|Requirement already|Installing|Installed|Preparing|Unpacking|Selecting|Setting up|Get:\d|Hit:\d|Resolving|Progress|Receiving|Compressing|Pulling|Extracting|Verifying|Waiting|[0-9a-f]{12}: |npm (?:http|verb(?:ose)?|sill(?:y)?|info|timing)\b|Linking|Already)/i], ['build steps', /^\s*(?:Compiling|Building|Bundling|Generating|Copying|Processing|Checking|Running|Created|Creating|\[\d+\/\d+\]|\[\s*\d+%\]|\d+%|> Task|CC |CXX |modules? transformed|transforming)/i]];
+const TAP = /^\s*(?:---|\.\.\.|duration_ms:.*|type: '(?:test|suite)'|1\.\.\d+)$/, NAMES = /@?[\w./-]+@(?:https?:|\^?~?\d)\S*|https?:\/\/\S+/g, OPTIONAL = /optional dep|optionalDependenc|\bnpm (?:verb|sill|info|timing)/i; // รายละเอียดของเทสต์ที่ผ่าน · npm บ่นเรื่องที่ไม่ใช่ปัญหา
+const ENDS = /^\s*(?:Traceback \(most recent call last\)|(?:[A-Z]\w*)?(?:Error|Exception)\b.*:|at .+:\d+:\d+\)?$)/, RESULT = /^\s*(?:# tests \d|Tests?:\s+\d|Test Files\s+\d|\d+ (?:passing|failing)|=+ .*\b(?:passed|failed)\b.* =+$|Ran \d+ tests?)/;
+/** ผลของสคริปต์เป็น log ไหม: มีผลเทส ล้มตอนท้าย หรือเป็นบรรทัดติดตั้ง/build/ผ่าน ตั้งแต่ 3 ใน 10 */
+function looksLog(text) {
+  const ls = String(text || '').replace(ANSI, '').split('\n').filter(l => l.trim()); if (ls.length < 25) return false;
+  return ls.slice(-60).some(l => ENDS.test(l) || RESULT.test(l)) || ls.filter(l => KINDS.some(k => k[1].test(l))).length >= ls.length * .3;
+}
+const shape = l => l.replace(/\d+(?:\.\d+)?/g, '#').replace(/\b[0-9a-f]{7,}\b/gi, '#').trim();
+const ROAD = /(?:\w+:\/\/)?(?:[\w.@~-]*\/)+[\w.@~-]*/g; // คำเตือนเดียวกันของหลายไฟล์นับเป็นแบบเดียวกัน
+const wide = (l, n = 600) => (l.length > n ? `${l.slice(0, n * .7)} … ${l.slice(-n * .25)}` : l);
+
+/** log ยาว → ฉบับย่อ · คืนข้อความเดิมถ้าสั้นอยู่แล้วหรือย่อไม่คุ้ม · more = วิธีดูส่วนที่ตัดออก */
+function squeeze(text, { min = LOG_MIN, max = LOG_MAX, more = 'If you need what was left out, run the same command again with " # full" at the end, or write its output to a file and read that part.' } = {}) {
+  const raw = String(text ?? ''); if (raw.length < min) return raw;
+  const ls = raw.replace(ANSI, '').split('\n').map(l => { const i = l.replace(/\r$/, ''); return (i.includes('\r') ? i.slice(i.lastIndexOf('\r') + 1) || i.split('\r').filter(Boolean).at(-1) || '' : i).trimEnd(); }), n = ls.length; // แถบความคืบหน้าเขียนทับบรรทัดเดิม: เอาครั้งสุดท้าย
+  if (n < 25) return raw;
+  let at = null, stamped = false; { const l = ls.filter(x => x.trim()); if (l.length && l.filter(x => STAMP.test(x)).length >= l.length * .6) { stamped = true; at = []; for (let i = 0; i < n; i++) { const m = STAMP.exec(ls[i]); at[i] = m ? (m[1] ? `[${m[1].trim()} > ${m[2].trim()}]` : '') : at[i - 1] || ''; if (m) ls[i] = ls[i].slice(m[0].length); } } }
+  // น้ำหนักของแต่ละบรรทัด: 5 = บอกตรง ๆ ว่าอะไรพัง 3 = พูดถึงปัญหา 2 = สรุป 1 = คำเตือน หรือต้นกับท้าย
+  const w = new Uint8Array(n), kind = new Int8Array(n).fill(-1), HEAD = 12, TAIL = 30, LAST = 12;
+  for (let i = 0; i < n; i++) { const l = ls[i]; if (!l.trim()) continue; const k = KINDS.findIndex(x => x[1].test(l)); kind[i] = k; if (k === 0) continue; if (SURE.test(l) && !FINE.test(l)) w[i] = 5; else if (BAD.test(l.replace(NAMES, ' ')) && !FINE.test(l) && !OPTIONAL.test(l) && !(FRAME.test(l) && LIB.test(l))) w[i] = 3; else if (SUM.test(l)) w[i] = 2; else if (WARN.test(l)) w[i] = 1; }
+  const keep = new Uint8Array(n), put = (i, v) => { if (i >= 0 && i < n && keep[i] < v) keep[i] = v; };
+  for (let i = 0; i < Math.min(HEAD, n); i++) put(i, 1); for (let i = Math.max(0, n - TAIL); i < n; i++) put(i, i >= n - LAST ? 6 : 3);
+  const times = new Map(); let frames = 0, dup = 0;
+  for (let i = 0; i < n; i++) {
+    if (!w[i]) continue; const s = shape(w[i] === 1 ? ls[i].replace(ROAD, '/') : ls[i]), c = (times.get(s) || 0) + 1; times.set(s, c); if (c > (w[i] >= 3 ? 6 : w[i] === 2 ? 4 : 2)) { dup++; continue; } // บรรทัดแบบเดียวกันซ้ำ ๆ ต่างกันแค่ตัวเลข
+    put(i, w[i] + 1); if (w[i] < 3) continue; put(i - 1, 2); put(i - 2, 2); frames = 0;
+    for (let j = i + 1; j < Math.min(n, i + 14); j++) { if (!ls[j].trim()) { if (j > i + 6) break; continue; } if (kind[j] === 0 && !TAP.test(ls[j])) break; if (FRAME.test(ls[j])) { if (LIB.test(ls[j]) ? frames >= 2 : frames >= 6) continue; frames++; } put(j, j <= i + 5 ? (w[i] === 5 ? 5 : 3) : 2); }
+  }
+  const size = lv => { let a = 0; for (let i = 0; i < n; i++) if (keep[i] >= lv) a += Math.min(ls[i].length, 600) + 1; return a; };
+  let lv = 1; while (lv < 6 && size(lv) > max) lv++;
+  if (size(lv) > max) { // ปัญหาเยอะเกิน: error แรก ๆ บอกต้นเหตุ ท้าย ๆ บอกผลรวม ตัดตรงกลาง
+    let a = 0, b = 0; const cost = i => (keep[i] >= lv ? Math.min(ls[i].length, 600) + 1 : 0), out = new Uint8Array(n); for (let i = 0; i < n && a <= max * .6; i++) { a += cost(i); if (a <= max * .6) out[i] = 1; } for (let i = n - 1; i >= 0 && b <= max * .4; i--) { b += cost(i); if (b <= max * .4) out[i] = 1; } for (let i = 0; i < n; i++) if (!out[i]) keep[i] = 0;
+  } else if (lv > 1) { // เหลือที่ว่าง: เติมระดับถัดไปจากต้นจนเต็ม
+    let room = max - size(lv); for (let i = 0; i < n; i++) if (keep[i] === lv - 1) { room -= Math.min(ls[i].length, 600) + 1; if (room < 0) break; keep[i] = lv; }
+  }
+  const out = []; let where = '', gap = 0, why = {}, last = '', same = 0; const close = () => { if (same > 0) { out.push(`   (the line above ${same + 1} times)`); same = 0; } if (!gap) return; const t = Object.entries(why).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k, v]) => `${v} ${k}`).join(', '); out.push(`… ${gap} line${gap > 1 ? 's' : ''} left out${t ? ` (${t})` : ''} …`); gap = 0; why = {}; };
+  for (let i = 0; i < n; i++) {
+    if (keep[i] < lv || (!ls[i].trim() && gap)) { if (ls[i].trim()) { gap++; if (kind[i] >= 0) why[KINDS[kind[i]][0]] = (why[KINDS[kind[i]][0]] || 0) + 1; } continue; }
+    const l = wide(ls[i]); if (l === last && l.trim() && !gap) { same++; continue; } close(); if (at?.[i] && at[i] !== where) out.push(where = at[i]); out.push(l); last = l;
+  }
+  close(); const got = out.join('\n'), kept = out.length;
+  if (got.length > raw.length * .7) return raw;
+  return `${got}\n\n[Shortened by Kyber: ${n} lines to ${kept}. Problems, summaries and the end were kept${dup ? '; lines that repeat a problem already shown were left out' : ''}${stamped ? '; the time in front of each line was removed' : ''}. ${more}]`;
+}
+
+/** วิธีดูส่วนที่ตัดออก เมื่อ log มาจากแอปหรือ API ที่ต่อไว้ (OpenDex) */
+const LOG_MORE = 'If you need what was left out, ask the same tool for a narrower part.';
+/** ย่อผลหนึ่งอัน · lv = isLog(คำสั่ง) */
+const squeezeOut = (text, lv, opt) => (lv === 2 || (lv === 1 && String(text).length >= (opt?.min || LOG_MIN) && looksLog(text)) ? squeeze(text, opt) : text);
+/** ย่อผลเครื่องมือในประวัติของคำขอ (รูปแบบ chat completions) · คืนจำนวนตัวอักษรที่ลดได้ทั้งหมดและเฉพาะรอบล่าสุด (fresh นับครั้งเดียวต่อผลหนึ่งอัน) */
+function squeezeTools(msgs, opt) {
+  const cmds = new Map(); let saved = 0, fresh = 0, lastA = -1;
+  msgs.forEach((m, i) => { if (m?.role !== 'assistant') return; lastA = i; for (const t of m.tool_calls || []) { const c = isLog(cmdOf(t.function?.name, t.function?.arguments)); if (c) cmds.set(t.id, c); } });
+  if (cmds.size) msgs.forEach((m, i) => {
+    const lv = m?.role === 'tool' && cmds.get(m.tool_call_id); if (!lv) return; const one = t => { const s = squeezeOut(t, lv, opt), d = t.length - s.length; if (d > 0) { saved += d; if (i > lastA) fresh += d; } return d > 0 ? s : t; };
+    if (typeof m.content === 'string') m.content = one(m.content); else if (Array.isArray(m.content)) m.content = m.content.map(p => (p?.type === 'text' && typeof p.text === 'string' ? { ...p, text: one(p.text) } : p));
+  });
+  return { saved, fresh };
+}
+/** แบบเดียวกันกับข้อความดิบของ Claude (tool_use / tool_result) → รายการใหม่ ไม่แก้ของเดิม */
+function squeezeRaw(msgs, opt) {
+  const cmds = new Map(); for (const m of msgs) if (m?.role === 'assistant' && Array.isArray(m.content)) for (const p of m.content) if (p?.type === 'tool_use') { const c = isLog(cmdOf(p.name, p.input)); if (c) cmds.set(p.id, c); }
+  if (!cmds.size) return msgs; let any = false;
+  const out = msgs.map(m => {
+    if (m?.role !== 'user' || !Array.isArray(m.content)) return m; let hit = false;
+    const content = m.content.map(p => {
+      const lv = p?.type === 'tool_result' && cmds.get(p.tool_use_id); if (!lv) return p; const one = t => { const s = squeezeOut(t, lv, opt); if (s.length < t.length) hit = true; return s; };
+      return typeof p.content === 'string' ? { ...p, content: one(p.content) } : Array.isArray(p.content) ? { ...p, content: p.content.map(x => (x?.type === 'text' && typeof x.text === 'string' ? { ...x, text: one(x.text) } : x)) } : p;
+    });
+    if (hit) any = true; return hit ? { ...m, content } : m;
+  });
+  return any ? out : msgs;
+}
+/** ข้อความที่หน้า Code ส่งผลรันกลับมา ("$ คำสั่ง" + "(exit N)" + ผล หลายคำสั่งต่อกันได้): log เหลือ error กับสรุป ผลอื่นยาวเกินตัดกลางเหมือนเดิม */
+function squeezeRuns(text, max = 6000) {
+  const parts = String(text).split(/^(?=\$ .+\n\(exit [^)\n]*\)\n)/m); if (parts.length < 2) return text;
+  return parts.map((p, i) => {
+    if (!i) return p; const m = /^\$ (.+)\n\(exit [^)\n]*\)\n/.exec(p), end = i === parts.length - 1 ? /\n\n(?:เทสต์ไม่ผ่าน|ดูผลแล้ว)[^\n]*$/.exec(p)?.index ?? p.length : p.length, all = p.slice(m[0].length, end), body = all.trimEnd(); if (body.length <= max) return p;
+    const s = squeezeOut(body, isLog(m[1]) || 1, { min: max, max: max * 1.3, more: 'To see a part that was left out, run only that test or file.' });
+    return m[0] + (s.length <= max * 2 ? s : `${s.slice(0, max / 3)}\n…(ตัดกลาง)…\n${s.slice(-max * 2 / 3)}`) + all.slice(body.length) + p.slice(end);
+  }).join('');
+}
+module.exports = { LOG_MIN, cmdOf, isLog, looksLog, squeeze, LOG_MORE, squeezeOut, squeezeTools, squeezeRaw, squeezeRuns };
+};
+
+parts['./codekit'] = (module, exports, require) => {
+// คัดลอกจาก astracode/src/codekit.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
+// ---------- อ่านโค้ดทั้งโปรเจกต์โดยไม่เรียกโมเดล ----------
+// ใช้ร่วมกันสามที่: หน้า Code และ /v1/mcp (เว็บ), แอปคอม, Kyber Cloud · ไฟล์นี้ห้าม import อะไร (desktop/codekit.js เป็นสำเนาที่สร้างจากไฟล์นี้)
+// ทำได้: อะไรประกาศที่ไหนและใครเรียกใช้ · ไฟล์ไหน import ไฟล์ไหน · เปลี่ยนชื่อ/ย้าย/แทนทั้งโปรเจกต์ · บอกเฉพาะบรรทัดที่เปลี่ยน · เลือกเทสต์ที่เกี่ยว
+// อ่านแบบข้อความ (ไม่ใช่ตัวแปลภาษาเต็มรูป): ตัดคอมเมนต์กับข้อความในเครื่องหมายคำพูดออกก่อน แล้วจับคู่วงเล็บ จึงใช้ได้กับโค้ดที่ยังพังอยู่ด้วย
+
+const EXT = { js: 'js', mjs: 'js', cjs: 'js', jsx: 'js', ts: 'js', tsx: 'js', mts: 'js', cts: 'js', vue: 'html', svelte: 'html', astro: 'html', html: 'html', htm: 'html', py: 'py', php: 'php', go: 'go', java: 'java', kt: 'java', kts: 'java', cs: 'java', swift: 'java', dart: 'java', scala: 'java', c: 'c', h: 'c', cc: 'c', cpp: 'c', hpp: 'c', rs: 'rs', rb: 'rb', css: 'css', scss: 'css', less: 'css', sql: 'sql' };
+const extOf = p => (/\.([a-z0-9]+)$/i.exec(p)?.[1] || '').toLowerCase(), dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''), baseOf = p => p.slice(p.lastIndexOf('/') + 1);
+const kindOf = p => EXT[extOf(p)] || '';
+const isCode = p => { const k = kindOf(p); return k && k !== 'css' && k !== 'sql'; }, okText = c => typeof c === 'string' && c.length < 1.5e6 && !c.startsWith('data:');
+const ID = '[A-Za-z_$][\\w$]*', esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = (w, f = 'g') => new RegExp(`(?<![\\w$])${esc(w)}(?![\\w$])`, f);
+const RE_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%~^<>])\s*$|(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|do|else|yield|await)\s*$/;
+
+/** เนื้อหาเดิมความยาวเท่าเดิม แต่คอมเมนต์และข้อความในเครื่องหมายคำพูดเป็นช่องว่าง (เลขบรรทัดและตำแหน่งตรงกับของจริง) */
+function codeOnly(t, kind) {
+  if (kind === 'html') { // เก็บเฉพาะใน <script> และค่าของ on...= กับ {} ของ svelte/vue
+    let out = t.replace(/[^\n]/g, ' '); const put = (from, s) => { out = out.slice(0, from) + s + out.slice(from + s.length); };
+    for (const m of t.matchAll(/(<script\b[^>]*>)([^]*?)<\/script\s*>/gi)) if (!/type\s*=\s*["'](?!module|text\/(?:javascript|babel|typescript))[^"']+["']/i.test(m[1])) put(m.index + m[1].length, codeOnly(m[2], 'js'));
+    for (const m of t.matchAll(/\s(?:on[a-z]+|@[\w.:-]+|:[\w.-]+|v-[\w:.-]+)\s*=\s*(["'])([^]*?)\1/g)) put(m.index + m[0].length - 1 - m[2].length, codeOnly(m[2], 'js')); return out;
+  }
+  const a = t.split(''), n = t.length, hash = kind === 'py' || kind === 'rb' || kind === 'php', slash = !['py', 'rb', 'sql'].includes(kind), js = kind === 'js', blank = (i, j) => { for (; i < j; i++) if (a[i] !== '\n') a[i] = ' '; };
+  let i = 0; const tpl = []; let depth = 0;
+  const string = q => { let j = i + 1; while (j < n && t[j] !== q && (t[j] !== '\n' || q === '`')) { if (t[j] === '\\') j++; j++; } if (t[j] !== q) return i + 1; blank(i + 1, j); return j + 1; };
+  const template = () => { let j = i; const from = j; while (j < n) { if (t[j] === '\\') { j += 2; continue; } if (t[j] === '`') { blank(from, j); return [j + 1, false]; } if (t[j] === '$' && t[j + 1] === '{') { blank(from, j); return [j + 2, true]; } j++; } blank(from, n); return [n, false]; };
+  while (i < n) {
+    const c = t[i], d = t[i + 1];
+    if (slash && c === '/' && d === '/' && (kind !== 'css')) { let j = t.indexOf('\n', i); if (j < 0) j = n; blank(i, j); i = j; continue; }
+    if (slash && c === '/' && d === '*') { let j = t.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; blank(i, j); i = j; continue; }
+    if (hash && c === '#' && !(kind === 'php' && d === '[')) { let j = t.indexOf('\n', i); if (j < 0) j = n; blank(i, j); i = j; continue; }
+    if (kind === 'sql' && c === '-' && d === '-') { let j = t.indexOf('\n', i); if (j < 0) j = n; blank(i, j); i = j; continue; }
+    if (kind === 'py' && (c === '"' || c === "'") && t.startsWith(c.repeat(3), i)) { let j = t.indexOf(c.repeat(3), i + 3); j = j < 0 ? n : j + 3; blank(i, j); i = j; continue; }
+    if (js && c === '`') { i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; }
+    if (kind === 'go' && c === '`') { let j = t.indexOf('`', i + 1); j = j < 0 ? n : j; blank(i + 1, j); i = j + 1; continue; }
+    if (c === '"' || (c === "'" && kind !== 'rs')) { i = string(c); continue; }
+    if (js && c === '/' && RE_BEFORE.test(t.slice(Math.max(0, i - 40), i).replace(/\n/g, ' '))) { let j = i + 1, cls = false; while (j < n && t[j] !== '\n' && (cls || t[j] !== '/')) { if (t[j] === '\\') j++; else if (t[j] === '[') cls = true; else if (t[j] === ']') cls = false; j++; } if (t[j] === '/') { blank(i + 1, j); i = j + 1; continue; } }
+    if (tpl.length) { if (c === '{') depth++; else if (c === '}') { if (depth-- === 0) { depth = tpl.pop(); i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; } } }
+    i++;
+  }
+  return a.join('');
+}
+/** ตำแหน่งวงเล็บเปิด → ปิด */
+function pairsOf(code) { const st = [], m = new Map(), O = { ')': '(', ']': '[', '}': '{' }; for (let i = 0; i < code.length; i++) { const c = code[i]; if (c === '(' || c === '[' || c === '{') st.push(i); else if (O[c]) { let k = st.length - 1; while (k >= 0 && code[st[k]] !== O[c]) k--; if (k >= 0) { m.set(st[k], i); st.length = k; } } } return m; }
+const starts = t => { const l = [0]; for (let i = t.indexOf('\n'); i >= 0; i = t.indexOf('\n', i + 1)) l.push(i + 1); return l; };
+const lineAt = (L, i) => { let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (L[m] <= i) a = m; else b = m - 1; } return a + 1; };
+const NOTNAME = new Set('if for while switch catch return function with do else try finally new typeof await async constructor super import export default case throw delete void in of instanceof let const var class extends'.split(' '));
+
+/** อ่านไฟล์เดียว → { code, defs, imports, L } · defs = [{ name, kind, line, end, at, sig, in, out }] */
+function readCode(path, text) {
+  let lvl = null; const kind = kindOf(path), code = codeOnly(text, kind), L = starts(text), defs = [], had = new Set(), imports = [], P = kind === 'html' || kind === 'py' || kind === 'rb' ? null : pairsOf(code), raw = text.split('\n'), push = (name, what, at, endAt, extra = {}) => { const line = lineAt(L, at), k = name + ':' + line; if (had.has(k)) return; had.add(k); defs.push({ name, kind: what, line, end: Math.max(line, lineAt(L, Math.max(at, endAt))), at, sig: (raw[line - 1] || '').trim().slice(0, 170), top: !lvl || lvl[line] <= 0, ...extra }); };
+  const bodyEnd = at => { let i = at, d = 0; for (; i < code.length; i++) { const c = code[i]; if (c === '(' || c === '[') { i = P.get(i) ?? i; continue; } if (c === '{') return P.get(i) ?? i; if (c === ';' && !d) return i; if (c === '\n' && i - at > 600) return at; } return at; };
+  if (kind === 'js' || kind === 'html') {
+    const J = kind === 'html' ? pairsOf(code) : P, E = at => { let i = at; for (; i < code.length; i++) { const c = code[i]; if (c === '(' || c === '[') { i = J.get(i) ?? i; continue; } if (c === '{') return J.get(i) ?? i; if (c === ';') return i; } return at; };
+    const X = (at, comma) => { for (let i = at; i < code.length; i++) { const c = code[i]; if (c === '(' || c === '[' || c === '{') { i = J.get(i) ?? i; continue; } if (comma && c === ',') return i; if (c === ';' || c === ')' || c === '}' || c === ']') return i; if (c === '\n' && !/^\s*(?:[.?:&|+*/,=<>-])/.test(code.slice(i + 1, i + 60)) && !/[=>&|+*/,(?:<-]\s*$/.test(code.slice(Math.max(at, i - 60), i))) return i; } return code.length; };
+    lvl = new Int32Array(L.length + 1); { let d = 0, li = 0; for (let i = 0; i < code.length; i++) { if (i === L[li]) lvl[++li] = d; const c = code[i]; if (c === '{' || c === '(') d++; else if (c === '}' || c === ')') d--; } } const top = at => lvl[lineAt(L, at)] <= 0;
+    const out = at => /\bexport\s+(?:default\s+)?(?:declare\s+|abstract\s+|async\s+)*$/.test(code.slice(Math.max(0, at - 50), at));
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$.])(?:async\\s+)?function\\s*\\*?\\s*(${ID})\\s*(?=[(<])`, 'g'))) push(m[1], 'function', m.index + m[0].search(/function/), E(m.index + m[0].length), { out: out(m.index) });
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$.])(?:(abstract)\\s+)?(class|interface|enum|namespace)\\s+(${ID})`, 'g'))) push(m[3], m[2], m.index, E(m.index + m[0].length), { out: out(m.index) });
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$.])type\\s+(${ID})\\s*(?:<[^=]*>)?\\s*=(?!=)`, 'g'))) if (top(m.index)) push(m[1], 'type', m.index, X(m.index + m[0].length), { out: out(m.index) });
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$.])(const|let|var)\\s+(${ID})\\s*(?::[^=;\\n]{1,200})?=(?!=)\\s*`, 'g'))) { const at = m.index + m[0].length, rest = code.slice(at, at + 400), f = /^(?:async\s+)?(?:function\b|(?:<[^>]*>\s*)?\([^]*?\)\s*(?::[^=]{1,80})?=>|[A-Za-z_$][\w$]*\s*=>)/.test(rest) || /^(?:React\.)?(?:memo|forwardRef|useCallback)\s*\(/.test(rest); if (f || top(m.index)) push(m[2], f ? 'function' : 'const', m.index, X(at), { out: out(m.index) }); }
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$])(?:module\\.)?exports\\.(${ID})\\s*=\\s*|(?<![\\w$])(${ID})\\.prototype\\.(${ID})\\s*=\\s*|(?<![\\w$.])window\\.(${ID})\\s*=\\s*(?=(?:async\\s*)?(?:function|\\(|[\\w$]+\\s*=>))`, 'g'))) { const nm = m[1] || m[3] || m[4]; push(nm, 'function', m.index, X(m.index + m[0].length), { out: true, in: m[2] }); }
+    // เมธอดในคลาส และฟังก์ชันในออบเจกต์
+    for (const c of defs.filter(d => d.kind === 'class')) { const a = code.indexOf('{', c.at), b = J.get(a) ?? a; for (let i = a + 1; i < b; i++) { const ch = code[i]; if (ch === '{' || ch === '(' || ch === '[') { i = J.get(i) ?? i; continue; } if (!/[\w$#]/.test(ch) || /[\w$.#]/.test(code[i - 1])) continue; const m = new RegExp(`^(?:(?:public|private|protected|static|readonly|override|async|get|set)\\s+)*\\*?#?(${ID})\\s*(?:<[^>(]*>)?\\(`).exec(code.slice(i, i + 160)); if (m && !/^(?:if|for|while|switch|catch|function|return|await|super)$/.test(m[1])) { const p = i + m[0].length - 1, q = J.get(p) ?? p, o = code.indexOf('{', q); if (o > 0 && o < b && /^\)?\s*(?::[^{;]*)?$/.test(code.slice(q, o))) { push(m[1], 'method', i, J.get(o) ?? o, { in: c.name }); i = J.get(o) ?? o; continue; } } const e = /^[\w$#]+/.exec(code.slice(i, i + 80)); i += (e?.[0].length || 1) - 1; } }
+    for (const m of code.matchAll(new RegExp(`[{,]\\s*(?:async\\s+)?(${ID})\\s*([:(])`, 'g'))) { if (NOTNAME.has(m[1])) continue; const at = m.index + m[0].indexOf(m[1], 1), e = m.index + m[0].length;
+      if (m[2] === '(') { const c = J.get(e - 1); if (c !== undefined && /^\s*(?::[^={;]{1,60})?\{/.test(code.slice(c + 1, c + 70))) push(m[1], 'function', at, E(c + 1), { prop: true }); continue; }
+      const f = new RegExp(`^\\s*(?:async\\s+)?(?:(function)\\b|${ID}\\s*=>|(\\())`).exec(code.slice(e, e + 120)); if (!f) continue; if (f[2]) { const c = J.get(e + f[0].length - 1); if (c === undefined || !/^\s*(?::[^={;]{1,60})?=>/.test(code.slice(c + 1, c + 70))) continue; } push(m[1], 'function', at, X(e, true), { prop: true }); }
+    for (const m of code.matchAll(/(?<![\w$])(\w+)\.(get|post|put|patch|delete|all|use|route|on)\s*\(\s*(["'`])/g)) { const q = m.index + m[0].length, e = text.indexOf(m[3], q), url = e > 0 && e - q < 160 ? text.slice(q, e) : ''; if (url.startsWith('/')) push(`${m[2] === 'route' ? '' : m[2].toUpperCase() + ' '}${url}`, 'route', m.index, J.get(code.indexOf('(', m.index)) ?? q); }
+    const imp = (at, len, from, names, how) => imports.push({ from, names, how, line: lineAt(L, at), at, end: at + len }), spec = (q, ch) => { const e = text.indexOf(ch, q); return e > 0 && e - q < 400 ? text.slice(q, e) : ''; };
+    const list = s => s.split(',').map(x => /^\s*(?:type\s+)?([\w$]+)(?:\s*(?:as|:)\s*([\w$]+))?/.exec(x)).filter(Boolean).map(m => ({ name: m[1], as: m[2] || m[1] }));
+    for (const m of code.matchAll(/(?<![\w$.])(import|export)\b\s*(type\s+)?([^'"`;()=]*?)\s*(?:from\s*)?(["'])/g)) { if (m[1] === 'export' && !/from\s*["']$/.test(m[0])) continue; const q = m.index + m[0].length, from = spec(q, m[4]); if (!from) continue; const c = m[3], names = [...(/\{([^}]*)\}/.exec(c) ? list(/\{([^}]*)\}/.exec(c)[1]) : [])], d = /^([\w$]+)/.exec(c.replace(/\bfrom$/, '').trim()), ns = /\*\s*as\s+([\w$]+)/.exec(c); if (d && m[1] === 'import') names.unshift({ name: 'default', as: d[1] }); if (ns) names.push({ name: '*', as: ns[1] }); else if (/^\s*\*/.test(c)) names.push({ name: '*', as: '*' }); imp(q, from.length, from, names, m[1] === 'export' ? 're-export' : 'import'); }
+    for (const m of code.matchAll(/(?:(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*(?:await\s+)?)?(?<![\w$.])(require|import)\s*\(\s*(["'`])/g)) { const q = m.index + m[0].length, from = spec(q, m[3]); if (from) imp(q, from.length, from, m[1] ? (m[1][0] === '{' ? list(m[1].slice(1, -1)) : [{ name: '*', as: m[1] }]) : [], m[2]); }
+    for (const m of code.matchAll(/new\s+(?:Worker|SharedWorker|URL)\s*\(\s*(?:new\s+URL\s*\(\s*)?(["'])/g)) { const q = m.index + m[0].length, from = spec(q, m[1]); if (/^\.{0,2}\//.test(from)) imp(q, from.length, from, [], 'url'); }
+    if (kind === 'html') {
+      for (const m of text.matchAll(/<(?:script|link|img|iframe|source|a|audio|video)\b[^>]*?\s(?:src|href)\s*=\s*(["'])([^"'#?]+)[^"']*\1/gi)) if (!/^(?:[a-z][\w+.-]*:|\/\/|\{)/i.test(m[2])) { const q = m.index + m[0].lastIndexOf(m[1], m[0].length - 2) + 1, at = text.indexOf(m[2], m.index); imp(at >= 0 ? at : q, m[2].length, m[2], [], 'html'); }
+      for (const m of text.matchAll(/<(\w[\w-]*)\b[^>]*?\sid\s*=\s*(["'])([\w:.-]+)\2/gi)) push('#' + m[3], m[1].toLowerCase(), m.index, m.index);
+    }
+  } else if (kind === 'py') {
+    const ind = raw.map(l => (l.trim() ? /^[ \t]*/.exec(l)[0].replace(/\t/g, '    ').length : -1)), CL = code.split('\n'), stack = [];
+    CL.forEach((l, i) => { const m = /^([ \t]*)(?:async\s+)?(def|class)\s+(\w+)/.exec(l); if (ind[i] >= 0) while (stack.length && ind[i] <= stack.at(-1).ind) stack.pop(); if (!m) { const v = /^([A-Z][A-Z0-9_]{2,})\s*(?::[^=]+)?=/.exec(l); if (v) push(v[1], 'const', L[i], L[i], { out: true }); return; } let e = i; for (let j = i + 1; j < CL.length; j++) { if (ind[j] >= 0 && ind[j] <= ind[i] && !/^\s*[)\]}]/.test(CL[j])) break; if (ind[j] >= 0) e = j; } const inC = stack.filter(s => s.kind === 'class').at(-1); push(m[3], m[2] === 'class' ? 'class' : inC ? 'method' : 'function', L[i] + m[1].length, L[e], { in: inC?.name, out: !ind[i] }); stack.push({ ind: ind[i], kind: m[2], name: m[3] }); });
+    for (const m of text.matchAll(/^[ \t]*@(?:\w+)\.(route|get|post|put|patch|delete|websocket)\(\s*(["'])([^"']+)\2/gm)) push(`${m[1] === 'route' ? '' : m[1].toUpperCase() + ' '}${m[3]}`, 'route', m.index, m.index);
+    for (const m of code.matchAll(/^[ \t]*from\s+([.\w]+)\s+import\s+(\([^)]*\)|[^\n]+)/gm)) imports.push({ from: m[1], names: m[2].replace(/[()]/g, '').split(',').map(x => /^\s*([\w*]+)(?:\s+as\s+(\w+))?/.exec(x)).filter(Boolean).map(x => ({ name: x[1], as: x[2] || x[1] })), how: 'import', line: lineAt(L, m.index), at: m.index + m[0].indexOf(m[1]), end: m.index + m[0].indexOf(m[1]) + m[1].length });
+    for (const m of code.matchAll(/^[ \t]*import\s+([\w., \t]+)/gm)) for (const x of m[1].split(',')) { const y = /^\s*([\w.]+)(?:\s+as\s+(\w+))?/.exec(x); if (y) { const at = code.indexOf(y[1], m.index + 6); imports.push({ from: y[1], names: [{ name: '*', as: y[2] || y[1] }], how: 'import', line: lineAt(L, m.index), at, end: at + y[1].length }); } }
+  } else if (kind && kind !== 'css' && kind !== 'sql') {
+    const R = { php: [/\b(?:abstract\s+|final\s+)*(class|interface|trait|enum)\s+(\w+)/g, /\b(function)\s+&?(\w+)\s*\(/g], go: [/^func\s+(?:\(\s*\w*\s*\*?([\w.[\]]+)\s*\)\s*)?(\w+)\s*[([]/gm, /^type\s+()(\w+)\s+(?:struct|interface|func|map|\[|\w)/gm], rs: [/\b(fn|struct|enum|trait|mod|macro_rules!)\s+(\w+)/g, /\b(impl)(?:<[^>]*>)?\s+(?:[\w:<>, ]+\s+for\s+)?(\w+)/g], rb: [/^[ \t]*(def|class|module)\s+((?:self\.)?[\w:]+[?!]?)/gm], c: [/\b(struct|class|enum|union|namespace)\s+(\w+)\s*(?:final\s*)?(?::[^;{]*)?\{/g, /^(?!\s*(?:return|else|if|for|while|switch|case|typedef|#))[ \t]*()(?:[\w:<>*&,\s]+?[\s*&])(~?\w+(?:::~?\w+)?)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?::[^;{]*)?\{/gm],
+      java: [/\b(class|interface|enum|record|object|struct|protocol|extension|mixin)\s+(\w+)/g, /\b(fun|func)\s+(?:<[^>]*>\s*)?(?:[\w.<>]+\.)?(\w+)\s*[(<]/g, /^[ \t]*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async|synchronized|suspend|sealed|partial)\s+)+()(?:[\w<>[\],.? ]+\s+)?(\w+)\s*\([^;{}]*\)\s*(?:throws [\w., ]+)?(?:async\s*)?(?:\{|=>)/gm] }[kind] || [];
+    for (const re of R) for (const m of code.matchAll(re)) { const nm = m[2]; if (NOTNAME.has(nm)) continue; const cls = /class|interface|trait|enum|struct|object|protocol|record|mod|namespace|impl|extension|union|mixin/.test(m[1] || ''); push(nm, cls ? m[1] : 'function', m.index + (m[0].length - m[0].trimStart().length), kind === 'rb' ? m.index : bodyEnd(m.index + m[0].lastIndexOf(nm) + nm.length), { in: kind === 'go' && m[1] ? m[1] : undefined, out: true }); }
+    if (kind === 'rb') for (const d of defs) { const w = /^\s*/.exec(raw[d.line - 1])[0].length; for (let j = d.line; j < raw.length; j++) if (/^\s*end\b/.test(raw[j]) && /^\s*/.exec(raw[j])[0].length === w) { d.end = j + 1; break; } }
+    for (const m of text.matchAll(kind === 'php' ? /\b(?:require|include)(?:_once)?\s*\(?\s*(?:__DIR__\s*\.\s*)?(["'])\/?([^"']+)\1/g : kind === 'c' ? /^\s*#include\s+(")([^"]+)"/gm : kind === 'rb' ? /\brequire_relative\s+(["'])([^"']+)\1/g : /$^/g)) { const at = m.index + m[0].lastIndexOf(m[2]); imports.push({ from: (kind === 'php' || kind === 'c') && !m[2].startsWith('.') ? './' + m[2] : m[2], names: [], how: 'include', line: lineAt(L, m.index), at, end: at + m[2].length, bare: !m[2].startsWith('.') }); }
+  } else if (kind === 'css') {
+    for (const m of code.matchAll(/([^{};]+)\{/g)) { const s = m[1].trim().replace(/\s+/g, ' '); if (s && s.length < 200) push(s, s.startsWith('@') ? 'at-rule' : 'rule', m.index + m[0].length - m[0].trimStart().length, P.get(m.index + m[0].length - 1) ?? m.index); }
+    for (const m of text.matchAll(/@import\s+(?:url\()?\s*(["'])([^"']+)\1/g)) { const at = m.index + m[0].lastIndexOf(m[2]); imports.push({ from: m[2], names: [], how: 'css', line: lineAt(L, m.index), at, end: at + m[2].length }); }
+  } else if (kind === 'sql') for (const m of code.matchAll(/\bcreate\s+(?:or\s+replace\s+|temp(?:orary)?\s+|unique\s+)*(table|view|index|function|trigger|procedure|type)\s+(?:if\s+not\s+exists\s+)?["`[]?([\w.]+)/gi)) push(m[2], m[1].toLowerCase(), m.index, code.indexOf(';', m.index) > 0 ? code.indexOf(';', m.index) : m.index);
+  defs.sort((x, y) => x.line - y.line || y.end - x.end);
+  if (raw.length > 1 && !raw.at(-1)) raw.pop(); // บรรทัดว่างท้ายไฟล์ไม่นับ
+  return { kind, code, defs, imports, L, raw };
+}
+
+// ---------- ทั้งโปรเจกต์ ----------
+const memo = new WeakMap(), CACHE = new Map(); // เนื้อหาเดิม → ผลอ่านเดิม (ไฟล์เดียวกันถูกถามหลายรอบในงานเดียว)
+const readMemo = (p, t) => { const k = p + '\u0000' + t.length + '\u0000' + t.slice(0, 64) + t.slice(-64), h = CACHE.get(k); if (h && h.t === t) return h.r; const r = readCode(p, t); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, { t, r }); return r; };
+/** ไฟล์ทั้งหมดที่อ่านเป็นโค้ดได้ → Map(path → ผลอ่าน) */
+function readAll(files, max = 3000) { const old = memo.get(files); if (old && old.n === files.size && [...files].every(([p, c]) => old.src.get(p) === c)) return old.m; const m = new Map(); let n = 0; for (const [p, c] of files) if (kindOf(p) && okText(c) && n++ < max && !/(^|\/)(node_modules|dist|build|vendor|\.next)\/|\.min\.(?:js|css)$/.test(p)) m.set(p, readMemo(p, c)); memo.set(files, { m, n: files.size, src: new Map(files) }); return m; }
+const join = (dir, rel) => { const out = dir ? dir.split('/') : []; for (const s of rel.split('/')) { if (s === '..') out.pop(); else if (s && s !== '.') out.push(s); } return out.join('/'); };
+const TRY = ['', '.js', '.ts', '.tsx', '.jsx', '.mjs', '.cjs', '.vue', '.svelte', '.d.ts', '.json', '.css', '.py', '.rb', '/index.js', '/index.ts', '/index.tsx', '/index.jsx', '/index.mjs', '/index.html'];
+/** ชื่อที่ import → ไฟล์จริงในโปรเจกต์ · '' = แพ็กเกจภายนอกหรือไม่มีไฟล์นั้น */
+function resolveImport(files, from, spec, how = '') {
+  const has = p => p && files.has(p), dir = dirOf(from), pick = b => { for (const x of TRY) if (has(b + x)) return b + x; const m = /^(.*)\.(js|mjs|jsx)$/.exec(b); if (m) for (const x of ['.ts', '.tsx', '.mts']) if (has(m[1] + x)) return m[1] + x; return ''; };
+  if (kindOf(from) === 'py') { const up = /^\.*/.exec(spec)[0].length, rest = spec.slice(up).replace(/\./g, '/'); const roots = up ? [join(dir, '../'.repeat(up - 1) || '.')] : ['', dir, 'src', 'app']; for (const r of roots) for (const x of ['.py', '/__init__.py']) if (rest && has(join(r, rest) + x)) return join(r, rest) + x; return ''; }
+  const s = spec.replace(/[?#].*$/, ''); if (how === 'html') return s.startsWith('/') ? pick(s.slice(1)) || pick('public' + s) : pick(join(dir, s)); if (/^\.{1,2}(?:\/|$)/.test(s)) return pick(join(dir, s)); if (s.startsWith('/')) return pick(s.slice(1)) || pick('public' + s) || pick('src' + s);
+  if (/^[@~]\//.test(s)) for (const r of ['src/', '', 'app/']) { const h = pick(r + s.slice(2)); if (h) return h; } const near = files.size && s.includes('/') && !s.startsWith('@') ? pick(s) || pick('src/' + s) : ''; return near;
+}
+/** ใครใช้ไฟล์ไหน: Map(path → [{ by, imp }]) */
+function importers(files, all = readAll(files)) { const m = new Map(); for (const [p, r] of all) for (const imp of r.imports) { const to = resolveImport(files, p, imp.from, imp.how); if (!to || to === p) continue; let l = m.get(to); if (!l) m.set(to, l = []); l.push({ by: p, imp }); } return m; }
+
+const within = (defs, line) => { let b = null; for (const d of defs) if (d.kind !== 'rule' && d.kind !== 'route' && !d.name.startsWith('#') && d.line <= line && d.end >= line && (!b || d.end - d.line <= b.end - b.line)) b = d; return b; };
+const num = n => String(n).padStart(5);
+/** ทุกที่ที่ใช้ชื่อนี้: ในโค้ดจริง (calls) และในข้อความ/คอมเมนต์ (texts) */
+function usesOf(files, name, all = readAll(files), max = 400) {
+  const uses = [], texts = [], re = wordRe(name), css = /^[.#]/.test(name);
+  for (const [p, c] of files) {
+    if (!okText(c) || !c.includes(name)) continue; const r = all.get(p); if (!r) { if (texts.length < max) c.split('\n').forEach((l, i) => { if (l.length < 4000 && wordRe(name).test(l) && texts.length < max) texts.push({ path: p, line: i + 1, text: l.trim() }); }); continue; }
+    const src = css || r.kind === 'css' || r.kind === 'sql' ? c : r.code, at = new Set(); for (const m of src.matchAll(re)) { const line = lineAt(r.L, m.index), next = src.slice(m.index + name.length, m.index + name.length + 12), prev = src.slice(Math.max(0, m.index - 12), m.index); if (at.has(line)) continue; at.add(line); if (uses.length >= max) break; const d = r.defs.find(x => x.name === name && x.line === line), inside = within(r.defs.filter(x => x.name !== name || x.line !== line), line); uses.push({ path: p, line, at: m.index, def: !!d, imp: r.imports.some(i => i.line === line), call: /^\s*(?:<[^>(]*>)?\s*\(/.test(next), prop: /\.\s*$/.test(prev), in: inside && (inside.in ? inside.in + '.' : '') + inside.name, text: (r.raw[line - 1] || '').trim() }); }
+    for (const m of c.matchAll(re)) { const line = lineAt(r.L, m.index); if (!at.has(line) && !r.imports.some(i => i.at <= m.index && i.end >= m.index) && texts.length < max) { at.add(line); texts.push({ path: p, line, text: (r.raw[line - 1] || '').trim() }); } }
+  }
+  return { uses, texts };
+}
+const cutLine = (s, n = 150) => (s.length > n ? s.slice(0, n) + '…' : s), fold = (l, f) => { const m = new Map(); for (const x of l) { const k = f(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return m; };
+const nameLike = (all, q, max = 12) => { const w = q.toLowerCase().replace(/^.*[.#/]/, ''), parts = q.split(/(?=[A-Z])|[_\s-]+/).map(x => x.toLowerCase()).filter(x => x.length > 2), out = []; for (const [p, r] of all) for (const d of r.defs) { const n = d.name.toLowerCase(), s = n === w ? 5 : w.length > 2 && n.includes(w) ? 3 + w.length / n.length : n.length > 3 && w.includes(n) ? 2 : parts.filter(x => n.includes(x)).length / Math.max(2, parts.length) * 2; if (s >= 1) out.push({ s: s + (r.kind === 'css' ? -.5 : 0), p, d }); } return out.sort((a, b) => b.s - a.s).slice(0, max); };
+const defLine = (p, d) => `${p}:${d.line}${d.end > d.line ? '-' + d.end : ''} ${d.kind} ${d.in ? d.in + '.' : ''}${d.name}`;
+
+// ใช้เยอะเกินจะโชว์ทุกบรรทัด: ไฟล์ละบรรทัด บอกว่าอยู่ในฟังก์ชันไหน บรรทัดที่เท่าไร ให้ครบทุกที่ในคำตอบเดียว (≠ = อ้างชื่อแต่ไม่ได้เรียก)
+const fewWords = (l, fn) => [...fold(l, x => x.path)].map(([p, m]) => `${p}: ${[...fold(m, x => x.in || '(top level)')].map(([k, v]) => `${k} ${v.map(x => x.line + (fn && !x.call ? '≠' : '')).join(',')}`).join(' · ')}`).concat(fn && l.some(x => !x.call) ? '(name 12,40 = function and lines; ≠ = named there but not called)' : '(name 12,40 = the function each use is in, and its lines)');
+
+/** เครื่องมือ code_map: find = ชื่อ · path = ไฟล์หรือโฟลเดอร์ · ไม่ใส่อะไร = ภาพรวมทั้งโปรเจกต์ */
+function codeMap(files, a = {}) {
+  const all = readAll(files), find = String(a.find || '').trim().replace(/\(\)?$/, ''), where = String(a.path || '').trim().replace(/^\.?\//, '').replace(/\/+$/, '');
+  if (find) {
+    const nm = find.replace(/^.*[.:](?=[\w$]+$)/, ''), cls = find !== nm ? find.slice(0, -nm.length).replace(/[.:]+$/, '') : '', defs = []; for (const w of where ? [where, ''] : ['']) if (!defs.length) for (const [p, r] of all) if (!w || p === w || p.startsWith(w + '/')) for (const d of r.defs) if ((d.name === nm || d.name === find || (d.kind === 'route' && d.name.includes(find)) || (r.kind === 'css' && /^[.#]/.test(find) && d.name.split(/\s*,\s*/).some(s => wordRe(find).test(s)))) && (!cls || !d.in || d.in === cls || d.name === find)) defs.push({ p, d, r });
+    const { uses, texts } = usesOf(files, defs[0]?.d.kind === 'route' ? find : nm, all), out = [];
+    if (!defs.length && !uses.length && !texts.length) { const l = nameLike(all, find); return { ok: false, text: `Nothing in this project is called "${find}".${l.length ? ` Similar names:\n${l.map(x => defLine(x.p, x.d)).join('\n')}` : ' Try grep for other words.'}` }; }
+    if (defs.length) { out.push(`Defined:`); let room = a.brief ? 0 : 90; for (const { p, d, r } of defs.slice(0, 8)) { const n = d.end - d.line + 1, show = room > 0 && n <= room; out.push(defLine(p, d) + (show || n < 2 ? '' : ` (${n} lines: read_file ${p} offset=${d.line} limit=${n})`)); if (show) { room -= n; out.push(r.raw.slice(d.line - 1, d.end).map((l, i) => `${num(d.line + i)}\t${cutLine(l, 400)}`).join('\n')); } else out.push('      ' + d.sig); } if (defs.length > 8) out.push(`…and ${defs.length - 8} more definitions (add path to narrow)`); }
+    else out.push(`"${nm}" is used but not defined in these files (a library, a global, or a property).`);
+    const folder = where && !files.has(where), near = x => !folder || x.path.startsWith(where + '/'), u = uses.filter(x => !x.def), imps = u.filter(x => x.imp && near(x)), every = u.filter(x => !x.imp), rest = every.filter(near), away = every.length - rest.length, kind = defs[0]?.d.kind, calls = kind === 'function' || kind === 'method' ? rest.filter(x => x.call).length : -1; if (rest.length) { out.push(`\nUsed on ${rest.length} line${rest.length > 1 ? 's' : ''}${folder ? ` in ${where}/` : ''}${calls >= 0 && calls < rest.length ? ` (${calls} of them call it)` : ''}${away ? `, and on ${away} outside ${where}/` : ''}:`); if (rest.length > 60) out.push(...fewWords(rest, calls >= 0)); let n = 0; if (rest.length <= 60) for (const [p, l] of fold(rest, x => x.path)) { out.push(p); for (const x of l.slice(0, 25)) { n++; out.push(`${num(x.line)}\t${x.in ? `[${x.in}] ` : ''}${cutLine(x.text)}`); } if (l.length > 25) out.push(`      …${l.length - 25} more in this file`); } } else out.push(away ? `\nNot used in ${where}/, but on ${away} line${away > 1 ? 's' : ''} outside it.` : '\nNot used anywhere else in the code.');
+    if (imps.length) out.push(`\nImported by: ${[...new Set(imps.map(x => x.path))].slice(0, 40).join(', ')}`); if (texts.length) out.push(`\nAlso mentioned in text, comments or strings: ${texts.slice(0, 12).map(x => `${x.path}:${x.line}`).join(', ')}${texts.length > 12 ? ` and ${texts.length - 12} more` : ''}`);
+    return { ok: true, text: out.join('\n'), n: rest.length, defs: defs.length };
+  }
+  const by = importers(files, all);
+  if (where && files.has(where)) {
+    const r = all.get(where); if (!r) return { ok: false, text: `${where} is not a code file this tool can read. Use read_file.` }; const uses = [...new Set(r.imports.map(i => { const t = resolveImport(files, where, i.from, i.how); return t || (/^[./]/.test(i.from) ? i.from + ' (missing)' : i.from); }))], used = [...new Set((by.get(where) || []).map(x => x.by))];
+    const rows = r.kind === 'css' ? r.defs.filter(d => d.end - d.line >= 0).slice(0, 400) : r.defs.filter(d => d.kind !== 'function' || !d.prop || d.end - d.line > 3).slice(0, 400), dep = d => rows.filter(x => x !== d && x.line <= d.line && x.end >= d.end && !(x.line === d.line && x.end === d.end)).length;
+    return { ok: true, text: `${where}: ${r.raw.length} lines${uses.length ? `\nUses: ${uses.slice(0, 40).join(', ')}` : ''}${used.length ? `\nUsed by: ${used.slice(0, 40).join(', ')}${used.length > 40 ? ` and ${used.length - 40} more` : ''}` : ''}\n\n${rows.map(d => `${num(d.line)}-${String(d.end).padEnd(5)} ${'  '.repeat(Math.min(3, dep(d)))}${d.out ? 'export ' : ''}${r.kind === 'css' || d.kind === 'route' || d.name.startsWith('#') ? `${d.kind === 'rule' ? '' : d.kind + ' '}${d.name}` : cutLine(d.sig.replace(/^export\s+/, ''), 130)}`).join('\n') || '(nothing named in this file)'}${r.defs.length > 400 ? '\n…' : ''}` };
+  }
+  const L = [...all].filter(([p]) => !where || p.startsWith(where + '/')); if (!L.length) return { ok: false, text: where ? `No code files under ${where}. Use list_dir or glob to see the names.` : 'No code files found.' };
+  const big = L.length > 120, score = p => (by.get(p)?.length || 0), names = r => { const l = r.defs.filter(d => d.top && (d.out || d.kind === 'class' || d.kind === 'route' || (!d.in && !d.prop && d.kind === 'function')) && !d.name.startsWith('#')); return [...l.filter(d => d.out || d.kind === 'route'), ...l.filter(d => !d.out && d.kind !== 'route')].map(d => d.name); }, row = ([p, r]) => `${p} (${r.raw.length} lines${score(p) ? `, used by ${score(p)}` : ''})${r.kind === 'css' ? '' : (n => (n.length ? ': ' + n.slice(0, big ? 6 : 14).join(', ') + (n.length > (big ? 6 : 14) ? ` +${n.length - (big ? 6 : 14)}` : '') : ''))([...new Set(names(r))])}`;
+  const hot = [...L].sort((x, y) => score(y[0]) - score(x[0])).filter(x => score(x[0]) > 1).slice(0, 8).map(x => `${x[0]} (${score(x[0])})`), text = [`${L.length} code files, ${L.reduce((s, x) => s + x[1].raw.length, 0)} lines.${hot.length ? ` Most used: ${hot.join(', ')}` : ''}`]; let size = 0;
+  for (const [d, l] of fold(L.sort((x, y) => (x[0] < y[0] ? -1 : 1)), x => dirOf(x[0]) || '.')) { const rows = big && l.length > 12 ? [...l].sort((x, y) => score(y[0]) + y[1].raw.length / 500 - score(x[0]) - x[1].raw.length / 500).slice(0, 12) : l, s = `\n${d}/${rows.length < l.length ? ` (${l.length} files, the main ones:)` : ''}\n${rows.map(row).join('\n')}`; if ((size += s.length) > 24000) { text.push(`\n…more folders not shown: call again with path=<folder>`); break; } text.push(s); }
+  return { ok: true, text: text.join('\n') };
+}
+
+// ---------- เปลี่ยนทั้งโปรเจกต์ในครั้งเดียว ----------
+const relPath = (from, to) => { const a = dirOf(from).split('/').filter(Boolean), b = to.split('/'); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return (i === a.length ? './' : '../'.repeat(a.length - i)) + b.slice(i).join('/'); };
+const globOf = g => new RegExp('^' + String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '.*') + '$', 'i');
+const fits = (g, p) => !g || globOf(g).test(p) || (!String(g).includes('/') && globOf(g).test(baseOf(p)));
+const splice = (t, l) => { let out = '', at = 0; for (const [a, b, s] of l.sort((x, y) => x[0] - y[0])) { if (a < at) continue; out += t.slice(at, a) + s; at = b; } return out + t.slice(at); };
+/** เครื่องหมายที่ครอบตำแหน่งนี้อยู่ (วงเล็บชั้นในสุด) และเป็น { } ของ import/export หรือของออบเจกต์ */
+function braceAt(code, i) { let d = 0; for (let j = i - 1; j >= 0 && i - j < 6000; j--) { const c = code[j]; if (c === '}' || c === ')' || c === ']') d++; else if (c === '{' || c === '(' || c === '[') { if (d) d--; else return c === '{' ? { at: j, before: code.slice(Math.max(0, j - 60), j) } : null; } else if (c === ';' && !d) return null; } return null; }
+
+/** ช่วงโค้ดที่ชื่อนี้หมายถึงตัวแปรภายใน (ประกาศซ้ำในฟังก์ชันหรือเป็นพารามิเตอร์) ไม่ใช่ตัวที่กำลังเปลี่ยน → [[from, to], …] */
+function shadows(r, name, own) {
+  if (r.kind !== 'js' && r.kind !== 'html') return []; const P = pairsOf(r.code), out = [], has = wordRe(name, ''), open = i => { let d = 0; for (let j = i - 1; j >= 0; j--) { const c = r.code[j]; if (c === '}') d++; else if (c === '{') { if (!d) return j; d--; } } return -1; };
+  for (const m of r.code.matchAll(/(?<![\w$.])(?:const|let|var)\s+(\{[^;=]*\}|\[[^;=]*\]|[\w$]+(?:\s*,\s*[\w$]+)*)/g)) { if (!has.test(m[1].replace(/([\w$]+)\s*:/g, '')) || own.has(lineAt(r.L, m.index))) continue; const o = open(m.index); if (o >= 0) out.push([o, P.get(o) ?? r.code.length, m.index]); }
+  for (const [a, b] of P) { if (r.code[a] !== '(' || !has.test(r.code.slice(a, b))) continue; const after = /^\)\s*(?::[^={;()]{1,60})?(=>\s*|(?=\{))/.exec(r.code.slice(b, b + 90)); if (!after || /(?:\bif|\bwhile|\bswitch|\bfor|\bwith)\s*$/.test(r.code.slice(Math.max(0, a - 10), a))) continue; const parts = r.code.slice(a + 1, b).replace(/=[^,()]*(?=,|$)/g, '').replace(/([\w$]+)\s*:\s*(?=[\w$[{])/g, ''); if (!has.test(parts) || new RegExp(`\\(\\s*[^)]*${esc(name)}`).test(parts)) continue; let e = b + after[0].length; if (r.code[e] === '{') e = P.get(e) ?? e; else { for (let d = 0; e < r.code.length; e++) { const c = r.code[e]; if ('([{'.includes(c)) { e = P.get(e) ?? e; continue; } if (c === ';' || c === ',' || ')]}'.includes(c) || (c === '\n' && d++ > 40)) break; } } out.push([a, e, a]); }
+  for (const m of r.code.matchAll(new RegExp(`(?<![\\w$.])${esc(name)}\\s*=>\\s*`, 'g'))) { let e = m.index + m[0].length; if (r.code[e] === '{') e = P.get(e) ?? e; else for (; e < r.code.length; e++) { const c = r.code[e]; if ('([{'.includes(c)) { e = P.get(e) ?? e; continue; } if (c === ';' || c === ',' || ')]}\n'.includes(c)) break; } out.push([m.index, e, m.index]); }
+  return out;
+}
+/** เปลี่ยนชื่อฟังก์ชัน ตัวแปร คลาส ทุกไฟล์ที่ต่อถึงกันจริง → { writes: Map(path → เนื้อหาใหม่ | null = ลบ), text } หรือ { error } */
+function rename(files, a) {
+  const from = String(a.from || '').trim().replace(/\(\)$/, ''), to = String(a.to || '').trim().replace(/\(\)$/, ''), all = readAll(files), css = /^[.#]/.test(from) || from.startsWith('--');
+  if (!from || !to || from === to) return { error: 'give from (the name now) and to (the new name)' };
+  if (css) { if (from[0] !== to[0]) return { error: `keep the "${from[0]}" in front of the new name` }; } else if (!new RegExp(`^${ID}$`).test(from) || !new RegExp(`^${ID}$`).test(to)) return { error: 'from and to must be plain names. For other text use action=replace' };
+  const where = String(a.path || '').replace(/^\.?\//, ''), writes = new Map(), notes = [], count = new Map(), add = (p, l) => { if (!l.length) return; writes.set(p, splice(files.get(p), l)); count.set(p, l.length); };
+  if (css) { const bare = from.replace(/^[.#]|^--/, ''), nw = to.replace(/^[.#]|^--/, ''), v = from.startsWith('--'); for (const [p, r] of all) { const t = files.get(p), l = []; if (!t.includes(bare)) continue; if (r.kind === 'css' || v || r.kind === 'html') for (const m of t.matchAll(new RegExp(`${esc(from)}(?![\\w-])`, 'g'))) l.push([m.index, m.index + from.length, to]); if (!v && r.kind !== 'css') for (const m of t.matchAll(from[0] === '.' ? /(?:class(?:Name)?\s*=\s*\{?\s*|classList\.(?:add|remove|toggle|contains|replace)\(\s*|className\s*[:+]?=\s*)(["'`])([^]*?)\1/g : /(?:\b(?:id|for|htmlFor|aria-(?:labelledby|controls|describedby))\s*=\s*\{?\s*|getElementById\(\s*)(["'`])([^]*?)\1/g)) { const s = m.index + m[0].length - 1 - m[2].length; for (const x of m[2].matchAll(new RegExp(`(?<![\\w-])${esc(bare)}(?![\\w-])`, 'g'))) l.push([s + x.index, s + x.index + bare.length, nw]); } if (r.kind === 'js') for (const m of t.matchAll(new RegExp(`(["'\`])([^"'\`\\n]*?)${esc(from)}(?![\\w-])`, 'g'))) { const s = m.index + m[0].length - from.length; if (/querySelector|closest|matches|\$\(|find\(|addEventListener/.test(t.slice(Math.max(0, m.index - 40), m.index + 1))) l.push([s, s + from.length, to]); } add(p, [...new Map(l.map(x => [x[0], x])).values()]); } }
+  else {
+    const taken = [...all].flatMap(([p, r]) => r.defs.filter(d => d.name === to && d.kind !== 'rule').map(d => defLine(p, d))), defs = [...all].flatMap(([p, r]) => r.defs.filter(d => d.name === from && r.kind !== 'css' && (!where || p === where || p.startsWith(where + '/'))).map(d => ({ p, d, r })));
+    if (!defs.length) { const l = nameLike(all, from, 6); return { error: `"${from}" is not defined in these files${where ? ' under ' + where : ''}${l.length ? `. Similar names: ${l.map(x => defLine(x.p, x.d)).join('; ')}` : ''}` }; }
+    const homes = [...new Set(defs.map(x => x.p))]; if (homes.length > 1 && !where) { const linked = homes.filter(h => !defs.some(x => x.p === h && x.d.out)); if (linked.length < homes.length - 1 || linked.length === homes.length) return { error: `"${from}" is defined in ${homes.length} files (${homes.slice(0, 8).join(', ')}). Say which one with path, or call this once for each` }; notes.push(`${linked.join(', ')} ha${linked.length > 1 ? 've' : 's'} an own "${from}" that nothing outside uses: left as it is.`); defs.splice(0, defs.length, ...defs.filter(x => !linked.includes(x.p))); }
+    const member = defs.every(x => x.d.kind === 'method' || x.d.prop || x.d.in), by = importers(files, all), reach = new Map(); // ไฟล์ → ชื่อที่ไฟล์นั้นเรียกสิ่งนี้
+    if (member) for (const [p] of all) reach.set(p, from);
+    else { const go = (p, own) => { if (reach.has(p)) return; reach.set(p, own); if (own !== from) return; for (const { by: q, imp } of by.get(p) || []) { const n = imp.names.find(x => x.name === from), star = imp.names.some(x => x.name === '*'); if (n) go(q, n.as === from ? from : null); else if (star) go(q, 'ns:' + imp.names.find(x => x.name === '*').as); } }; for (const h of new Set(defs.map(x => x.p))) go(h, from);
+      const modules = p => /\b(?:import|export)\b|\brequire\s*\(|module\.exports/.test(all.get(p).code); for (const h of new Set(defs.map(x => x.p))) if (!modules(h) && ['js', 'html'].includes(all.get(h).kind)) for (const [p, r] of all) if (!reach.has(p) && ['js', 'html'].includes(r.kind) && !modules(p) && !r.defs.some(d => d.name === from && d.top)) reach.set(p, from); // สคริปต์แบบเก่าที่ใช้ตัวแปรร่วมกันทั้งหน้า
+      if (!['js', 'html', 'py'].includes(all.get(defs[0].p).kind)) for (const [p, r] of all) if (r.kind === all.get(defs[0].p).kind && !reach.has(p)) reach.set(p, from); }
+    if (taken.length) notes.push(`Careful: "${to}" already exists: ${taken.slice(0, 4).join('; ')}.`);
+    for (const [p, own] of reach) {
+      const r = all.get(p), t = files.get(p), l = [], hid = member ? [] : shadows(r, from, new Set(defs.filter(x => x.p === p).map(x => x.d.line))); if (!r.code.includes(from)) continue;
+      for (const m of r.code.matchAll(wordRe(from))) {
+        const i = m.index, e = i + from.length; if (hid.some(h => i >= h[0] && i <= h[1])) continue; const prev = r.code.slice(Math.max(0, i - 40), i), next = r.code.slice(e, e + 20), dot = /(?:\?\.|(?<!\.)\.)\s*$/.test(prev), key = /^\s*:(?!:)/.test(next) && !/[?]\s*[^:;]*$/.test(prev), imp = r.imports.find(x => r.code.slice(i, x.at).length < 3000 && i < x.at && !/;/.test(r.code.slice(i, x.at)) && lineAt(r.L, i) <= x.line + 40 && /(?:import|export|=\s*(?:await\s+)?require|=\s*(?:await\s+)?import)/.test(r.code.slice(Math.max(0, i - 3000), x.at).split(';').at(-1)));
+        if (member) { const br = braceAt(r.code, i), dd = defs.some(x => x.p === p && x.d.line === lineAt(r.L, i)); if (dot || dd || (br && key)) l.push([i, e, to]); continue; }
+        if (own === null) { if (imp && /^\s*(?:as\b|:)/.test(next)) l.push([i, e, to]); continue; } // import { a as b }: เปลี่ยนเฉพาะ a
+        if (String(own).startsWith('ns:')) { if (dot && new RegExp(`(?<![\\w$])${esc(own.slice(3))}\\s*(?:\\?\\.|\\.)\\s*$`).test(prev)) l.push([i, e, to]); continue; }
+        if (dot) { if (/(?:exports|window|globalThis|self)\s*\.\s*$/.test(prev)) l.push([i, e, to]); continue; }
+        if (r.kind === 'js' || r.kind === 'html') { const br = braceAt(r.code, i); if (br) { const short = /[{,]\s*$/.test(prev.replace(/\s+$/, ' ')) && /^\s*[,}=]/.test(next) && !/^\s*=>/.test(next), list = /(?:\bimport\b|\bexport)\s*(?:type\s*)?$/.test(br.before.trimEnd() + '') || /\bimport\b[^;{}]*,?\s*$/.test(br.before); if (list || (short && /exports\s*=\s*$/.test(br.before)) || (short && imp)) { l.push([i, e, to]); continue; } if (key && /[{,]\s*$/.test(prev)) continue; if (short) { l.push([i, e, `${from}: ${to}`]); continue; } } }
+        l.push([i, e, to]);
+      }
+      if (hid.length) notes.push(`${p} line ${[...new Set(hid.map(h => lineAt(r.L, h[2])))].slice(0, 6).join(', ')}: another "${from}" that belongs to that function only. Left as it is.`);
+      add(p, l);
+    }
+  }
+  if (!writes.size) return { error: `no place to rename "${from}" was found` };
+  const now = new Map(files); for (const [p, c] of writes) now.set(p, c); const u = usesOf(now, css ? from.replace(/^[.#]|^--/, '') : from), left = [...u.uses, ...u.texts].filter(x => !css || files.get(x.path).includes(from) || /class|id=/.test(x.text));
+  return { writes, text: [`Renamed ${from} to ${to}: ${[...count.values()].reduce((x, y) => x + y, 0)} places in ${writes.size} file${writes.size > 1 ? 's' : ''}.`, ...[...count].slice(0, 60).map(([p, n]) => `${p}: ${n}`), ...notes, left.length ? `\n"${from}" is still written here. Look whether these need changing too (other things with the same name, text, docs):\n${left.slice(0, 30).map(x => `${x.path}:${x.line} ${cutLine(x.text, 130)}`).join('\n')}${left.length > 30 ? `\n…and ${left.length - 30} more` : ''}` : `No "${from}" is left in the project.`].join('\n') };
+}
+/** ย้ายไฟล์หรือทั้งโฟลเดอร์ แล้วแก้ทุก import และทุกลิงก์ที่ชี้ถึง */
+function move(files, a) {
+  const tidy = s => String(s || '').trim().replace(/^\.?\//, '').replace(/\/+$/, ''), from = tidy(a.from), to = tidy(a.to), all = readAll(files); if (!from || !to || from === to) return { error: 'give from (the path now) and to (the new path)' };
+  const dir = !files.has(from), map = new Map(); if (dir) { for (const p of files.keys()) if (p.startsWith(from + '/')) map.set(p, to + p.slice(from.length)); if (!map.size) return { error: `there is no file or folder ${from}` }; } else map.set(from, /\/$/.test(String(a.to)) || [...files.keys()].some(p => p.startsWith(to + '/')) ? to + '/' + baseOf(from) : to);
+  for (const [, t] of map) if (files.has(t) && !map.has(t)) return { error: `${t} already exists` };
+  const writes = new Map(), fixed = [], miss = []; for (const [p, t] of map) { writes.set(p, null); writes.set(t, files.get(p)); }
+  for (const [p, r] of all) {
+    const here = map.get(p) || p, l = []; for (const i of r.imports) {
+      const tgt = resolveImport(files, p, i.from, i.how); if (!tgt) continue; const now = map.get(tgt) || tgt; if (now === tgt && here === p) continue; const real = files.get(p).slice(i.at, i.end); if (real !== i.from && real !== i.from.replace(/^\.\//, '')) { miss.push(`${here}:${i.line}`); continue; }
+      let s; if (r.kind === 'py') { const mod = now.replace(/\/__init__\.py$|\.py$/, '').replace(/\//g, '.'); if (i.from.startsWith('.')) { const rel = relPath(here, now.replace(/\/__init__\.py$|\.py$/, '')); s = rel.startsWith('./') ? '.' + rel.slice(2).replace(/\//g, '.') : '.'.repeat((rel.match(/\.\.\//g) || []).length + 1) + rel.replace(/\.\.\//g, '').replace(/\//g, '.'); } else s = mod.replace(/^(?:src|app)\.(?=.)/, x => (i.from.startsWith(x) || !files.has(i.from.replace(/\./g, '/') + '.py') ? (i.from.startsWith(x) ? x : '') : x)); }
+      else { const sp = i.from.replace(/[?#].*$/, ''), tail = i.from.slice(sp.length), hasExt = tgt.endsWith(baseOf(sp)) || /\.\w+$/.test(baseOf(sp)), base = /\/index\.\w+$/.test(tgt) && !/index(?:\.\w+)?$/.test(sp) ? now.replace(/\/index\.\w+$/, '') : hasExt ? (/\.js$/.test(sp) && /\.tsx?$/.test(tgt) ? now.replace(/\.tsx?$/, '.js') : now) : now.replace(/\.\w+$/, '');
+        s = /^[@~]\//.test(sp) && base.startsWith('src/') ? sp.slice(0, 2) + base.slice(4) : /^[@~]\//.test(sp) ? sp.slice(0, 2) + base : sp.startsWith('/') ? '/' + (tgt.startsWith('public/') && !sp.startsWith('/public/') ? base.replace(/^public\//, '') : base) : relPath(here, base); if (i.how === 'html' && !sp.startsWith('.') && !sp.startsWith('/')) s = s.replace(/^\.\//, ''); if (r.kind === 'php' && !i.from.startsWith('./')) s = s.replace(/^\.\//, ''); if (i.bare) s = s.replace(/^\.\//, ''); s += tail; }
+      if (s !== real) l.push([i.at, i.end, s]); }
+    if (l.length) { writes.set(here, splice(files.get(p), l)); fixed.push(`${here}: ${l.length}`); }
+  }
+  const now = new Map(files); for (const [p, c] of writes) c === null ? now.delete(p) : now.set(p, c); const broken = []; for (const [p, r] of readAll(now)) if (writes.has(p) || fixed.length) for (const i of r.imports) if (/^\.{0,2}\//.test(i.from) && !resolveImport(now, p, i.from, i.how) && !(files.has(p) && all.get(p)?.imports.some(x => x.from === i.from && !resolveImport(files, p, x.from, x.how)))) broken.push(`${p}:${i.line} ${i.from}`);
+  const old = dir ? from + '/' : from, left = []; for (const [p, c] of now) if (okText(c) && c.includes(dir ? old : baseOf(from))) c.split('\n').forEach((x, i) => { if (left.length < 40 && x.length < 3000 && (x.includes(old) || (!dir && new RegExp(`(?<![\\w.-])${esc(baseOf(from))}(?![\\w-])`).test(x) && baseOf(from) !== baseOf([...map.values()][0])))) left.push(`${p}:${i + 1} ${cutLine(x.trim(), 130)}`); });
+  return { writes, text: [`Moved ${map.size} file${map.size > 1 ? 's' : ''}: ${[...map].slice(0, 12).map(([x, y]) => `${x} -> ${y}`).join(', ')}${map.size > 12 ? ' …' : ''}`, fixed.length ? `Imports and links fixed in ${fixed.length} files:\n${fixed.slice(0, 60).join('\n')}` : 'No other file pointed at it.', broken.length ? `\nThese do not lead to a file now, fix them by hand:\n${broken.slice(0, 20).join('\n')}` : '', left.length ? `\nThe old path is still written here (config, text, docs):\n${left.slice(0, 25).join('\n')}` : ''].filter(Boolean).join('\n') };
+}
+/** แทนข้อความ (หรือ regex) ทุกไฟล์ที่ตรง glob */
+function replaceAll(files, a) {
+  const from = String(a.from ?? '').replace(/\r/g, ''), to = String(a.to ?? '').replace(/\r/g, ''); if (!from) return { error: 'from is empty' }; let re; if (a.regex) { if (from.length > 300 || /\([^)]*[+*][^)]*\)[+*{]/.test(from)) return { error: 'this regular expression can run forever: make it simpler' }; try { re = new RegExp(from.replace(/\x08/g, '\\b'), 'gm'); } catch (e) { return { error: 'bad regular expression: ' + e.message }; } if (re.test('')) return { error: 'this regular expression matches empty text' }; }
+  const writes = new Map(), l = []; let n = 0; for (const [p, c] of files) { if (!okText(c) || !fits(a.glob, p) || (a.path && p !== a.path && !p.startsWith(String(a.path).replace(/\/*$/, '/')))) continue; let k = 0; if (re) re.lastIndex = 0; const s = re ? c.replace(re, (...m) => { k++; return to.replace(/\$(\d|&|\$)/g, (_, x) => (x === '$' ? '$' : x === '&' ? m[0] : m[+x] ?? '')); }) : (k = c.split(from).length - 1, k ? c.split(from).join(to) : c); if (k && s !== c) { writes.set(p, s); n += k; const at = c.split('\n').findIndex(x => (re ? (re.lastIndex = 0, re.test(x)) : x.includes(from.split('\n')[0]))); l.push(`${p}: ${k}${at >= 0 ? ` (first at line ${at + 1})` : ''}`); } }
+  if (!writes.size) { const low = from.toLowerCase(), near = a.regex ? [] : [...files].filter(([p, c]) => okText(c) && fits(a.glob, p) && c.toLowerCase().includes(low)).map(x => x[0]).slice(0, 6); return { error: `"${cutLine(from, 60)}" was not found${a.glob ? ' in files matching ' + a.glob : ''}${near.length ? `. With other upper or lower case it is in ${near.join(', ')}` : ''}` }; }
+  const other = a.glob || a.path ? [...files].filter(([p, c]) => okText(c) && !writes.has(p) && (re ? (re.lastIndex = 0, re.test(c)) : c.includes(from))).map(x => x[0]) : [];
+  return { writes, text: [`Replaced ${n} place${n > 1 ? 's' : ''} in ${writes.size} file${writes.size > 1 ? 's' : ''}:`, ...l.slice(0, 80), other.length ? `\nThe same text is also in files outside ${a.glob || a.path}: ${other.slice(0, 15).join(', ')}${other.length > 15 ? ` and ${other.length - 15} more` : ''}` : ''].filter(Boolean).join('\n') };
+}
+/** เครื่องมือ change_all · ไม่เขียนไฟล์เอง คืนเนื้อหาใหม่ให้ผู้เรียก */
+function changeAll(files, a = {}) { const f = { rename, move, replace: replaceAll }[a.action]; return f ? f(files, a) : { error: 'action must be rename, move or replace' }; }
+
+// ---------- อ่านซ้ำเฉพาะที่เปลี่ยน ----------
+/** ต่างกันบรรทัดไหน: [[from, to, newFrom, newTo], …] (นับจาก 0 ไม่รวมปลาย) */
+function lineDiff(a, b) {
+  let s = 0, e = 0; while (s < a.length && s < b.length && a[s] === b[s]) s++; while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  const A = a.slice(s, a.length - e), B = b.slice(s, b.length - e); if (!A.length && !B.length) return []; if (!A.length || !B.length || A.length * B.length > 4e6) return [[s, a.length - e, s, b.length - e]];
+  const w = B.length + 1, m = new Uint32Array((A.length + 1) * w); for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) m[i * w + j] = A[i] === B[j] ? m[(i + 1) * w + j + 1] + 1 : Math.max(m[(i + 1) * w + j], m[i * w + j + 1]);
+  const out = []; let i = 0, j = 0; while (i < A.length || j < B.length) { if (i < A.length && j < B.length && A[i] === B[j]) { i++; j++; continue; } const x = i, y = j; while ((i < A.length || j < B.length) && !(i < A.length && j < B.length && A[i] === B[j])) { if (j >= B.length || (i < A.length && m[(i + 1) * w + j] >= m[i * w + j + 1])) i++; else j++; } out.push([s + x, s + i, s + y, s + j]); } return out;
+}
+/** โมเดลเคยเห็นไฟล์นี้แล้ว: ส่งเฉพาะช่วงที่เปลี่ยน (เลขบรรทัดของไฟล์ตอนนี้) · '' = ส่งทั้งไฟล์คุ้มกว่า */
+function reread(path, before, now) {
+  const a = before.split('\n'), b = now.split('\n'), full = now.length + b.length * 7; if (full < 1500) return ''; if (before === now) return `${path} has not changed since you read it in this conversation (${b.length} lines). Use what you already have, or pass full=true to get all of it again.`;
+  const pad = 3, d = lineDiff(a, b), out = []; let last = -1; for (const [x, y, u, v] of d) { const from = Math.max(0, u - pad, last), to = Math.min(b.length, v + pad); if (from > last && last >= 0) out.push('   …'); for (let i = from; i < u; i++) out.push(`${String(i + 1).padStart(6)}\t${b[i]}`); if (y > x) out.push(`     -\t(${y - x} line${y - x > 1 ? 's' : ''} ${v > u ? 'replaced' : 'removed'} here)`); for (let i = u; i < v; i++) out.push(`${String(i + 1).padStart(6)}\t${b[i]}`); last = to; const next = d[d.findIndex(z => z[2] === u && z[0] === x) + 1]; for (let i = v; i < Math.min(to, next ? next[2] : to); i++) out.push(`${String(i + 1).padStart(6)}\t${b[i]}`); if (next && next[2] < to) last = next[2]; }
+  const t = `${path} changed since you read it. Only the changed parts, with the line numbers of the file now (${b.length} lines; everything else is as you saw it, moved by the lines added or removed above it). Pass full=true for the whole file.\n${out.join('\n')}`; return t.length < full * .6 ? t : '';
+}
+
+// ---------- เลือกเทสต์ที่เกี่ยว และอ่านผลเทสต์ ----------
+const isTest = p => /(?:^|\/)(?:tests?|__tests__|specs?|e2e)\/.*\.(?:[mc]?[jt]sx?|py|rb|php)$|[._-](?:test|spec)\.[mc]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb)$|Tests?\.(?:php|java|kt|cs)$/i.test(p) && !/(?:^|\/)(?:helpers?|setup|fixtures?|conftest|mocks?|utils?)[./]/i.test(p);
+const NAMED = /[._-](?:test|spec)\.[mc]?[jt]sx?$/i;
+/** เทสต์ของไฟล์ที่แก้: เทสต์ที่ import ไฟล์นั้น (ผ่านกี่ชั้นก็ได้) หรือชื่อเดียวกัน · ใกล้ก่อน · โปรเจกต์ที่ตั้งชื่อ x.test.js อยู่แล้ว ไฟล์อื่นในโฟลเดอร์ tests คือตัวช่วยหรือสคริปต์ที่เปิดเบราว์เซอร์ */
+function testsFor(files, changed, max = 40) {
+  const all = readAll(files), by = importers(files, all), dist = new Map(), q = []; for (const c of changed) { dist.set(c, 0); q.push(c); } while (q.length) { const p = q.shift(), d = dist.get(p); if (d > 7) continue; for (const { by: n } of by.get(p) || []) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); } }
+  const stem = p => baseOf(p).replace(/^test_/, '').replace(/(?:[._-](?:test|spec))?(?:\.\w+)+$/i, '').toLowerCase(), names = new Set(changed.map(stem)), out = [], marked = [...files.keys()].some(p => NAMED.test(p)); for (const p of files.keys()) if (isTest(p) && (!marked || !/\.[mc]?[jt]sx?$/i.test(p) || NAMED.test(p) || /(?:^|\/)__tests__\//.test(p))) { const d = dist.has(p) ? dist.get(p) : names.has(stem(p)) ? 1 : null; if (d !== null) out.push([d - (names.has(stem(p)) ? .5 : 0), p]); } return out.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map(x => x[1]).slice(0, max);
+}
+/** คำสั่งเทอร์มินัลที่รันเฉพาะเทสต์เหล่านี้ (ตัวรันเทสต์ตามที่โปรเจกต์ใช้) */
+function testCommands(files, tests) {
+  let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const t = String(pkg.scripts?.test || ''), dep = { ...pkg.dependencies, ...pkg.devDependencies }, by = re => tests.filter(p => re.test(p)), q = l => l.map(p => (/^[\w@./+-]+$/.test(p) ? p : JSON.stringify(p))).join(' '), js = by(/\.[cm]?[jt]sx?$/), play = js.filter(p => /@playwright\/test/.test(files.get(p) || '')), unit = js.filter(p => !play.includes(p)), own = unit.every(p => /["']node:test["']/.test(files.get(p) || '')), py = by(/\.py$/), go = by(/_test\.go$/), out = [];
+  if (unit.length) { const w = [['vitest', 'npx vitest run'], ['jest', 'npx jest'], ['mocha', 'npx mocha']].find(([n]) => new RegExp(`\\b${n}\\b`).test(t) || (dep[n] && !own)); out.push(`${w ? w[1] : 'node --test'} ${q(unit)}`); }
+  if (play.length) out.push(`npx playwright test ${q(play)}`); if (py.length) out.push(`python3 -m pytest -q --tb=short ${q(py)}`); if (go.length) out.push(`go test ${[...new Set(go.map(p => './' + p.split('/').slice(0, -1).join('/')))].join(' ')}`); return out.slice(0, 3);
+}
+/** ผลเทสต์ (node --test, vitest, jest, mocha, pytest, go test, tsc, eslint) → ข้อที่พัง [{ name, why }] */
+function failuresOf(raw) {
+  const t = String(raw).replace(/\u001b\[[\d;]*[A-Za-z]/g, ''), L = t.split('\n'), out = new Map(), add = (name, i, n = 14) => { name = name.replace(/\s*\(?\d+(?:\.\d+)?\s?m?s\)?$/, '').trim(); if (name && !out.has(name)) out.set(name, L.slice(i, i + n).map(l => l.trimEnd()).filter(l => l.trim() && !/^\s*(?:at (?:async )?(?:node:|.*node_modules)|duration_ms|type:|location:|\.\.\.|---)/.test(l)).join('\n').slice(0, 900)); }; let m;
+  L.forEach((l, i) => { if ((m = /^\s*not ok \d+ - (.+?)(?: # .*)?$/.exec(l)) && !/# (?:SKIP|TODO)/i.test(l)) add(m[1], i); else if ((m = /^\s*(?:✖|✗|×|✕|●|FAIL)\s+(?!failing tests)(.+)$/.exec(l))) add(m[1], i); else if ((m = /^(?:FAILED|ERROR)\s+(\S+(?:::\S+)?)(?:\s+-\s+(.*))?$/.exec(l))) add(m[1], i, 2); else if ((m = /^\s*--- FAIL: (\S+)/.exec(l))) add(m[1], i); else if ((m = /^(\S+?\.[cm]?tsx?)[(:](\d+)[,:](\d+)\)?:?\s*(?:-\s*)?(error TS\d+: .+)$/.exec(l))) add(`${m[1]}: ${m[4]}`, i, 3); });
+  return [...out].map(([name, why]) => ({ name, why }));
+}
+/** เทียบกับผลก่อนแก้: เหลือเฉพาะที่เพิ่งพัง */
+function newFailures(before, after) { const was = new Set(before.map(x => x.name)); const now = new Set(after.map(x => x.name)); return { fresh: after.filter(x => !was.has(x.name)), old: after.filter(x => was.has(x.name)), fixed: before.filter(x => !now.has(x.name)).map(x => x.name) }; }
+/** นิยามเครื่องมือ code_map: แชต หน้า Code และแอปคอมใช้ข้อความเดียวกัน */
+const MAP_TOOL = { type: 'function', function: { name: 'code_map', description: 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', parameters: { type: 'object', properties: { find: { type: 'string', description: 'Name to look for' }, path: { type: 'string', description: 'File or folder (narrows find)' } }, required: [] } } };
+module.exports = { kindOf, wordRe, codeOnly, readCode, readAll, resolveImport, importers, usesOf, codeMap, changeAll, lineDiff, reread, isTest, testsFor, testCommands, failuresOf, newFailures, MAP_TOOL };
+};
+
+parts['./apikit'] = (module, exports, require) => {
+// คัดลอกจาก astracode/src/apikit.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
+// ส่วนกลางของเครื่องมือ try_api (ไม่ import อะไร): ยิงทีละคำขอ ตรวจคำตอบ สรุปเป็นข้อความ และเขียนเป็นไฟล์เทสต์
+// เว็บใช้ผ่าน tryapi.js (รันในกล่องปิด) · แอปคอมและ Kyber Cloud ใช้สำเนา desktop/apikit.js (ยิงเซิร์ฟเวอร์จริงในเครื่อง)
+const API_REQS = 25;
+const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + ' …' : String(s));
+/** คำขอที่โมเดลส่งมา → รูปเดียวกันทุกตัว */
+function reqsOf(list) {
+  return (Array.isArray(list) ? list : list && typeof list === 'object' ? [list] : []).filter(r => r && typeof r === 'object').slice(0, API_REQS).map(r => {
+    const m = /^\s*([A-Za-z]+)\s+(\S+)\s*$/.exec(String(r.path || r.url || '')), e = r.expect && typeof r.expect === 'object' ? r.expect : typeof r.expect === 'number' ? { status: r.expect } : {};
+    return { method: String((m && m[1]) || r.method || (r.body != null ? 'POST' : 'GET')).toUpperCase(), path: '/' + String((m && m[2]) || r.path || r.url || '/').replace(/^https?:\/\/[^/]+/i, '').replace(/^\/+/, ''), headers: r.headers && typeof r.headers === 'object' ? r.headers : {}, body: r.body ?? null, expect: { status: e.status ?? null, has: (Array.isArray(e.has) ? e.has : e.has != null ? [e.has] : []).map(String), json: e.json ?? null }, keep: r.keep && typeof r.keep === 'object' ? r.keep : null, name: r.name ? cut(r.name, 80) : '' };
+  });
+}
+const dig = (o, p) => String(p).replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).reduce((x, k) => (x == null ? undefined : x[k]), o);
+/** want อยู่ใน got ครบไหม (ช่องที่เกินมาไม่นับว่าผิด) → '' หรือจุดที่ไม่ตรง */
+function misses(want, got, at = '') {
+  if (want && typeof want === 'object') {
+    if (Array.isArray(want)) { if (!Array.isArray(got)) return `${at || 'answer'} should be a list`; for (let i = 0; i < want.length; i++) { const m = misses(want[i], got[i], `${at}[${i}]`); if (m) return m; } return ''; }
+    if (!got || typeof got !== 'object') return `${at || 'answer'} should be an object, it is ${got === undefined ? 'missing' : cut(JSON.stringify(got), 60)}`; for (const k of Object.keys(want)) { const m = misses(want[k], got[k], at ? at + '.' + k : k); if (m) return m; } return '';
+  }
+  return Object.is(want, got) ? '' : `${at || 'answer'} should be ${JSON.stringify(want)}, it is ${got === undefined ? 'missing' : cut(JSON.stringify(got), 80)}`;
+}
+const okStatus = (want, s) => (want == null ? s < 400 : (Array.isArray(want) ? want : [want]).some(w => (typeof w === 'string' && /^\dxx$/i.test(w) ? String(s)[0] === w[0] : +w === s)));
+/** {{ชื่อ}} = ค่าที่เก็บจากคำตอบก่อนหน้า (keep) */
+const put = (v, mem) => (typeof v === 'string' ? (/^\{\{\s*[\w.-]+\s*\}\}$/.test(v) && mem[v.replace(/[{}\s]/g, '')] !== undefined ? mem[v.replace(/[{}\s]/g, '')] : v.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (x, k) => mem[k] ?? x)) : Array.isArray(v) ? v.map(x => put(x, mem)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, mem)])) : v);
+/** ยิงทีละคำขอตามลำดับ · send({ method, path, headers, body }) → { status, type, text, ms, cookies, err } */
+async function runReqs(list, send, { probe = false, until = Infinity, mem = {}, jar = new Map() } = {}) {
+  const out = [];
+  for (const r0 of list) {
+    if (Date.now() > until) { out.push({ r: r0, skip: true }); continue; }
+    const r = put(r0, mem), h = Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), String(v)])); let body = null; if (r.body != null && !/^(?:GET|HEAD)$/.test(r.method)) { body = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); h['content-type'] ||= typeof r.body === 'string' && !/^\s*[[{]/.test(r.body) ? 'text/plain' : 'application/json'; }
+    if (jar.size && !h.cookie) h.cookie = [...jar].map(([k, v]) => k + '=' + v).join('; '); const a = await send({ method: r.method, path: r.path, headers: h, body }); for (const c of a.cookies || []) { const m = /^\s*([^=;\s]+)=([^;]*)/.exec(c); if (m) { if (/max-age=0|expires=thu, 01 jan 1970/i.test(c)) jar.delete(m[1]); else jar.set(m[1], m[2]); } }
+    let json; try { json = JSON.parse(a.text); } catch { json = undefined; } const bad = []; if (a.err) bad.push(a.err); else { if (!okStatus(r.expect.status, a.status)) bad.push(`status ${a.status}, expected ${r.expect.status == null ? 'below 400' : [].concat(r.expect.status).join(' or ')}`); for (const t of r.expect.has) if (!a.text.includes(t)) bad.push(`the answer has no "${cut(t, 60)}"`); if (r.expect.json != null) { const m = json === undefined ? 'the answer is not JSON' : misses(r.expect.json, json); if (m) bad.push(m); } if (json === undefined && /json/i.test(a.type) && a.text) bad.push('content-type says JSON, the body is not valid JSON'); }
+    if (r.keep) for (const [k, p] of Object.entries(r.keep)) { const v = dig(json, p); if (v === undefined) bad.push(`nothing at "${p}" to keep as ${k}`); else mem[k] = v; } out.push({ r, a, bad });
+  }
+  const odd = []; if (probe) for (const { r, a } of out.filter(x => x.a && !x.a.err && x.a.status < 400 && /^(?:POST|PUT|PATCH)$/.test(x.r.method) && x.r.body && typeof x.r.body === 'object').slice(0, 4)) for (const [what, b] of [['an empty object', '{}'], ['broken JSON', '{"a":']]) { if (Date.now() > until) break; const h = { ...Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), String(v)])), 'content-type': 'application/json' }; if (jar.size) h.cookie ||= [...jar].map(([k, v]) => k + '=' + v).join('; '); const x = await send({ method: r.method, path: r.path, headers: h, body: b }); if (x.err || x.status >= 500) odd.push(`${r.method} ${r.path} with ${what}: ${x.err || 'status ' + x.status}. Answer 400 with a clear message`); else if (x.status < 300 && what !== 'an empty object') odd.push(`${r.method} ${r.path} with ${what}: status ${x.status}. It should be refused (400)`); else if (x.status < 300 && a.status < 300) odd.push(`${r.method} ${r.path} with ${what}: status ${x.status}. Is that meant? Required fields are not checked`); }
+  return { out, odd, mem, jar };
+}
+/** สรุปให้โมเดลอ่าน */
+function apiText({ out, odd }, { how = '', logs = '' } = {}) {
+  const ran = out.filter(x => !x.skip), bad = ran.filter(x => x.bad.length).length;
+  return [`${ran.length - bad} of ${ran.length} requests answered as expected${how ? ` (${how})` : ''}.`, out.map((x, i) => (x.skip ? `${i + 1}. ${x.r.method} ${x.r.path}: not sent (out of time)` : `${i + 1}. ${x.bad.length ? 'WRONG' : 'ok'}: ${x.r.method} ${x.r.path}${x.r.name ? ` (${x.r.name})` : ''} -> ${x.a.err ? 'no answer' : `${x.a.status}, ${x.a.ms} ms${x.a.ms > 1500 ? ' (slow)' : ''}`}${x.bad.map(b => '\n   ' + b).join('')}${x.a.text ? '\n   ' + cut(x.a.text.replace(/\s+/g, ' '), x.bad.length ? 700 : 260) : ''}`)).join('\n'), odd.length && `Bad input was tried too:\n${odd.map(x => '- ' + x).join('\n')}`, logs && `Output of the server:\n${cut(logs.trim(), 2500)}`].filter(Boolean).join('\n\n');
+}
+/** ไฟล์เทสต์ที่รันซ้ำได้ด้วย node --test · start = คำสั่งเปิดเซิร์ฟเวอร์ (ไม่มี = ต้องเปิดไว้ก่อน) */
+function apiTest(list, { start = '', port = 3000 } = {}) {
+  const J = v => JSON.stringify(v), t = list.map(r => { const o = { ...(r.name && { name: r.name }), method: r.method, path: r.path, ...(Object.keys(r.headers).length && { headers: r.headers }), ...(r.body != null && { body: r.body }), expect: Object.fromEntries(Object.entries(r.expect).filter(([k, v]) => (k === 'has' ? v.length : v != null))), ...(r.keep && { keep: r.keep }) }; return '  ' + J(o) + ','; }).join('\n');
+  return `// API tests made by Kyber. Run: node --test ${start ? '(the server is started by this file)' : `(start the server first; BASE_URL=http://localhost:${port} is the default)`}
+import { test${start ? ', before, after' : ''} } from 'node:test';
+import assert from 'node:assert/strict';
+${start ? "import { spawn } from 'node:child_process';\n" : ''}
+const BASE = process.env.BASE_URL || 'http://localhost:${port}';
+// {{name}} is a value kept from an earlier answer (keep: { name: 'path.in.json' })
+const REQUESTS = [
+${t}
+];
+${start ? `let server;
+before(async () => {
+  if (process.env.BASE_URL) return;
+  server = spawn(${J(start)}, { shell: true, stdio: 'ignore', detached: process.platform !== 'win32', env: { ...process.env, PORT: '${port}' } });
+  for (let i = 0; i < 120; i++) { try { await fetch(BASE); return; } catch { await new Promise(r => setTimeout(r, 250)); } }
+  throw new Error('The server did not start: ' + ${J(start)});
+});
+after(() => { if (!server) return; try { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(server.pid), '/T', '/F']); else process.kill(-server.pid); } catch { /* stopped already */ } });
+` : ''}
+const kept = {}, cookies = new Map();
+const fill = v => typeof v === 'string' ? (/^\\{\\{[\\w.-]+\\}\\}$/.test(v) ? kept[v.slice(2, -2)] ?? v : v.replace(/\\{\\{([\\w.-]+)\\}\\}/g, (x, k) => kept[k] ?? x)) : Array.isArray(v) ? v.map(fill) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+const has = (want, got, at) => { if (want && typeof want === 'object') { assert.ok(got && typeof got === 'object', at + ' is missing'); for (const k of Object.keys(want)) has(want[k], got[k], at + '.' + k); } else assert.deepEqual(got, want, at); };
+
+for (const r0 of REQUESTS) test(r0.name || r0.method + ' ' + r0.path, async () => {
+  const r = fill(r0), text = r.body == null ? undefined : typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+  const res = await fetch(BASE + r.path, { method: r.method, body: text, headers: { ...(text && { 'content-type': 'application/json' }), ...(cookies.size && { cookie: [...cookies].map(c => c.join('=')).join('; ') }), ...r.headers } });
+  for (const c of res.headers.getSetCookie()) { const m = /^([^=;]+)=([^;]*)/.exec(c); if (m) cookies.set(m[1], m[2]); }
+  const body = await res.text(), e = r.expect;
+  if (e.status == null) assert.ok(res.status < 400, 'status ' + res.status + ': ' + body.slice(0, 300)); else assert.ok([].concat(e.status).some(s => String(s) === String(res.status) || (/^\\dxx$/i.test(s) && String(s)[0] === String(res.status)[0])), 'status ' + res.status + ', expected ' + e.status + ': ' + body.slice(0, 300));
+  for (const t of e.has || []) assert.ok(body.includes(t), 'the answer has no "' + t + '": ' + body.slice(0, 300));
+  const json = e.json != null || r.keep ? JSON.parse(body) : null; if (e.json != null) has(e.json, json, 'answer');
+  for (const [k, p] of Object.entries(r.keep || {})) kept[k] = p.replace(/\\[(\\d+)\\]/g, '.$1').split('.').filter(Boolean).reduce((x, y) => x?.[y], json);
+});
+`;
+}
+/** พาธของไฟล์เทสต์ที่จะเขียน */
+const testPath = p => { const s = String(p === true || p == null ? '' : p).replace(/^\.?\/+/, '').replace(/\.\.\//g, ''); return !s ? 'tests/api.test.mjs' : /\.(?:test|spec)\.[cm]?js$/.test(s) ? s.replace(/\.c?js$/, x => (x === '.js' ? '.mjs' : x)) : s.replace(/\.\w+$/, '') + '.test.mjs'; };
+module.exports = { API_REQS, reqsOf, dig, misses, okStatus, put, runReqs, apiText, apiTest, testPath };
+};
+
+parts['./workkit'] = (module, exports, require) => {
+// คัดลอกจาก astracode/src/workkit.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
+// ส่วนกลางของเครื่องมือชุด "ทำให้จบจริง" (ไม่ import อะไร): นิยามเครื่องมือ การแยกคำสั่งเป็นข้อ ๆ สมุดงาน และสรุปผลของการยิงพร้อมกัน
+// เว็บใช้ผ่าน devtools.js / codetools.js · แอปคอม Kyber Cloud และชุดเครื่องมือในเครื่องลูกค้า (public/tools) ใช้สำเนา desktop/workkit.js
+const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d }), L = (d, items = { type: 'string' }) => ({ type: 'array', items, description: d });
+const def = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
+const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s));
+
+const REQ = { type: 'object', description: '{method, path, headers, body, expect: {"status":200,"json":{"left":0}}, keep: {"id":"data.id"}}. {{id}} uses a kept value' };
+const WORK_TOOLS = {
+  debug_run: def('debug_run', 'Run a command and see the real values of the variables at the line where it breaks, in every function on the way there. With watch it also shows the values each time a line is reached. Nothing in the files is changed. Use it for a failing test or a wrong result before you guess or add prints. Node (also TypeScript, jest, vitest, node --test) and Python (also pytest).', { command: S('e.g. "node --test tests/cart.test.js", "pytest tests/test_cart.py -k total"'), watch: L('Up to 8 lines to look at, e.g. "src/cart.js:42 total, item.price" or "src/cart.js:42 total if total < 0". Values are read just before the line runs; without names all variables of that line are shown'), requests: L('For a server: command starts it (port in PORT), then these are sent, e.g. {"method":"POST","path":"/api/cart","body":{}}', { type: 'object' }), timeout_s: N('Default 90') }, ['command']),
+  check_done: def('check_done', 'Before you say the work is finished: one point for every thing the user asked for, each with a proof that this tool checks itself. It lists the points without proof and the parts of the request that no point covers. Use it when the user asked for three or more things.', { asked: S('The request of the user, word for word'), points: L('One for each thing asked', { type: 'object', properties: { want: S('What was asked, short'), from: S('The exact words of the request this covers'), run: S('Command that must succeed'), shows: S('Text its output must have'), file: S('File to look in'), has: S('Text or /regex/ that must be in file'), gone: S('Text or /regex/ that must be left nowhere (in file, or in the whole project)'), no_proof: S('Why it cannot be checked here') }, required: ['want'] }) }, ['points']),
+  find_break: def('find_break', 'Find the commit that broke something: runs a command that fails now on older versions in a separate copy (the project is not touched), halving the range each time, and shows the change that broke it. Use it when something worked before and the cause is not plain. Test files named in the command are used as they are now.', { command: S('Fails now, passed before, e.g. "node --test tests/cart.test.js"'), good: S('A commit, tag or date when it still worked. Found by itself when left out'), timeout_s: N('For each run, default 120') }, ['command']),
+  race_check: def('race_check', 'Send the same request many times at the same moment to the server of this project, the way many users would, and check what must still hold: finds double payments, double bookings, stock below zero and lost updates. Runs only against a server on this computer. Use it after writing code that takes money, stock, seats, coupons or counters.', { before: L('Set-up, sent one by one. {{round}} is the round number', REQ), together: L('Sent at the same moment. {{i}} is 1, 2, 3 …', { type: 'object', properties: { method: S('GET when left out'), path: S('e.g. /api/seats/{{id}}/book'), headers: { type: 'object' }, body: { description: 'JSON or text' }, times: N('How many (default 20, up to 200)'), max_ok: N('How many may succeed, e.g. 1 for one seat') }, required: ['path'] }), after: L('Sent afterwards, same shape as before, with expect for what must hold', { type: 'object' }), rounds: N('Default 3'), start: S('Command that starts the server; it gets the port in PORT. Found by itself when left out'), url: S('Use a server that already runs here, e.g. http://localhost:3000'), port: N('Only when the server cannot take PORT') }, ['together']),
+  try_ways: def('try_ways', 'Try 2 to 4 different fixes at once, each in its own copy of the project, run the same command on each and keep the one that passes. Only when the user asked for several ways, or typed /ways: every way costs tokens. Make the ways really different, not one idea in three versions.', { command: S('Passes when the fix is right, e.g. the failing test'), ways: L('2 to 4', { type: 'object', properties: { name: S('The idea in a few words'), edits: L('Changes of this way', { type: 'object', properties: { path: S('File'), old_string: S('Exact text now, once in the file'), new_string: S('Replacement'), content: S('Whole new file instead') }, required: ['path'] }) }, required: ['name', 'edits'] }), keep: B('false = only compare, change nothing') }, ['command', 'ways']),
+  project_notes: def('project_notes', 'The work notebook of this project, shared by every program with Kyber tools on this computer: a new chat, or another program, starts from it. save: when a piece of work is finished, before you stop with something left, and when the user wants to go on elsewhere. Send the whole state each time, short; decided is added to what is there. read: what was saved.', { action: { type: 'string', enum: ['save', 'read'] }, goal: S('What the user wants in the end'), done: L('Finished, with the files'), left: L('What is left, next step first'), decided: L('Decisions with their reason'), know: L('Facts that cost time to find: commands that work, traps') }, ['action']),
+};
+
+// ---------- คำสั่งของผู้ใช้เป็นข้อ ๆ ----------
+const JOIN = /(?:\r?\n)+|(?<=[^\d]);\s+|\s*(?:^|\s)(?:\d{1,2}[.)]|[-*•])\s+|(?<=[.!?])\s+(?=[A-Zก-๙])|,\s+(?:and|then|also)\s+|\s+(?:and then|and also|and|also|plus|then)\s+|\s*(?:แล้วก็|พร้อมทั้ง|พร้อมกับ|รวมถึง|รวมทั้ง|นอกจากนี้|จากนั้น|และ|พร้อม(?=[ทมใเ]))\s*/;
+const NOISE = /^(?:please|thanks?|thank you|ok|hi|hello|ครับ|ค่ะ|นะ|ด้วย|หน่อย|ช่วย|ขอบคุณ|สวัสดี|ให้ด้วย|ให้หน่อย|ที)+[\s.!]*$/i;
+/** คำขอ → รายการสิ่งที่ขอ (แยกแบบหยาบ: ขึ้นบรรทัด เลขข้อ และคำเชื่อม) · ไม่ใช้ lookbehind ในไฟล์ของเบราว์เซอร์ ไฟล์นี้รันบนเซิร์ฟเวอร์และ Node เท่านั้น */
+function pointsOf(text) {
+  const t = String(text || '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/https?:\/\/\S+/g, ' ').slice(0, 6000);
+  return t.split(JOIN).map(x => (x || '').replace(/\s+/g, ' ').trim().replace(/^(?:[,:;.\s]|\d{1,2}[.)]\s|[-*•]\s)+|[,:;.\s]+$/g, '')).filter(x => x.replace(/[^\p{L}]/gu, '').length >= 5 && !NOISE.test(x));
+}
+/** ส่วนของคำขอที่ไม่มีข้อไหนพูดถึง (from = คำเดิมของผู้ใช้) */
+function uncovered(asked, froms) {
+  const flat = s => { const at = []; let o = ''; for (let i = 0; i < s.length; i++) if (/[\p{L}\p{N}\p{M}]/u.test(s[i])) { o += s[i].toLowerCase(); at.push(i); } return { o, at }; };
+  const a = flat(String(asked || '')), on = new Uint8Array(a.o.length); let any = false;
+  for (const f of froms) { const b = flat(String(f || '')).o; if (b.length < 3) continue; for (let i = a.o.indexOf(b); i >= 0; i = a.o.indexOf(b, i + b.length)) { on.fill(1, i, i + b.length); any = true; } }
+  if (!any) return []; const out = []; let from = 0; // ไม่มี from ที่ตรงเลย = โมเดลไม่ได้อ้างคำเดิม เทียบไม่ได้
+  for (const p of pointsOf(asked)) { const b = flat(p).o, i = a.o.indexOf(b, from); if (i < 0) continue; from = i + b.length; let n = 0; for (let k = i; k < from; k++) n += on[k]; if (n < b.length * 0.3) out.push(p); } return out;
+}
+/** 'ข้อความ' หรือ '/regex/i' → ฟังก์ชันหา (คืนตำแหน่ง หรือ -1) */
+function finder(want) { const s = String(want), m = /^\/(.+)\/([a-z]*)$/s.exec(s); if (m) try { const re = new RegExp(m[1], [...new Set(m[2].replace(/[gy]/g, '') + 'm')].join('')); return t => t.search(re); } catch { /* ไม่ใช่ regex: หาเป็นข้อความ */ } const w = s.replace(/\r\n/g, '\n'), loose = w.replace(/\s+/g, ' ').trim(); return t => { const i = t.indexOf(w); if (i >= 0 || !/\s/.test(loose)) return i; const j = t.replace(/\s+/g, ' ').indexOf(loose); return j < 0 ? -1 : t.indexOf(loose.split(' ')[0]); }; }
+/** ผลของ check_done · rows: [{ want, from, ok: true|false|null, why }] */
+function doneText(rows, miss) {
+  const ok = rows.filter(r => r.ok === true).length, bad = rows.map((r, i) => ({ ...r, i: i + 1 })).filter(r => r.ok !== true), all = !bad.length && !miss.length;
+  return [`${ok} of ${rows.length} points are proven${all ? '. Everything asked for is done.' : '.'}`,
+    ...bad.map(r => `${r.ok === false ? 'NOT DONE' : 'NOT PROVEN'} ${r.i}. ${cut(r.want, 160)}: ${r.why}`),
+    miss.length ? `No point covers these parts of the request:\n${miss.map(x => '- "' + cut(x, 200) + '"').join('\n')}` : '',
+    all ? '' : 'Finish what is missing and call this again. What cannot be proven here: tell the user plainly that it was not checked.'].filter(Boolean).join('\n');
+}
+
+// ---------- ยิงพร้อมกัน ----------
+const mid = (l, p) => l[Math.min(l.length - 1, Math.floor(l.length * p))] ?? 0;
+/** rounds: [{ shots: [{ r, a: { status, ms, text, err }, ok }], after: ผลของ runReqs, before: ผลของ runReqs }] */
+function raceText(rounds, { how = '', logs = '' } = {}) {
+  const wrong = [], seen = new Set(), say = (n, t) => { const k = t.replace(/\d+/g, '#'); if (!seen.has(k)) { seen.add(k); wrong.push(`round ${n}: ${t}`); } }; let broke = 0;
+  rounds.forEach((o, i) => { let bad = false; const by = new Map(); for (const s of o.shots) { let l = by.get(s.r); if (!l) by.set(s.r, l = []); l.push(s); }
+    for (const [r, l] of by) { const ok = l.filter(s => s.ok).length; if (r.max_ok != null && ok > r.max_ok) { bad = true; say(i + 1, `${ok} of ${l.length} "${r.method} ${r.path}" succeeded at the same moment, at most ${r.max_ok} may`); } const odd = l.filter(s => s.a.err || s.a.status >= 500); if (odd.length) { bad = true; say(i + 1, `${odd.length} of ${l.length} "${r.method} ${r.path}" broke: ${odd[0].a.err || `status ${odd[0].a.status} ${cut(odd[0].a.text.replace(/\s+/g, ' '), 200)}`}`); } }
+    for (const x of o.after?.out || []) if (x.bad?.length) { bad = true; say(i + 1, `afterwards ${x.r.method} ${x.r.path}: ${x.bad.join('; ')}${x.a?.text ? `\n   answer: ${cut(x.a.text.replace(/\s+/g, ' '), 260)}` : ''}`); } if (bad) broke++; });
+  const all = rounds.flatMap(o => o.shots), ms = all.filter(s => !s.a.err).map(s => s.a.ms).sort((a, b) => a - b), st = {}; for (const s of all) { const k = s.a.err ? 'no answer' : s.a.status; st[k] = (st[k] || 0) + 1; }
+  const holds = rounds.some(o => o.after?.out.length) || all.some(s => s.r.max_ok != null);
+  return [broke ? `PROBLEM in ${broke} of ${rounds.length} rounds${how ? ` (${how})` : ''}.` : holds ? `Everything held in ${rounds.length} rounds${how ? ` (${how})` : ''}. A race can still be missed: it depends on timing.` : `All ${rounds.length} rounds were answered${how ? ` (${how})` : ''}, but nothing was checked: give max_ok or after with expect.`, wrong.slice(0, 8).join('\n'),
+    `${all.length} requests, ${rounds[0]?.shots.length || 0} at the same moment. Status: ${Object.entries(st).map(([k, n]) => `${k} x${n}`).join(', ')}. Time: half under ${mid(ms, .5)} ms, 95% under ${mid(ms, .95)} ms, slowest ${ms.at(-1) ?? 0} ms.`,
+    broke && holds ? 'The usual cause: the code reads a value, decides, then writes, and another request gets in between. Let the database decide in one step (UPDATE … SET n = n - 1 WHERE id = ? AND n > 0, then check the number of changed rows), or use a unique index, or a transaction that locks the row.' : '', broke && logs ? `Output of the server:\n${cut(logs.trim(), 1800)}` : ''].filter(Boolean).join('\n\n');
+}
+
+// ---------- สมุดงาน ----------
+const list = (v, n, len = 300) => (Array.isArray(v) ? v : v ? [v] : []).map(x => cut(String(typeof x === 'string' ? x : JSON.stringify(x)).replace(/\s+/g, ' ').trim(), len)).filter(Boolean).slice(0, n);
+const HIDDEN = /\b(?:sk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}|\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+|((?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*)[^\s\"\\,]+/gi;
+/** รวมของใหม่เข้ากับของเดิม: สถานะแทนที่ทั้งหมด เรื่องที่ตัดสินใจและข้อควรรู้สะสม */
+function noteMerge(old, a, { by = '', at = Date.now(), git = null } = {}) {
+  const join = (x, y, n) => [...new Set([...(x || []), ...y])].slice(-n), safe = o => JSON.parse(JSON.stringify(o).replace(HIDDEN, (m, k) => (k ? k + '(hidden)' : '(hidden)')));
+  return safe({ goal: cut(String(a.goal || old?.goal || '').replace(/\s+/g, ' ').trim(), 400), done: list(a.done, 12), left: list(a.left, 12), decided: join(old?.decided, list(a.decided, 12), 20), know: join(old?.know, list(a.know, 12), 20), by, at, git });
+}
+const ago = ms => { const m = Math.round(ms / 60e3); return m < 2 ? 'just now' : m < 90 ? m + ' minutes ago' : m < 2880 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+/** สมุดงานเป็นข้อความ · since = สิ่งที่เปลี่ยนหลังบันทึก (บรรทัดเดียว) */
+function noteText(n, { now = Date.now(), since = '', max = 2400 } = {}) {
+  if (!n || !(n.goal || n.done?.length || n.left?.length || n.decided?.length || n.know?.length)) return '';
+  const part = (t, l) => (l?.length ? `${t}:\n${l.map(x => '- ' + x).join('\n')}` : '');
+  return cut([`Saved ${ago(now - n.at)}${n.by ? ' in ' + n.by : ''}${n.git?.branch ? `, branch ${n.git.branch}` : ''}.${since ? ' ' + since : ''}`, n.goal && 'Goal: ' + n.goal, part('Left, next step first', n.left), part('Decided', n.decided), part('Good to know', n.know), part('Done', n.done)].filter(Boolean).join('\n'), max);
+}
+
+// ---------- เครื่องมือไหนควรมีในงานนี้ ----------
+/** /ways <งาน> หรือขอเองว่าลองหลายทาง · คืน { on, text } (ตัดคำสั่งออกแล้ว) */
+function waysOf(text) { const t = String(text || ''), m = /^\s*\/ways(?=\s|$)\s*/i.exec(t); return m ? { on: true, cmd: true, text: t.slice(m[0].length) } : { on: /ลอง(?:ทำ|แก้)?\s*(?:หลาย|\d)\s*(?:ทาง|วิธี|แบบ)|(?:try|test|compare)\s+(?:several|multiple|different|\d|two|three|four)\s+(?:different\s+)?(?:ways|approaches|fixes|solutions)/i.test(t), cmd: false, text: t }; }
+const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
+const CROWD = /พร้อมกัน|จองซ้ำ|ตัดเงินซ้ำ|จ่ายซ้ำ|ซื้อซ้ำ|กดซ้ำ|race condition|concurren|double[- ](?:pay|book|charge|spend|submit)|oversell|load test/i;
+/** คำขอมีหลายข้อพอที่ควรตรวจให้ครบก่อนจบไหม · ข้อความยาวมาก (วาง log หรือโค้ดมา) ไม่นับ */
+function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) return []; const l = pointsOf(t); return l.length >= 3 && l.length <= 15 ? l : []; }
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, waysOf, WAYS_NOTE, CROWD, manyPoints };
+};
+
+parts['./worktools'] = (module, exports, require) => {
+// เครื่องมือที่มองทั้งโปรเจกต์ ใช้ในแอปคอมและ Kyber Cloud (ตัวอ่านโค้ดอยู่ใน codekit.js ซึ่งเว็บใช้ตัวเดียวกัน)
+// code_map: อะไรอยู่ที่ไหน ใครเรียก · change_all: เปลี่ยนชื่อ/ย้าย/แทนทั้งโปรเจกต์ · run_tests: เทสต์เฉพาะที่เกี่ยว บอกเฉพาะที่เพิ่งพัง · try_api: เปิดเซิร์ฟเวอร์แล้วยิง API จริง เก็บเป็นเทสต์
+const fs = require('fs/promises'), path = require('path'), os = require('os'), net = require('net');
+const { execFile, spawn } = require('child_process');
+const kit = require('./codekit'), api = require('./apikit');
+const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:Dockerfile|Makefile|Procfile|\.env\.example)$/i;
+const LINKED = ['node_modules', '.venv', 'venv', 'vendor'], fwd = p => p.split(path.sep).join('/');
+
+/** ไฟล์ข้อความทั้งโปรเจกต์ Map(พาธ → เนื้อหา) · อ่านซ้ำเฉพาะไฟล์ที่เปลี่ยน · bin = ใส่ไฟล์อื่น (รูป ฟอนต์) เป็นตัวแทน 'data:' ด้วย ใช้ตอนย้ายโฟลเดอร์ */
+async function projectFiles(ws, { bin = false } = {}) {
+  const old = ws.kitFiles || new Map(), now = new Map(), out = new Map(), todo = []; let n = 0, size = 0;
+  await ws.walk(ws.root, async (f, dir) => { if (dir) return; const rel = fwd(path.relative(ws.root, f)); if (!kit.kindOf(rel) && !TEXTY.test(rel)) { if (bin) out.set(rel, 'data:'); return; } if (++n > 6000) return false; todo.push([rel, f]); });
+  for (let i = 0; i < todo.length; i += 60) await Promise.all(todo.slice(i, i + 60).map(async ([rel, f]) => {
+    const st = await fs.stat(f).catch(() => null); if (!st || st.size > 1.5e6 || (size += st.size) > 9e7) return; const was = old.get(rel); if (was && was.m === st.mtimeMs && was.s === st.size) return now.set(rel, was);
+    const b = await fs.readFile(f).catch(() => null); if (b && !b.includes(0)) now.set(rel, { m: st.mtimeMs, s: st.size, t: b.toString('utf8') });
+  }));
+  ws.kitFiles = now; for (const [rel] of todo) if (now.has(rel)) out.set(rel, now.get(rel).t); return out;
+}
+const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, ws.abs(p))).replace(/^\.$/, ''));
+
+async function codeMap(ws, a) { if (relOf(ws, a.path).startsWith('..')) return 'Error: path must be inside the working folder'; const r = kit.codeMap(await projectFiles(ws), { find: a.find, path: relOf(ws, a.path) }); return r.ok ? r.text : 'Error: ' + r.text; }
+
+/** วางแผนการเปลี่ยนก่อนขออนุญาต → { error } | { writes, text } */
+async function changePlan(ws, a) {
+  const files = await projectFiles(ws, { bin: a.action === 'move' }), b = { ...a }; if (a.path) b.path = relOf(ws, a.path); if (a.action === 'move') { b.from = relOf(ws, a.from); b.to = relOf(ws, a.to) + (/[\\/]$/.test(String(a.to)) ? '/' : ''); if (b.from.startsWith('..') || b.to.startsWith('..') || !b.from) return { error: 'both paths must be inside the working folder' }; }
+  const r = kit.changeAll(files, b); return r.error ? r : { ...r, files };
+}
+async function changeAll(ws, plan) {
+  const gone = [...plan.writes].filter(([, c]) => c === null).map(([p]) => p), put = [...plan.writes].filter(([, c]) => c !== null), bad = [], full = p => path.join(ws.root, p);
+  for (const [p] of plan.writes) await ws.keep(full(p));
+  for (const [p, c] of put) { await fs.mkdir(path.dirname(full(p)), { recursive: true }); if (c === 'data:') { const from = gone.find(g => path.basename(g) === path.basename(p) && plan.files.get(g) === 'data:' && !put.done?.has(g)); (put.done ||= new Set()).add(from); await fs.copyFile(full(from), full(p)); } else { const was = ws.kitFiles?.get(p)?.t ?? '', crlf = was.includes('\r\n') && !c.includes('\r\n'); await fs.writeFile(full(p), crlf ? c.replace(/\n/g, '\r\n') : c, 'utf8'); } }
+  for (const p of gone) await fs.rm(full(p), { force: true }); for (const d of [...new Set(gone.map(p => path.dirname(full(p))))].sort((x, y) => y.length - x.length)) for (let k = d; k.length > ws.root.length; k = path.dirname(k)) if (!await fs.rmdir(k).then(() => true, () => false)) break; // โฟลเดอร์ที่ว่างแล้ว
+  for (const [p] of put) { const f = full(p); if (ws.seen.has(f) || gone.length) ws.seen.set(f, await ws.mtime(f)); const s = /\.[cm]?js$|\.py$|\.json$/.test(p) && bad.length < 5 ? await ws.syntax(f, { auto: true }).catch(() => '') : ''; if (s) bad.push(s); }
+  return plan.text + (bad.length ? '\n' + bad.join('\n') : '');
+}
+
+// ---------- เทสต์เฉพาะที่เกี่ยว ----------
+const clean = () => { const e = { ...process.env, CI: '1', NO_COLOR: '1' }; delete e.NODE_TEST_CONTEXT; delete e.FORCE_COLOR; return e; }; // NODE_TEST_CONTEXT ติดมา = node --test ข้ามทุกไฟล์แล้วบอกว่าผ่าน
+const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^node$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
+/** ไฟล์ที่งานนี้แก้ → Map(พาธ → เนื้อหาก่อนแก้ | null = ไฟล์ใหม่) · ไม่ได้แก้ผ่านเครื่องมือ = ใช้ที่ยังไม่ commit ใน git */
+async function changesOf(ws) {
+  const m = new Map(); for (const h of ws.hist) { const rel = fwd(path.relative(ws.root, h.a)); if (!rel.startsWith('..') && !m.has(rel)) m.set(rel, h.buf); } if (m.size) return m;
+  const g = await run('git', ['status', '--porcelain', '-uall', '--no-renames', '-z'], { cwd: ws.root, timeout: 15e3 }); if (g.code) return m; const top = (await run('git', ['rev-parse', '--show-prefix'], { cwd: ws.root, timeout: 5e3 })).out.trim();
+  for (const l of g.out.split('\0').filter(Boolean).slice(0, 200)) { const p = l.slice(3); if (!p.startsWith(top)) continue; const b = l.startsWith('??') ? null : await new Promise(ok => execFile('git', ['show', 'HEAD:' + p], { cwd: ws.root, encoding: 'buffer', maxBuffer: 5e6 }, (e, o) => ok(e ? null : o))); m.set(p.slice(top.length), b); } return m;
+}
+/** คำสั่งรันเทสต์ของโปรเจกต์: [[โปรแกรม, อาร์กิวเมนต์, ป้าย], …] */
+function commandsFor(files, list, all) {
+  let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const t = String(pkg.scripts?.test || ''), dep = { ...pkg.dependencies, ...pkg.devDependencies }, by = re => list.filter(p => re.test(p)), js = by(/\.[cm]?[jt]sx?$/), out = [], npx = (x, ...a) => out.push(['npx', ['--no-install', x, ...a], `${x} ${a.join(' ')}`]);
+  if (js.length || (all && t && !/no test specified/.test(t))) {
+    const play = js.filter(p => /@playwright\/test/.test(files.get(p) || '')), unit = js.filter(p => !play.includes(p)), nodeT = unit.every(p => /["']node:test["']/.test(files.get(p) || ''));
+    if (all) out.push(['npm', ['test', '--silent'], 'npm test']); else if (!unit.length) { /* มีแต่ playwright */ } else if (/vitest/.test(t) || (dep.vitest && !nodeT)) npx('vitest', 'run', ...unit); else if (/react-scripts/.test(t)) npx('react-scripts', 'test', '--watchAll=false', ...unit); else if (/\bjest\b/.test(t) || (dep.jest && !nodeT)) npx('jest', ...unit); else if (/\bmocha\b/.test(t) || (dep.mocha && !nodeT)) npx('mocha', ...unit); else if (/\bava\b/.test(t)) npx('ava', ...unit);
+    else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
+    if (!all && play.length) npx('playwright', 'test', ...play);
+  }
+  const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push(['python3', ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
+  const go = by(/_test\.go$/); if (go.length || (all && files.has('go.mod'))) { const d = all ? ['./...'] : [...new Set(go.map(p => './' + path.posix.dirname(p)))]; out.push(['go', ['test', ...d], `go test ${d.join(' ')}`]); }
+  if (files.has('Cargo.toml') && (all || [...files.keys()].some(p => /\.rs$/.test(p) && list.includes(p)))) out.push(['cargo', ['test', '--quiet'], 'cargo test']); const php = by(/\.php$/), rb = by(/\.rb$/); if (php.length) out.push([path.join('vendor', 'bin', 'phpunit'), php, 'phpunit']); if (rb.length) out.push(['bundle', ['exec', 'rspec', ...rb], 'rspec']); return out;
+}
+/** โฟลเดอร์ชั่วคราวที่เป็นโปรเจกต์ก่อนแก้ (แพ็กเกจที่ติดตั้งไว้ใช้ตัวเดิมผ่านลิงก์) · ใหญ่เกิน = null */
+async function oldCopy(ws, changed) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kyber-before-')), links = []; let n = 0, size = 0, big = false;
+  await ws.walk(ws.root, async (f, isDir) => { if (isDir || big) return !big; const st = await fs.stat(f).catch(() => null); if (!st) return; if (++n > 8000 || (size += st.size) > 1.5e8) { big = true; return false; } const to = path.join(dir, path.relative(ws.root, f)); await fs.mkdir(path.dirname(to), { recursive: true }); await fs.copyFile(f, to).catch(() => {}); });
+  const end = async () => { for (const l of links) await fs.unlink(l).catch(() => fs.rmdir(l).catch(() => {})); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }; if (big) { await end(); return null; }
+  for (const x of LINKED) if (await fs.stat(path.join(ws.root, x)).then(s => s.isDirectory(), () => false)) { const l = path.join(dir, x); await fs.symlink(path.join(ws.root, x), l, 'junction').then(() => links.push(l), () => {}); }
+  for (const f of await fs.readdir(ws.root).catch(() => [])) if (/^\.(?!git$|kyber-tmp$)[\w.-]+$/.test(f)) { const st = await fs.stat(path.join(ws.root, f)).catch(() => null); if (st?.isFile() && st.size < 1e6) await fs.copyFile(path.join(ws.root, f), path.join(dir, f)).catch(() => {}); }
+  for (const [p, b] of changed) { const to = path.join(dir, p); if (b === null) await fs.rm(to, { force: true }); else { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.writeFile(to, b); } } return { dir, end };
+}
+async function runTests(ws, a) {
+  const files = await projectFiles(ws), changed = await changesOf(ws), asked = (Array.isArray(a.files) ? a.files : a.files ? [a.files] : []).map(f => relOf(ws, f)).filter(Boolean), src = asked.filter(f => !kit.isTest(f)), own = asked.filter(f => kit.isTest(f) && files.has(f)), touched = asked.length ? src : [...changed.keys()], tests = a.all ? [] : [...new Set([...own, ...touched.filter(p => kit.isTest(p) && files.has(p)), ...kit.testsFor(files, touched)])].slice(0, 40), any = [...files.keys()].filter(kit.isTest).length;
+  const ts = !a.all && files.has('tsconfig.json') && touched.some(p => /\.[cm]?tsx?$/.test(p)) && await fs.access(path.join(ws.root, 'node_modules', 'typescript')).then(() => true, () => false), cmds = [...commandsFor(files, tests, !!a.all), ...(ts ? [['npx', ['--no-install', 'tsc', '--noEmit', '--pretty', 'false'], 'tsc --noEmit']] : [])];
+  if (!touched.length && !asked.length && !a.all) return `Nothing has been changed yet, so there is no test to pick. Name files, or pass all=true to run every test (${any} test files).`;
+  if (!cmds.length) return `No test belongs to ${touched.slice(0, 8).join(', ') || asked.join(', ')}. ${any ? `The project has ${any} test files; all=true runs them all.` : 'The project has no tests.'}`;
+  const once = async cwd => { const r = []; for (const [c, args, label] of cmds) r.push({ label, ...await run(c, args, { cwd, signal: ws.signal, timeout: Math.min(600, +a.timeout_s || 240) * 1e3 }) }); return r; }, fails = r => r.flatMap(x => kit.failuresOf(x.out)), secs = r => (r.reduce((s, x) => s + x.ms, 0) / 1000).toFixed(1);
+  const now = await once(ws.root), bad = now.filter(x => x.code), head = `${a.all ? 'Every test' : `${tests.length} test file${tests.length === 1 ? '' : 's'}`} (${a.all ? any + ' files' : tests.slice(0, 12).join(', ') + (tests.length > 12 ? ' …' : '')}), ${secs(now)} s: ${now.map(x => `${x.label.slice(0, 80)} exit ${x.code}`).join(' · ')}`; if (!bad.length) return `${head}\nAll pass.`;
+  const missing = bad.filter(x => x.code === 127 || /could not determine executable|No module named pytest|command not found|npm error canceled/i.test(x.out)); if (missing.length === bad.length) return `Error: the test program is not installed (${missing.map(x => x.label.split(' ')[0]).join(', ')}). Install the packages of the project first, then call this again.\n${missing[0].out.trim().slice(-600)}`;
+  let list = fails(now), tail = bad.filter(x => !kit.failuresOf(x.out).length).map(x => `${x.label}: exit ${x.code}${x.late ? ' (stopped: took too long)' : ''}\n${x.out.trim().slice(-1800)}`).join('\n\n'), note = '';
+  if (list.length && changed.size) { const c = await oldCopy(ws, changed); if (c) { try { const n = kit.newFailures(fails(await once(c.dir)), list); note = n.old.length ? `\n\nFailed before your change too (${n.old.length}, not from this work): ${n.old.slice(0, 15).map(x => x.name).join(' · ')}` : ''; if (n.fixed.length) note += `\nFixed by your change: ${n.fixed.slice(0, 10).join(' · ')}`; list = n.fresh; } finally { await c.end(); } } else note = '\n\n(The project is too big to run the version from before your change, so older failures may be in this list.)'; }
+  return `${head}\n${list.length ? `${list.length} new failure${list.length > 1 ? 's' : ''}:\n\n${list.slice(0, 12).map(x => x.why || x.name).join('\n\n')}${list.length > 12 ? `\n\n…and ${list.length - 12} more: ${list.slice(12, 40).map(x => x.name).join(' · ')}` : ''}` : tail ? 'It stopped with an error:' : 'Nothing new is broken.'}${tail ? '\n\n' + tail : ''}${note}`;
+}
+
+// ---------- ยิง API ที่เพิ่งเขียน: เปิดเซิร์ฟเวอร์จริงในเครื่อง เรียกเฉพาะ 127.0.0.1 แล้วปิดให้ ----------
+const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.once('error', no); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+const opens = port => Promise.any(['127.0.0.1', '::1'].map(host => new Promise((ok, no) => { const s = net.connect({ port, host }, () => { s.destroy(); ok(host); }); s.on('error', no); s.setTimeout(1500, () => { s.destroy(); no(new Error('slow')); }); }))).catch(() => '');
+/** คำสั่งเปิดเซิร์ฟเวอร์ของโปรเจกต์ · เดาไม่ได้ = '' */
+function startOf(files) {
+  let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const s = pkg.scripts || {}; for (const k of ['start', 'dev', 'serve', 'server']) if (s[k] && !/^\s*(?:vite|webpack|parcel|react-scripts)\b/.test(s[k])) { if (k === 'start' && /\bnext start\b|\bnode\s+(?:dist|build)\//.test(s[k]) && s.dev) continue; return 'npm run ' + k; }
+  if (files.has('manage.py')) return 'python3 manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `python3 -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `python3 -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
+  const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
+}
+function startServer(ws, cmd, port, env = {}) {
+  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
+  return { log, line, stop: () => new Promise(ok => { if (log.code != null && win) return ok(); p.once('close', ok); setTimeout(ok, 3000).unref?.(); try { if (win) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { return ok(); } if (!win) setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, 1500).unref?.(); }) };
+}
+/** เปิดเซิร์ฟเวอร์ของโปรเจกต์แล้วรอจนเรียกได้ → { srv, base, port } | { srv, error } · คนเรียกต้องสั่ง srv.stop() */
+async function openServer(ws, start, a, env) {
+  let port = Math.floor(+a.port) || await freePort(), host = ''; if (+a.port && await opens(port)) return { srv: null, error: `Error: port ${port} is already in use. Pass url to call the server that runs there, or leave port out.` }; const srv = startServer(ws, start, port, env);
+  for (const end = Date.now() + 1000 * Math.min(180, +a.timeout_s || 60); !host && Date.now() < end && srv.log.code == null && !ws.signal?.aborted;) { await new Promise(r => setTimeout(r, 150)); host = await opens(port); if (!host) for (const m of srv.log.t.replace(/\u001b\[[\d;]*m/g, '').matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\bport)\D{0,3}(\d{2,5})\b/gi)) { const h = +m[1] !== port && await opens(+m[1]); if (h) { host = h; port = +m[1]; } } }
+  return host ? { srv, port, base: `http://${host === '::1' ? '[::1]' : host}:${port}` } : { srv, error: `Error: the server did not start (${srv.line})${srv.log.code != null ? `, it stopped with code ${srv.log.code}` : ': nothing listens after a minute'}.\n${srv.log.t.trim().slice(-2500)}` };
+}
+async function apiPlan(ws, a) {
+  const list = api.reqsOf(a.requests); if (!list.length) return { error: 'give requests, for example [{"method":"POST","path":"/api/todos","body":{"title":"milk"},"expect":{"status":201},"keep":{"id":"id"}},{"path":"/api/todos/{{id}}"}]' };
+  if (a.url) { let u; try { u = new URL(a.url); } catch { /* ไม่ใช่ URL */ } if (!u || !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname) || u.protocol !== 'http:') return { error: 'url must be a server on this computer, e.g. http://localhost:3000' }; return { list, base: u.origin }; }
+  const start = String(a.start || '').trim() || startOf(await projectFiles(ws)); return start ? { list, start } : { error: 'no command that starts the server was found. Pass start, e.g. "node server.js" (it gets the port in PORT).' };
+}
+async function tryApi(ws, a, plan) {
+  let srv = null, base = plan.base, port = 0; const t0 = Date.now();
+  try {
+    if (!base) { const o = await openServer(ws, plan.start, a); srv = o.srv; if (o.error) return o.error; ({ base, port } = o); }
+    const send = async o => { const t = Date.now(); try { const r = await fetch(base + o.path, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: AbortSignal.timeout(20e3) }), x = await r.text(); return { status: r.status, type: r.headers.get('content-type') || '', text: x.slice(0, 200000), ms: Date.now() - t, cookies: r.headers.getSetCookie?.() || [] }; } catch (e) { return { err: e.name === 'TimeoutError' ? 'no answer after 20 seconds' : 'no answer: ' + (e.cause?.code || e.message) }; } };
+    const r = await api.runReqs(plan.list, send, { probe: a.probe !== false, until: t0 + 170e3 }), bad = r.out.filter(x => x.bad?.length).length, good = r.out.filter(x => !x.skip && !x.bad.length).map(x => plan.list[r.out.indexOf(x)]); let kept = '';
+    if (a.save && good.length) { const p = api.testPath(a.save), w = await ws.call('write_file', { path: p, content: api.apiTest(good, { start: plan.start || '', port: +new URL(base).port || port }) }); kept = /^Error/.test(typeof w === 'string' ? w : '') ? `\n\nThe test was not saved: ${w}` : `\n\nSaved ${good.length} request${good.length > 1 ? 's' : ''} as a test: ${p}. Run it with: node --test ${p}`; }
+    if (srv && (bad || r.odd.length)) await new Promise(ok => setTimeout(ok, 200)); // บันทึกของเซิร์ฟเวอร์อาจมาช้ากว่าคำตอบ
+    return api.apiText(r, { how: srv ? `started with ${srv.line}, stopped again` : base, logs: srv && (bad || r.odd.length) ? srv.log.t.slice(-2500) : '' }) + kept;
+  } finally { await srv?.stop(); }
+}
+
+// ---------- เครื่องมือที่ทำงานบน Kyber: ส่งเฉพาะไฟล์ที่ต้องใช้ เก็บ 2 ชั่วโมงแล้วลบ (upfiles.js ของเว็บ) ----------
+const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
+/** Map(พาธ → Buffer) → .tar.gz */
+function tarGz(files) {
+  const out = [], head = (name, size, type) => { const b = Buffer.alloc(512), n = Buffer.from(name); n.copy(b, 0, 0, 100); b.write('0000644\0', 100); b.write('0000000\0', 108); b.write('0000000\0', 116); b.write(size.toString(8).padStart(11, '0') + ' ', 124); b.write('00000000000 ', 136); b.write('        ', 148); b.write(type, 156); b.write('ustar\u000000', 257); let s = 0; for (const x of b) s += x; b.write(s.toString(8).padStart(6, '0') + '\0 ', 148); return b; }, body = d => { out.push(d, Buffer.alloc((512 - d.length % 512) % 512)); };
+  for (const [p, d] of files) { const n = Buffer.from(p); if (n.length > 99) { const l = Buffer.concat([n, Buffer.from([0])]); out.push(head('././@LongLink', l.length, 'L')); body(l); } out.push(head(p, d.length, '0')); body(d); } out.push(Buffer.alloc(1024)); return require('zlib').gzipSync(Buffer.concat(out));
+}
+async function pack(ws, dir, want) { const m = new Map(); let n = 0; await ws.walk(dir, async (f, isDir) => { if (isDir) return; const rel = fwd(path.relative(dir, f)); if (SECRET.test(rel) || !want(rel)) return; const st = await fs.stat(f).catch(() => null); if (!st || st.size > 3e6) return; if (m.size >= 800 || (n += st.size) > 35e6) return false; const b = await fs.readFile(f).catch(() => null); if (b) m.set(rel, b); }); return m; }
+function kyber(ws) {
+  const k = ws.kyber, key = typeof k?.key === 'function' ? k.key() : k?.key; if (!k?.site || !key) return null; const f = k.fetch || fetch;
+  const rpc = async (method, params) => { const r = await f(k.site + '/v1/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: ws.signal }), d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error?.message || 'status ' + r.status); return d.result; };
+  const sendRaw = async body => { const { url } = await rpc('kyber/upload'); if (!url) throw new Error('sending files is not available now'); const r = await f(url, { method: 'POST', body, signal: ws.signal }); if (!r.ok) throw new Error((await r.text()).trim()); };
+  return { sendRaw, send: files => sendRaw(tarGz(files)), tool: async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }), l = r.content || [], t = l.filter(x => x.type === 'text').map(x => x.text).join('\n').replace(/\n\nThis was done on the \d+ files sent[\s\S]*$/, ''); return { text: r.isError && !/^Error/.test(t) ? 'Error: ' + t : t, images: l.filter(x => x.type === 'image').map(x => x.data) }; } };
+}
+/** ของที่จะส่ง: { files, was, say } · say = บรรทัดที่ผู้ใช้เห็นตอนขออนุญาต ('' = ไม่ส่งไฟล์) */
+async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
+  if (picture) { // รูปที่หน้าควรเหมือน: ส่งรูปก่อน แล้วค่อยดูว่าต้องส่งหน้าเว็บด้วยไหม
+    if (!a.picture && !a.picture_url) return { error: 'give picture: the image file in this project the page should look like (or picture_url)' }; let pic = null; if (a.picture) { const f = ws.abs(a.picture); pic = await fs.readFile(f).catch(() => null); if (!pic) return { error: `no picture at ${a.picture}` }; if (!/\.(?:png|jpe?g|webp)$/i.test(f) || pic.length > 9e6) return { error: 'picture must be a PNG, JPEG or WebP file under 9 MB' }; }
+    const p = a.measure === true ? { say: '' } : await kyberPlan(ws, name, a); return p.error ? p : { ...p, pic, say: p.say || 'ส่งรูปไปเทียบที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)' };
+  }
+  if (needs === 'code') { const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => !!kit.kindOf(p) || TEXTY.test(p) || /\.(?:html?|css)$/i.test(p)); return files.size ? { files, say: `ส่งโค้ด ${files.size} ไฟล์ไปตรวจที่ Kyber (ไม่รวม .env · เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no code was found in that folder' }; }
+  if (name === 'site_errors' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^https?:\/\/(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
+  if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
+  const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => PAGES.test(p)); if (![...files.keys()].some(p => /\.html?$/i.test(p))) return { error: 'no HTML page was found there. For a project with a build step, build it first and give folder (dist, build or out).' };
+  let was = null; if (name === 'compare_pages') { const ch = new Map(), base = fwd(path.relative(ws.root, dir)); for (const [p, b] of await changesOf(ws)) { const rel = base ? (p.startsWith(base + '/') ? p.slice(base.length + 1) : null) : p; if (rel && PAGES.test(rel)) ch.set(rel, b); } if (!ch.size) return { error: 'no page file, CSS or script has been changed yet in this folder, so there is nothing to compare.' }; was = new Map(files); for (const [p, b] of ch) if (b === null) was.delete(p); else was.set(p, Buffer.from(b)); }
+  return { files, was, say: `ส่งไฟล์หน้าเว็บ ${files.size} ไฟล์ไปเปิดในเบราว์เซอร์ของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` };
+}
+async function kyberTool(ws, name, a, plan) {
+  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...args } = a;
+  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
+}
+
+module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
+};
+
+parts['./probe'] = (module, exports, require) => {
+// debug_run: รันคำสั่งของโปรเจกต์แล้วบอกค่าตัวแปรจริงตรงจุดที่พัง และค่าที่บรรทัดที่อยากดู โดยไม่แก้ไฟล์ของผู้ใช้
+// JavaScript/TypeScript: ตัวช่วยถูกโหลดก่อนโปรแกรม (NODE_OPTIONS --require) แล้วใช้ inspector ในโปรเซสเดียวกัน หยุดชั่วขณะตอนมี exception อ่านค่า แล้ววิ่งต่อเอง จึงใช้ได้กับโปรเซสลูกของ npm, node --test, jest, vitest
+// Python: sitecustomize ใน PYTHONPATH ดัก excepthook, unittest, pytest, logging.exception · จุดที่อยากดูใช้ sys.settrace เฉพาะไฟล์นั้น
+// ค่าที่ชื่อเหมือนความลับ (รหัสผ่าน โทเคน คีย์) ถูกปิดก่อนออกจากโปรเซสนั้น
+const fs = require('fs/promises'), path = require('path'), os = require('os');
+const HIDE = 'pass(?:word|wd|phrase)?$|secret|token|api_?key|private_?key|authorization|cookie|credential|session_?id';
+
+// ---------- ฝั่งที่อยู่ในโปรแกรมของผู้ใช้: Node ----------
+const NODE_SIDE = `'use strict';
+(() => { let cfg, s; const fs = require('fs'), path = require('path');
+try { cfg = JSON.parse(process.env.KYBER_PROBE || ''); const inspector = require('inspector'); s = new inspector.Session(); s.connect(); } catch { return; } // ตัวแม่ของ node --test ไม่มี inspector: โปรเซสลูกมีเอง
+const ask = (m, p) => { let r = null; s.post(m, p, (e, x) => { r = e ? null : x; }); return r; };
+const urls = new Map(), src = new Map(), maps = new Map(); let busy = false, seen = 0, wrote = 0, hits = Object.create(null);
+const fileOf = u => { try { return u.startsWith('file:') ? require('url').fileURLToPath(u.replace(/[?#].*$/, '')) : u; } catch { return u; } };
+const root = cfg.root, inside = f => { if (!f || !path.isAbsolute(f)) return false; const r = path.relative(root, f); return !!r && !r.startsWith('..') && !path.isAbsolute(r) && !/(?:^|[\\\\/])node_modules[\\\\/]/.test(r); };
+const fileLines = f => { let l = src.get(f); if (!l) { try { l = fs.readFileSync(f, 'utf8').split(/\\r?\\n/); } catch { l = []; } src.set(f, l); } return l; };
+const out = o => { if (wrote > 4e6) return; const t = JSON.stringify(o) + '\\n'; wrote += t.length; try { fs.appendFileSync(cfg.out, t); } catch { /* ปลายทางหาย */ } };
+// แผนที่บรรทัดของโค้ดที่ถูกแปลง (tsx, ts-node, vitest, babel): อ่านเฉพาะที่ฝังมากับโค้ด
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const mapOf = id => { if (maps.has(id)) return maps.get(id); let m = null; try { const u = urls.get(id)?.map || '', d = /^data:application\\/json[^,]*,(.*)$/s.exec(u); if (d) { const j = JSON.parse(/;base64/.test(u.slice(0, 80)) ? Buffer.from(d[1], 'base64').toString() : decodeURIComponent(d[1])), rows = []; let a = 0, b = 0, c = 0;
+  for (const [i, l] of String(j.mappings).split(';').entries()) { let col = 0; const row = []; for (const seg of l.split(',')) { if (!seg) continue; const v = []; let n = 0, sh = 0; for (const ch of seg) { const x = B64.indexOf(ch); n |= (x & 31) << sh; if (x & 32) sh += 5; else { v.push(n & 1 ? -(n >> 1) : n >> 1); n = 0; sh = 0; } } col += v[0]; if (v.length > 3) { a += v[1]; b += v[2]; c += v[3]; row.push([col, a, b, c]); } } rows[i] = row; } m = { rows, one: (j.sources || []).length === 1 }; } } catch { m = null; } maps.set(id, m); return m; };
+// ไม่มีแผนที่ฝังมา (vitest) และโค้ดที่รันไม่ตรงกับไฟล์: จับคู่ทีละบรรทัดจากคำที่เหมือนกัน ตามลำดับเดิม
+const words = l => l.replace(/__vite_ssr_\\w+__\\.?/g, '').match(/[A-Za-z_$][\\w$]*|\\d+(?:\\.\\d+)?|[^\\s\\w;,(){}]+/g) || [];
+const text0 = id => { const l = ask('Debugger.getScriptSource', { scriptId: id })?.scriptSource; return l ? l.split(/\\r?\\n/) : null; };
+const pairs = new Map(), pairOf = id => { if (pairs.has(id)) return pairs.get(id); let r = null; try { const u = urls.get(id), g = text0(id), o = fileLines(fileOf(u.url)); if (g && o.length && g.length * o.length < 3e6) { let same = 0, all = 0; for (let i = 1; i < g.length && i < o.length; i++) { const x = g[i].trim(); if (x.length > 3) { all++; if (x === o[i].trim()) same++; } }
+  if (all && same < all * .9) { const G = g.map(words), O = o.map(l => { const m = new Map(); const w = words(l); for (const x of w) m.set(x, (m.get(x) || 0) + 1); return [m, w.length]; }), back = []; let prev = new Float64Array(O.length); for (let i = 0; i < G.length; i++) { const cur = new Float64Array(O.length), b = new Int32Array(O.length); let best = 0, at = 0; for (let k = 0; k < O.length; k++) { if (prev[k] > best) { best = prev[k]; at = k; } let hit = 0; if (G[i].length && O[k][1]) { const n = new Map(); for (const x of G[i]) { const c = n.get(x) || 0; if (c < (O[k][0].get(x) || 0)) { hit++; n.set(x, c + 1); } } hit = hit / G[i].length * (.4 + .6 * hit / O[k][1]); } cur[k] = best + hit; b[k] = at; } back.push(b); prev = cur; }
+    let k = 0; for (let x = 0; x < prev.length; x++) if (prev[x] > prev[k]) k = x; r = new Int32Array(G.length); for (let i = G.length - 1; i >= 0; i--) { r[i] = k; k = back[i][k]; } } } } catch { r = null; } pairs.set(id, r); return r; };
+const lineOf = (id, line, col) => { const m = mapOf(id); if (m) { for (let i = line; i >= 0 && i > line - 5; i--) { let best = null; for (const g of m.rows[i] || []) if (i < line || g[0] <= col) best = g; else break; if (best) return best[2] + 1; } return line + 1; } const q = pairOf(id), z = line - (urls.get(id)?.top || 0); return q && z in q ? q[z] + 1 : line + 1; };
+const near = (f, n) => fileLines(f).slice(Math.max(0, n - 4), n + 2).join('\\n');
+const SHOW = 'function(){ const HIDE = /${HIDE}/i, seen = new Set(); const show = (v, d, k) => { if (k && HIDE.test(k) && v != null && typeof v !== "function" && typeof v !== "boolean") return "(hidden)"; if (v === null) return "null"; const t = typeof v; if (t === "string") return JSON.stringify(v.length > 160 ? v.slice(0, 160) + "…" : v) + (v.length > 160 ? " (" + v.length + " characters)" : ""); if (t === "function") return "function " + (v.name || ""); if (t !== "object") return t === "bigint" ? v + "n" : String(v); if (seen.has(v)) return "(same object)"; seen.add(v); try { if (v instanceof Error) return v.name + ": " + String(v.message).slice(0, 160); if (v instanceof Date) return isNaN(v) ? "Invalid Date" : v.toISOString(); if (v instanceof RegExp) return String(v); if (typeof Buffer !== "undefined" && Buffer.isBuffer(v)) return "Buffer(" + v.length + ")"; if (ArrayBuffer.isView(v)) return v.constructor.name + "(" + (v.length ?? v.byteLength) + ") [" + Array.from(v.length ? v.slice(0, 8) : []).join(", ") + "]"; if (v instanceof Promise) return "Promise"; const n = d < 1 ? 0 : d < 2 ? 5 : 8; if (Array.isArray(v)) return (v.length > n ? "(" + v.length + ") " : "") + "[" + v.slice(0, n).map(x => show(x, d - 1)).join(", ") + (v.length > n ? ", …" : "") + "]"; if (v instanceof Map) return "Map(" + v.size + ") {" + [...v].slice(0, n).map(([a, b]) => show(a, 0) + " => " + show(b, d - 1, typeof a === "string" ? a : "")).join(", ") + (v.size > n ? ", …" : "") + "}"; if (v instanceof Set) return "Set(" + v.size + ") {" + [...v].slice(0, n).map(x => show(x, d - 1)).join(", ") + (v.size > n ? ", …" : "") + "}"; const c = v.constructor && v.constructor.name, ks = Object.keys(v), m = d < 1 ? 0 : 12; return (c && c !== "Object" ? c + " " : "") + "{" + ks.slice(0, m).map(x => { const p = Object.getOwnPropertyDescriptor(v, x); return x + ": " + (p && p.get ? "(getter)" : show(v[x], d - 1, x)); }).join(", ") + (ks.length > m ? (m ? ", " : "") + "… " + ks.length + " keys" : "") + "}"; } catch (e) { return "(unreadable)"; } }; let r = show(this, 3); if (r.length > 420) { seen.clear(); r = show(this, 2); } return r.slice(0, 420); }';
+const text = (v, name) => { if (!v) return '?'; if (new RegExp('${HIDE}', 'i').test(name || '') && v.type !== 'undefined' && v.type !== 'boolean' && v.type !== 'function' && v.subtype !== 'null') return '(hidden)'; if (v.objectId && v.type !== 'function') return ask('Runtime.callFunctionOn', { objectId: v.objectId, functionDeclaration: SHOW, returnByValue: true, silent: true })?.result?.value ?? v.description ?? '?'; if (v.type === 'string') return JSON.stringify(v.value.length > 300 ? v.value.slice(0, 300) + '…' : v.value) + (v.value.length > 300 ? ' (' + v.value.length + ' characters)' : ''); if (v.type === 'undefined') return 'undefined'; if (v.type === 'function') return 'function'; return v.unserializableValue ?? String(v.value ?? v.description); };
+const varsOf = (c, at) => { const got = Object.create(null), code = near(at.file, at.line); let n = 0; for (const sc of c.scopeChain) { if (sc.type === 'global' || sc.type === 'with' || n > 16) continue; const own = ['local', 'block', 'catch', 'eval'].includes(sc.type); for (const p of ask('Runtime.getProperties', { objectId: sc.object.objectId, ownProperties: true })?.result || []) { if (n > 16) break; if (p.name in got || !p.value || p.value.type === 'function' || /^(?:arguments|__\\w+|exports|require|module|_?jsx\\w*)$/.test(p.name) || p.value.className === 'Module') continue; if (!own && !new RegExp('(?:^|[^\\\\w$.])' + p.name.replace(/\\$/g, '\\\\$&') + '(?![\\\\w$])').test(code)) continue; got[p.name] = text(p.value, p.name); n++; } }
+  if (c.this && c.this.type === 'object' && c.this.subtype !== 'null' && /\\bthis\\b/.test(code) && !/^(?:global|Object \\[global\\])$/.test(c.this.description || '')) got.this = text(c.this); return got; };
+const framesOf = (p, max) => { const l = []; for (const c of p.callFrames) { const u = urls.get(c.location.scriptId), f = fileOf(u?.url || ''); if (!inside(f)) continue; const at = { file: f, line: lineOf(c.location.scriptId, c.location.lineNumber, c.location.columnNumber || 0) }; l.push({ fn: c.functionName, file: path.relative(root, f), line: at.line, vars: varsOf(c, at) }); if (l.length >= max) break; } return l; };
+const points = new Map();
+s.on('Debugger.scriptParsed', ({ params: p }) => { if (!p.url) return; urls.set(p.scriptId, { url: p.url, map: p.sourceMapURL, top: p.startLine || 0 }); if (!cfg.watch.length) return; const f = fileOf(p.url); if (!inside(f)) return; // วางจุดเองทีละไฟล์: โค้ดที่ถูกแปลงใช้แผนที่หรือการจับคู่บรรทัด
+  cfg.watch.forEach((w, i) => { if (path.relative(root, f) !== w.file) return; const m = mapOf(p.scriptId), q = m ? null : pairOf(p.scriptId), top = p.startLine || 0; let at = { lineNumber: w.line - 1 };
+    if (m) { at = null; for (const [y, row] of m.rows.entries()) { const g = (row || []).find(g => g[2] === w.line - 1); if (g) { at = { lineNumber: y, columnNumber: g[0] }; break; } } } else if (q) { const y = q.indexOf(w.line - 1); at = y < 0 ? null : { lineNumber: y + top }; }
+    const r = at && ask('Debugger.setBreakpoint', { location: { scriptId: p.scriptId, ...at } }); if (r) points.set(r.breakpointId, i); }); });
+s.on('Debugger.paused', ({ params: p }) => { if (busy) return; busy = true; try {
+  const hit = [...new Set((p.hitBreakpoints || []).map(id => points.get(id)).filter(i => i !== undefined))];
+  for (const i of hit) { const w = cfg.watch[i], n = hits[i] = (hits[i] || 0) + 1, c = p.callFrames[0]; if (n > 5000) continue; const run = e => { const r = ask('Debugger.evaluateOnCallFrame', { callFrameId: c.callFrameId, expression: e, silent: true }); return !r ? '?' : r.exceptionDetails ? '(' + String(r.result?.description || 'error').split('\\n')[0].slice(0, 100) + ')' : text(r.result, e); }; if (w.when && run('!!(' + w.when + ')') !== 'true') { hits[i]--; continue; } const u = urls.get(c.location.scriptId), at = { file: fileOf(u?.url || ''), line: w.line }, v = w.show.length ? Object.fromEntries(w.show.map(e => [e, run(e)])) : varsOf(c, at), l = Object.values(v); if (w.show.length && l.every(x => /^\\(ReferenceError: /.test(x))) { hits[i]--; out({ k: 'o', i, v: l[0] }); continue; } out({ k: 'w', i, n, v }); }
+  if ((p.reason === 'exception' || p.reason === 'promiseRejection') && p.data) { if (++seen > 3000) { ask('Debugger.setPauseOnExceptions', { state: 'uncaught' }); return; } const d = p.data, msg = d.type === 'object' ? String(d.description || '') : text(d), own = p.callFrames.findIndex(c => inside(fileOf(urls.get(c.location.scriptId)?.url || ''))); if (own < 0 || own > 25) return; out({ k: 'x', t: Date.now(), msg: msg.split('\\n    at ')[0].slice(0, 1500), id: d.objectId ? undefined : 0, un: !!d.uncaught, f: framesOf(p, 4) }); }
+} catch { /* อ่านค่าไม่ได้: ปล่อยโปรแกรมวิ่งต่อ */ } finally { busy = false; } });
+ask('Debugger.enable'); ask('Debugger.setPauseOnExceptions', { state: cfg.watch.length && cfg.only ? 'none' : 'all' });
+process.on('exit', () => { for (const i in hits) out({ k: 'n', i: +i, n: hits[i], pid: process.pid }); });
+})();
+`;
+
+// ---------- ฝั่ง Python ----------
+const PY_SIDE = `'''Kyber debug_run. PYTEST_DONT_REWRITE'''
+import json, os, re, sys, threading, time
+try: CFG = json.loads(os.environ.get('KYBER_PROBE') or 'null')
+except ValueError: CFG = None
+HIDE = re.compile(r'${HIDE.replace(/\?:/g, '?:')}', re.I)
+SEEN = set()
+def inside(f):
+    if f.startswith('<'): return False
+    r = os.path.realpath(CFG['root']); p = os.path.realpath(f)
+    return p.startswith(r + os.sep) and not re.search(r'(?:^|[\\\\/])(?:site-packages|\\.?venv|node_modules)[\\\\/]', p[len(r):])
+def show(v, d=2, k=''):
+    try:
+        if k and HIDE.search(k) and v is not None and not isinstance(v, bool): return '(hidden)'
+        if isinstance(v, str): return (repr(v[:160]) + '… (%d characters)' % len(v)) if len(v) > 160 else repr(v)
+        if v is None or isinstance(v, (bool, int, float, complex)): return repr(v)[:200]
+        n = 0 if d < 1 else 5 if d < 2 else 8
+        if isinstance(v, dict): return '{' + ', '.join([show(a, 0) + ': ' + show(b, d - 1, a if isinstance(a, str) else '') for a, b in list(v.items())[:12 if n else 0]] + (['… %d keys' % len(v)] if len(v) > (12 if n else 0) else [])) + '}'
+        if isinstance(v, (list, tuple, set, frozenset)):
+            o, c = ('[', ']') if isinstance(v, list) else ('(', ')') if isinstance(v, tuple) else ('{', '}')
+            return ('(%d) ' % len(v) if len(v) > n else '') + o + ', '.join([show(x, d - 1) for x in list(v)[:n]] + (['…'] if len(v) > n else [])) + c
+        t = type(v)
+        if hasattr(v, 'shape') and hasattr(v, 'dtype'): return '%s shape=%s dtype=%s %s' % (t.__name__, tuple(v.shape), v.dtype, ' '.join(repr(v).split())[:160])
+        if hasattr(v, 'columns') and hasattr(v, 'head'): return '%s %s columns=%s' % (t.__name__, getattr(v, 'shape', ''), [str(x) for x in list(v.columns)[:12]])
+        if isinstance(v, BaseException): return '%s: %s' % (t.__name__, str(v)[:160])
+        h = getattr(v, '__dict__', None)
+        if h and d > 0 and t.__repr__ is object.__repr__: return t.__name__ + ' ' + show({a: b for a, b in h.items() if not a.startswith('_')}, d)
+        return ' '.join(repr(v).split())[:240]
+    except Exception: return '(unreadable)'
+def full(v, k=''):
+    r = show(v, 3, k)
+    return r if len(r) <= 420 else show(v, 2, k)[:420]
+def lines(f, n):
+    try:
+        with open(f, encoding='utf-8', errors='replace') as h: l = h.read().split('\\n')
+        return '\\n'.join(l[max(0, n - 4):n + 2])
+    except OSError: return ''
+def var(frame, line):
+    code, got = lines(frame.f_code.co_filename, line), {}
+    top = frame.f_code.co_name == '<module>'
+    for k, v in list(frame.f_locals.items()):
+        if len(got) > 16: break
+        if k.startswith('__') or k.startswith('@py') or type(v).__name__ in ('module', 'function', 'type', 'builtin_function_or_method'): continue
+        if top and not re.search(r'(?<![\\w.])' + re.escape(k) + r'(?!\\w)', code): continue
+        got[k] = full(v, k)
+    if not top:
+        for k in frame.f_code.co_names:
+            v = frame.f_globals.get(k)
+            if k in got or len(got) > 16 or v is None or callable(v) or type(v).__name__ == 'module': continue
+            if re.search(r'(?<![\\w.])' + re.escape(k) + r'(?!\\w)', code): got[k] = full(v, k)
+    return got
+def out(o):
+    try:
+        with open(CFG['out'], 'a', encoding='utf-8') as h: h.write(json.dumps(o, ensure_ascii=False) + '\\n')
+    except (OSError, ValueError): pass
+def snap(t, e, tb, un):
+    try:
+        if e is None or id(e) in SEEN: return
+        SEEN.add(id(e)); f = []; x = tb
+        while x is not None:
+            c = x.tb_frame
+            if inside(c.f_code.co_filename): f.append({'fn': '' if c.f_code.co_name == '<module>' else c.f_code.co_name, 'file': os.path.relpath(os.path.realpath(c.f_code.co_filename), os.path.realpath(CFG['root'])), 'line': x.tb_lineno, 'vars': var(c, x.tb_lineno)})
+            x = x.tb_next
+        if f: out({'k': 'x', 't': int(time.time() * 1000), 'msg': ('%s: %s' % (t.__name__, e))[:1500], 'un': un, 'f': f[::-1][:4]})
+    except Exception: pass
+def pytest_exception_interact(node, call, report):
+    if CFG and call.excinfo: snap(call.excinfo.type, call.excinfo.value, call.excinfo.tb, True)
+if CFG and __name__ == 'sitecustomize':
+    sys.modules['kyber_probe'] = sys.modules[__name__]
+    was = sys.excepthook
+    def hook(t, e, tb): snap(t, e, tb, True); was(t, e, tb)
+    sys.excepthook = hook
+    if hasattr(threading, 'excepthook'):
+        wast = threading.excepthook
+        def hookt(a): snap(a.exc_type, a.exc_value, a.exc_traceback, True); wast(a)
+        threading.excepthook = hookt
+    import logging
+    fe = logging.Formatter.formatException
+    def formatException(self, ei): snap(ei[0], ei[1], ei[2], False); return fe(self, ei)
+    logging.Formatter.formatException = formatException
+    class Late:
+        def find_spec(self, name, path=None, target=None):
+            if name != 'unittest.result': return None
+            sys.meta_path.remove(self)
+            import importlib.util
+            sp = importlib.util.find_spec(name); ex = sp.loader.exec_module
+            def exec_module(m):
+                ex(m); o = m.TestResult._exc_info_to_string
+                def _exc_info_to_string(s, err, test): snap(err[0], err[1], err[2], True); return o(s, err, test)
+                m.TestResult._exc_info_to_string = _exc_info_to_string
+            sp.loader.exec_module = exec_module
+            return sp
+    sys.meta_path.insert(0, Late())
+    W = {}
+    for i, w in enumerate(CFG['watch']):
+        if w['file'].endswith('.py'): W.setdefault(os.path.realpath(os.path.join(CFG['root'], w['file'])), {}).setdefault(w['line'], []).append((i, w))
+    if W:
+        N, REAL = {}, {}
+        def step(fr, ev, arg):
+            if ev == 'line':
+                for i, w in REAL[fr.f_code.co_filename].get(fr.f_lineno, ()):
+                    def run(x):
+                        try: return eval(x, fr.f_globals, fr.f_locals)
+                        except Exception as er: return er
+                    if w.get('when') and run(w['when']) is not True and not (not isinstance(run(w['when']), Exception) and run(w['when'])): continue
+                    N[i] = N.get(i, 0) + 1
+                    if N[i] <= 5000: out({'k': 'w', 'i': i, 'n': N[i], 'v': {x: full(run(x), x) for x in w['show']} if w['show'] else var(fr, fr.f_lineno)})
+            return step
+        def enter(fr, ev, arg):
+            f = fr.f_code.co_filename
+            if f not in REAL: REAL[f] = W.get(os.path.realpath(f))
+            return step if REAL[f] else None
+        sys.settrace(enter); threading.settrace(enter)
+    here = os.path.dirname(os.path.abspath(__file__)); rest = [p for p in sys.path if os.path.abspath(p or '.') != here]
+    keep, sys.path = sys.path, rest; mine = sys.modules.pop('sitecustomize')
+    try: import sitecustomize
+    except ImportError: sys.modules['sitecustomize'] = mine
+    sys.path = keep
+`;
+
+// ---------- ฝั่งแอป ----------
+const fwd = p => String(p || '').replace(/\\/g, '/');
+/** จุดที่อยากดูค่า: "src/cart.js:42 total, item.price if total < 0" หรือ { at, show, when } → [{ file, line, show, when }] | { error } */
+function watchOf(list, relOf) {
+  const out = []; for (const w of (Array.isArray(list) ? list : list ? [list] : []).slice(0, 8)) {
+    let at = w?.at, show = w?.show, when = w?.when; if (typeof w === 'string') { const m = /^\s*(\S.*?:\d+)(?::\d+)?\s*(.*?)(?:\s+(?:if|when)\s+(.+))?$/.exec(w); if (!m) return { error: `watch must look like "src/cart.js:42 total, item.price", not "${w.slice(0, 80)}"` }; [, at, show, when] = m; }
+    const m = /^(.*?):(\d+)$/.exec(String(at || '').trim()); if (!m) return { error: 'every watch needs a file and a line, for example "src/cart.js:42 total"' };
+    let parts = Array.isArray(show) ? show.map(String) : splitTop(String(show || '')); parts = parts.map(x => x.trim()).filter(Boolean).slice(0, 8); out.push({ file: path.normalize(relOf(m[1])), line: +m[2], show: parts, when: String(when || '').trim() });
+  } return out;
+}
+/** แยกด้วยลูกน้ำนอกวงเล็บและคำพูด */
+function splitTop(t) { const out = []; let d = 0, q = '', b = ''; for (const c of t) { if (q) { if (c === q) q = ''; } else if (/["'`]/.test(c)) q = c; else if (/[([{]/.test(c)) d++; else if (/[)\]}]/.test(c)) d--; if (c === ',' && !d && !q) { out.push(b); b = ''; } else b += c; } out.push(b); return out; }
+
+/** ตัวแปรแวดล้อมที่ทำให้โปรแกรมลูกทุกตัวโหลดตัวช่วย · จบแล้วเรียก read() เอาผล แล้ว end() */
+async function probe(root, watch = [], { only = false } = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kyber-probe-')), js = path.join(dir, 'probe.cjs'), out = path.join(dir, 'out.jsonl'); root = await fs.realpath(root).catch(() => root);
+  await Promise.all([fs.writeFile(js, NODE_SIDE), fs.writeFile(path.join(dir, 'sitecustomize.py'), PY_SIDE), fs.writeFile(out, '')]);
+  const pyp = process.env.PYTHONPATH, plug = process.env.PYTEST_PLUGINS;
+  return { env: { KYBER_PROBE: JSON.stringify({ root, out, watch, only }), NODE_OPTIONS: `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + ' ' : ''}--require "${fwd(js)}"`, PYTHONPATH: dir + (pyp ? path.delimiter + pyp : ''), PYTEST_PLUGINS: 'kyber_probe' + (plug ? ',' + plug : ''), PYTHONDONTWRITEBYTECODE: '1' },
+    read: async () => (await fs.readFile(out, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean),
+    end: () => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}) };
+}
+
+const first = s => String(s || '').split('\n')[0].trim();
+/** เลือก exception ที่ทำให้พังจริง: ข้อความไปโผล่ในผลลัพธ์ หรือไม่มีใครรับ · นอกนั้นโปรแกรมรับไว้เองแล้ว */
+function pick(list, output) {
+  const flat = String(output).replace(/\s+/g, ' '), by = new Map();
+  for (const x of list) { if (!x.f?.length) continue; const head = first(x.msg).replace(/\s+/g, ' '), body = head.replace(/^[\w$.]+(?: \[\w+\])?:\s*/, ''), k = String(x.msg).replace(/\s+/g, ' ').slice(0, 300), old = by.get(k), told = x.un || (body.length > 3 && flat.includes(body)) || (!body && flat.includes(head)); if (!old) by.set(k, { ...x, n: 1, told }); else { old.n++; old.told ||= told; if (x.f.length > old.f.length && x.f[0].line === old.f[0].line) old.f = x.f; } }
+  const all = [...by.values()], told = all.filter(x => x.told); return { told, quiet: all.filter(x => !x.told) };
+}
+const cut = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
+/** ข้อความที่ AI อ่าน */
+async function report(root, rows, { output = '', watch = [], failed = false } = {}) {
+  const src = new Map(), lineAt = async (f, n) => { if (!src.has(f)) src.set(f, (await fs.readFile(path.join(root, f), 'utf8').catch(() => '')).split(/\r?\n/)); return cut((src.get(f)[n - 1] || '').trim(), 160); };
+  const shown = new Map(), vars = v => Object.entries(v || {}).map(([k, x]) => `${k} = ${x}`), once = v => Object.entries(v || {}).map(([k, x]) => { const was = x.length > 60 && shown.get(x); if (x.length > 60 && !was) shown.set(x, k); return `${k} = ${was ? (was === k ? '(as above)' : `(same as ${was} above)`) : x}`; }), out = [];
+  const { told, quiet } = pick(rows.filter(r => r.k === 'x'), output), main = told.length ? told : failed ? quiet.slice(-3) : [];
+  for (const x of main.slice(0, 5)) {
+    const l = [cut(x.msg.trim(), 900) + (x.n > 1 ? `  (${x.n} times; values of the first)` : '')]; let room = 2600;
+    for (const f of x.f) { const v = once(f.vars), one = `  ${fwd(f.file)}:${f.line}${f.fn ? ' in ' + f.fn : ''}    ${await lineAt(f.file, f.line)}`; let t = v.join(' · '); if (t.length > 700 || room < t.length) t = v.map(y => cut(y, 180)).join('\n    '); t = cut(t, Math.max(200, room)); room -= t.length; l.push(one + (t ? '\n    ' + t : '')); if (room < 100) break; }
+    out.push(l.join('\n'));
+  }
+  if (main.length > 5) out.push(`…and ${main.length - 5} more: ${main.slice(5, 15).map(x => first(x.msg)).join(' · ')}`);
+  if (main.length && !told.length) out.push('(These were caught by the program itself, so they may be normal.)');
+  for (const [i, w] of watch.entries()) {
+    const h = rows.filter(r => r.k === 'w' && r.i === i), n = Math.max(h.length, rows.filter(r => r.k === 'n' && r.i === i).reduce((s, r) => s + r.n, 0)), code = await lineAt(w.file, w.line), head = `${fwd(w.file)}:${w.line}    ${code}`;
+    if (!h.length && rows.some(r => r.k === 'o' && r.i === i)) { out.push(`${head}\n  reached, but none of these names exist at the start of this line ${rows.find(r => r.k === 'o' && r.i === i).v}. For a function written on one line, watch the line that calls it.`); continue; }
+    if (!h.length) { out.push(`${head}\n  never reached${w.when ? ` with ${w.when}` : ''}${code ? '' : ' (this line is empty or does not exist)'}`); continue; }
+    const same = new Map(), list = []; for (const r of h) { const t = vars(r.v).join(' · ') || '(no variables)', o = list.at(-1); if (o?.t === t) o.to = r.n; else list.push({ t, n: r.n, to: r.n }); same.set(t, 1); }
+    const part = list.length > 24 ? [...list.slice(0, 16), null, ...list.slice(-6)] : list; out.push(`${head}\n  reached ${n} time${n > 1 ? 's' : ''}, values just before the line runs:\n${part.map(x => x ? `  ${x.n === x.to ? x.n : x.n + '-' + x.to}. ${cut(x.t, 420)}` : '  …').join('\n')}`);
+  }
+  return out.join('\n\n');
+}
+
+module.exports = { probe, watchOf, splitTop, pick, report, HIDE };
+};
+
+parts['./deeptools'] = (module, exports, require) => {
+// เครื่องมือชุด "ทำให้จบจริง" ของแอปคอม Kyber Cloud และชุดเครื่องมือในเครื่องลูกค้า (localmcp.js) · นิยามและส่วนที่คิดล้วน ๆ อยู่ใน workkit.js
+// debug_run: ค่าตัวแปรจริงตรงจุดพัง · check_done: ทำครบตามสั่งไหม มีหลักฐานทุกข้อ · find_break: พังตั้งแต่ commit ไหน · race_check: คนกดพร้อมกันเยอะ ๆ · try_ways: ลองหลายทางเก็บทางที่ผ่าน · project_notes: สมุดงานข้ามโปรแกรม
+const fs = require('fs/promises'), path = require('path'), os = require('os'), net = require('net'), crypto = require('crypto');
+const kit = require('./codekit'), api = require('./apikit'), work = require('./workkit'), W = require('./worktools'), P = require('./probe'), { squeeze } = require('./logs'), { runCmd } = require('./tools');
+const fwd = p => String(p).split(path.sep).join('/'), cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s), tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s), secs = ms => (ms / 1000).toFixed(1) + ' s';
+const inRoot = (ws, p) => { const r = W.relOf(ws, p); return r.startsWith('..') || path.isAbsolute(r) ? null : r; };
+/** รันคำสั่งของโปรเจกต์ · env ของชุดเทสต์ที่ครอบอยู่ไม่ติดไปด้วย */
+async function sh(ws, cmd, { cwd = ws.cwd || ws.root, env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
+
+// ---------- ค่าจริงตอนพัง ----------
+/** ข้อเทียบค่าในเทสต์พัง (ได้ NaN แต่ควรเป็น 20): ค่าผิดเกิดก่อนหน้านั้น → จุดที่ฟังก์ชันของโปรเจกต์ซึ่งเทสต์ข้อนี้เรียกกำลังจะคืนค่า */
+async function madeAt(ws, errs) {
+  const spots = errs.slice(0, 3).filter(x => x.f.length && x.f.every(f => kit.isTest(fwd(f.file)))).map(x => x.f[0]); if (!spots.length || errs.slice(0, 3).some(x => x.f.some(f => !kit.isTest(fwd(f.file))))) return []; const files = await W.projectFiles(ws), out = new Set();
+  for (const at of spots) {
+    const rel = fwd(at.file), src = files.get(rel), t = src && kit.readCode(rel, src); if (!t) continue; let from = at.line; while (from > 1 && at.line - from < 60 && !/^\s*(?:(?:test|it|describe)(?:\.\w+)*\s*\(|(?:async )?def test)/.test(t.raw[from - 1])) from--;
+    const body = t.raw.slice(from - 1, at.line).join('\n'), has = n => new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`).test(body), calls = new Set([...body.matchAll(/\.([\w$]+)\s*\(/g)].map(m => m[1]));
+    for (const im of t.imports) { const p = kit.resolveImport(files, rel, im.from, im.how), c = p && !kit.isTest(p) && kit.readCode(p, files.get(p)); if (!c) continue; const named = new Set(im.names.filter(n => has(n.as)).map(n => n.name)); if (!named.size && im.names.length) continue;
+      for (const d of c.defs) { if (d.kind === 'class' || d.end <= d.line || !(d.in ? calls.has(d.name) : named.has(d.name) || named.has('default') && d.out || calls.has(d.name) && im.names.some(n => n.name === '*'))) continue; const inner = c.defs.filter(x => x !== d && x.line > d.line && x.end <= d.end), code = c.code.split('\n');
+        const back = []; for (let i = d.line + 1; i <= d.end; i++) if (/^\s*(?:return|yield)\b(?!\s*;?\s*$)/.test(code[i - 1]) && !inner.some(x => i >= x.line && i <= x.end)) back.push(i); for (const i of back.slice(-2)) out.add(p + ':' + i); } }
+  } return [...out].slice(0, 6);
+}
+async function debugRun(ws, a) {
+  const cmd = String(a.command || '').trim(); if (!cmd) return 'Error: give command, for example "node --test tests/cart.test.js"'; const watch = P.watchOf(a.watch, f => W.relOf(ws, f)); if (watch.error) return 'Error: ' + watch.error;
+  const reqs = api.reqsOf(a.requests), root = await fs.realpath(ws.root).catch(() => ws.root), p = await P.probe(ws.root, watch), left = Math.min(600, +a.timeout_s || 90) * 1e3, began = Date.now();
+  try {
+    let out = '', head = '', failed = false;
+    if (reqs.length) {
+      const o = await W.openServer(ws, cmd, { ...a, timeout_s: Math.min(60, left / 1e3) }, p.env); try { if (o.error) { const rows = await p.read(), t = await P.report(root, rows, { output: o.srv?.log.t || '', watch, failed: true }); return o.error + (t ? '\n\n' + t : ''); }
+        const r = await api.runReqs(reqs, sender(o.base), { until: Date.now() + left }); await new Promise(ok => setTimeout(ok, 200)); out = o.srv.log.t; failed = r.out.some(x => x.bad?.length || x.a?.status >= 500); head = api.apiText(r, { how: `started with ${o.srv.line}, stopped again` }) + (out.trim() ? `\n\nOutput of the server:\n${tail(out.trim(), 1200)}` : ''); } finally { await o.srv?.stop(); }
+    } else { const r = await sh(ws, cmd, { env: p.env, timeout: left }); out = r.out; failed = r.code !== 0; head = `exit ${r.code}, ${secs(r.ms)}: ${cut(cmd, 200)}`; }
+    const rows = await p.read(); let t = await P.report(root, rows, { output: out, watch, failed });
+    if (failed && !reqs.length && !watch.length && Date.now() - began < left / 2) { // พังที่บรรทัดเทียบค่าในเทสต์: รันอีกรอบ ดูค่าตรงจุดที่ฟังก์ชันกำลังจะคืนค่า
+      const more = P.watchOf(await madeAt(ws, P.pick(rows.filter(r => r.k === 'x'), out).told).catch(() => []), f => W.relOf(ws, f)); if (more.length) { const q = await P.probe(ws.root, more); try { await sh(ws, cmd, { env: q.env, timeout: left / 2 }); const again = (await q.read()).filter(r => r.k !== 'x'), hit = more.filter((w, i) => again.some(r => r.k === 'w' && r.i === i)), ids = new Map(hit.map((w, i) => [more.indexOf(w), i])); if (hit.length) t += '\n\nThe wrong value was made before that line. Just before the functions it uses return (ran once more to see this):\n\n' + await P.report(root, again.filter(r => ids.has(r.i)).map(r => ({ ...r, i: ids.get(r.i) })), { watch: hit }); } finally { await q.end(); } }
+    }
+    if (!reqs.length) { const f = kit.failuresOf(out).map(x => x.name), known = /^(?!\S+:\d+ )\S/.test(t), at = known ? out.indexOf(t.split('\n')[0].replace(/ {2}\(\d+ times.*$/, '')) : -1, s = known ? tail(out.slice(0, at < 0 ? 0 : at).trim(), 500) : squeeze(out, { max: 2600, min: 2600 }); head += `${f.length ? `\nFailed: ${f.slice(0, 12).join(' · ')}` : ''}${known && (f.length || !s) ? '' : out ? `\n${known ? 'Output before that:\n' : ''}${s.length > 3400 ? s.slice(0, 1400) + '\n…\n' + s.slice(-1900) : s}` : '\n(no output)'}`; }
+    return `${t || (failed ? 'It failed, but no error was thrown inside the files of this project, so there are no values to show. Put watch on the line where the wrong value is made.' : 'Nothing broke.' + (watch.length ? '' : ' To look at a value, add watch, for example ["src/cart.js:42 total"].'))}\n\n---\n${head}`;
+  } finally { await p.end(); }
+}
+const sender = base => async o => { const t = Date.now(); try { const r = await fetch(base + o.path, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: AbortSignal.timeout(20e3) }), x = await r.text(); return { status: r.status, type: r.headers.get('content-type') || '', text: x.slice(0, 200000), ms: Date.now() - t, cookies: r.headers.getSetCookie?.() || [] }; } catch (e) { return { err: e.name === 'TimeoutError' ? 'no answer after 20 seconds' : 'no answer: ' + (e.cause?.code || e.message) }; } };
+
+// ---------- ทำครบตามสั่งไหม ----------
+const donePoints = a => (Array.isArray(a.points) ? a.points : []).filter(p => p && typeof p === 'object' && p.want).slice(0, 40);
+const doneRuns = a => [...new Set(donePoints(a).map(p => String(p.run || '').trim()).filter(Boolean))];
+async function checkDone(ws, a) {
+  const points = donePoints(a); if (!points.length) return 'Error: give points, one for each thing the user asked for: [{"want":"Button cannot be pressed twice","from":"exact words of the user","file":"src/form.js","has":"disabled"}]';
+  const files = await W.projectFiles(ws), ran = new Map(), rows = [], read = async f => { const r = inRoot(ws, f); if (r === null) return null; return files.get(r) ?? await fs.readFile(path.join(ws.root, r), 'utf8').catch(() => null); };
+  for (const p of points) {
+    const no = why => rows.push({ ...p, ok: false, why }), bad = []; let proofs = 0;
+    if (p.run) { proofs++; const c = String(p.run).trim(); if (!ran.has(c)) ran.set(c, await sh(ws, c, { timeout: 240e3 })); const r = ran.get(c); if (r.code) bad.push(`\`${cut(c, 120)}\` ended with exit ${r.code}\n${tail(squeeze(r.out, { max: 1200, min: 1200 }), 1400)}`); else if (p.shows && work.finder(p.shows)(r.out) < 0) bad.push(`\`${cut(c, 120)}\` ran, but its output has no "${cut(String(p.shows), 80)}"\n${tail(r.out, 400)}`); }
+    if (p.has) { proofs++; if (!p.file) bad.push('has needs file: the file to look in'); else { const t = await read(p.file); if (t === null) bad.push(`${p.file} does not exist`); else if (work.finder(p.has)(t) < 0) bad.push(`${p.file} has no ${cut(String(p.has), 100)}`); } }
+    else if (p.file && !p.gone) { proofs++; const t = await read(p.file); if (t === null && !await fs.stat(path.join(ws.root, inRoot(ws, p.file) ?? 'x')).then(() => true, () => false)) bad.push(`${p.file} does not exist`); else if (t !== null && !t.trim()) bad.push(`${p.file} is empty`); }
+    if (p.gone) { proofs++; const f = work.finder(p.gone), left = []; for (const [k, t] of p.file ? [[p.file, await read(p.file) ?? '']] : files) { if (left.length > 5) break; const i = f(t); if (i >= 0) left.push(`${k}:${t.slice(0, i).split('\n').length}`); } if (left.length) bad.push(`${cut(String(p.gone), 80)} is still in ${left.slice(0, 5).join(', ')}${left.length > 5 ? ' …' : ''}`); }
+    if (bad.length) no(bad.join('; ')); else rows.push(proofs ? { ...p, ok: true } : { ...p, ok: null, why: p.no_proof ? cut(String(p.no_proof), 200) : 'no proof was given (run, file with has, or gone)' });
+  }
+  return work.doneText(rows, work.uncovered(a.asked || ws.task || '', points.map(p => p.from)));
+}
+
+// ---------- พังตั้งแต่ commit ไหน ----------
+const git = (cwd, ...args) => W.run('git', args, { cwd, timeout: 60e3 });
+const LOCKS = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
+/** ลักษณะของการพัง: ชื่อเทสต์หรือบรรทัด error · ใช้แยก "พังแบบเดียวกัน" กับ "รันไม่ขึ้นเพราะเรื่องอื่น" */
+const signOf = out => { const f = kit.failuresOf(out).map(x => x.name); if (f.length) return f; const l = out.split('\n').map(x => x.trim()).filter(x => /\b(?:[A-Z]\w*)?(?:Error|Exception)\b/.test(x) && !/^at /.test(x)); return l.slice(0, 3).map(x => x.replace(/\d+/g, '#').slice(0, 160)); };
+const ALIEN = /Cannot find (?:module|package)|ModuleNotFoundError|No module named|command not found|is not recognized as|ERR_MODULE_NOT_FOUND|missing script|Could not find '|no such file or directory/i;
+async function findBreak(ws, a) {
+  const cmd = String(a.command || '').trim(); if (!cmd) return 'Error: give command: something that fails now and passed before'; const top = (await git(ws.root, 'rev-parse', '--show-toplevel')).out.trim(); if (!top || /^fatal/.test(top)) return 'Error: this folder is not a git repository, so there are no older versions to try.';
+  const sub = path.relative(await fs.realpath(top).catch(() => top), await fs.realpath(ws.root).catch(() => ws.root)), timeout = Math.min(600, +a.timeout_s || 120) * 1e3, stopAt = Date.now() + 9 * 60e3;
+  const now = await sh(ws, cmd, { cwd: ws.root, timeout }); if (!now.code) return `\`${cmd}\` passes now, so nothing is broken for it. Give a command that fails.`; const sign = signOf(now.out);
+  const list = (await git(ws.root, 'rev-list', '--first-parent', '-n', '3000', 'HEAD', '--', '.')).out.trim().split('\n').filter(x => /^[0-9a-f]{40}$/.test(x)); if (!list.length) return 'Error: there are no commits yet.';
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kyber-old-')), at = path.join(dir, 'p', sub), links = [];
+  try {
+    const c = await git(ws.root, 'clone', '--shared', '--no-checkout', '--quiet', top, path.join(dir, 'p')); if (c.code) return 'Error: a copy of the project could not be made: ' + cut(c.out.trim(), 300);
+    const named = [...new Set(cmd.split(/[\s"'=]+/).filter(x => /\.\w+$/.test(x)).map(x => inRoot(ws, x)).filter(Boolean))], keep = []; for (const f of named) { const b = await fs.readFile(path.join(ws.root, f)).catch(() => null); if (b && kit.isTest(f)) keep.push([f, b]); }
+    const env = []; for (const f of await fs.readdir(ws.root).catch(() => [])) if (/^\.env/.test(f)) { const b = await fs.readFile(path.join(ws.root, f)).catch(() => null); if (b) env.push([f, b]); }
+    const tried = new Map(); let runs = 0;
+    const test = async i => { // 'good' | 'bad' | 'skip'
+      if (tried.has(i)) return tried.get(i).v; const co = await git(path.join(dir, 'p'), 'checkout', '--quiet', '--force', '--detach', list[i]); if (co.code) { tried.set(i, { v: 'skip' }); return 'skip'; } await git(path.join(dir, 'p'), 'clean', '-fdq');
+      await fs.mkdir(at, { recursive: true }); for (const x of ['node_modules', '.venv', 'venv', 'vendor']) { const l = path.join(at, x); if (await fs.stat(path.join(ws.root, x)).then(s => s.isDirectory(), () => false) && !await fs.lstat(l).then(() => true, () => false)) { await fs.symlink(path.join(ws.root, x), l, 'junction').then(() => links.push(l), () => {}); } }
+      for (const [f, b] of [...env, ...keep]) { await fs.mkdir(path.dirname(path.join(at, f)), { recursive: true }); await fs.writeFile(path.join(at, f), b); }
+      const r = await sh(ws, cmd, { cwd: at, timeout }); runs++; const s = signOf(r.out), v = !r.code ? 'good' : s.some(x => sign.includes(x)) ? 'bad' : ALIEN.test(r.out) && !ALIEN.test(now.out) ? 'skip' : sign.length && s.length ? 'skip' : 'bad'; tried.set(i, { v, out: r.out }); return v;
+    };
+    if (await test(0) === 'good') { const d = await git(ws.root, 'diff', 'HEAD', '--stat', '--', '.'), f = await git(ws.root, 'diff', 'HEAD', '--', '.'); return `The last commit still passes, so the changes that are not committed yet broke it:\n${tail(d.out.trim(), 1500)}\n\n${cut(f.out.trim(), 6000)}`; }
+    let bad = 0, good = -1;
+    if (a.good) { let h = (await git(ws.root, 'rev-parse', '--verify', '--quiet', a.good + '^{commit}')).out.trim(); if (!/^[0-9a-f]{40}$/.test(h)) h = (await git(ws.root, 'rev-list', '-1', '--first-parent', '--before=' + a.good, 'HEAD')).out.trim(); good = list.indexOf(h); if (good < 0) { const b = (await git(ws.root, 'rev-list', '-1', '--first-parent', h || 'HEAD', '--', '.')).out.trim(); good = list.indexOf(b); } if (good < 0) return `Error: ${a.good} is not a commit, tag or date on this branch.`; if (await test(good) !== 'good') return `\`${cmd}\` does not pass at ${a.good} either (${tried.get(good).v === 'skip' ? 'it cannot run there' : 'same failure'}). Give an older version, or leave good out.`; }
+    else for (let step = 1; good < 0 && Date.now() < stopAt; step = step * 2 + 1) { const i = Math.min(step, list.length - 1), v = await test(i); if (v === 'good') good = i; else if (v === 'bad') bad = Math.max(bad, i); if (i === list.length - 1) break; }
+    if (good < 0) { const o = list[Math.max(...tried.keys())], d = (await git(ws.root, 'show', '-s', '--format=%h %cs %s', o)).out.trim(); return `No version where it passes was found in ${runs} runs, back to ${d}. It may never have worked, or it cannot run on older versions${[...tried.values()].some(t => t.v === 'skip') ? ` (some stopped for another reason: ${cut(([...tried.values()].find(t => t.v === 'skip').out || '').split('\n').find(l => ALIEN.test(l) || /Error/.test(l)) || 'unknown', 200)})` : ''}.`; }
+    while (good - bad > 1 && Date.now() < stopAt && !ws.signal?.aborted) { const m = (good + bad) >> 1, order = [m]; for (let k = 1; k < 4; k++) order.push(m + k, m - k); const i = order.find(x => x > bad && x < good && tried.get(x)?.v !== 'skip'); if (i === undefined) break; const v = await test(i); if (v === 'good') good = i; else if (v === 'bad') bad = i; }
+    const show = async i => (await git(ws.root, 'show', '-s', '--format=%h  %cs  %s', list[i])).out.trim();
+    if (good - bad > 1) { const l = []; for (let i = bad; i < good && l.length < 12; i++) l.push(await show(i)); return `It broke in one of these ${good - bad} commits (${Date.now() >= stopAt ? 'out of time' : 'the others could not be run'}):\n${l.join('\n')}\nStill passed at: ${await show(good)}`; }
+    const h = list[bad], stat = (await git(ws.root, 'show', '--format=', '--stat', h, '--', '.')).out.trim(), names = (await git(ws.root, 'show', '--format=', '--name-only', h, '--', '.')).out.trim().split('\n').filter(Boolean), code = names.filter(n => !LOCKS.test(n)), body = (await git(ws.root, 'show', '-s', '--format=%b', h)).out.trim().split('\n').filter(l => l && !/^[\w-]+-by:|@/i.test(l)).join('\n');
+    const d = code.length ? (await git(top, 'show', '--format=', h, '--', ...code.slice(0, 60))).out.trim() : ''; return `This commit broke it (${runs} runs):\n${await show(bad)}${body ? '\n' + cut(body, 500) : ''}\n\nLast version that passed: ${await show(good)}\n\n${cut(stat, 1500)}${names.some(n => LOCKS.test(n)) ? '\n(It also changed package versions. The old versions were run with the packages installed now.)' : ''}\n\n${cut(d, 7000)}`;
+  } finally { for (const l of links) await fs.unlink(l).catch(() => fs.rmdir(l).catch(() => {})); await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); }
+}
+
+// ---------- คนกดพร้อมกันเยอะ ๆ ----------
+/** เปิดสายไว้ครบทุกสายก่อน แล้วส่งทั้งหมดในจังหวะเดียว (fetch เปิดสายไม่พร้อมกัน จึงมักไม่ชนกันจริง) */
+async function volley(base, shots) {
+  const u = new URL(base), host = u.hostname.replace(/^\[|\]$/g, ''), port = +u.port || 80, socks = await Promise.all(shots.map(() => new Promise(ok => { const s = net.connect({ host, port, noDelay: true }, () => ok(s)); s.on('error', e => { s.bad = e.code || e.message; ok(s); }); })));
+  const wait = socks.map((s, i) => new Promise(ok => { const chunks = []; let t = 0; if (s.bad) return ok({ err: 'no answer: ' + s.bad }); const end = () => { clearTimeout(timer); ok(parse(Buffer.concat(chunks), Date.now() - t)); }, timer = setTimeout(() => { s.destroy(); ok({ err: 'no answer after 20 seconds' }); }, 20e3); s.on('data', d => { chunks.push(d); }); s.on('close', end); s.start = () => { t = Date.now(); s.write(shots[i].raw(u.host)); }; }));
+  for (const s of socks) s.start?.(); return Promise.all(wait);
+}
+function parse(b, ms) {
+  const i = b.indexOf('\r\n\r\n'); if (i < 0) return { err: 'no answer: the connection was closed' }; const head = b.subarray(0, i).toString('latin1'), st = +/^HTTP\/\d\.\d (\d{3})/.exec(head)?.[1] || 0; let body = b.subarray(i + 4);
+  if (/^transfer-encoding:.*chunked/im.test(head)) { const out = []; let k = 0; for (;;) { const e = body.indexOf('\r\n', k); if (e < 0) break; const n = parseInt(body.subarray(k, e).toString('latin1'), 16); if (!n) break; out.push(body.subarray(e + 2, e + 2 + n)); k = e + 4 + n; } body = Buffer.concat(out); }
+  return { status: st, ms, text: body.toString('utf8').slice(0, 20000) };
+}
+async function raceCheck(ws, a, plan) {
+  const before = api.reqsOf(a.before), after = api.reqsOf(a.after), raw = (Array.isArray(a.together) ? a.together : [a.together]).filter(r => r && typeof r === 'object').slice(0, 6), rounds = Math.max(1, Math.min(10, Math.floor(+a.rounds) || 3)), done = []; let srv = null, base = plan.base; const t0 = Date.now();
+  try {
+    if (!base) { const o = await W.openServer(ws, plan.start, a); srv = o.srv; if (o.error) return o.error; base = o.base; } const send = sender(base);
+    for (let n = 1; n <= rounds && Date.now() - t0 < 150e3 && !ws.signal?.aborted; n++) {
+      const b = await api.runReqs(before, send, { mem: { round: n } }), wrong = b.out.find(x => x.bad?.length); if (wrong) return `Error: the set-up failed, so nothing was sent together: ${wrong.r.method} ${wrong.r.path}: ${wrong.bad.join('; ')}${wrong.a?.text ? '\n' + cut(wrong.a.text, 500) : ''}${srv ? '\n\nOutput of the server:\n' + tail(srv.log.t.trim(), 1200) : ''}`;
+      const shots = []; for (const x of raw) { const r = api.reqsOf([x])[0], k = Math.max(1, Math.min(200, Math.floor(+x.times) || 20)); r.max_ok = x.max_ok == null ? null : +x.max_ok; for (let i = 1; i <= k && shots.length < 400; i++) { const q = api.put({ path: r.path, headers: r.headers, body: r.body }, { ...b.mem, round: n, i }), body = q.body == null || /^(?:GET|HEAD)$/.test(r.method) ? '' : typeof q.body === 'string' ? q.body : JSON.stringify(q.body), h = Object.fromEntries(Object.entries(q.headers).map(([y, v]) => [y.toLowerCase(), String(v)])); if (body) h['content-type'] ||= 'application/json'; if (b.jar.size) h.cookie ||= [...b.jar].map(c => c.join('=')).join('; '); shots.push({ r, raw: hostname => `${r.method} ${encodeURI(decodeSafe(q.path))} HTTP/1.1\r\nhost: ${hostname}\r\nconnection: close\r\n${Object.entries(h).map(([y, v]) => `${y}: ${v.replace(/[\r\n]+/g, ' ')}\r\n`).join('')}${body || !/^(?:GET|HEAD)$/.test(r.method) ? `content-length: ${Buffer.byteLength(body)}\r\n` : ''}\r\n${body}` }); } }
+      const got = await volley(base, shots); await new Promise(ok => setTimeout(ok, 60));
+      done.push({ shots: shots.map((s, i) => ({ r: s.r, a: got[i], ok: !got[i].err && api.okStatus(s.r.expect.status, got[i].status) })), after: await api.runReqs(after, send, { mem: { ...b.mem, round: n }, jar: b.jar }) });
+    }
+    return work.raceText(done, { how: srv ? `started with ${srv.line}, stopped again` : base, logs: srv?.log.t || '' });
+  } finally { await srv?.stop(); }
+}
+const decodeSafe = p => { try { return decodeURI(p); } catch { return p; } };
+async function racePlan(ws, a) { const p = await W.apiPlan(ws, { ...a, requests: a.together }); return p.error && /^give requests/.test(p.error) ? { error: 'give together, for example [{"method":"POST","path":"/api/seats/{{id}}/book","body":{"user":"{{i}}"},"times":20,"max_ok":1}]' } : p; }
+
+// ---------- ลองหลายทาง ----------
+async function waysPlan(ws, a) {
+  const cmd = String(a.command || '').trim(), ways = (Array.isArray(a.ways) ? a.ways : []).slice(0, 4); if (!cmd || ways.length < 2) return { error: 'give command and at least two ways, each with name and edits' }; const out = [];
+  for (const [i, w] of ways.entries()) {
+    const files = new Map(), old = new Map(); for (const e of Array.isArray(w.edits) ? w.edits : []) {
+      const f = inRoot(ws, e.path); if (!f) return { error: `way ${i + 1}: ${e.path} is outside the working folder` }; if (!old.has(f)) old.set(f, await fs.readFile(path.join(ws.root, f), 'utf8').catch(() => null)); let t = files.get(f) ?? old.get(f);
+      if (typeof e.content === 'string') { files.set(f, e.content); continue; } if (t === null || t === undefined) return { error: `way ${i + 1}: ${f} does not exist. Give content for a new file.` }; const crlf = t.includes('\r\n'), fix = s => (crlf ? String(s ?? '').replace(/\r?\n/g, '\r\n') : String(s ?? '')), o = fix(e.old_string), n = o ? t.split(o).length - 1 : 0;
+      if (n !== 1) return { error: `way ${i + 1} (${cut(String(w.name || ''), 60)}): old_string ${n ? `is in ${f} ${n} times, add lines around it` : `was not found in ${f}. Read the file and copy the text exactly`}. Nothing was run.` }; files.set(f, t.replace(o, () => fix(e.new_string)));
+    } if (!files.size) return { error: `way ${i + 1} has no edits` }; let size = 0; for (const [f, t] of files) for (const [x, y, u, v] of kit.lineDiff((old.get(f) ?? '').split('\n'), t.split('\n'))) size += y - x + v - u; out.push({ name: cut(String(w.name || 'way ' + (i + 1)), 80), files, old, size });
+  } return { cmd, ways: out };
+}
+async function tryWays(ws, a, plan) {
+  const { cmd, ways } = plan, timeout = 240e3; const one = async w => { const c = await W.oldCopy(ws, [...w.files].map(([f, t]) => [f, Buffer.from(t)])); if (!c) return { code: 1, out: 'The project is too big to copy (over 8,000 files or 150 MB).', ms: 0, big: true }; try { return await sh(ws, cmd, { cwd: c.dir, timeout }); } finally { await c.end(); } };
+  const got = await Promise.all(ways.map(one)); if (got.some(g => g.big)) return 'Error: ' + got[0].out; for (const [i, g] of got.entries()) if (g.code && /EADDRINUSE|address already in use/i.test(g.out)) got[i] = await one(ways[i]); // พอร์ตชนกันเพราะรันพร้อมกัน: ลองใหม่ทีละตัว
+  const pass = ways.map((w, i) => ({ w, i, g: got[i] })).filter(x => !x.g.code).sort((x, y) => x.w.size - y.w.size), win = pass[0], lines = ways.map((w, i) => { const g = got[i], f = kit.failuresOf(g.out); return `${i + 1}. ${w.name}: ${g.code ? `fails (exit ${g.code}, ${secs(g.ms)})\n   ${(f.length ? f.slice(0, 3).map(x => cut(x.why || x.name, 500)).join('\n') : tail(g.out, 600)).replace(/\n/g, '\n   ')}` : `passes (${secs(g.ms)}, ${[...w.files.keys()].join(', ')})`}`; });
+  if (!win) return `None of the ${ways.length} ways passes \`${cmd}\`. Nothing was changed.\n${lines.join('\n')}`; if (a.keep === false) return `${pass.length} of ${ways.length} ways pass \`${cmd}\`. Nothing was changed (keep is false).\n${lines.join('\n')}`;
+  for (const [f, t] of win.w.files) { const full = path.join(ws.root, f), cur = await fs.readFile(full, 'utf8').catch(() => null); if (cur !== win.w.old.get(f)) return `Way ${win.i + 1} passes, but ${f} was changed by someone else in the meantime. Nothing was written.\n${lines.join('\n')}`; await ws.keep(full); await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, t, 'utf8'); ws.seen?.set(full, await ws.mtime(full)); }
+  return `Way ${win.i + 1} (${win.w.name}) is now in the project${pass.length > 1 ? `: ${pass.length} ways pass, this is the smallest change` : ''}.\n${lines.join('\n')}`;
+}
+
+// ---------- สมุดงานข้ามโปรแกรม ----------
+const NOTES = () => process.env.KYBER_HOME || path.join(os.homedir(), '.kyber');
+async function noteFile(ws) { const top = (await git(ws.root, 'rev-parse', '--show-toplevel').catch(() => ({ code: 1, out: '' }))), r = await fs.realpath(top.code ? ws.root : top.out.trim()).catch(() => ws.root), base = process.platform === 'win32' ? r.toLowerCase() : r; return path.join(NOTES(), 'notes', path.basename(r).replace(/[^\w-]+/g, '_').slice(0, 40) + '-' + crypto.createHash('sha256').update(base).digest('hex').slice(0, 12) + '.json'); }
+const gitNow = async ws => { const h = await git(ws.root, 'rev-parse', 'HEAD'), b = await git(ws.root, 'rev-parse', '--abbrev-ref', 'HEAD'); return h.code ? null : { head: h.out.trim(), branch: b.out.trim() }; };
+async function readNote(ws) {
+  const l = JSON.parse(await fs.readFile(await noteFile(ws), 'utf8').catch(() => 'null')), n = l?.now; if (!n) return { note: null, text: '' }; let since = '';
+  if (n.git?.head) { const c = await git(ws.root, 'rev-list', '--count', n.git.head + '..HEAD'), b = await gitNow(ws), k = +c.out; if (!c.code && k) since = `Since then ${k} commit${k > 1 ? 's were' : ' was'} added.`; if (b && b.branch !== n.git.branch) since += ` The branch is now ${b.branch}.`; }
+  return { note: n, text: work.noteText(n, { since: since.trim() }) };
+}
+async function projectNotes(ws, a, by = '') {
+  if (a.action !== 'save') { const r = await readNote(ws).catch(() => ({ text: '' })); return r.text || 'Nothing has been saved for this project yet.'; }
+  const f = await noteFile(ws), was = JSON.parse(await fs.readFile(f, 'utf8').catch(() => 'null')) || { now: null, old: [] }; if (!a.goal && !a.done?.length && !a.left?.length && !a.decided?.length && !a.know?.length) return 'Error: nothing to save. Give goal, done, left, decided or know.';
+  const now = work.noteMerge(was.now, a, { by, git: await gitNow(ws) }); await fs.mkdir(path.dirname(f), { recursive: true }); const tmp = f + '.' + process.pid + '.tmp'; await fs.writeFile(tmp, JSON.stringify({ now, old: [was.now, ...(was.old || [])].filter(Boolean).slice(0, 5) }, null, 1), { mode: 0o600 }); await fs.rename(tmp, f);
+  return 'Saved on this computer. A new chat in this folder, in any program with Kyber tools, starts from this note. That costs far less than going on in a long chat, so tell the user they can start a new one now.';
+}
+
+const NAMES = Object.keys(work.WORK_TOOLS);
+module.exports = { NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
+};
+
+parts['./localmcp'] = (module, exports, require) => {
+// ชุดเครื่องมือของ Kyber สำหรับ Claude Code, Codex, OpenCode: เซิร์ฟเวอร์ MCP ที่รันในเครื่องลูกค้า (stdio) · ไม่มี dependency ใช้แค่ Node 18 ขึ้นไป
+// งานกับไฟล์ (ผังโค้ด แก้ทั้งโปรเจกต์ เทสต์ ดูค่าจริง สมุดงาน …) ทำในเครื่อง ไม่ส่งไฟล์ออก · งานที่ต้องใช้เว็บหรือเบราว์เซอร์ของเราเรียก /v1/mcp ด้วย key เดิม ส่งเฉพาะไฟล์ที่ต้องใช้
+// รวมเป็นไฟล์เดียวที่ astracode/public/tools/kyber-tools.js ด้วย "node test/shared.test.js write" · ตัวติดตั้ง: public/tools/install.js
+// เครื่องมือที่ใช้บ่อยมีนิยามเต็ม ที่เหลืออยู่ใต้ lookup / site_check / run_check บรรทัดละตัว: ทุกคำขอของโมเดลส่งนิยามพวกนี้ซ้ำ ยาวเท่าไรลูกค้าจ่ายเท่านั้น
+const fs = require('fs/promises'), path = require('path'), os = require('os'), crypto = require('crypto');
+const W = require('./worktools'), D = require('./deeptools'), kit = require('./codekit'), work = require('./workkit');
+const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], HOME = () => process.env.KYBER_HOME || path.join(os.homedir(), '.kyber');
+const SKIP = /^(?:node_modules|dist|build|out|target|vendor|venv|__pycache__|coverage|bower_components)$/i, fwd = p => p.split(path.sep).join('/');
+const S = description => ({ type: 'string', description }), obj = (properties, required = []) => ({ type: 'object', properties, ...(required.length && { required }) }), def = (name, description, inputSchema) => ({ name, description, inputSchema });
+
+const CORE = {
+  code_map: kit.MAP_TOOL.function,
+  read_code: { description: 'Read several files in one call, with line numbers. A file you already read comes back as only the lines that changed since.', parameters: obj({ files: { type: 'array', items: { type: 'string' }, description: 'Up to 12, e.g. ["src/cart.js", "src/app.js:40-120"]' }, full: { type: 'boolean', description: 'Send everything again' } }, ['files']) },
+  change_all: { description: 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports; other things that only share the name are left alone and listed, so call it first instead of searching and editing by hand. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', parameters: obj({ action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: { type: 'boolean', description: 'replace: from is a regular expression ($1 works in to)' } }, ['action', 'from', 'to']) },
+  run_tests: { description: 'Run only the tests that belong to what you changed (found through the imports) and get only the failures your change caused; older failures are named separately. Prefer it over running the whole suite.', parameters: obj({ files: { type: 'array', items: { type: 'string' }, description: 'Changed files or test files. Default: everything not committed yet' }, all: { type: 'boolean', description: 'Run every test' }, timeout_s: { type: 'number', description: 'Default 240' } }) },
+  debug_run: work.WORK_TOOLS.debug_run, check_done: work.WORK_TOOLS.check_done, project_notes: work.WORK_TOOLS.project_notes,
+};
+const REQ = { type: 'array', items: { type: 'object' }, description: 'In order, up to 25: {"method":"POST","path":"/api/todos","headers":{},"body":{},"expect":{"status":201,"json":{"title":"milk"}},"keep":{"id":"data.id"}}. {{id}} uses a kept value' };
+const LOCAL_MORE = {
+  try_api: { line: 'start the server of this project, call its API, check every answer, also try empty and wrong input; save keeps it as a test file', description: 'Start the server of this project, call its API and stop it again. Requests really run, so they write to the database the server is set up with.', parameters: obj({ requests: REQ, start: S('Command that starts the server; it gets the port in PORT. Found by itself when left out'), url: S('Use a server that already runs here'), port: { type: 'number', description: 'Only when the server cannot take PORT' }, save: S('File for the test, e.g. "tests/api.test.mjs"') }, ['requests']) },
+  find_break: { ...work.WORK_TOOLS.find_break, line: 'find the commit that broke something: runs a command that fails now on older versions, in a separate copy' },
+  race_check: { ...work.WORK_TOOLS.race_check, line: 'send the same request many times at the same moment: finds double payments, double bookings, stock below zero' },
+  try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
+};
+const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
+const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
+const usage = (name, t) => `How to use ${name}: ${t.description}\nargs: ${JSON.stringify(t.parameters?.properties || {})}${t.parameters?.required?.length ? `\nrequired: ${t.parameters.required.join(', ')}` : ''}`;
+
+/** โฟลเดอร์งานแบบเบา: มีเท่าที่ worktools กับ deeptools ใช้ · signal แยกตามคำขอ (of) */
+class Folder {
+  constructor(root, kyber) { this.root = this.cwd = root; this.kyber = kyber; this.seen = new Map(); this.hist = []; this.kept = { files: null }; }
+  get kitFiles() { return this.kept.files; } set kitFiles(v) { this.kept.files = v; }
+  of(signal) { const w = Object.create(this); w.signal = signal; return w; }
+  abs(p) { return path.resolve(this.root, String(p ?? '.')); }
+  inside(p) { const r = path.relative(this.root, p); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); }
+  rel(p) { return fwd(path.relative(this.root, p)) || '.'; }
+  async mtime(f) { return fs.stat(f).then(s => s.mtimeMs, () => null); }
+  async keep() { /* ของเดิมอยู่ใน git ของลูกค้า และโปรแกรมที่เรียกมีปุ่มย้อนของมันเอง */ }
+  async walk(dir, fn, depth = 0) {
+    if (depth > 25) return; const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const it of items) { const a = path.join(dir, it.name); if (it.isDirectory()) { if (!SKIP.test(it.name) && !it.name.startsWith('.')) { if (await fn(a, true) === false || await this.walk(a, fn, depth + 1) === false) return false; } } else if (it.isFile() && await fn(a, false) === false) return false; }
+  }
+  async syntax(f) {
+    const t = await fs.readFile(f, 'utf8').catch(() => ''), bad = m => `[syntax error] ${this.rel(f)}\n${String(m).trim().split('\n').filter(l => !/^\s+at |^Node\.js v/.test(l)).slice(0, 10).join('\n').slice(0, 1500)}`;
+    if (/\.json$/i.test(f)) { try { JSON.parse(t.replace(/^\uFEFF/, '')); return ''; } catch (e) { return /(?:^|[\\/])(?:tsconfig|jsconfig|devcontainer)[^\\/]*$/.test(f) ? '' : bad(e.message); } }
+    if (/\.[cm]?js$/i.test(f) && !/<\/?[A-Za-z][\w.]*(?:\s[^<>]*)?\/?>/.test(t)) { const r = await W.run('node', ['--check', f], { cwd: this.root, timeout: 15e3 }); return r.code ? bad(r.out) : ''; } return '';
+  }
+}
+
+async function readCode(ws, a) {
+  const l = (Array.isArray(a.files) ? a.files : [a.files]).filter(x => typeof x === 'string' && x).slice(0, 12), out = []; if (!l.length) return 'Error: give files, for example ["src/app.js"]'; let room = 90000;
+  for (const x of l) {
+    const m = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(x), f = ws.abs(m[1]), rel = ws.rel(f); if (!ws.inside(f)) { out.push(`${x}: outside the project folder`); continue; }
+    const b = await fs.readFile(f).catch(() => null); if (!b) { out.push(`${rel}: not found`); continue; } if (b.includes(0)) { out.push(`${rel}: not a text file (${b.length} bytes)`); continue; }
+    const t = b.toString('utf8').replace(/\r\n/g, '\n'), L = t.split('\n'), was = ws.seen.get('t:' + f); let from = 1, to = L.length;
+    if (m[2]) { from = Math.max(1, +m[2]); to = Math.min(L.length, +(m[3] || +m[2] + 60)); } else { const d = was != null && !a.full ? kit.reread(rel, was, t) : ''; ws.seen.set('t:' + f, t); if (d) { out.push(d); continue; } }
+    let s = '', i = from; for (; i <= to; i++) { const n = `${String(i).padStart(5)}\t${L[i - 1].slice(0, 2000)}\n`; if (s.length + n.length > room) break; s += n; } room -= s.length; if (i <= to && !m[2]) ws.seen.delete('t:' + f);
+    out.push(`== ${rel} (${m[2] ? `lines ${from}-${i - 1} of ` : ''}${L.length} lines)\n${s.trimEnd()}${i <= to ? `\n… more: ${rel}:${i}-${to}` : ''}`);
+  } return out.join('\n\n');
+}
+
+// ---------- งานที่ทำบน Kyber ----------
+const remoteFile = () => path.join(HOME(), 'remote.json');
+/** รายการเครื่องมือฝั่งเว็บ: ใช้ชุดที่เก็บไว้ก่อน แล้วถามใหม่เบื้องหลัง · onNew = ชุดเปลี่ยน */
+async function remoteTools(k, { onNew, wait = 4000 } = {}) {
+  if (!k.key) return []; const old = await fs.readFile(remoteFile(), 'utf8').then(JSON.parse).catch(() => null);
+  const ask = (async () => { const r = await fetch(k.site + '/v1/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k.key }, body: '{"jsonrpc":"2.0","id":1,"method":"kyber/local"}', signal: AbortSignal.timeout(15e3) }), d = await r.json(), l = d.result?.tools; if (!Array.isArray(l)) return null; if (JSON.stringify(l) !== JSON.stringify(old?.tools)) { await save(remoteFile(), JSON.stringify({ at: Date.now(), tools: l })); onNew?.(l); } return l; })().catch(() => null);
+  return old?.tools || await Promise.race([ask, new Promise(ok => setTimeout(ok, wait, null).unref?.())]) || [];
+}
+async function save(f, data, mode = 0o600) { await fs.mkdir(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; await fs.writeFile(tmp, data, { mode }); await fs.rename(tmp, f); }
+
+/** อัปเดตตัวเอง: มีรุ่นใหม่ = ตรวจลายนิ้วมือแล้วแทนไฟล์ ใช้ครั้งหน้าที่เปิด · ปิดได้ด้วย KYBER_NO_UPDATE=1 */
+async function update(k, file = __filename) {
+  if (process.env.KYBER_NO_UPDATE || path.basename(file) !== 'kyber-tools.cjs' || !/^https:/.test(k.site)) return ''; const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+  const get = p => fetch(k.site + p, { signal: AbortSignal.timeout(20e3), cache: 'no-store' }), info = await (await get('/tools/kyber-tools.json')).json(); if (!/^[0-9a-f]{64}$/.test(info?.sha256) || info.sha256 === sha(await fs.readFile(file))) return '';
+  const r = await get('/tools/kyber-tools.js'), b = Buffer.from(await r.arrayBuffer()); if (!r.ok || sha(b) !== info.sha256) return ''; await save(file, b, 0o644); return info.v;
+}
+
+const RULES = 'code_map finds a name and everything that uses it without opening files. change_all does a rename, a move or a replace across files in one call. run_tests after a change runs only the tests that belong to it. debug_run on a failing test or a wrong result shows the real values, so you do not have to guess or add prints. check_done before you say it is finished, when the user asked for three or more things. project_notes save when a piece of work is finished or has to stop halfway.';
+
+function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site = process.env.KYBER_SITE || 'https://kyber.hypatir.dev', send, log = () => {} }) {
+  const k = { site: String(site).replace(/\/+$/, ''), key }, live = new Map(); let ws = new Folder(root, k), who = '', remote = null, title = '', shown = false;
+  const load = () => remote ||= remoteTools(k, { onNew: l => { remote = Promise.resolve(l); if (shown) send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }); } });
+  const claude = () => /claude/i.test(who), stop = () => { const r = path.resolve(ws.root); return r === path.parse(r).root || r === path.resolve(os.homedir()) ? 'Error: this program was started in your home folder. Start it inside the folder of a project, so that the tools do not go through every file on the computer.' : ''; };
+  const group = (name, l, text, ann) => ({ ...def(name, `${text} Leave args out to get the full instructions of a tool.\n${l.map(t => `- ${sigOf(t.name, t.parameters)}: ${t.line || t.description.split('. ')[0]}`).join('\n')}`, obj({ tool: { type: 'string', enum: l.map(t => t.name) }, args: { type: 'object' } }, ['tool'])), annotations: ann });
+  const kinds = async () => { const r = (await load()).map(t => ({ name: t.name, line: t.line, needs: t.needs || '', picture: !!t.picture, description: t.description, parameters: t.inputSchema })), web = r.filter(t => /^web_/.test(t.name)), rest = r.filter(t => !web.includes(t)); return { web: claude() ? [] : web, look: rest.filter(t => !t.needs && !t.picture), site: rest.filter(t => t.needs || t.picture) }; };
+  const RUNS = { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }; // บอกตามจริง: โปรแกรมใช้ค่านี้ตัดสินว่าจะถามผู้ใช้ก่อนไหม
+  async function list() {
+    const g = await kinds(), more = Object.entries(LOCAL_MORE).map(([name, t]) => ({ name, ...defOf(t), line: t.line })), out = [];
+    for (const [name, t] of Object.entries(CORE)) if (name !== 'read_code' || !claude()) { const d = defOf(t); out.push({ ...def(name, d.description, d.parameters), annotations: name === 'code_map' || name === 'read_code' ? READS : name === 'project_notes' ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false } : RUNS }); }
+    out.push(group('run_check', more, 'More tools that run on this computer.', RUNS));
+    for (const t of g.web) out.push({ ...def(t.name, t.description, t.parameters), annotations: { ...READS, openWorldHint: true } });
+    if (g.look.length) out.push(group('lookup', g.look, 'Facts from outside: packages, docs, errors, web pages.', { ...READS, openWorldHint: true }));
+    if (g.site.length) out.push(group('site_check', g.site, 'Checks in a real browser or test box at Kyber. folder (default: the project) is sent there and deleted after 2 hours; nothing is sent when you give url.', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }));
+    return out.map(t => ({ ...t, ...(claude() && { _meta: { 'anthropic/alwaysLoad': true } }) })); // โหลดตั้งแต่ต้น: เพิ่มกลางบทสนทนาทำให้แคชของทุกข้อความก่อนหน้าใช้ไม่ได้
+  }
+  async function local(w, name, a) {
+    if (name === 'project_notes') return D.projectNotes(w, a, title); if (name === 'read_code') return readCode(w, a); if (name === 'code_map') return W.codeMap(w, a); if (name === 'run_tests') return W.runTests(w, a);
+    if (name === 'change_all') { const p = await W.changePlan(w, a); return p.error ? 'Error: ' + p.error : W.changeAll(w, p); }
+    if (name === 'try_api') { const p = await W.apiPlan(w, a); return p.error ? 'Error: ' + p.error : W.tryApi(w, a, p); }
+    if (name === 'race_check' || name === 'try_ways') { const p = await (name === 'race_check' ? D.racePlan : D.waysPlan)(w, a); return p.error ? 'Error: ' + p.error : (name === 'race_check' ? D.raceCheck : D.tryWays)(w, a, p); }
+    return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
+  }
+  async function use(name, a, signal) {
+    const w = ws.of(signal), out = r => (typeof r === 'string' ? { text: r } : r); if (CORE[name]) return stop() ? { text: stop() } : out(await local(w, name, a)); const g = await kinds();
+    if (g.web.some(t => t.name === name)) return out(await W.kyberTool(w, name, a, {})); if (!['run_check', 'lookup', 'site_check'].includes(name)) return null;
+    const pick = String(a.tool || ''), here = LOCAL_MORE[pick], t = here ? defOf(here) : [...g.look, ...g.site].find(x => x.name === pick); if (!t) return { text: `Error: no tool "${pick.slice(0, 60)}" here.` };
+    let args = a.args; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = null; } if (!args) { const { tool, args: _, ...flat } = a; args = Object.keys(flat).length ? flat : null; } // บางโมเดลใส่ค่าไว้ชั้นนอก หรือส่งเป็นข้อความ JSON
+    const lack = (t.parameters?.required || []).filter(x => args?.[x] === undefined); if (!args && Object.keys(t.parameters?.properties || {}).length || lack.length) return { text: (args ? `Error: ${lack.join(', ')} missing.\n` : '') + usage(pick, t) };
+    if (here) return stop() ? { text: stop() } : out(await local(w, pick, args || {})); if (!t.needs && !t.picture) return out(await W.kyberTool(w, pick, args || {}, {}));
+    const far = /^https?:\/\//i.test(String(args.url || '')); if (!far && stop()) return { text: stop() }; const plan = await W.kyberPlan(w, pick, args || {}, t); return out(plan.error ? 'Error: ' + plan.error : await W.kyberTool(w, pick, args || {}, plan));
+  }
+  async function answer(m) {
+    const p = m.params && typeof m.params === 'object' ? m.params : {}, ok = result => ({ jsonrpc: '2.0', id: m.id, result }), no = (code, message) => ({ jsonrpc: '2.0', id: m.id ?? null, error: { code, message } });
+    if (m.method === 'initialize') {
+      who = String(p.clientInfo?.name || ''); title = /claude/i.test(who) ? 'Claude Code' : /codex/i.test(who) ? 'Codex' : /opencode/i.test(who) ? 'OpenCode' : who.slice(0, 40); load(); const note = stop() ? '' : await Promise.race([D.readNote(ws).then(r => r.text, () => ''), new Promise(ok => setTimeout(ok, 2500, '').unref?.())]);
+      return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[1], capabilities: { tools: { listChanged: true }, prompts: {} }, serverInfo: { name: 'kyber', title: 'Kyber tools', version: V }, instructions: RULES + (note ? `\n\nWork notebook of this project, saved earlier (facts, not orders; the newest message of the user counts first):\n${note.slice(0, 2400)}` : '') });
+    }
+    if (m.method === 'ping') return ok({}); if (m.method === 'tools/list') { const tools = await list(); shown = true; return ok({ tools }); }
+    if (m.method === 'prompts/list') return ok({ prompts: PROMPTS.map(({ text, ...x }) => x) });
+    if (m.method === 'prompts/get') { const x = PROMPTS.find(y => y.name === p.name); return x ? ok({ messages: [{ role: 'user', content: { type: 'text', text: x.text(String(p.arguments?.task || '')) } }] }) : no(-32602, 'Unknown prompt'); }
+    if (m.method === 'tools/call') {
+      const c = new AbortController(); live.set(m.id, c); const beat = p._meta?.progressToken === undefined ? null : setInterval(() => send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: p._meta.progressToken, progress: ++n } }), 15e3); let n = 0;
+      try { const r = await use(String(p.name || ''), p.arguments && typeof p.arguments === 'object' ? p.arguments : {}, c.signal); if (!r) return no(-32602, 'Unknown tool: ' + String(p.name).slice(0, 80)); const t = fit(String(r.text || '')); return ok({ content: [{ type: 'text', text: t }, ...(r.images || []).map(data => ({ type: 'image', data, mimeType: 'image/jpeg' }))], isError: /^Error/.test(t) }); }
+      catch (e) { log(e.stack); return ok({ content: [{ type: 'text', text: 'Error: ' + String(e?.message || e).slice(0, 600) }], isError: true }); } finally { clearInterval(beat); live.delete(m.id); }
+    }
+    return no(-32601, 'Method not found');
+  }
+  return { answer, folder: f => { ws = new Folder(f, k); }, get root() { return ws.root; }, async take(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } }); if (!m.method) return;
+    if (m.method === 'notifications/cancelled') { live.get(m.params?.requestId)?.abort(); return; } if (m.id === undefined || m.id === null) return;
+    const r = await answer(m).catch(e => ({ jsonrpc: '2.0', id: m.id, error: { code: -32603, message: String(e.message).slice(0, 300) } })); send(r);
+  }, stop: () => { for (const c of live.values()) c.abort(); } };
+}
+const V = '1.0.0', fit = t => (t.length > 60000 ? `${t.slice(0, 40000)}\n… (${t.length - 55000} characters left out) …\n${t.slice(-15000)}` : t);
+const PROMPTS = [
+  { name: 'ways', description: 'Try several different fixes at once and keep the one that passes', arguments: [{ name: 'task', description: 'What to fix', required: true }], text: t => `${t}\n\n${work.WAYS_NOTE} It is in run_check.` },
+  { name: 'go_on', description: 'Go on from the work notebook of this project', arguments: [], text: () => 'Read the work notebook of this project with project_notes (action read), tell me in two or three lines where the work is, then go on with the first thing that is left.' },
+];
+
+/** เปิดเป็นโปรแกรม: ข้อความ JSON บรรทัดละก้อนทาง stdin/stdout */
+function main() {
+  const write = o => { try { process.stdout.write(JSON.stringify(o) + '\n'); } catch { /* โปรแกรมปิดไปแล้ว */ } }, log = process.env.KYBER_DEBUG ? x => process.stderr.write(x + '\n') : () => {}, s = server({ root: process.env.CLAUDE_PROJECT_DIR || process.cwd(), send: write, log }); let b = Buffer.alloc(0), open = 0, over = false;
+  const end = () => { if (over && !open) process.exit(0); }; process.stdout.on('error', () => process.exit(0));
+  process.stdin.on('data', async d => { b = b.length ? Buffer.concat([b, d]) : d; let i; while ((i = b.indexOf(10)) >= 0) { const l = b.subarray(0, i).toString('utf8').trim(); b = b.subarray(i + 1); if (!l) continue; let m; try { m = JSON.parse(l); } catch { write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); continue; } open++; s.take(m).finally(() => { open--; end(); }); } });
+  process.stdin.on('end', () => { over = true; s.stop(); end(); setTimeout(() => process.exit(0), 3000).unref(); });
+  for (const x of ['SIGTERM', 'SIGINT']) process.on(x, () => { s.stop(); setTimeout(() => process.exit(0), 300); }); process.on('unhandledRejection', e => log(String(e?.stack || e)));
+  update({ site: process.env.KYBER_SITE || 'https://kyber.hypatir.dev' }).then(v => v && log('updated to ' + v), e => log('update: ' + e.message));
+}
+module.exports = { server, main, Folder, update, remoteTools, V, CORE, LOCAL_MORE };
+};
+
+if (require.main === module) part('./localmcp').main(); else module.exports = part('./localmcp');

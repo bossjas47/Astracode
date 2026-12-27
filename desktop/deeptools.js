@@ -8,16 +8,30 @@ const inRoot = (ws, p) => { const r = W.relOf(ws, p); return r.startsWith('..') 
 async function sh(ws, cmd, { cwd = ws.cwd || ws.root, env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
 
 // ---------- ค่าจริงตอนพัง ----------
+/** ข้อเทียบค่าในเทสต์พัง (ได้ NaN แต่ควรเป็น 20): ค่าผิดเกิดก่อนหน้านั้น → จุดที่ฟังก์ชันของโปรเจกต์ซึ่งเทสต์ข้อนี้เรียกกำลังจะคืนค่า */
+async function madeAt(ws, errs) {
+  const spots = errs.slice(0, 3).filter(x => x.f.length && x.f.every(f => kit.isTest(fwd(f.file)))).map(x => x.f[0]); if (!spots.length || errs.slice(0, 3).some(x => x.f.some(f => !kit.isTest(fwd(f.file))))) return []; const files = await W.projectFiles(ws), out = new Set();
+  for (const at of spots) {
+    const rel = fwd(at.file), src = files.get(rel), t = src && kit.readCode(rel, src); if (!t) continue; let from = at.line; while (from > 1 && at.line - from < 60 && !/^\s*(?:(?:test|it|describe)(?:\.\w+)*\s*\(|(?:async )?def test)/.test(t.raw[from - 1])) from--;
+    const body = t.raw.slice(from - 1, at.line).join('\n'), has = n => new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`).test(body), calls = new Set([...body.matchAll(/\.([\w$]+)\s*\(/g)].map(m => m[1]));
+    for (const im of t.imports) { const p = kit.resolveImport(files, rel, im.from, im.how), c = p && !kit.isTest(p) && kit.readCode(p, files.get(p)); if (!c) continue; const named = new Set(im.names.filter(n => has(n.as)).map(n => n.name)); if (!named.size && im.names.length) continue;
+      for (const d of c.defs) { if (d.kind === 'class' || d.end <= d.line || !(d.in ? calls.has(d.name) : named.has(d.name) || named.has('default') && d.out || calls.has(d.name) && im.names.some(n => n.name === '*'))) continue; const inner = c.defs.filter(x => x !== d && x.line > d.line && x.end <= d.end), code = c.code.split('\n');
+        const back = []; for (let i = d.line + 1; i <= d.end; i++) if (/^\s*(?:return|yield)\b(?!\s*;?\s*$)/.test(code[i - 1]) && !inner.some(x => i >= x.line && i <= x.end)) back.push(i); for (const i of back.slice(-2)) out.add(p + ':' + i); } }
+  } return [...out].slice(0, 6);
+}
 async function debugRun(ws, a) {
   const cmd = String(a.command || '').trim(); if (!cmd) return 'Error: give command, for example "node --test tests/cart.test.js"'; const watch = P.watchOf(a.watch, f => W.relOf(ws, f)); if (watch.error) return 'Error: ' + watch.error;
-  const reqs = api.reqsOf(a.requests), root = await fs.realpath(ws.root).catch(() => ws.root), p = await P.probe(ws.root, watch), left = Math.min(600, +a.timeout_s || 90) * 1e3;
+  const reqs = api.reqsOf(a.requests), root = await fs.realpath(ws.root).catch(() => ws.root), p = await P.probe(ws.root, watch), left = Math.min(600, +a.timeout_s || 90) * 1e3, began = Date.now();
   try {
     let out = '', head = '', failed = false;
     if (reqs.length) {
       const o = await W.openServer(ws, cmd, { ...a, timeout_s: Math.min(60, left / 1e3) }, p.env); try { if (o.error) { const rows = await p.read(), t = await P.report(root, rows, { output: o.srv?.log.t || '', watch, failed: true }); return o.error + (t ? '\n\n' + t : ''); }
         const r = await api.runReqs(reqs, sender(o.base), { until: Date.now() + left }); await new Promise(ok => setTimeout(ok, 200)); out = o.srv.log.t; failed = r.out.some(x => x.bad?.length || x.a?.status >= 500); head = api.apiText(r, { how: `started with ${o.srv.line}, stopped again` }) + (out.trim() ? `\n\nOutput of the server:\n${tail(out.trim(), 1200)}` : ''); } finally { await o.srv?.stop(); }
     } else { const r = await sh(ws, cmd, { env: p.env, timeout: left }); out = r.out; failed = r.code !== 0; head = `exit ${r.code}, ${secs(r.ms)}: ${cut(cmd, 200)}`; }
-    const rows = await p.read(), t = await P.report(root, rows, { output: out, watch, failed });
+    const rows = await p.read(); let t = await P.report(root, rows, { output: out, watch, failed });
+    if (failed && !reqs.length && !watch.length && Date.now() - began < left / 2) { // พังที่บรรทัดเทียบค่าในเทสต์: รันอีกรอบ ดูค่าตรงจุดที่ฟังก์ชันกำลังจะคืนค่า
+      const more = P.watchOf(await madeAt(ws, P.pick(rows.filter(r => r.k === 'x'), out).told).catch(() => []), f => W.relOf(ws, f)); if (more.length) { const q = await P.probe(ws.root, more); try { await sh(ws, cmd, { env: q.env, timeout: left / 2 }); const again = (await q.read()).filter(r => r.k !== 'x'), hit = more.filter((w, i) => again.some(r => r.k === 'w' && r.i === i)), ids = new Map(hit.map((w, i) => [more.indexOf(w), i])); if (hit.length) t += '\n\nThe wrong value was made before that line. Just before the functions it uses return (ran once more to see this):\n\n' + await P.report(root, again.filter(r => ids.has(r.i)).map(r => ({ ...r, i: ids.get(r.i) })), { watch: hit }); } finally { await q.end(); } }
+    }
     if (!reqs.length) { const f = kit.failuresOf(out).map(x => x.name), known = /^(?!\S+:\d+ )\S/.test(t), at = known ? out.indexOf(t.split('\n')[0].replace(/ {2}\(\d+ times.*$/, '')) : -1, s = known ? tail(out.slice(0, at < 0 ? 0 : at).trim(), 500) : squeeze(out, { max: 2600, min: 2600 }); head += `${f.length ? `\nFailed: ${f.slice(0, 12).join(' · ')}` : ''}${known && (f.length || !s) ? '' : out ? `\n${known ? 'Output before that:\n' : ''}${s.length > 3400 ? s.slice(0, 1400) + '\n…\n' + s.slice(-1900) : s}` : '\n(no output)'}`; }
     return `${t || (failed ? 'It failed, but no error was thrown inside the files of this project, so there are no values to show. Put watch on the line where the wrong value is made.' : 'Nothing broke.' + (watch.length ? '' : ' To look at a value, add watch, for example ["src/cart.js:42 total"].'))}\n\n---\n${head}`;
   } finally { await p.end(); }
