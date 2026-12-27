@@ -159,16 +159,16 @@ test('the provider holds part of the balance back: learned from its refusal, use
 });
 
 test('the provider says the balance is 0 while its account page still shows money: believed at once, forgotten when a request gets through', async tt => {
-  // เคสจริง: บัญชีโชว์ 324.98 กันไว้ 300 ทุกคำขอได้ "balance is $0" แต่หน้าสถานะขึ้นว่าทุกโมเดลปกติทันทีที่ไม่มีข้อผิดพลาดใหม่ 2 นาที
+  // บัญชีโชว์มากกว่าส่วนที่เคยกันไว้ แต่ทุกคำขอได้ "balance is $0" แต่หน้าสถานะขึ้นว่าทุกโมเดลปกติทันทีที่ไม่มีข้อผิดพลาดใหม่ 2 นาที
   const s = await shop({ env: { K1: 'ccsk-one' } }), U = await import('../src/supply.js'), { event } = await import('../src/billing.js'), env = s.t.env, mp = 'https://api.maxplus-ai.cc/v1'; s.t.DB.raw.prepare('DELETE FROM models').run(); const m = addModel(s.t.DB, { name: 'One', base_url: mp, key_name: 'K1' });
-  let credits = 300.08; tt.mock.timers.enable({ apis: ['Date'], now: Date.now() }); const poll = () => withFetch(url => (url.startsWith(mp + '/me') ? Response.json({ user: { id: 7 }, credit_usd: credits }) : null), () => U.pollWallets(env)), wallet = () => Object.values(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0], state = async () => (tt.mock.timers.tick(16e3), (await U.dryModels(env)).get(m.id) || 'ok'); // เซิร์ฟเวอร์จำสถานะเงินไว้ 15 วินาที
+  let credits = 150.08; tt.mock.timers.enable({ apis: ['Date'], now: Date.now() }); const poll = () => withFetch(url => (url.startsWith(mp + '/me') ? Response.json({ user: { id: 7 }, credit_usd: credits }) : null), () => U.pollWallets(env)), wallet = () => Object.values(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0], state = async () => (tt.mock.timers.tick(16e3), (await U.dryModels(env)).get(m.id) || 'ok'); // เซิร์ฟเวอร์จำสถานะเงินไว้ 15 วินาที
   const no = text => event(env, 'error', m.id, `upstream 402: {"type":"error","error":{"type":"insufficient_credit","message":"${text}"}}`), ok = () => s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,.01,?,'api')").run(s.u.id, m.id, Date.now());
-  await poll(); await no('Insufficient credit (need ~$2.5 for this request, ~$0.0800 available)'); assert.equal(wallet().floor, 300); credits = 324.98; tt.mock.timers.tick(300e3); await poll(); assert.equal(await state(), 'ok', 'only the account page to go by');
-  await no('Your credit balance is $0. Please top up.'); assert.deepEqual([wallet().floor, wallet().dry.was], [324.98, 300]); await no('Your credit balance is $0. Please top up.'); assert.equal(wallet().dry.was, 300, 'a second refusal keeps what was known before');
+  await poll(); await no('Insufficient credit (need ~$2.5 for this request, ~$0.0800 available)'); assert.equal(wallet().floor, 150); credits = 175.5; tt.mock.timers.tick(300e3); await poll(); assert.equal(await state(), 'ok', 'only the account page to go by');
+  await no('Your credit balance is $0. Please top up.'); assert.deepEqual([wallet().floor, wallet().dry.was], [175.5, 150]); await no('Your credit balance is $0. Please top up.'); assert.equal(wallet().dry.was, 150, 'a second refusal keeps what was known before');
   tt.mock.timers.tick(300e3); await poll(); assert.equal(await state(), 'paused', 'no new errors for five minutes changes nothing'); assert.deepEqual([...await U.brokeKeys(env)], ['K1']);
-  credits = 424.98; await poll(); assert.equal(await state(), 'ok', 'a top-up counts from what was shown'); credits = 324.98; await poll(); assert.equal(await state(), 'paused'); assert.equal((await s.t.json('/api/status')).data.models[0].state, 'down');
-  ok(); tt.mock.timers.tick(60e3); await poll(); assert.equal(wallet().floor, 300); assert.equal(wallet().dry, undefined); assert.equal(await state(), 'ok', 'a request got through: the account page was right');
-  await no('Your credit balance is $0.50. Please top up.'); assert.equal(wallet().floor, 300, 'not zero');
+  credits = 275.5; await poll(); assert.equal(await state(), 'ok', 'a top-up counts from what was shown'); credits = 175.5; await poll(); assert.equal(await state(), 'paused'); assert.equal((await s.t.json('/api/status')).data.models[0].state, 'down');
+  ok(); tt.mock.timers.tick(60e3); await poll(); assert.equal(wallet().floor, 150); assert.equal(wallet().dry, undefined); assert.equal(await state(), 'ok', 'a request got through: the account page was right');
+  await no('Your credit balance is $0.50. Please top up.'); assert.equal(wallet().floor, 150, 'not zero');
 });
 
 test('the status page tells the truth when the money runs out: some requests only while a crumb is left, paused when nothing is, normal again right after a top-up', async tt => {
