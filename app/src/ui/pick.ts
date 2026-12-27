@@ -2,14 +2,14 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { FILES_MAX, fileCut } from '@/core/paste';
 import { L } from '@/i18n';
 import { extract } from './extract';
 import { kyber } from './kyber';
 
 /** ของที่แนบไว้ในช่องพิมพ์ · รูปเป็น data URL ที่ย่อแล้ว ไฟล์เป็นข้อความที่ถอดแล้ว */
-export type Attachment = { key: string; name: string } & ({ kind: 'picture'; uri: string; data: string } | { kind: 'file'; text: string } | { kind: 'sound'; data: string } | { kind: 'busy' });
-export const MAX_PICTURES = 4, MAX_FILES = 5;
-const PIXELS = 1600, DATA = 1_900_000, TEXT = 400_000; // เซิร์ฟเวอร์รับ data URL ไม่เกิน 2,000,000 ตัวอักษรต่อรูป และข้อความในไฟล์รวม 1.8 MB
+export type Attachment = { key: string; name: string } & ({ kind: 'picture'; uri: string; data: string } | { kind: 'file'; text: string; /** มาจากการวางข้อความยาว */ paste?: boolean } | { kind: 'sound'; data: string } | { kind: 'busy' });
+const PIXELS = 1600, DATA = 1_900_000; // เซิร์ฟเวอร์รับ data URL ไม่เกิน 2,000,000 ตัวอักษรต่อรูป
 const hears = () => !!kyber.model().audio;
 let n = 0;
 export const newKey = () => 'x' + ++n;
@@ -31,9 +31,11 @@ const picture = async (a: { uri: string; width?: number; height?: number; fileNa
   return { key: newKey(), name, kind: 'picture', ...small };
 };
 
+/** ย่อทีละรูป: ถอดรูปจากกล้องพร้อมกันยี่สิบรูปทำให้มือถือ RAM น้อยล้ม */
+const inTurn = async <A, B>(list: A[], f: (a: A) => Promise<B>): Promise<B[]> => { const out: B[] = []; for (const x of list) out.push(await f(x)); return out; };
 export async function photos(room: number): Promise<Attachment[]> {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: room > 1, selectionLimit: room, quality: 1, exif: false });
-  return r.canceled ? [] : Promise.all(r.assets.slice(0, room).map(picture));
+  return r.canceled ? [] : inTurn(r.assets.slice(0, room), picture);
 }
 /** ขอสิทธิ์กล้องเมื่อกดใช้เท่านั้น · ไม่ให้ = บอกว่าต้องเปิดที่ไหน */
 export async function camera(): Promise<Attachment[]> {
@@ -60,10 +62,9 @@ export async function readFile(f: { uri: string; name: string; mimeType?: string
   let text: string;
   if (RICH.test(f.name)) text = await extract(f.name, f.mimeType ?? '', await file.base64());
   else { text = await file.text(); if (text.includes('\u0000')) throw new Error(L(`${f.name} is not a text file. Kyber reads text, code, PDF, Word, Excel, zip and pictures.`, `${f.name} ไม่ใช่ไฟล์ข้อความ รองรับข้อความ โค้ด PDF Word Excel zip และรูป`)); }
-  if (text.length > TEXT) text = text.slice(0, TEXT) + `\n…(ไฟล์ยาวเกิน ตัดเหลือ ${TEXT.toLocaleString()} ตัวอักษรแรก)`; // ข้อความนี้ไปถึง AI ใช้คำเดียวกับเว็บ
-  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text };
+  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text: fileCut(text) };
 }
 export async function chooseFiles(): Promise<{ uri: string; name: string; mimeType?: string | null; size?: number | null }[]> {
   const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
-  return r.canceled ? [] : r.assets.slice(0, MAX_FILES).map(a => ({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size }));
+  return r.canceled ? [] : r.assets.slice(0, FILES_MAX).map(a => ({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size }));
 }

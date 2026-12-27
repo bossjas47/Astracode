@@ -25,6 +25,7 @@ export function troubleText(t: Trouble): string {
     case 'long': return L('The message is longer than 20,000 characters. Shorten it or attach it as a file.', 'ข้อความยาวเกิน 20,000 ตัวอักษร ย่อลง หรือแนบเป็นไฟล์');
     case 'blocked': return L('This message contains something Kyber does not accept.', 'ข้อความนี้มีเนื้อหาที่ระบบไม่รับ');
     case 'refused': return L('The model did not answer because of its content filter. Rephrase the question or choose another model.', 'โมเดลไม่ตอบเพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น');
+    case 'unfit': return L('This request did not work. Change the text or the file and send it again.', 'คำขอนี้ใช้ไม่ได้ ลองปรับข้อความหรือไฟล์แล้วส่งใหม่');
     case 'crowded': return L('Many people are using this model right now. Try again in a few seconds or choose another one.', 'ตอนนี้มีคนใช้โมเดลนี้เยอะ ลองใหม่ในไม่กี่วินาที หรือเลือกโมเดลอื่น');
     case 'stopped': return L('Stopped.', 'หยุดแล้ว');
     case 'empty': return L('The model sent no answer. Try again or choose another model.', 'โมเดลไม่ได้ส่งคำตอบ ลองใหม่หรือเลือกโมเดลอื่น');
@@ -34,7 +35,7 @@ export function troubleText(t: Trouble): string {
   }
 }
 
-const SAME = new Set<Trouble['code']>(['limit', 'fast', 'maintenance', 'paused', 'plan', 'wallet', 'crowded', 'model', 'long', 'blocked']);
+const SAME = new Set<Trouble['code']>(['limit', 'fast', 'maintenance', 'paused', 'plan', 'wallet', 'crowded', 'model', 'long', 'blocked', 'refused', 'unfit']);
 /** ข้อผิดพลาดของปุ่มทั่วไป (ปักหมุด บันทึก โหวต …) เป็นคำของคน: ไม่แสดงศัพท์ของเครื่อง และผู้ใช้ภาษาอังกฤษไม่เห็นข้อความไทยของเซิร์ฟเวอร์ */
 export function errorText(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error && e.message ? e.message : L('Something went wrong. Try again.', 'มีบางอย่างผิดพลาด ลองใหม่อีกครั้ง');

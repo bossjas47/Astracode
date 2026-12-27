@@ -3,7 +3,7 @@ import type { Usage } from './models.ts';
 
 /** เหตุที่ส่งหรือตอบไม่ได้ หน้าจอแปลเป็นข้อความสองภาษาเอง (i18n/errors.ts) */
 export type Trouble = {
-  code: 'offline' | 'held' | 'unread' | 'lost' | 'limit' | 'cap' | 'busy' | 'fast' | 'slots' | 'maintenance' | 'paused' | 'wallet' | 'plan' | 'picture' | 'audio' | 'files' | 'long' | 'blocked' | 'stopped' | 'empty' | 'refused' | 'crowded' | 'model' | 'gone' | 'other';
+  code: 'offline' | 'held' | 'unread' | 'lost' | 'limit' | 'cap' | 'busy' | 'fast' | 'slots' | 'maintenance' | 'paused' | 'wallet' | 'plan' | 'picture' | 'audio' | 'files' | 'long' | 'blocked' | 'stopped' | 'empty' | 'refused' | 'unfit' | 'crowded' | 'model' | 'gone' | 'other';
   /** ข้อความเดิมจากเซิร์ฟเวอร์ (ไทย) แสดงเมื่อผู้ใช้ใช้ภาษาไทย */
   text?: string;
   model?: string;
@@ -26,7 +26,8 @@ const KNOWN: [RegExp, Trouble['code']][] = [
   [/ปิดปรับปรุง/, 'maintenance'],
   [/ฝั่งเรา|หยุดให้บริการ AI ชั่วคราว|พัก AI/, 'paused'],
   [/ตัวกรองเนื้อหา|ไม่สร้างรูปนี้|ระบบกรอง/, 'refused'],
-  [/คนใช้โมเดลนี้เยอะ|คนเยอะ/, 'crowded'],
+  [/คนใช้โมเดลนี้เยอะ|คนใช้เยอะ|คนเยอะ/, 'crowded'],
+  [/คำขอนี้ใช้ไม่ได้/, 'unfit'],
   [/แพลนของคุณใช้โมเดลนี้ไม่ได้|^ใช้โมเดลนี้ไม่ได้|ไม่มีช่องที่เลือก|ช่องนี้ใช้ไม่ได้/, 'plan'],
   [/Wallet|เครดิตที่เหลือ/, 'wallet'],
   [/อ่านรูปไม่ได้|รูปต้องเป็น/, 'picture'],
@@ -35,7 +36,7 @@ const KNOWN: [RegExp, Trouble['code']][] = [
   [/ยาวเกิน|ข้อความรวมไฟล์/, 'long'],
   [/ระบบไม่รับ/, 'blocked'],
   [/ไม่พบแชต|ไม่พบข้อความ|ไม่พบโปรเจกต์|ไม่มีข้อความให้/, 'gone'],
-  [/โมเดล.*(?:ตอบไม่ได้|ตอบคำขอนี้ไม่ได้|ขัดข้อง|ไม่ตอบ|ช้า)|ผู้ให้บริการ|ขัดข้อง/, 'model'],
+  [/โมเดล.*(?:ตอบไม่ได้|ตอบคำขอนี้ไม่ได้|ขัดข้อง|ไม่ตอบ|ช้า)|ผู้ให้บริการ|ขัดข้อง|ใช้เวลานานเกินไป/, 'model'],
 ];
 export const codeOf = (text: string): Trouble['code'] => KNOWN.find(([re]) => re.test(text))?.[1] ?? 'other';
 

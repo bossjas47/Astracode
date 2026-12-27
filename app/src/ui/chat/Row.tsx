@@ -4,6 +4,7 @@ import { memo, useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import type { Message, Conversation } from '@/core/chat';
 import { plainOf, saidOf } from '@/core/marks';
+import { sizeOf } from '@/core/paste';
 import type { ListRow } from '@/core/rows';
 import type { Step } from '@/core/steps';
 import { baht, L, lang } from '@/i18n';
@@ -18,6 +19,7 @@ import { useTheme } from '../theme';
 import { openWeb } from '../web';
 import { Asks, Cards, Follow, Memories, Pictures, Results, Sources, Todo } from './Cards';
 import { money } from '@/core/advisor';
+import { openSentFile } from './FileText';
 import { Logo } from './Logo';
 import { openSteps, Steps } from './Steps';
 
@@ -32,7 +34,7 @@ export const ChatRowView = memo(function ChatRowView({ row: r, conv, act }: { ro
       return (
         <View style={s.said}>
           {r.said.pictures.length > 0 && <Pictures list={r.said.pictures} />}
-          {(!!text || r.said.files.length > 0 || r.said.sounds.length > 0) && <View style={[s.bubble, { backgroundColor: c.dark ? '#2e2f2b' : '#e4e4df' }]}>{!!text && <Txt selectable style={{ fontSize: 16.5, lineHeight: 28 }}>{text}</Txt>}{[...r.said.files.map(f => f.name), ...r.said.sounds].map((f, i) => <View key={i} style={{ flexDirection: 'row', gap: 7, alignItems: 'center' }}><Icon name="filetext" size={16} color={c.muted} /><Txt kind="small" tone="body" style={{ flexShrink: 1 }}>{f}</Txt></View>)}</View>}
+          {(!!text || r.said.files.length > 0 || r.said.sounds.length > 0) && <View style={[s.bubble, { backgroundColor: c.dark ? '#2e2f2b' : '#e4e4df' }]}>{!!text && <Txt selectable style={{ fontSize: 16.5, lineHeight: 28 }}>{text}</Txt>}{r.said.files.map((f, k) => { const chat = kyber.snapshot().conv?.snapshot().id; return <Press key={k} disabled={m.id == null || !chat} plain label={L(`${f.name}. See the text`, `${f.name} ดูข้อความในไฟล์`)} onPress={() => openSentFile(chat!, m.id!, k, f.name)} testID="sent-file" style={s.file}><Icon name="filetext" size={16} color={c.muted} /><Txt kind="small" tone="body" style={{ flexShrink: 1 }}>{f.name}</Txt><Txt kind="tiny" tone="muted">{sizeOf(f.chars)}</Txt></Press>; })}{r.said.sounds.map((f, i) => <View key={i} style={s.file}><Icon name="mic" size={16} color={c.muted} /><Txt kind="small" tone="body" style={{ flexShrink: 1 }}>{f}</Txt></View>)}</View>}
           {!!text && <View style={{ flexDirection: 'row' }}><IconButton name="copy" size={16} color={c.muted} label={L('Copy your message', 'คัดลอกข้อความ')} onPress={() => copy(text)} />{m.id != null && <IconButton name="pen" size={16} color={c.muted} label={L('Edit and ask again', 'แก้แล้วถามใหม่')} onPress={() => act.onEdit(m)} testID={'edit-' + m.id} />}</View>}
         </View>
       );
@@ -112,5 +114,5 @@ export { Strip };
 const s = StyleSheet.create({
   sum: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 22, marginBottom: 6 }, rule: { flex: 1, minWidth: 16, height: 1 }, advice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginTop: 2, marginBottom: 14, maxWidth: 560 },
   said: { alignItems: 'flex-end', marginTop: 14, marginBottom: 4 }, bubble: { maxWidth: '88%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9, gap: 4 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }, note: { flexDirection: 'row', gap: 10, borderRadius: 16, padding: 12, marginVertical: 6 }, todos: { borderRadius: 18, padding: 14, gap: 7, marginBottom: 10 },
-  acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 },
+  file: { flexDirection: 'row', gap: 7, alignItems: 'center', minHeight: 44 }, acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 },
 });

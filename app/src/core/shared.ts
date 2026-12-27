@@ -1,6 +1,5 @@
 /** ของที่แอปอื่นแชร์เข้ามา (expo-sharing) · ส่วนที่ตัดสินใจได้โดยไม่ต้องมีเครื่องจริง */
 export type Payload = { value: string; shareType: string; mimeType?: string };
-export const PASTE = 20000; // ช่องพิมพ์รับได้เท่านี้ ยาวกว่านี้แนบเป็นไฟล์
 
 export const isShare = (path: string): boolean => /^[a-z][\w.+-]*:\/\/expo-sharing\/?(?:[?#].*)?$/i.test(path);
 /** ข้อความและลิงก์ → ข้อความเดียว · ลิงก์ไม่ถูกเปิดอ่านจากเครื่อง ผู้ใช้เป็นคนกดส่งเอง */

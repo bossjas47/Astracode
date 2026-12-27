@@ -122,4 +122,6 @@ test('เหตุผลที่ส่งไม่ได้: ข้อควา
   const src = file('src/ai.js'), fn = (grab(src, 'export async function chat(', '\nexport async function runChat') + grab(src, 'export async function runChat', '\n}\n')).replace(/(?:doing|why|result): (?:`[^`]*`|'[^']*'|\w+ \? '[^']*' : '[^']*')/g, '');
   const texts = [...fn.matchAll(/(?:err|fail)\(\s*(?:b\.project_id \? )?'([^']*[ก-๙][^']*)'/g), ...fn.matchAll(/error: (?:ephemeral \? )?['`]([^'`]*[ก-๙][^'`]*)['`]/g), ...fn.matchAll(/[?:] ['`]([^'`]*[ก-๙][^'`]*)['`] \}\);/g)].map(m => m[1]!); assert.ok(texts.length > 18, String(texts.length));
   const lost = texts.filter(t => codeOf(t) === 'other' && !/ข้อความว่าง|vote|^Not run/.test(t)); assert.deepEqual(lost, []);
+  const core = readFileSync(new URL('../../astracode/src/core.js', import.meta.url), 'utf8'), plain = core.slice(core.indexOf('export const plainErr'), core.indexOf('\n};', core.indexOf('export const plainErr'))), said = [...plain.matchAll(/return '([^']+)'/g)].map(m => m[1]!); // ประโยคที่ลูกค้าเห็นแทนข้อความดิบของผู้ให้บริการ
+  assert.ok(said.length >= 6); assert.deepEqual(said.map(codeOf), ['refused', 'paused', 'crowded', 'model', 'unfit', 'model']);
 });

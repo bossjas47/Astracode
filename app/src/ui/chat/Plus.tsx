@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Conversation } from '@/core/chat';
 import type { PictureSize } from '@/core/marks';
 import { imageModel } from '@/core/models';
+import { PICTURES_MAX } from '@/core/paste';
 import { L, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '../bits';
 import type { IconName } from '../Icon';
@@ -11,7 +12,7 @@ import { Area } from '../Inputs';
 import { kyber } from '../kyber';
 import { bad, useLoad } from '../load';
 import { openSheet, Pop, show, toast } from '../overlay';
-import { camera, chooseFiles, MAX_PICTURES, photos, readFile } from '../pick';
+import { camera, chooseFiles, photos, readFile } from '../pick';
 import { prefs } from '../prefs';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
@@ -42,7 +43,7 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           {id ? row('download', L('Export chat', 'ส่งออกแชต'), () => openExport(conv!), { testID: 'plus-export' }) : null}
         </> : <>
           {row('camera', L('Camera', 'กล้อง'), pictures(() => void box.attach(camera)), { testID: 'plus-camera' })}
-          {row('image', L('Photos', 'รูปภาพ'), pictures(() => void box.attach(() => photos(MAX_PICTURES))), { testID: 'plus-photos' })}
+          {row('image', L('Photos', 'รูปภาพ'), pictures(() => void box.attach(() => photos(PICTURES_MAX))), { testID: 'plus-photos' })}
           {row('clip', L('Files', 'ไฟล์'), () => { void chooseFiles().then(list => list.forEach(f => void box.attach(async () => [await readFile(f)]))); }, { testID: 'plus-files' })}
           <Line style={s.line} />
           {site.search ? row('globe', L('Web search', 'ค้นเว็บ'), () => prefs.set('search', !prefs.get('search')), { on: !!prefs.get('search'), testID: 'plus-search' }) : null}

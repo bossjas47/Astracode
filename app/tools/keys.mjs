@@ -32,3 +32,16 @@ export async function keys({ note, out }) {
   sh('input keyevent 279'); await sleep(1200); await check('memory-paste', 'mem-add', ['sheet-close', 'mem-save'], 150);
   note('แผ่นที่มีช่องพิมพ์: เห็นช่องพิมพ์ หัวแผ่น และปุ่มตอนคีย์บอร์ดเปิด · วางหลายบรรทัดแล้วช่องไม่ยืด', !bad.length, bad.join(' · ')); await away(3);
 }
+
+/** ข้อความยาวเกิน 20,000 ตัวอักษร: แชร์เข้ามาหรือวาง = ไฟล์แนบ อ่านได้ อยู่ต่อหลังปิดแอป และไปถึงเซิร์ฟเวอร์ครบ */
+export async function pastes({ note, state }) {
+  const line = 'A line from a long document that somebody copied.', N = 420, long = Array.from({ length: N }, (_, i) => `${i + 1} ${line}`).join(' '), bad = [], count = () => (dump().match(/resource-id="attached-file"/g) || []).length;
+  const words = () => dump().match(/<node [^>]*resource-id="composer"[^>]*>/)?.[0].match(/ text="([^"]*)"/)?.[1] ?? '';
+  sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3);
+  sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${long}' -n ${PKG}/.MainActivity`); await see('#attached-file', 30e3); await sleep(1500); shot('p-shared'); if (count() !== 1) bad.push('แชร์: ไฟล์ ' + count());
+  await tap('#attached-file'); await see('#file-text'); await sleep(900); shot('p-text'); await tap('#file-copy'); await sleep(900); await tap('#sheet-close'); await sleep(8500); // แถบคัดลอกของ Android ลอยทับช่องพิมพ์อยู่ครู่หนึ่ง
+  await tap('#composer'); await sleep(1200); sh('input text "hello"'); await sleep(500); sh('input keyevent 279'); await until('วางแล้วเป็นไฟล์ที่สอง', () => count() === 2, 20e3).catch(() => bad.push('วาง: ไฟล์ ' + count())); await sleep(800); shot('p-pasted'); const left = words(); if (!/^hello$/i.test(left.trim())) bad.push(`วาง: ในช่องเหลือ ${left.length} ตัว`);
+  await sleep(1500); sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3); await until('ไฟล์ยังอยู่หลังปิดแอป', () => count() === 2, 15e3).catch(() => bad.push('ปิดแอปแล้วเปิดใหม่: ไฟล์ ' + count())); shot('p-kept');
+  await tap('#send'); await see('#act-copy', 90e3); await sleep(1500); const s = await state(), said = s.messages.filter(m => m.role === 'user').at(-1)?.text ?? '', got = said.split(line).length - 1; if (got !== N * 2) bad.push(`ถึงเซิร์ฟเวอร์ ${got} จาก ${N * 2} ท่อน`); if (!/^hello/i.test(said)) bad.push('ข้อความในช่องไม่ถึงเซิร์ฟเวอร์');
+  note('วางหรือแชร์ข้อความยาว: เป็นไฟล์แนบ อ่านได้ อยู่ต่อหลังปิดแอป ถึงเซิร์ฟเวอร์ครบทุกท่อน', !bad.length, bad.join(' · '));
+}

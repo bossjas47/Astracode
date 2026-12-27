@@ -10,7 +10,7 @@ import { useTheme } from './theme';
 
 // แผ่นล่าง เมนู และข้อความสั้น · อยู่ชั้นบนสุดของแอปที่เดียว (Overlays) ปุ่มย้อนกลับของเครื่องปิดชั้นบนสุดก่อนเสมอ
 type Item = { id: number; draw: (close: () => void, closing: boolean) => ReactNode; closing?: boolean };
-let items: Item[] = [], n = 0, note: { id: number; text: string; bad?: boolean } | null = null;
+let items: Item[] = [], n = 0, note: { id: number; text: string; bad?: boolean; up: number } | null = null;
 const listeners = new Set<() => void>(), emit = () => listeners.forEach(f => f()), sub = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const OUT = 190;
 export function show(draw: Item['draw']): () => void {
@@ -22,7 +22,10 @@ export function show(draw: Item['draw']): () => void {
 export const closeAll = () => { items = []; emit(); };
 /** ปุ่มย้อนกลับของหน้าจอถามก่อน: มีแผ่นเปิดอยู่ให้แผ่นปิดก่อน */
 export const covered = (): boolean => items.some(i => !i.closing);
-export function toast(text: string, bad = false): void { const id = ++n; note = { id, text, bad }; emit(); setTimeout(() => { if (note?.id === id) { note = null; emit(); } }, Math.max(2600, text.length * 60)); }
+/** up = ยกสูงขึ้นอีกเท่านี้ ไม่ให้ทับของที่ข้อความพูดถึง */
+export function toast(text: string, bad = false, up = 0): void { const id = ++n; note = { id, text, bad, up }; emit(); setTimeout(() => { if (note?.id === id) { note = null; emit(); } }, Math.max(2600, text.length * 60)); }
+/** เก็บข้อความสั้นที่ค้างอยู่: เปิดของที่มันพูดถึงแล้ว */
+export const hush = (): void => { if (note) { note = null; emit(); } };
 
 /** มีแผ่นเปิดทับอยู่ไหม */
 export const useCovered = (): boolean => useSyncExternalStore(sub, () => items.length > 0, () => false);
@@ -34,7 +37,7 @@ export function Overlays() {
   return (
     <>
       {list.map((i, k) => <View key={i.id} style={StyleSheet.absoluteFill} accessibilityViewIsModal aria-hidden={k < list.length - 1} collapsable={false}>{i.draw(() => close(i.id), !!i.closing)}</View>)}
-      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: Math.max(inset.bottom, typing) + 96 }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink }, soft(c.shadow)]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
+      {t && <View pointerEvents="none" style={[s.toastBox, { bottom: Math.max(inset.bottom, typing) + 96 + t.up }]} accessibilityLiveRegion="polite"><View style={[s.toast, { backgroundColor: t.bad ? c.red : c.ink }, soft(c.shadow)]}><Txt kind="small" style={{ color: t.bad && c.dark ? c.ground : c.onInk }}>{t.text}</Txt></View></View>}
     </>
   );
 }
@@ -61,14 +64,14 @@ export function Sheet({ title, close, closing, children, tall = false, back, scr
               <View style={s.head}>{back ? <View style={{ transform: [{ rotate: '180deg' }], marginLeft: -8 }}><IconButton name="right" label={L('Back', 'กลับ')} onPress={back} /></View> : null}<Txt kind="head" accessibilityRole="header" style={{ flex: 1 }}>{title}</Txt><IconButton name="x" label={L('Close', 'ปิด')} onPress={close} testID="sheet-close" /></View>
             </View>
           </GestureDetector>
-          {scroll ? <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={e => { y.current = e.nativeEvent.contentOffset.y; if ((y.current <= 2) !== top) setTop(y.current <= 2); }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: footer ? 12 : inset.bottom + 20 }}>{children}</ScrollView> : children}
+          {scroll ? <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={e => { y.current = e.nativeEvent.contentOffset.y; if ((y.current <= 2) !== top) setTop(y.current <= 2); }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: footer ? 12 : inset.bottom + 20 }}>{children}</ScrollView> : <View style={{ flexShrink: 1, flexGrow: tall ? 1 : 0, paddingBottom: footer ? 0 : inset.bottom + 14 }}>{children}</View>}
           {footer && <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: inset.bottom + 14 }}>{footer}</View>}
         </Animated.View>
       </KeyboardAvoidingView>
     </View>
   );
 }
-export const openSheet = (title: string, draw: (close: () => void) => ReactNode, o: { tall?: boolean } = {}) => show((close, closing) => <Sheet title={title} close={close} closing={closing} {...o}>{draw(close)}</Sheet>);
+export const openSheet = (title: string, draw: (close: () => void) => ReactNode, o: { tall?: boolean; /** false = เนื้อหาเลื่อนเอง (รายการยาว) */ scroll?: boolean } = {}) => show((close, closing) => <Sheet title={title} close={close} closing={closing} {...o}>{draw(close)}</Sheet>);
 
 /** แผ่นแก้วที่งอกจากปุ่ม: บน (แผงโมเดล) หรือล่าง (เมนู +) */
 export function Pop({ close, closing, at, width, children }: { close: () => void; closing: boolean; at: { top?: number; bottom?: number; left?: number; right?: number }; width?: number; children: ReactNode }) {
