@@ -287,7 +287,7 @@ async function chatView(id) {
             ${PCD?.agent ? swarmHTML('pcsw', true) : ''}<button class="send" id="go" aria-label="ส่ง">${ic('up')}</button></div></form><div class="sbrow"><button class="lim" id="lim" aria-label="ลิมิตการใช้งาน"></button><div class="sbar" id="sbar" hidden></div></div></div>
       </div>
     <aside class="canvas" id="canvas" hidden>
-      <div class="cv-h"><div class="cv-n"><b id="cv-t">Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select></div>${[['cv-sh', 'share', L4('แชร์', 'Share'), ' hidden'], ['cv-dl', 'download', L4('ดาวน์โหลด .html', 'Download .html'), '']].map(([id, i, t, x]) => `<button type="button" class="icon-btn sm ghost" id="${id}" aria-label="${t}" title="${t}"${x}>${ic(i)}</button>`).join('')}<button type="button" class="btn out sm" id="cv-tc" aria-label="${L4('ทำต่อในหน้า Code', 'Continue in Code')}" title="${L4('ทำต่อในหน้า Code', 'Continue in Code')}">${ic('code')}<span>${L4('ทำต่อใน Code', 'Open in Code')}</span></button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="${L4('ปิดแผง', 'Close the panel')}">${ic('x')}</button></div>
+      <div class="cv-h"><div class="cv-n"><b id="cv-t" data-notr>Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select></div>${[['cv-sh', 'share', L4('แชร์', 'Share'), ' hidden'], ['cv-dl', 'download', L4('ดาวน์โหลด .html', 'Download .html'), '']].map(([id, i, t, x]) => `<button type="button" class="icon-btn sm ghost" id="${id}" aria-label="${t}" title="${t}"${x}>${ic(i)}</button>`).join('')}<button type="button" class="btn out sm" id="cv-tc" aria-label="${L4('ทำต่อในหน้า Code', 'Continue in Code')}" title="${L4('ทำต่อในหน้า Code', 'Continue in Code')}">${ic('code')}<span>${L4('ทำต่อใน Code', 'Open in Code')}</span></button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="${L4('ปิดแผง', 'Close the panel')}">${ic('x')}</button></div>
       <div class="cv-r"><div class="seg"><button type="button" data-cv="prev" class="on">${L4('หน้าเว็บ', 'Preview')}</button><button type="button" data-cv="code">${L4('โค้ด', 'Code')}</button></div><div class="cv-dev" id="cv-dev"><select id="cv-dsz" aria-label="รุ่นอุปกรณ์" hidden></select><small class="muted" id="cv-zoom"></small><button type="button" class="icon-btn sm ghost" id="cv-rot" aria-label="หมุนจอ" title="หมุนจอ" hidden>${ic('rotate', 'sm')}</button><div class="seg" role="group" aria-label="ขนาดหน้าจอพรีวิว">${[['full', 'expand', 'เต็มพื้นที่'], ['phone', 'smartphone', 'มือถือ'], ['tablet', 'tablet', 'แท็บเล็ต'], ['desktop', 'monitor', 'คอม']].map(([k, i, t]) => `<button type="button" data-dev="${k}" title="${t}" aria-label="${t}">${ic(i, 'sm')}</button>`).join('')}</div></div><button type="button" class="btn out sm" id="cv-cp" hidden>${L4('คัดลอกโค้ด', 'Copy code')}</button></div>
       <div class="cv-b"><div class="cv-stage" id="cv-stage"><div class="cv-frame" id="cv-fr"><iframe id="cv-f" sandbox="allow-scripts allow-modals allow-forms allow-popups" title="Canvas Preview"></iframe></div></div><pre id="cv-c" hidden><code></code></pre></div>
     </aside></div>`;
@@ -2656,56 +2656,14 @@ function ufLive(content) {
   const key = last[1] + ':' + last[2]; if (chat.ufSeen === key) return; chat.ufSeen = key;
   ufOpen(+last[1], 0, true);
 }
-// สูตรแบบง่ายสำหรับแสดงผลในหน้าเว็บ (Excel คำนวณจริงอีกรอบตอนเปิดไฟล์) · คำนวณไม่ได้แสดงสูตรแทน
-const UF_FN = {
-  SUM: (...a) => a.flat(9).reduce((s, x) => s + (typeof x === 'number' ? x : 0), 0),
-  AVERAGE: (...a) => { const n = a.flat(9).filter(x => typeof x === 'number'); return n.length ? n.reduce((s, x) => s + x, 0) / n.length : 0; },
-  MIN: (...a) => Math.min(...a.flat(9).filter(x => typeof x === 'number')), MAX: (...a) => Math.max(...a.flat(9).filter(x => typeof x === 'number')),
-  COUNT: (...a) => a.flat(9).filter(x => typeof x === 'number').length, COUNTA: (...a) => a.flat(9).filter(x => x !== '' && x != null).length,
-  ROUND: (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, ABS: Math.abs, IF: (c, a, b = false) => c ? a : b, AND: (...a) => a.flat(9).every(Boolean), OR: (...a) => a.flat(9).some(Boolean),
-  CONCAT: (...a) => a.flat(9).join(''), CONCATENATE: (...a) => a.flat(9).join(''), UPPER: s => String(s).toUpperCase(), LOWER: s => String(s).toLowerCase(), LEN: s => String(s).length,
-  SUMIF: (r, c, s) => { const R = r.flat(), S = (s || r).flat(), t = ufCrit(c); return R.reduce((n, x, i) => n + (t(x) && typeof S[i] === 'number' ? S[i] : 0), 0); },
-  COUNTIF: (r, c) => { const t = ufCrit(c); return r.flat().filter(t).length; }, IFERROR: (a, b) => a, TODAY: () => new Date().toLocaleDateString(LOC),
-};
-const ufCrit = c => { const m = /^(<=|>=|<>|<|>|=)?(.*)$/.exec(String(c)), op = m[1] || '=', v = m[2] !== '' && !isNaN(m[2]) ? +m[2] : m[2];
-  return x => op === '=' ? x == v : op === '<>' ? x != v : op === '<' ? x < v : op === '>' ? x > v : op === '<=' ? x <= v : x >= v; };
-function ufEval(rows) {
-  const memo = new Map(), busy = new Set(), A = s => { let n = 0; for (const c of s) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
-  const V = (c, r) => { const k = r + ':' + c; if (memo.has(k)) return memo.get(k); const raw = rows[r]?.[c] ?? ''; if (typeof raw !== 'string' || raw[0] !== '=') return raw === '' ? '' : raw;
-    if (busy.has(k)) return '#CYCLE'; busy.add(k); let out; try { out = calc(raw.slice(1)); } catch { out = raw; } busy.delete(k); memo.set(k, out); return out; };
-  // แปลงสูตรด้วยตัวแยกคำ + ลำดับความสำคัญแบบ Excel (ไม่ใช้ Function/eval: หน้าเว็บบังคับ CSP และสูตรมาจากไฟล์ที่ใครก็ทำได้)
-  const TOK = /\s*(?:([A-Z][A-Z0-9.]*)(?=\s*\()|(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_])|(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)|"((?:[^"]|"")*)"|(TRUE|FALSE)\b|(<=|>=|<>|[-+*/^&=<>(),%]))/y;
-  const cell = t => { const m = /^\$?([A-Z]{1,3})\$?(\d+)$/.exec(t); return [A(m[1]), m[2] - 1]; };
-  const range = (a, b) => { const [c1, r1] = cell(a), [c2, r2] = cell(b), o = []; for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) { const row = []; for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) row.push(V(c, r)); o.push(row); } return o; };
-  const calc = f => {
-    const toks = []; TOK.lastIndex = 0; let m;
-    while (TOK.lastIndex < f.length && (m = TOK.exec(f))) toks.push(m);
-    if (TOK.lastIndex < f.trimEnd().length) throw 0; // มีตัวอักษรที่ไม่รู้จัก: แสดงสูตรแทน
-    let k = 0; const peek = () => toks[k]?.[7], eat = op => { if (peek() !== op) throw 0; k++; };
-    const num = v => typeof v === 'number' ? v : typeof v === 'boolean' ? +v : v === '' ? 0 : isNaN(v) ? (() => { throw 0; })() : +v;
-    const bin = (next, ops, fn) => () => { let a = next(); while (ops.includes(peek())) { const op = toks[k++][7]; a = fn(op, a, next()); } return a; };
-    const primary = () => {
-      const t = toks[k++]; if (!t) throw 0;
-      if (t[1]) { const fn = UF_FN[t[1]]; if (!fn) throw 0; eat('('); const args = []; if (peek() !== ')') { args.push(expr()); while (peek() === ',') { k++; args.push(expr()); } } eat(')'); return fn(...args); }
-      if (t[2]) return t[3] ? range(t[2], t[3]) : V(...cell(t[2]));
-      if (t[4] != null) return +t[4];
-      if (t[5] != null) return t[5].replace(/""/g, '"');
-      if (t[6]) return t[6] === 'TRUE';
-      if (t[7] === '(') { const v = expr(); eat(')'); return v; }
-      throw 0;
-    };
-    const unary = () => { if (peek() === '-') { k++; return -num(unary()); } if (peek() === '+') { k++; return num(unary()); } let v = primary(); while (peek() === '%') { k++; v = num(v) / 100; } return v; };
-    const pow = bin(unary, ['^'], (_, a, b) => num(a) ** num(b));
-    const mul = bin(pow, ['*', '/'], (op, a, b) => op === '*' ? num(a) * num(b) : num(a) / num(b));
-    const add = bin(mul, ['+', '-'], (op, a, b) => op === '+' ? num(a) + num(b) : num(a) - num(b));
-    const cat = bin(add, ['&'], (_, a, b) => String(a) + String(b));
-    const CMP = { '=': (a, b) => a == b, '<>': (a, b) => a != b, '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b };
-    const expr = bin(cat, Object.keys(CMP), (op, a, b) => CMP[op](a, b));
-    const v = expr(); if (k !== toks.length) throw 0; return v;
-  };
-  return V;
+// คิดสูตรด้วยชุดเดียวกับตัวตรวจไฟล์บนเซิร์ฟเวอร์ (/sheetcalc.js ไม่ใช้ Function/eval: CSP บังคับ และสูตรมาจากไฟล์ที่ใครก็ทำได้) · สูตรที่คิดไม่ได้และช่องที่พึ่งมัน = แสดงตัวสูตร ไม่เดาตัวเลข
+let shCalc = null, shCalcP = null; const sheetCalc = () => shCalc ? Promise.resolve(shCalc) : (shCalcP ||= import('/sheetcalc.js').then(m => shCalc = m, () => { shCalcP = null; return null; }));
+function ufEval(book, sh) {
+  const K = shCalc?.calcBook(book); return (c, r) => { const raw = sh.rows[r]?.[c] ?? ''; if (typeof raw !== 'string' || raw[0] !== '=' || !K) return raw;
+    const v = K.value(sh, r, c), x = Array.isArray(v) ? v.flat(9)[0] ?? '' : v; return shCalc.isE(x) ? x.e === shCalc.UNKNOWN ? raw : x.e : typeof x === 'number' && !isFinite(x) ? raw : x; };
 }
 const ufFmt = (v, f) => { if (typeof v !== 'number' || !isFinite(v)) return v;
+  if (f && /[dy]/i.test(f) && !/[0#]/.test(f) && shCalc) return shCalc.dateText(v);
   if (f && /%/.test(f)) return (v * 100).toFixed((f.split('.')[1] || '').replace(/[^0]/g, '').length) + '%';
   const d = f ? (f.split('.')[1] || '').replace(/[^0]/g, '').length : Number.isInteger(v) ? 0 : 2;
   return f && !/,/.test(f) ? v.toFixed(d) : v.toLocaleString(LOC, { minimumFractionDigits: f ? d : 0, maximumFractionDigits: d }); };
@@ -2729,28 +2687,28 @@ async function ufOpen(id, v, live) {
   $('#cv-v').innerHTML = f.versions.map(x => `<option value="${x.ver}" ${x.ver === f.shown ? 'selected' : ''}>v${x.ver}${x.note ? ' · ' + esc(x.note.slice(0, 40)) : ''}</option>`).join(''); $('#cv-v').hidden = f.versions.length < 2;
   $('#cv-sh').hidden = true; $('#cv-f').hidden = true; $('#cv-c').hidden = true; $('#cv-stage').hidden = true; // กรอบพรีวิวอุปกรณ์เป็นของ Artifact: ไฟล์อยู่นอกกรอบ ไม่งั้นกว้างตามขนาดอุปกรณ์
   let box = $('#cv-s'); if (!box) { box = Object.assign(document.createElement('div'), { id: 'cv-s', className: 'cv-s' }); $('#cv-stage').after(box); }
-  if (f.kind === 'doc') await loadCanvas();
+  if (f.kind === 'doc') await loadCanvas(); else await sheetCalc();
   if (chat.uf !== f) return;
   box.hidden = false; drawFile(box, live);
 }
 function drawFile(box, live) {
   const f = chat.uf, old = f.shown !== f.ver;
-  const bar = `<div class="uf-bar">${old ? `<span class="muted">กำลังดู v${f.shown} (เก่า)</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ย้อนกลับไปใช้เวอร์ชันนี้</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · ${f.kind === 'sheet' ? 'ดับเบิลคลิกที่ช่องเพื่อแก้' : 'กดแก้ไขเพื่อเขียนเอง'}</span>`}<span class="sp"></span>${f.kind === 'doc' && !old ? `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} แก้ไข</button>` : ''}<button type="button" class="btn out sm" data-ufdl>${ic('download', 'sm')} ${ufLabel(f.name)}</button></div>`;
+  const bar = `<div class="uf-bar">${old ? `<span class="muted">${L4(`กำลังดู v${f.shown} (เก่า)`, `Viewing v${f.shown} (old)`)}</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ${L4('ย้อนกลับไปใช้เวอร์ชันนี้', 'Go back to this version')}</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · ${f.kind === 'sheet' ? L4('ดับเบิลคลิกที่ช่องเพื่อแก้', 'double-click a cell to edit') : L4('กดแก้ไขเพื่อเขียนเอง', 'press Edit to write yourself')}</span>`}<span class="sp"></span>${f.kind === 'doc' && !old ? `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} แก้ไข</button>` : ''}<button type="button" class="btn out sm" data-ufdl>${ic('download', 'sm')} ${ufLabel(f.name)}</button></div>`;
   if (f.kind === 'doc' && ufType(f.name) !== 'pptx' && typeof cvDoc === 'function') return cvDoc(box, live);
-  if (f.kind === 'doc') { box.innerHTML = bar + (ufType(f.name) === 'pptx' ? '<div class="uf-slides"></div>' : `<div class="uf-doc b">${md(f.data.md || '')}</div>`); const el = box.querySelector('.uf-slides'); if (el) slidesJs().then(S => S.view(el, f.data.md || '')).catch(x => { el.innerHTML = `<p class="muted">${esc(x.message)}</p>`; }); else renderRich(box); return; }
-  const sh = f.data.sheets[chat.ufSheet] || f.data.sheets[0], V = ufEval(sh.rows), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {};
-  const tabs = f.data.sheets.length > 1 ? `<div class="uf-tabs">${f.data.sheets.map((s, k) => `<button type="button" data-ufsh="${k}" class="${k === chat.ufSheet ? 'on' : ''}">${esc(s.name)}</button>`).join('')}</div>` : '';
+  if (f.kind === 'doc') { box.innerHTML = bar + (ufType(f.name) === 'pptx' ? '<div class="uf-slides"></div>' : `<div class="uf-doc b" data-notr>${md(f.data.md || '')}</div>`); const el = box.querySelector('.uf-slides'); if (el) slidesJs().then(S => S.view(el, f.data.md || '')).catch(x => { el.innerHTML = `<p class="muted">${esc(x.message)}</p>`; }); else renderRich(box); return; }
+  const sh = f.data.sheets[chat.ufSheet] || f.data.sheets[0], V = ufEval(f.data, sh), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {};
+  const tabs = f.data.sheets.length > 1 ? `<div class="uf-tabs" data-notr>${f.data.sheets.map((s, k) => `<button type="button" data-ufsh="${k}" class="${k === chat.ufSheet ? 'on' : ''}">${esc(s.name)}</button>`).join('')}</div>` : '';
   const n = Math.min(sh.rows.length, 2000);
   const M = sh.marks || {}, mk = Object.keys(M).filter(a => /^[A-Z]{1,3}\d+$/.test(a) && +a.replace(/\D/g, '') <= n), errs = mk.filter(a => M[a].l === 'e').length;
-  let h = (mk.length ? `<div class="uf-mk"><p><b>${[errs && L4(`ผิด ${errs} จุด`, `${errs} wrong`), mk.length > errs && L4(`ควรดู ${mk.length - errs} จุด`, `${mk.length - errs} to look at`)].filter(Boolean).join(' · ')}</b><span id="ufmkt" aria-live="polite">${L4('แตะช่องเพื่อดูว่าผิดตรงไหน', 'Tap a cell to see why')}</span></p><div class="uf-mkl">${mk.slice(0, 200).map(a => `<button type="button" data-ufmk="${a}" class="${M[a].l === 'e' ? 'e' : 'w'}">${a}</button>`).join('')}</div></div>` : '') + `<div class="uf-grid"><table><thead><tr><th></th>${Array.from({ length: w }, (_, c) => `<th style="${sh.widths?.[c] ? `min-width:${sh.widths[c] * 7}px` : ''}">${colL(c)}</th>`).join('')}</tr></thead><tbody>`;
+  let h = (mk.length ? `<div class="uf-mk"><p><b>${[errs && L4(`ผิด ${errs} จุด`, `${errs} wrong`), mk.length > errs && L4(`ควรดู ${mk.length - errs} จุด`, `${mk.length - errs} to look at`)].filter(Boolean).join(' · ')}</b><span id="ufmkt" aria-live="polite">${L4('แตะช่องเพื่อดูว่าผิดตรงไหน', 'Tap a cell to see why')}</span></p><div class="uf-mkl">${mk.slice(0, 200).map(a => `<button type="button" data-ufmk="${a}" class="${M[a].l === 'e' ? 'e' : 'w'}">${a}</button>`).join('')}</div></div>` : '') + `<div class="uf-grid"><table><thead><tr><th></th>${Array.from({ length: w }, (_, c) => `<th style="${sh.widths?.[c] ? `min-width:${sh.widths[c] * 7}px` : ''}">${colL(c)}</th>`).join('')}</tr></thead><tbody data-notr>`; // data-notr: ข้อมูลในไฟล์เป็นของลูกค้า หน้าอังกฤษห้ามแปล
   for (let r = 0; r < n; r++) {
     h += `<tr class="${r === 0 && sh.header !== false ? 'hd' : ''}"><th>${r + 1}</th>`;
-    for (let c = 0; c < w; c++) { const raw = sh.rows[r]?.[c] ?? '', isF = typeof raw === 'string' && raw[0] === '=', out = isF ? V(c, r) : raw, shown = ufFmt(out, fmt[colL(c)]);
-      const mark = M[colL(c) + (r + 1)];
-      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
+    for (let c = 0; c < w; c++) { const raw = sh.rows[r]?.[c] ?? '', isF = typeof raw === 'string' && raw[0] === '=', out = isF ? V(c, r) : raw, shown = ufFmt(out, isF && !fmt[colL(c)] && shCalc?.isDateF(raw) ? 'dd/mm/yyyy' : fmt[colL(c)]);
+      const mark = M[colL(c) + (r + 1)], tn = r && Object.hasOwn(sh.tint || {}, out) ? sh.tint[out] : '';
+      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" ${tn && /^[0-9A-F]{6}$/.test(tn) ? ` style="background:#${tn};color:#24251f;text-align:center"` : ''} title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
     h += '</tr>';
   }
-  box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด</p>` : ''}</div>`;
+  box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">${L4(`แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด`, `Showing ${n} of ${sh.rows.length} rows · download to see them all`)}</p>` : ''}</div>`;
 }
 // บันทึกที่ลูกค้าแก้เอง (รวมหลายช่องเป็นเวอร์ชันเดียว)
 // จำไฟล์ที่แก้ไว้ตั้งแต่ตอนแก้ (ไม่ใช่ไฟล์ที่เปิดอยู่ตอนบันทึก) · เปิดเวอร์ชันอื่นระหว่างรอ = บันทึกก่อน
@@ -2781,16 +2739,19 @@ document.addEventListener('click', async e => {
     box.querySelector('#ufok').onclick = () => { f.data.md = box.querySelector('#ufta').value; clearTimeout(ufT); ufSave(); drawFile(box); }; }
 });
 // ดาวน์โหลด Excel จริง: สูตรทำงาน · หัวตารางตัวหนามีสีพื้น · ความกว้างคอลัมน์ · รูปแบบตัวเลข · ตัวกรอง
+// ช่องสูตรพร้อมผลลัพธ์: ตัวดูไฟล์บนมือถือและใน LINE ไม่คิดสูตรเอง ถ้าไม่มีผลลัพธ์ติดไปช่องยอดรวมจะว่าง (Excel คิดใหม่เองตอนเปิด)
+const fCell = (f, v) => ({ f: f.slice(1), ...(v === f || v == null ? { t: 'n' } : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : /^#[A-Z/0!?]+$/.test(v) ? { t: 'n' } : { t: 's', v: String(v) }) });
 async function bookXlsx(book, name) {
-  await lib('xlsxStyle'); const X = window.XLSX, wb = X.utils.book_new();
+  await Promise.all([lib('xlsxStyle'), sheetCalc()]); const X = window.XLSX, wb = X.utils.book_new();
   for (const sh of book.sheets) {
-    const ws = {}, w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {}, line = { style: 'thin', color: { rgb: 'D0D7E2' } };
+    const ws = {}, V = ufEval(book, sh), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {}, line = { style: 'thin', color: { rgb: 'D0D7E2' } };
     sh.rows.forEach((row, r) => row.forEach((v, c) => {
-      const mark = sh.marks?.[colL(c) + (r + 1)]; if ((v === '' || v == null) && !mark) return; const a = X.utils.encode_cell({ r, c }), z = fmt[colL(c)], hd = r === 0 && sh.header !== false;
-      const cell = typeof v === 'string' && v[0] === '=' && v.length > 1 ? { t: 'n', f: v.slice(1) } : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v ?? '') };
+      const mark = sh.marks?.[colL(c) + (r + 1)]; if ((v === '' || v == null) && !mark) return; const isF = typeof v === 'string' && v[0] === '=' && v.length > 1, a = X.utils.encode_cell({ r, c }), z = fmt[colL(c)] || (isF && shCalc?.isDateF(v) ? 'dd/mm/yyyy' : ''), hd = r === 0 && sh.header !== false;
+      const cell = isF ? fCell(v, V(c, r)) : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v ?? '') };
       if (z && !hd) cell.z = z;
       cell.s = hd ? { font: { bold: true, color: { rgb: '1F2937' } }, fill: { fgColor: { rgb: 'E8EEF7' } }, border: { bottom: { style: 'medium', color: { rgb: '9AA8BD' } } }, alignment: { vertical: 'center', wrapText: true } }
         : { border: { bottom: line }, ...(z ? { numFmt: z } : {}), alignment: { vertical: 'top' } };
+      if (!hd && Object.hasOwn(sh.tint || {}, v)) { cell.s.fill = { fgColor: { rgb: sh.tint[v] } }; cell.s.alignment = { vertical: 'center', horizontal: 'center' }; }
       if (mark) { cell.s.fill = { fgColor: { rgb: mark.l === 'e' ? 'FFC7CE' : 'FFEB9C' } }; cell.c = [{ a: 'Kyber', t: mark.t }]; cell.c.hidden = true; }
       ws[a] = cell;
     }));

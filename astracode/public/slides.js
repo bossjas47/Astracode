@@ -86,7 +86,7 @@ window.SLD = (() => {
   }
   /** ใส่ภาพสไลด์ลงในหน้า ย่อให้พอดีกว้าง */
   async function view(el, src) {
-    const L = await plan(src); el.innerHTML = L.map(s => `<figure class="uf-slide" aria-label="${esc(s.title || String(s.no))}"><div class="uf-sld">${node(s)}</div>${s.notes.length ? `<figcaption>${esc(s.notes.join(' '))}</figcaption>` : ''}</figure>`).join('');
+    const L = await plan(src); el.innerHTML = L.map(s => `<figure class="uf-slide" data-notr aria-label="${esc(s.title || String(s.no))}"><div class="uf-sld">${node(s)}</div>${s.notes.length ? `<figcaption>${esc(s.notes.join(' '))}</figcaption>` : ''}</figure>`).join('');
     const fit = () => el.querySelectorAll('.uf-sld').forEach(b => { b.firstChild.style.transform = `scale(${b.clientWidth / (W * IN)})`; }); fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(el); return L;
   }
   /** เขียนลง PptxGenJS */

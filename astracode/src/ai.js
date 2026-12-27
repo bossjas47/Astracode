@@ -55,6 +55,7 @@ import { slug, slugIs, v1 } from './api.js';
 // ---------- สร้างรูปจากรูปอ้างอิง (image-to-image) ----------
 // OpenAI-style /images/edits (multipart, image[] ได้หลายรูป) · gpt-image รับได้สูงสุด 16 รูป
 export const IMG_REF_MAX = 16;
+const PY_ALONE = new Set(['run_python', 'save_memory', 'generate_image', 'create_file', 'edit_account_file', 'artifact', 'todo_write']); // เรียกคู่กับ Python ได้ เพราะโมเดลไม่ต้องอ่านผลก่อน
 const dataToBlob = async u => {
   if (u.startsWith('data:')) { const mime = u.slice(5, u.indexOf(';')) || 'image/png', bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); }
   const r = await fetch(u, { signal: AbortSignal.timeout(20e3) }); if (!r.ok) throw userErr('โหลดรูปอ้างอิงไม่ได้'); return new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' });
@@ -1836,6 +1837,7 @@ export async function runChat(env, J, send, st) {
             else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; if (ADV_CODE.test(p0)) advLines += String(args.content ?? args.new_string ?? '').split('\n').length; live?.dirty.add(p0); } for (const x of r.ok && r.paths || []) { touched.add(x); H.read.add(x); live?.dirty.add(x); } if (r.paths && r.ok) edits++; }
             if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
+          else if (tname === 'run_python' && toolCalls.some(t => !PY_ALONE.has(t.function?.name || ''))) r = { held: true, ok: true, label: 'รัน Python', result: 'Not run yet: Python ends this answer, and the results of the other calls of this turn would be lost. Read those results first. If something is still missing after that, call run_python on its own.' };
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
           else if (tname === 'web_search' && searchesLeft <= 0) r = { result: 'Search limit for this helper reached. Work with what you have.', ok: false, label: 'ครบจำนวนครั้งที่ผู้ช่วยค้นเว็บได้แล้ว' };
           else if (tname === 'web_search') {
@@ -1853,7 +1855,7 @@ export async function runChat(env, J, send, st) {
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
           await steps.end(S, r.ok, { r: r.result, ...(r.n != null && { n: r.n }) }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
           if (r.ok && tname === 'generate_image') imgUsed = true;
-          if (r.ok && tname === 'run_python') pyStop = true;
+          if (r.ok && !r.held && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (mine && r.note) await send({ dexMem: r.note }); // ความจำของงาน Dex: dex.js ทำเป็นบรรทัดพร้อมปุ่ม Undo หรือการ์ดถาม
           else if (r.emit && /\[\[gf:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }

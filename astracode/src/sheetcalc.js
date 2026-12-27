@@ -1,6 +1,8 @@
-// คำนวณสูตร Excel บนเซิร์ฟเวอร์ (ใช้ตรวจไฟล์ ไม่ได้เก็บค่า): อ้างข้ามชีตได้ · ฟังก์ชันที่ไม่รู้จัก = บอกว่าคำนวณไม่ได้ ไม่เดาค่า
+// คำนวณสูตร Excel ชุดเดียวทั้งเว็บ (ES module): เซิร์ฟเวอร์ใช้ตรวจไฟล์ (sheetcheck.js) · หน้าแชตโหลดด้วย import() ไว้แสดงตารางและใส่ผลลัพธ์ในไฟล์ที่ดาวน์โหลด · อ้างข้ามชีตได้
+// แก้ที่ src/sheetcalc.js แล้ว cp ไปที่ public/sheetcalc.js (office.test ตรวจว่าเหมือนกัน)
+// ฟังก์ชันที่ไม่รู้จัก = บอกว่าคำนวณไม่ได้ ไม่เดาค่า
 // ข้อผิดพลาดเป็นค่า { e: '#REF!' } แบบ Excel จึงไหลต่อไปยังช่องที่อ้างถึงได้จริง
-import { colName, colNum } from './files.js';
+const colNum = s => { let n = 0; for (const c of String(s).toUpperCase()) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; }, colName = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 export const E = e => ({ e }), isE = v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.e === 'string'; const UNKNOWN = '?';
 const TOK = /\s*(?:('(?:[^']|'')+'|[A-Za-z_ก-๙][\w.ก-๙]*)!|)(?:(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])|(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})(?![A-Za-z0-9_(]))|\s*(?:([A-Z][A-Z0-9.]*)(?=\s*\()|(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)|"((?:[^"]|"")*)"|(TRUE|FALSE)\b|(#REF!|#N\/A|#DIV\/0!|#VALUE!|#NAME\?|#NUM!)|(<=|>=|<>|[-+*/^&=<>(),%;]))/y;
 export const at = t => { const m = /^\$?([A-Z]{1,3})\$?(\d+)$/.exec(t); return [colNum(m[1]), m[2] - 1]; };
@@ -54,6 +56,8 @@ export function calcBook(book, { budget = 4e6 } = {}) {
   };
   return { value: (s, r, c) => get(typeof s === 'string' ? S.get(s.toLowerCase()) : s, r, c), box, unknown, over: () => left < 0 };
 }
+/** สูตรที่ให้ผลเป็นวันที่ (เลขลำดับวันของ Excel): ช่องที่ไม่ได้ตั้งรูปแบบไว้ต้องแสดงเป็นวันที่ */
+export const isDateF = f => /^=\s*(?:TODAY|DATE|EDATE|EOMONTH|NOW)\s*\((?:[^()]|\([^()]*\))*\)(?:\s*[+-]\s*\d+)?\s*$/i.test(f), dateText = n => { const [y, m, d] = ymd(n); return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`; };
 /** สูตรในรูปสัมพัทธ์ (R1C1): สูตรที่ลากลงมาเหมือนกันทุกแถวได้ข้อความเดียวกัน */
 export function relative(f, r, c) { const T = tokens(f); if (!T) return null; const ref = x => { const m = /^(\$?)([A-Z]{1,3})(\$?)(\d+)$/.exec(x), C = colNum(m[2]), R = m[4] - 1; return `R${m[3] ? '$' + R : '[' + (R - r) + ']'}C${m[1] ? '$' + C : '[' + (C - c) + ']'}`; }; return T.map(t => t.k === 'cell' ? (t.s ? t.s + '!' : '') + ref(t.a) : t.k === 'range' ? (t.s ? t.s + '!' : '') + ref(t.a) + ':' + ref(t.b) : t.k === 'cols' ? t.a + ':' + t.b : t.k === 'str' ? JSON.stringify(t.v) : String(t.v)).join(' '); }
 export const cellName = (r, c) => colName(c) + (r + 1);
