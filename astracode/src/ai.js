@@ -1110,7 +1110,7 @@ export async function chat(req, env, u, ctx) {
   const audio = Array.isArray(b.audio) && !b.regenerate ? b.audio.slice(0, 1) : []; // ไฟล์เสียง WAV (base64) ไม่เกิน ~5 นาที: ส่งให้โมเดลฟังรอบนี้ ไม่เก็บลงประวัติ
   if (audio.some(a => typeof a?.data !== 'string' || a.data.length > AUDIO_B64 || !/^UklGR[A-Za-z0-9+/]+=*$/.test(a.data))) return err('ไฟล์เสียงต้องเป็น WAV ยาวไม่เกิน 5 นาที');
   const files = Array.isArray(b.files) && !b.regenerate ? b.files : [];
-  if (files.length > FILES_MAX || files.some(f => typeof f?.name !== 'string' || typeof f?.text !== 'string' || f.name.length > 120)) return err('ไฟล์แนบไม่ถูกต้อง (สูงสุด 5 ไฟล์)');
+  if (files.length > FILES_MAX || files.some(f => typeof f?.name !== 'string' || typeof f?.text !== 'string' || f.name.length > 120)) return err(`ไฟล์แนบไม่ถูกต้อง (สูงสุด ${FILES_MAX} ไฟล์)`);
   if (new TextEncoder().encode(files.map(f => f.text).join('')).length > ATT_BYTES) return err('ไฟล์รวมกันใหญ่เกิน 1.8MB ต่อข้อความ ลองแบ่งส่ง หรืออัปโหลดเข้าโปรเจกต์ใน Code');
   let text = typeof b.text === 'string' ? b.text.trim() : '';
   // งานของ OpenDex (ctx ตั้งจากฝั่งเซิร์ฟเวอร์เท่านั้น) ส่งผลของขั้นก่อนหน้าพร้อมไฟล์โค้ดเต็ม จึงยาวกว่าข้อความที่คนพิมพ์

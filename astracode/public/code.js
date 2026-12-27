@@ -35,8 +35,8 @@ async function codeHome() {
   const host = codeHost(); host.innerHTML = UI1 ? codeHomeV1() : `<div class="cs-wrap"><div class="bar cs-bar"><button class="menu-btn" type="button" data-side aria-label="เมนู">${ic('menu')}</button><div class="ctitle"><b>${ic('code', 'sm')}Code</b></div><button class="lim" data-lim aria-label="ลิมิตการใช้งาน">${limHTML(me.usage || {})}</button><button type="button" class="k4-ib" id="csth" aria-label="Switch theme" title="Switch theme"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div><div class="cstart"><div class="cs-in">
     <h1 class="cs-h">What will you <em>build?</em></h1>
     <div class="mode-seg sm" role="group" aria-label="Mode"><a href="/chat">${ic('msg', 'sm')}Chat</a><span class="on" aria-current="page">${ic('code', 'sm')}Code</span></div>
-    <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง" maxlength="4000"></textarea>
-      <div id="nflags" class="cflags"></div>
+    <form class="cbox cs-box" id="nf"><textarea id="nt" rows="3" placeholder="อธิบายสิ่งที่อยากสร้าง เช่น เว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ" aria-label="สิ่งที่อยากสร้าง"></textarea>
+      <div id="natts" class="catts" hidden></div><div id="nflags" class="cflags"></div>
       <div class="crow"><button type="button" class="cb" id="nplus" aria-label="เครื่องมือและตัวเลือก" aria-haspopup="dialog">${ic('plus')}</button><button type="button" class="cb pick" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb pick" id="neff" aria-haspopup="dialog"></button><span id="npick" class="envw"></span>
         <button class="send" id="ngo" aria-label="เริ่มสร้าง">${ic('up')}</button></div>
       <select id="nmodel" hidden>${modelOpts(localStorage.getItem('model'))}</select>
@@ -103,13 +103,15 @@ async function codeHome() {
   $('#nrepo').onclick = e => { if (e.target.closest('[data-clear]')) { setCodeRepo(null); return repoUI(); } repoPicker(rp => { setCodeRepo(rp); repoUI(); ta.focus(); }); };
   repoUI();
   ui(); if (IDE.skills.length) loadSkills().then(ui).catch(() => {}); if (IDE.mcps.length) loadMcps().then(ui).catch(() => {});
+  const files = [], drawFiles = () => attChips($('#natts'), { images: [], files }, drawFiles); // ข้อความยาวที่วางมา (รายละเอียดงาน) ส่งไปพร้อมคำสั่งแรกเป็นไฟล์แนบ
+  longPaste(ta, t => { const ok = pasteInto(files, t); if (ok) drawFiles(); return ok; });
   const create = async (body, prompt) => {
-    const r = await api('/projects', { method: 'POST', body }); delete sideCache.code; openProject(r.id, prompt);
+    const r = await api('/projects', { method: 'POST', body }); delete sideCache.code; openProject(r.id, prompt, files);
   };
   $('#nf').onsubmit = async e => {
-    e.preventDefault(); const t = ta.value.trim(); if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
+    e.preventDefault(); const t = ta.value.trim() || pasteAsk(files), about = files.length ? `${ta.value} ${files[0].text.slice(0, 2000)}`.trim() : t; if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
     const btn = $('#ngo'); btn.disabled = true; $('#ne').textContent = '';
-    try { const rp = codeRepo(); if (rp) await cloneRepo(rp, t, $('#ne')); else await create({ name: nameFor(t), template: tplFor(t) }, t); }
+    try { const rp = codeRepo(); if (rp) await cloneRepo(rp, t, $('#ne'), files); else await create({ name: nameFor(about), template: tplFor(about) }, t); }
     catch (x) { $('#ne').textContent = x.message; btn.disabled = false; }
   };
   $('#nempty').onclick = async e => { e.target.disabled = true; try { await create({ name: 'โปรเจกต์ใหม่', template: 'starter' }); } catch (x) { $('#ne').textContent = x.message; e.target.disabled = false; } };
@@ -120,7 +122,7 @@ const V1_IDEAS = () => [['web', L4('เว็บร้านกาแฟ มี�
 const codeFig = s => /เกม|งู|game|snake|play/i.test(s) ? 'game' : /แดช|กราฟ|ยอดขาย|สถิติ|dash|chart|stat|csv/i.test(s) ? 'dash' : /จอง|คิว|นัด|ปฏิทิน|book|calendar|schedule/i.test(s) ? 'book' : /เงิน|บัญชี|รายจ่าย|money|budget|invoice/i.test(s) ? 'baht' : /api|bot|script|สคริปต์/i.test(s) ? 'braces' : 'web';
 const codeHomeV1 = () => `<div class="cs-wrap v-cs"><div class="v-field" id="cField" aria-hidden="true"></div><div class="bar cs-bar v-row1"><button class="menu-btn v-isle v-rnd" type="button" data-side aria-label="${L4('เมนู', 'Menu')}">${V1.plate()}${V1.icon('side')}</button><div class="v-isle v-pickc" id="nPick">${V1.plate()}<button type="button" class="cb" id="nmdl" aria-haspopup="dialog"></button><button type="button" class="cb" id="neff" aria-haspopup="dialog"></button></div><button type="button" class="lim v-isle v-rnd v-ring" data-lim aria-label="${L4('ลิมิต', 'Limit')}">${V1.ringHTML()}</button></div>
   <div class="cstart"><div class="cs-in"><canvas class="v-figc" id="cfig" aria-hidden="true"></canvas><h1 class="cs-h"><span>${L4('วันนี้สร้างอะไรดี?', 'What will you build?')}</span></h1><div class="v-where"><span id="npick"></span><button type="button" class="v-pickl" id="nrepo"></button></div><section class="cs-rec" id="csrec" aria-label="${L4('โปรเจกต์ล่าสุด', 'Recent projects')}" hidden><div id="csl" class="v-cards"></div></section><p class="cs-foot"><button type="button" class="v-txt" id="nall">${L4('โปรเจกต์ทั้งหมด', 'All projects')}</button><button type="button" class="v-txt" id="nempty">${L4('เริ่มจากไฟล์ว่าง', 'Start with an empty editor')}</button></p></div></div>
-  <div class="compose"><form class="cbox v-isle v-cap" id="nf">${V1.plate()}<div class="v-top"><div class="err" id="ne"></div><div id="nflags" class="cflags"></div></div><textarea id="nt" rows="1" placeholder="${esc(V1_IDEAS()[0][1])}" aria-label="${L4('สิ่งที่อยากสร้าง', 'What to build')}" maxlength="4000"></textarea><div class="crow"><button type="button" class="cb" id="nplus" aria-label="${L4('เครื่องมือและตัวเลือก', 'Tools and options')}" aria-haspopup="dialog">${V1.icon('plus', 22)}</button><button class="send" id="ngo" aria-label="${L4('เริ่มสร้าง', 'Start building')}">${V1.icon('up')}</button></div>
+  <div class="compose"><form class="cbox v-isle v-cap" id="nf">${V1.plate()}<div class="v-top"><div class="err" id="ne"></div><div id="natts" class="catts" hidden></div><div id="nflags" class="cflags"></div></div><textarea id="nt" rows="1" placeholder="${esc(V1_IDEAS()[0][1])}" aria-label="${L4('สิ่งที่อยากสร้าง', 'What to build')}"></textarea><div class="crow"><button type="button" class="cb" id="nplus" aria-label="${L4('เครื่องมือและตัวเลือก', 'Tools and options')}" aria-haspopup="dialog">${V1.icon('plus', 22)}</button><button class="send" id="ngo" aria-label="${L4('เริ่มสร้าง', 'Start building')}">${V1.icon('up')}</button></div>
     <select id="nmodel" hidden>${modelOpts(localStorage.getItem('model'))}</select><select id="neffort" hidden>${EFFORTS.map(([v]) => `<option value="${v}">${v}</option>`).join('')}</select></form></div></div>`;
 const codeCards = ps => { const box = $('#csl'); box.innerHTML = ps.slice(0, 4).map(p => `<a class="v-pcard" href="/code?p=${p.id}"><canvas data-fig="${codeFig(p.name)}" aria-hidden="true"></canvas><b>${esc(p.name)}</b><small>${p.shared ? L4('แชร์กับฉัน', 'Shared with me') + ' · ' : ''}${V1.since(p.updated_at)}</small></a>`).join(''); box.querySelectorAll('canvas').forEach(c => V1.thumb(c, c.dataset.fig)); };
 function codeHomeLight() {
@@ -138,7 +140,7 @@ async function openLocal() { // แอปคอม: โปรเจกต์ใ�
   } catch (x) { toast(x.message, 'bad'); }
 }
 // เปิดโปรเจกต์ในหน้าเดิม (ไม่โหลดหน้าใหม่) · prompt = ส่งให้ AI เริ่มทำทันที
-function openProject(id, prompt) { leaveIDE(); lateUrl('code', '/code?p=' + id); codeView(id, prompt); }
+function openProject(id, prompt, files) { leaveIDE(); lateUrl('code', '/code?p=' + id); codeView(id, prompt, files); } // files = ไฟล์แนบของคำสั่งแรก
 function projectsSheet() {
   api('/projects').then(list => sheet('Projects', `<div class="sheet-form">${list.length > 6 ? '<input id="psearch" type="search" placeholder="Search projects" aria-label="Search projects" autocomplete="off">' : ''}
     <div class="plist">${list.map(p => `<div class="prow" data-name="${esc(p.name.toLowerCase())}"><a href="/code?p=${p.id}" data-close><b>${esc(p.name)}${p.shared ? ' <span class="pill">shared</span>' : ''}</b><small class="muted">${nFiles(p.files)} · ${kb(p.size)} · ${when(p.updated_at)}</small></a>
@@ -178,7 +180,7 @@ async function repoPicker(onPick, title = 'เลือก GitHub repo') {
 }
 // ดึง repo มาเป็นโปรเจกต์ใหม่ แล้วเปิด (prompt = ส่งให้ AI ทำต่อทันที) · ขึ้น % ระหว่างดึงไฟล์: ประมาณจากขนาด repo (GitHub บอกเป็น KB)
 // ดึงจริงเป็นคำขอเดียวจึงไม่รู้ % จริง: เดินถึง 95% ตามเวลาที่คาด แล้วเป็น 100% เมื่อเสร็จ
-async function cloneRepo(rp, prompt, msgEl) {
+async function cloneRepo(rp, prompt, msgEl, files) {
   const say = t => { if (msgEl) msgEl.textContent = t; };
   let id, timer;
   try {
@@ -190,7 +192,7 @@ async function cloneRepo(rp, prompt, msgEl) {
     tick(); timer = setInterval(tick, 300);
     await api(`/projects/${id}/github/pull`, { method: 'POST', body: {} });
     clearInterval(timer); say('กำลังดึงไฟล์จาก GitHub... 100%');
-    delete sideCache.code; openProject(id, prompt);
+    delete sideCache.code; openProject(id, prompt, files);
   } catch (x) { clearInterval(timer); if (id) api('/projects/' + id, { method: 'DELETE' }).catch(() => {}); throw x; }
 }
 // Clone จาก GitHub (เมนู): เลือก repo แล้วดึงเป็นโปรเจกต์ใหม่ พร้อมแสดง %
@@ -1367,13 +1369,14 @@ function cloudMsgHTML(m) {
     ${m.streaming ? '' : `<div class="acts"><span class="muted">${esc(m.model || '')} · คลาวด์${m.changed?.length ? ` · แก้ ${m.changed.length} ไฟล์: ${m.changed.slice(0, 6).map(esc).join(', ')} (ย้อนได้ที่ ประวัติโปรเจกต์)` : ''}</span></div>`}</div>`;
 }
 async function cloudSend(job, own) {
-  const t = $('#ct'), text = job ? job.prompt : own || t.value.trim(); if (!text) return;
+  const t = $('#ct'), files = job || own ? [] : IDE.att?.files || [], text = job ? job.prompt : own || t.value.trim() || pasteAsk(files) || (files.length ? 'ดูรูป/ไฟล์ที่แนบ' : ''); if (!text) return;
+  if (!job && !own && IDE.att?.images.length) toast(L4('Agent บนคลาวด์ยังไม่รับรูปแนบ อัปโหลดรูปเข้าโปรเจกต์แล้วบอกชื่อไฟล์แทน', 'The cloud agent does not take attached pictures yet. Upload them to the project and name the file.')); // เดิมรูปหายไปเฉย ๆ
   const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
-    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) t.value = ''; }
+    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
-  IDE.msgs.push({ role: 'user', content: text }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
+  IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
   let fails = 0;
   for (;;) {
     const j = await api('/cloud-agent/' + job.id).catch(() => null); if (IDE.gen !== g) return;
@@ -1931,7 +1934,7 @@ function aiMsgHTML(m, i) {
   if (m.role === 'user') {
     const files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ (ในเครื่อง หรือที่เซิร์ฟเวอร์เก็บไว้หลังโหลดใหม่)
-    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(KD_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${icon(f[1])} <span>${esc(f[1])}</span></span>`).join('')}</div>` : ''}</div></div>`;
+    return `<div class="msg user ${m.auto ? 'auto' : ''}"><div class="b">${shots ? `<div class="mimgs shot">${shots.map(d => `<img src="${esc(d)}" alt="ภาพที่แนบ" loading="lazy">`).join('')}</div>` : ''}${esc(noAttImgs(m.content).replace(FILE_RE, '').replace(TREE_RE, '').replace(CHECK_RE, '').replace(KD_RE, '').replace(EN_NOTE, '').replace(/\n\n\[แนบรูป \d+ รูป\]/, '').trim())}${files.length ? `<div class="mfiles">${files.map((f, k) => `<button type="button" class="fchip" data-fopen="${i}:${k}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${icon(f[1])} <span>${esc(f[1])}</span></button>`).join('')}</div>` : ''}</div></div>`;
   }
   const ask = parseAsk(m.content, m.streaming);
   let cleanBody = hideMarks(vidStrip(fenceBare(stripTools(ask.text))), m.streaming);
@@ -2013,9 +2016,13 @@ async function addAtt(list) {
 }
 function drawAtt() {
   const box = $('#catts'), a = IDE.att || { images: [], files: [] }; if (!box) return;
-  box.hidden = !a.images.length && !a.files.length;
-  box.innerHTML = a.images.map((d, i) => `<span class="catt"><img src="${d}" alt=""><button type="button" data-rmi="${i}" aria-label="เอาออก">×</button></span>`).join('') + a.files.map((f, i) => `<span class="catt f">${ic('filetext', 'sm')}<b>${esc(f.name)}</b><button type="button" data-rmf="${i}" aria-label="เอาออก">×</button></span>`).join('');
-  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.rmi) a.images.splice(+b.dataset.rmi, 1); else a.files.splice(+b.dataset.rmf, 1); drawAtt(); };
+  attChips(box, a, drawAtt); $('#ct')?.oninput?.();
+}
+/** ชิปของรูปและไฟล์ที่แนบ (ช่องสั่งงาน และช่องเริ่มโปรเจกต์) · แตะชื่อไฟล์ = ดูข้อความข้างใน */
+function attChips(box, a, redraw) {
+  if (!box) return; box.hidden = !a.images.length && !a.files.length;
+  box.innerHTML = a.images.map((d, i) => `<span class="catt"><img src="${d}" alt=""><button type="button" data-rmi="${i}" aria-label="เอาออก">×</button></span>`).join('') + a.files.map((f, i) => `<span class="fchip">${ic('filetext')}<button type="button" class="fopen" data-vf="${i}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${esc(f.name)}</button><small>${tok(f.text.length)}</small><button type="button" data-rmf="${i}" aria-label="${L4('เอาไฟล์ออก', 'Remove the file')}">${ic('x')}</button></span>`).join('');
+  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.vf) return fileSheet(a.files[+b.dataset.vf].name, a.files[+b.dataset.vf].text); if (b.dataset.rmi) a.images.splice(+b.dataset.rmi, 1); else a.files.splice(+b.dataset.rmf, 1); redraw(); };
 }
 // คิวข้อความที่พิมพ์แทรกระหว่าง AI ทำงาน (หน้า Code) · แตะ × เพื่อเอาออก
 function drawQueue() {
@@ -2047,7 +2054,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   if (IDE.busy) return auto ? undefined : codeStop(); // กดหยุด = หยุดโหมดอัตโนมัติและหยุดฝั่งเซิร์ฟเวอร์ด้วย
   const resume = !!auto?.resume;
   if (resume && IDE.msgs.at(-1)?.role !== 'user') return;
-  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : own ? own.text : t.value.trim() || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
+  const t = $('#ct'), text = resume ? '' : auto ? auto.text + (askedInEnglish(IDE.msgs) ? EN_NOTE : '') : own ? own.text : t.value.trim() || (IDE.att?.images.length ? '' : pasteAsk(IDE.att?.files || [])) || (IDE.att?.images.length || IDE.att?.files.length ? 'ดูรูป/ไฟล์ที่แนบ' : '');
   if (!resume && !text && !(IDE.att?.images.length || IDE.att?.files.length)) return;
   if (!auto) { IDE.round = 0; IDE.base = null; IDE.cont = 0; IDE.t0 = Date.now(); IDE.task = resume || IDE.perm !== 'auto' ? null : { prompt: text, touched: new Set() }; }
   const t0 = auto ? '' : own ? own.text + own.block : t.value.trim(), g = IDE.gen, gone = () => IDE.gen !== g || !$('#cgo'); await saveNow(); if (gone()) return;
@@ -2333,7 +2340,7 @@ function ideV1() {
 const ideRing = () => ({ html: `<div class="v-sep"></div><div class="v-lbl">${esc(IDE.name)}</div>${[!$('#cctx').hidden && ['cctx', 'activity', L4('ความจำของแชตนี้', 'Chat memory'), esc($('#cctx').textContent.trim())], ['cnew', 'newchat', L4('แชตใหม่ในโปรเจกต์นี้', 'New chat in this project')], ['chist', 'clock', L4('แชตก่อนหน้า', 'Earlier chats')], ['pubb', 'globe', L4('เผยแพร่เป็นเว็บ', 'Publish as a website')], ['git', 'branch', 'GitHub', IDE.gh ? esc(IDE.gh.branch) : ''], ['idemore', 'dots', L4('อื่น ๆ ของโปรเจกต์', 'More for this project')]].filter(Boolean).map(r => V1.item(...r)).join('')}`, act: v => { V1.close(false); $('#' + v)?.click(); } });
 
 // ---------- หน้าหลักโหมด Code ----------
-async function codeView(id, prompt) {
+async function codeView(id, prompt, files) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   if (!prompt) try { const h = JSON.parse(sessionStorage.getItem('kHandoff') || 'null'); if (h?.id === +id) { prompt = h.prompt; sessionStorage.removeItem('kHandoff'); } } catch { /* ไม่มีงานส่งต่อ */ } // ปุ่ม "ทำต่อด้วย Agent" ในแชต
   const g = IDE.gen, left = () => IDE.gen !== g, [d] = await Promise.all([api('/projects/' + id), needCM(), needRun(), kdLoad()]); if (left()) return; // กดเปิดโปรเจกต์อื่นระหว่างโหลด
@@ -2410,7 +2417,7 @@ async function codeView(id, prompt) {
   IDE.cloud = localStorage.getItem('ccloud') === '1' && codeCloudOk();
   if (!window.DEMO) api('/cloud-agent?project=' + IDE.pid).then(l => { const j = l.find(x => x.status === 'running'); if (j && !IDE.busy && !left()) { IDE.cloud = true; cUI(); cloudSend(j); } }).catch(() => {});
   $('#ceffort').value = localStorage.getItem('effort') || ''; $('#ceffort').onchange = e => { localStorage.setItem('effort', e.target.value); cUI(); };
-  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || startModel(), e.currentTarget); $('#clim').onclick = () => UI1 ? V1.ring($('#clim'), ideRing) : limitSheet(); $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
+  $('#cmdl').onclick = $('#bmdl').onclick = () => modelSheet('#cmodel'); $('#ceff').onclick = $('#beff').onclick = e => effortSheet('#ceffort', me.models.find(x => x.id === +$('#cmodel').value) || startModel(), e.currentTarget); $('#clim').onclick = () => UI1 ? V1.ring($('#clim'), ideRing) : limitSheet(); $('#cplus').onclick = codeTools; $('#cup').onclick = () => $('#catt').click(); $('#ct').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); addAtt(fs); } }); longPaste($('#ct'), t => { if (window.KD?.marked()) return false; const a = IDE.att ||= { images: [], files: [] }, ok = pasteInto(a.files, t); if (ok) drawAtt(); return ok; }); $('#catt').onchange = async e => { await addAtt([...e.target.files]); e.target.value = ''; };
   $('#cflags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart') { localStorage.setItem('smart', localStorage.getItem('smart') === '1' ? '0' : '1'); cUI(); return; } if (f === 'cloud') { IDE.cloud = false; localStorage.setItem('ccloud', '0'); cUI(); return; } if (f === 'bgagent') { bgAgentSheet(); return; } if (f === 'agent') { IDE.agent = false; localStorage.setItem('agent', '0'); toast('ปิดโหมด Agent', 'ok'); cUI(); return; } if (f === 'sk') { IDE.skills = IDE.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('cskills', JSON.stringify(IDE.skills)); cUI(); }
     else if (f === 'mc') { IDE.mcps = IDE.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('cmcps', JSON.stringify(IDE.mcps)); cUI(); } else if (f) { setOpt(f, false); cUI(); } };
   setLim(me.usage); lowWarn(me.usage); agWatch().catch(() => {}); Promise.all([loadSkills(), loadMcps()]).then(() => cUI()); cUI();
@@ -2556,6 +2563,7 @@ async function codeView(id, prompt) {
   $('#cmsgs').onkeydown = e => { answer(e); }; // ห้าม return ค่า: on-handler ที่คืน false = ยกเลิกปุ่มที่กด → ช่องพิมพ์ในรายการข้อความพิมพ์ไม่ได้
   $('#cmsgs').onclick = async e => {
     if (answer(e)) return;
+    const fo = e.target.closest('[data-fopen]'); if (fo) { const [i, k] = fo.dataset.fopen.split(':'), f = [...String(IDE.msgs[+i]?.content || '').matchAll(FILE_RE)][+k]; if (f) fileSheet(f[1], f[2]); return; }
     if (e.target.closest('[data-opengit]')) return $('#git').click();
     if (e.target.closest('[data-build]')) { IDE.perm = 'auto'; const t = $('#ct'); t.value = 'ทำตามแผนนี้ได้เลย'; t.dispatchEvent(new Event('input')); return codeSend(); }
     const pr = e.target.closest('[data-pr]'); if (pr) return createPR(IDE.msgs[[...$('#cmsgs').children].indexOf(pr.closest('.pushnote'))], pr);
@@ -2598,7 +2606,7 @@ async function codeView(id, prompt) {
   const want = qs().get('s'), sess = want === 'new' ? null : chats.find(c => c.id === +want) || (want ? null : chats[0]); // ?s= เลือก session · new = เริ่มใหม่
   if (sess) { IDE.chatId = sess.id; const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
   else if (prompt && IDE.pid === d.id) { // มาจากหน้าเริ่มโปรเจกต์: AI เริ่มทำตามที่พิมพ์ทันที
-    openAI(true); const t = $('#ct'); t.value = prompt; t.dispatchEvent(new Event('input')); codeSend();
+    openAI(true); const t = $('#ct'); t.value = prompt; t.dispatchEvent(new Event('input')); if (files?.length) { IDE.att = { images: [], files: [...files] }; drawAtt(); } codeSend();
   }
 }
 addEventListener('beforeunload', e => { if (IDE.dirty.size) { saveNow(); e.preventDefault(); } });

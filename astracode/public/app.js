@@ -1061,7 +1061,45 @@ const LIBS = { // ล็อกเวอร์ชัน + SRI: ถ้าไฟล
   html2pdf: [CDN + 'html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js', 'sha384-aBc0BOllaGWrQx51DYt978St/L7B+21jzNGc4N/jnGD0NxGwj8S/ftRgW0AkXIak'], // PDF จริง (วาดจากหน้าเว็บ ภาษาไทยไม่เพี้ยน)
   docx: [CDN + 'docx@8.5.0/build/index.umd.js', 'sha384-4xaIisuLEy2lo2HkB2C4rEf7v8jbTb2kuogX6TkuEt9feTWKBSFSOzsqNNbV+sKh'], // สร้าง Word .docx จริง
 };
-const FILE_MAX = 700000, FILES_MAX = 20, IMG_MAX = 20, RAW_MAX = 20e6; // ตัวอักษรต่อไฟล์, จำนวนไฟล์, ขนาดไฟล์ดิบ
+const FILE_MAX = 700000, FILES_MAX = 20, IMG_MAX = 20, RAW_MAX = 20e6, ATT_MAX = 1.8e6; // ตัวอักษรต่อไฟล์, จำนวนไฟล์, ขนาดไฟล์ดิบ
+// วางข้อความยาวเกินที่ช่องแชตรับได้ (20,000 ตัวอักษร เท่าเซิร์ฟเวอร์) = แนบเป็นไฟล์ .txt ให้ทันที เดิมขึ้น error ตอนกดส่ง หรือถูกตัดท้ายทิ้งเงียบ ๆ
+// take(ข้อความ) เก็บเป็นไฟล์แล้วคืน true · คืน false = ตอนนี้รับไฟล์ไม่ได้ ปล่อยเป็นข้อความตามเดิม · max(ช่อง) = เพดานของช่องนั้น (0 = ไม่ใช่ช่องแชต)
+const PASTE_MAX = 20000, PASTE_MIN = 1000; // วางไม่กี่คำต่อท้ายข้อความที่ยาวอยู่แล้ว = ยังเป็นข้อความ
+const pasteName = (used = []) => { const b = L4('ข้อความที่วาง', 'Pasted text'); let s = b + '.txt', n = 1; while (used.includes(s)) s = `${b} ${++n}.txt`; return s; };
+const pasteSaid = n => toast(n > FILE_MAX ? L4(`ข้อความยาว ${n.toLocaleString()} ตัวอักษร แนบเป็นไฟล์ให้ ${FILE_MAX.toLocaleString()} ตัวแรก`, `The text has ${n.toLocaleString()} characters, so the first ${FILE_MAX.toLocaleString()} are attached as a file`)
+  : L4(`ข้อความยาว ${n.toLocaleString()} ตัวอักษร แนบเป็นไฟล์ให้แล้ว`, `The text has ${n.toLocaleString()} characters, so it is attached as a file`), 'ok', { ms: 4000 });
+const fileCut = t => t.length > FILE_MAX ? t.slice(0, FILE_MAX) + `\n…(ไฟล์ยาวเกิน ตัดเหลือ ${FILE_MAX.toLocaleString()} ตัวอักษรแรก)` : t;
+function pasteInto(files, text) { // files = ไฟล์แนบของช่องนั้น ({name, text}) · false = ใส่เพิ่มไม่ได้แล้ว
+  if (files.length >= FILES_MAX) return false; text = fileCut(text);
+  if (new Blob([...files.map(f => f.text || ''), text]).size > ATT_MAX) { toast(L4('ไฟล์แนบรวมกันเกิน 1.8MB ต่อข้อความ แบ่งส่งทีละส่วน', 'The attached files are over 1.8 MB for one message. Send them in parts.'), 'bad'); return false; }
+  files.push({ name: pasteName(files.map(f => f.name)), text, paste: true }); return true;
+}
+// ส่งแต่ไฟล์ที่วางมาโดยไม่พิมพ์อะไร: คำสั่งมักอยู่ในข้อความนั้นเอง
+const pasteAsk = files => files.length && files.every(f => f.paste) ? L4('ทำตามข้อความในไฟล์นี้', 'Follow the text in this file') : '';
+function longPaste(el, take, max = () => PASTE_MAX) {
+  let was = null; const grab = t => { t = t.replace(/\r\n?/g, '\n').trim(); if (!t || !take(t)) return false; pasteSaid(t.length); return true; };
+  el.addEventListener('paste', e => {
+    const ta = e.target, lim = ta.matches?.('textarea') ? max(ta) : 0; if (!lim || e.defaultPrevented || e.clipboardData?.files.length) return;
+    const t = e.clipboardData?.getData('text/plain') || '', a = ta.selectionStart, b = ta.selectionEnd;
+    if (t.length < PASTE_MIN || ta.value.length - (b - a) + t.length <= lim || !grab(t)) return;
+    e.preventDefault(); if (b > a) { ta.setRangeText('', a, b, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  // แป้นพิมพ์มือถือบางตัวใส่ข้อความจากคลิปบอร์ดโดยไม่มีเหตุการณ์ paste และการลากข้อความมาวาง: ดูว่าก้อนไหนเพิ่งเพิ่มเข้ามา
+  el.addEventListener('beforeinput', e => { was = e.target.matches?.('textarea') ? e.target.value : null; });
+  el.addEventListener('input', e => {
+    const ta = e.target, p = was, v = ta.value; was = null; if (p == null || !/^insert/.test(e.inputType || '') || v.length - p.length < PASTE_MIN) return;
+    const lim = max(ta); if (!lim || v.length <= lim) return;
+    let i = 0, j = 0; while (i < p.length && p[i] === v[i]) i++; while (j < p.length - i && p[p.length - 1 - j] === v[v.length - 1 - j]) j++;
+    if (!grab(v.slice(i, v.length - j))) return;
+    ta.value = v.slice(0, i) + v.slice(v.length - j); ta.setSelectionRange(i, i); ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+function fileSheet(name, text) { // ดูข้อความในไฟล์ที่แนบ (สิ่งที่ AI ได้อ่าน)
+  const SHOW = 100000, t = String(text).replace(/ ?\[\[(?:zipref|pyfile):[0-9a-f]+\]\]/g, '');
+  document.querySelector('.toast')?.remove(); // ข้อความแจ้งตอนวางไม่บังเนื้อหา
+  sheet(name, `<p class="muted fview-n">${t.length.toLocaleString()} ${L4('ตัวอักษร', 'characters')}${t.length > SHOW ? L4(` · แสดง ${SHOW.toLocaleString()} ตัวแรก`, ` · showing the first ${SHOW.toLocaleString()}`) : ''}</p><div class="fview" tabindex="0">${esc(t.slice(0, SHOW))}</div><div class="sheet-acts"><button type="button" class="btn out" data-fcopy>${L4('คัดลอกทั้งหมด', 'Copy all')}</button></div>`,
+    d => { d.querySelector('[data-fcopy]').onclick = () => navigator.clipboard.writeText(t).then(() => toast(L4('คัดลอกแล้ว', 'Copied'), 'ok'), () => toast(L4('คัดลอกไม่ได้', 'Could not copy'), 'bad')); });
+}
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonc|xml|ya?ml|toml|ini|env|log|html?|css|scss|sass|less|m?js|cjs|jsx|ts|tsx|vue|svelte|py|ipynb|rb|php|java|kt|kts|swift|go|rs|c|h|cpp|hpp|cc|cs|m|mm|sh|bash|zsh|ps1|bat|sql|r|lua|luau|dart|scala|pl|ex|exs|erl|hs|clj|gradle|conf|cfg|properties|tex|srt|vtt|gd|tscn|tres)$/i;
 const loading = {};
 LIBS.katexCss = CDN + 'katex@0.16.11/dist/katex.min.css';
