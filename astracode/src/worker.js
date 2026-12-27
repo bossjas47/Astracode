@@ -3,7 +3,7 @@ import { MODES, memMode } from './memory.js';
 import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
-import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, logUsage } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
@@ -57,7 +57,7 @@ async function pricingBody(env) {
       plans: ps.results.map(({ limit_week, ...p }) => ({ ...p, limit_week: limit_week > 0 ? 1 : 0 })), // ส่งเฉพาะสถานะว่ามีลิมิตหรือไม่ (ไม่เปิดเผยงบต้นทุนจริงเป็นบาท)
       models: await Promise.all(ms.results.map(async m => {
         const p = await priceOf(env, m, false, mk), b = await priceOf(env, m, true, mk), on = promoOn(m);
-        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), note: m.note, pricey: /(^|,)\s*pricey\s*(,|$)/i.test(m.cats || ''), pick: /(^|,)\s*pick\s*(,|$)/i.test(m.cats || '') || undefined,
+        return { id: m.id, name: m.name, provider: m.provider, vision: !!m.vision, effort: m.effort !== 'none', multiplier: m.multiplier, lim: limMult(m), offer: offerOf(m), note: m.note, pricey: /(^|,)\s*pricey\s*(,|$)/i.test(m.cats || ''), pick: /(^|,)\s*pick\s*(,|$)/i.test(m.cats || '') || undefined,
           in: p.in, out: p.out, cache: p.cache, cache_write: p.write, req: p.req || null, promo: on ? { pct: m.promo_pct, start: m.promo_start, end: m.promo_end, in: b.in, out: b.out, cache: b.cache, cache_write: b.write } : null,
           long: m.long_k > 0 ? { k: m.long_k, in: m.long_in > 0 ? m.long_in : 2, out: m.long_out > 0 ? m.long_out : 1.5 } : null, // ราคาขั้นที่ 2 เมื่อ context ยาว
           official: official[m.id] || null, plans: pm.results.filter(x => x.model_id === m.id).map(x => x.plan_id) };

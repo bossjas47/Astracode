@@ -591,6 +591,8 @@ export const ensureCols = env => colsDone ||= (async () => {
   if (ok) await mark().run().catch(() => {}); // มีคำสั่งล้ม (เช่นดัชนี unique ชนข้อมูลซ้ำ): ไม่จำเลข ลองใหม่ใน isolate ถัดไป
 })();
 // ตัวคูณหน่วยลิมิตของโมเดล: ช่วงโปรใช้ promo_mult (ถ้าตั้ง) ไม่งั้นใช้ use_mult · ว่าง = 1
+/** โปรของโมเดลที่กำลังใช้อยู่ ให้หน้าเว็บบอกลูกค้า: less = ใช้ลิมิตน้อยลงกี่ % · off = ราคาลดกี่ % · until = วันจบ */
+export const offerOf = (m, now = Date.now()) => { if (!(m.promo_pct > 0 || m.promo_mult != null) || m.promo_start > now || (m.promo_end && now > m.promo_end)) return null; const usual = m.use_mult > 0 ? +m.use_mult : 1, less = m.promo_mult != null && +m.promo_mult < usual ? Math.round((1 - m.promo_mult / usual) * 100) : 0, off = m.promo_pct > 0 ? +m.promo_pct : 0; return less || off ? { ...(less && { less }), ...(off && { off }), until: m.promo_end || null } : null; };
 export const limMult = (m, now = Date.now()) => { const inPromo = (m.promo_pct > 0 || m.promo_mult != null) && (!m.promo_start || m.promo_start <= now) && (!m.promo_end || now <= m.promo_end), v = inPromo && m.promo_mult != null ? m.promo_mult : m.use_mult; return v != null && v >= 0 ? +v : 1; };
 // ข้อความแรกหลังรอบเก่าจบ = เริ่มรอบใหม่ · คำสั่งแยกเป็นรายการ [ชื่อ, ...ค่า] เพื่อรวมไปในชุดเดียวกับบิลของคำตอบได้ (bill.js)
 const roundSet = old => `sess_start=CASE WHEN sess_start IS NULL OR sess_start+?2<=?1${old('sess_start')} THEN ?1 ELSE sess_start END, week_start=CASE WHEN week_start IS NULL OR week_start+?3<=?1${old('week_start')} THEN ?1 ELSE week_start END WHERE id=?4`;
@@ -710,11 +712,13 @@ export const hearsAudio = m => AUDIO_CHAT && geminiOai(m);
 // ช่องพิเศษของโมเดลเดิม: Ultra fast (fast_id) และปฏิเสธน้อยลง (lax_id) ชี้ไปแถวของช่องนั้น · ส่งตัวคูณของช่องให้หน้าเว็บโชว์ก่อนเปิด · ช่องที่ผู้ใช้เรียกไม่ได้ = ไม่ส่ง
 export const LANES = { fast: 'fast_id', lax: 'lax_id' };
 export const withFast = ms => { const by = new Map(ms.map(m => [m.id, m])); return ms.map(({ fast_id, lax_id, ...m }) => { for (const [k, id] of [['fast', fast_id], ['lax', lax_id]]) if (by.has(id) && id !== m.id) { m[k + '_id'] = id; m[k + '_mult'] = by.get(id).multiplier; } return m; }); };
-export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats,api_model,fast_id,lax_id,sort FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()
-  .then(r => withFast(r.results.filter(m => env[m.key_name]).map(({ key_name, api_model, ...m }) => ({ ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0 }))));
+// แถวโมเดลที่ส่งให้หน้าเว็บ: ไม่มีชื่อคีย์และค่าตั้งโปร มีแต่ผลของมัน (offer)
+const modelCard = ({ key_name, api_model, use_mult, promo_pct, promo_mult, promo_start, promo_end, ...m }) => { const offer = offerOf({ use_mult, promo_pct, promo_mult, promo_start, promo_end }); return { ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0, ...(offer && { offer }) }; };
+export const walletModels = env => env.DB.prepare("SELECT id,name,provider,multiplier,vision,effort,effort_levels,cost_in,cost_out,cost_cache,cap_pct,key_name,ctx_k,new_until,note,cats,api_model,fast_id,lax_id,sort,use_mult,promo_pct,promo_mult,promo_start,promo_end FROM models WHERE active=1 AND public=1 AND provider<>'embedding' ORDER BY sort,id").all()
+  .then(r => withFast(r.results.filter(m => env[m.key_name]).map(modelCard)));
 export const allowedModels = (env, planId) => { const ids = [...new Set([].concat(planId).filter(x => x != null))]; return env.DB.prepare( // planId = id เดียว หรือหลาย id (หลายแพลน: รวมโมเดลทุกใบ)
-  'SELECT DISTINCT m.id,m.name,m.provider,m.multiplier,m.vision,m.effort,m.effort_levels,m.cost_in,m.cost_out,m.cost_cache,m.cap_pct,m.key_name,m.ctx_k,m.new_until,m.note,m.cats,m.api_model,m.fast_id,m.lax_id,m.sort,m.public FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id IN (' + (ids.map(() => '?').join(',') || 'NULL') + ') AND m.active=1 AND m.provider<>\'embedding\' ORDER BY m.sort,m.id').bind(...ids).all()
-  .then(r => withFast(r.results.filter(m => env[m.key_name]).map(({ key_name, api_model, ...m }) => ({ ...m, audio: hearsAudio({ ...m, api_model }) ? 1 : 0 })))); }; // ซ่อนโมเดลที่ Worker ยังไม่มีคีย์ (เรียกไปก็ error)
+  'SELECT DISTINCT m.id,m.name,m.provider,m.multiplier,m.vision,m.effort,m.effort_levels,m.cost_in,m.cost_out,m.cost_cache,m.cap_pct,m.key_name,m.ctx_k,m.new_until,m.note,m.cats,m.api_model,m.fast_id,m.lax_id,m.sort,m.public,m.use_mult,m.promo_pct,m.promo_mult,m.promo_start,m.promo_end FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id IN (' + (ids.map(() => '?').join(',') || 'NULL') + ') AND m.active=1 AND m.provider<>\'embedding\' ORDER BY m.sort,m.id').bind(...ids).all()
+  .then(r => withFast(r.results.filter(m => env[m.key_name]).map(modelCard))); }; // ซ่อนโมเดลที่ Worker ยังไม่มีคีย์ (เรียกไปก็ error)
 // รอบที่เราตัดทิ้งเพราะโมเดลไม่ตอบทันเวลา: ผู้ให้บริการส่วนใหญ่ยังประมวลผลต่อและคิดค่า input เต็ม · บันทึกต้นทุนประมาณ (input ทั้งหมดคิดราคา fresh) ให้หลังบ้านเห็น
 // ไม่หักลิมิต ไม่คิดเงินลูกค้า (flag='lost') · เดิมไม่บันทึกเลย ต้นทุนในระบบจึงต่ำกว่าเครดิตที่หายจริงมาก (3 ธ.ค. 2569: Uncen Pro หมดเวลา 282 ครั้งใน 11 ชม.)
 export const histTokens = msgs => (msgs || []).reduce((a, x) => a + msgTok(x), 0);

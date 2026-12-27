@@ -270,7 +270,7 @@ test('chat prompt teaches the display extras to every chat model', async () => {
 
 test('the "กำลังอัปเดต" badge on Uncen models in the picker follows the admin switch, as the note in the composer does', () => {
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8'), at = app.indexOf('  const tags = m => ');
-  const tags = site => new Function('site', '_mst', 'isPricey', 'isUncen', 'ic', app.slice(at, app.indexOf('\n', at)) + '\nreturn tags;')(site, null, () => false, m => /uncen/i.test(m.name), () => '');
+  const tags = site => new Function('site', '_mst', 'isPricey', 'isUncen', 'ic', 'offerNow', app.slice(at, app.indexOf('\n', at)) + '\nreturn tags;')(site, null, () => false, m => /uncen/i.test(m.name), () => '', () => null);
   assert.match(tags({ uncen_notice: '1' })({ name: 'X Uncen' }), /กำลังอัปเดต/); assert.equal(tags({ uncen_notice: '1' })({ name: 'X' }), '');
   assert.equal(tags({ uncen_notice: '0' })({ name: 'X Uncen' }), ''); assert.equal(tags({})({ name: 'X Uncen' }), '');
 });
