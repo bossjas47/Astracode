@@ -4,7 +4,7 @@ import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
-import { callModel, chat, cleanPrefs, compact, ensureFb, logUsage } from './ai.js';
+import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
@@ -291,10 +291,11 @@ export async function route(req, env, ctx, url, path, M) {
         const b = await req.json(), m = await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1 AND public=1').bind(+b.model_id).first();
         if (!m) return err('ไม่พบโมเดล', 404);
         const num = (v, max) => Math.min(max, Math.max(0, +v || 0)), n = num(b.n, 1e5), i = num(b.i, 2e6), o = num(b.o, 2e6), c = num(b.c, 100) / 100, p = await priceOf(env, m);
-        const per1 = p.req > 0 ? p.req : (i * (1 - c) * p.in + i * c * p.cache + o * p.out) / 1e6;
-        const perMsg = (flat(m) ? m.req_cost : (i * (1 - c) * m.cost_in + i * c * m.cost_cache + o * m.cost_out) / 1e6) * limMult(m), weekUnits = n * 7 * perMsg; // วิธีนับเดียวกับระบบลิมิต: ต้นทุนจริง × ตัวคูณโมเดล
+        const u = { fresh: i * (1 - c), read: i * c, write: 0, out: o }, L = !flat(m) && isLong(m, u) ? u : null; // ข้อความยาวถึงเกณฑ์: ราคาขั้นที่ 2 สูตรเดียวกับที่หักจริง (usageBill)
+        const per1 = p.req > 0 ? p.req : (i * (1 - c) * p.in + i * c * p.cache + o * p.out) / 1e6 + longExtra(m, L, p);
+        const perMsg = (flat(m) ? m.req_cost : (i * (1 - c) * m.cost_in + i * c * m.cost_cache + o * m.cost_out) / 1e6 + longExtra(m, L, { in: m.cost_in, cache: m.cost_cache, write: m.cost_cache_write, out: m.cost_out })) * limMult(m), weekUnits = n * 7 * perMsg; // วิธีนับเดียวกับระบบลิมิต: ต้นทุนจริง × ตัวคูณโมเดล
         const pls = (await env.DB.prepare('SELECT p.id, p.limit_week, p.price, p.count_req FROM plans p JOIN plan_models pm ON pm.plan_id=p.id WHERE pm.model_id=? AND p.active=1 AND p.limit_week>0').bind(m.id).all()).results;
-        return json({ per1, month: per1 * n * 30, plans: pls.map(x => ({ id: x.id, pct: (x.count_req ? n * 7 * (flat(m) ? 1 : reqUnits(x, perMsg)) : weekUnits) / x.limit_week * 100 })) }); // แพลนเหมา request: 1 ข้อความ ≈ 1 request
+        return json({ per1, month: per1 * n * 30, long: L ? m.long_k : undefined, plans: pls.map(x => ({ id: x.id, pct: (x.count_req ? n * 7 * (flat(m) ? 1 : reqUnits(x, perMsg)) : weekUnits) / x.limit_week * 100 })) }); // แพลนเหมา request: 1 ข้อความ ≈ 1 request
       }
       if (path === '/api/leaderboard') { // อันดับความพอใจจากผู้ใช้จริง (กดถูกใจ/ไม่ถูกใจใต้คำตอบ) 90 วัน · โมเดลที่มีอย่างน้อย 5 คะแนน · เรียงด้วย Wilson lower bound กันโมเดลที่มีคะแนนน้อยขึ้นนำ
         await ensureFb(env);
