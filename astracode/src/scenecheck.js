@@ -1,6 +1,6 @@
 // เครื่องมือ check_scene: ตรวจฉาก three.js จากของจริงในฉาก (scene3d.js) แล้วบอกเป็นข้อ ๆ พร้อมบรรทัดของโค้ดและระยะที่ต้องขยับ
 // เปิดสองจอ (คอมและมือถือ) ในเบราว์เซอร์บนเซิร์ฟเวอร์ซึ่งไม่มี WebGL: three.js ทำงานกับตัวแทน แล้วเราอ่านฉากและวาดภาพเอง
-import { limited } from './core.js';
+import { limited, sha } from './core.js';
 import { CAP_SEE, PHONE_UA, VIEWS, blockedSite, browserMs, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
 import { HOOK3D_CLOCK, KIT3D } from './scene3d.js';
@@ -66,7 +66,13 @@ export function sceneText(d, { name, start, home }) {
   return { text: out.filter(Boolean).join('\n\n'), n: list.length + (m?.apart?.length || 0) + (m?.roles?.length || 0) + (m?.tumble?.length || 0) };
 }
 
-export async function checkScene(a, { env, who, paid, files, sees }) {
+/** เทียบกับการตรวจครั้งก่อนของหน้านี้ (ไม่เกิน 2 ชั่วโมง): แก้แล้วกี่ข้อ เหลืออะไร มีอะไรพังใหม่ */
+export function sinceLast(was, now) {
+  const count = l => l.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map()), a = count(was.l), b = count(now.l), say = k => k.split('|')[1], done = [], neu = []; let left = 0; for (const [k, n] of a) { const m = b.get(k) || 0; left += Math.min(n, m); if (m < n) done.push(k); } for (const [k, n] of b) if (n > (a.get(k) || 0)) neu.push(k);
+  if (!a.size && !b.size) return ''; const l = (x, w) => `${x.length} ${w} (${x.slice(0, 5).map(say).join(', ')}${x.length > 5 ? ', …' : ''})`; return `Since the last check: ${[done.length && l(done, 'fixed'), left && `${left} still there`, neu.length && l(neu, 'new, so your last change caused ' + (neu.length > 1 ? 'them' : 'it'))].filter(Boolean).join('; ') || 'no change'}.${was.calls && now.calls && Math.abs(was.calls - now.calls) > was.calls * .1 ? ` Draw calls ${was.calls} → ${now.calls}.` : ''}\n\n`;
+}
+
+export async function checkScene(a, { env, who, paid, files, sees, pid }) {
   const no = result => ({ ok: false, result, label: 'check the 3D scene', q: String(a.url || '').slice(0, 80) }); if (!env.BROWSER) return no('Error: the browser is not available now.');
   const o = { home: HOME, pcView: VIEWS.pc, phoneView: VIEWS.phone, ua: PHONE_UA, hook: HOOK3D_CLOCK, kit: KIT3D, click: String(a.click || '').slice(0, 80), move: a.movement !== false }; let name = '';
   if (/^https?:\/\//i.test(String(a.url || '')) || (a.url && !files?.size)) { const u = safeUrl(/^https?:\/\//i.test(a.url) ? a.url : 'https://' + a.url); if (!u) return no('Error: this is not a public web address. Give a full http(s) URL without a port, IP address or login.'); if (await blockedSite(u.hostname)) return no('Error: this site is on the filter for adult content or malware, so the browser does not open it.'); o.url = u.href; name = u.host + u.pathname.replace(/\/$/, ''); }
@@ -75,5 +81,7 @@ export async function checkScene(a, { env, who, paid, files, sees }) {
   const r = await runBrowser(env, remote(sceneRun, o).replaceAll('O_OPEN', () => `(${openPage.toString()})`), { timeout: 75e3 }), d = r.result; if (!d || d.dead || d.fail) return no(`Error: the scene could not be checked: ${String(d?.dead || d?.fail || r.error || 'no answer').replace(/^page\.goto: /, '')}`);
   if (d.none) return no(`Error: no three.js scene was drawn on this page.${d.errs?.length ? ` JavaScript errors:\n${d.errs.slice(0, 6).map(e => '- ' + e).join('\n')}` : ' When the scene starts after a click, give click: the text on that button. Only three.js scenes can be read.'}${d.bad?.length ? `\nFiles that did not load:\n${d.bad.slice(0, 6).map(e => '- ' + e).join('\n')}` : ''}`);
   const t = sceneText(d, { name, start: o.start || 'index.html', home: o.url ? new URL('.', o.url).href : HOME }), pics = [d.pic && { view: 'six sides and the phone', b64: d.pic }, d.strip && { view: 'eight moments', b64: d.strip }].filter(Boolean);
-  return { ok: true, n: t.n, q: name, label: t.n ? `${t.n} to fix in the scene` : 'the scene is in order', step: { of: d.f.parts }, pics, result: `${t.text}${sees && pics.length ? `\n\nPictures: six sides of the subject${d.phone ? ' and the phone screen' : ''}${d.strip ? '; eight moments of the movement' : ''}.` : ''}${t.n ? '\n\nFix these, then call check_scene once more.' : ''}` };
+  const now = { at: Date.now(), l: d.s.bad.concat(d.m?.apart?.map(x => ({ kind: 'off', me: x.me })) || [], d.m?.roles?.map(x => ({ kind: 'role', me: x.me })) || []).map(e => `${e.kind}|${e.me.name.replace(/ ?#\d+$/, '')}`), calls: d.phone?.calls || d.m?.calls || 0 }, key = env.SLIPS && `up/s-${who || 'x'}/${(await sha('scene:' + (pid || '') + name)).slice(0, 24)}`, was = key ? await env.SLIPS.get(key).then(x => x && x.json()).catch(() => null) : null; if (key) await env.SLIPS.put(key, JSON.stringify(now), { httpMetadata: { contentType: 'application/json' } }).catch(() => {});
+  const since = was && was.at > Date.now() - 2 * 3600e3 ? sinceLast(was, now) : '';
+  return { ok: true, n: t.n, q: name, label: t.n ? `${t.n} to fix in the scene` : 'the scene is in order', step: { of: d.f.parts }, pics, result: `${since}${t.text}${sees && pics.length ? `\n\nPictures: six sides of the subject${d.phone ? ' and the phone screen' : ''}${d.strip ? '; eight moments of the movement' : ''}.` : ''}${t.n ? '\n\nFix these, then call check_scene once more.' : ''}` };
 }

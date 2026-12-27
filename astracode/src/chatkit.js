@@ -2,7 +2,7 @@
 // เสนอเฉพาะที่เข้ากับบทสนทนา: ดูจากข้อความที่มีแต่จะยาวขึ้น เสนอแล้วจึงไม่หายไปกลางแชต (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) · OpenDex มีกติกาของตัวเองใน dextools.js
 import { loadImage } from './ai.js';
 import { CODE, PAGE, PIC_URL, filesIn } from './dextools.js';
-import { wantsStyle } from './workkit.js';
+import { THREE_IN, threeKit, wantsStyle } from './workkit.js';
 
 const PIC = /\[แนบรูป \d+ รูป\]|\(รูปที่แนบ\)|!\[รูปที่แนบ\]\(\/api\/img\//, ART = /\[\[art:(\d+)\|/g, HTML = /```html|<!doctype html|\[\[art:\d+\|/i, SRC = /```[\w+#-]+|\[\[file:[^\]\n]+\.(?:m?[jt]sx?|py|php|rb|go|java|cs|rs|sql|vue|svelte|html?|env|ya?ml|json)\]\]/i;
 // SQL ที่วางมาในข้อความตรง ๆ ไม่มีกรอบโค้ด
@@ -12,8 +12,8 @@ const plain = x => typeof x.content === 'string' ? x.content : (Array.isArray(x.
 const SQL = /\bcreate\s+table\b|```sql|\b(?:insert\s+into|select\s[\s\S]{1,200}?\sfrom)\b|\b(?:sql|postgres\w*|mysql|sqlite|migrations?|database)\b|ฐานข้อมูล|มิเกรชัน/i, SERVER = /\bapp\.(?:get|post|put|patch|delete)\s*\(|\.listen\s*\(|new\s+Hono\b|createServer\s*\(|export\s+(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE)\b|export\s+default\s*\{[^}]{0,80}\bfetch\b/, SLOW = /\b(?:slow|speed|fast(?:er)?|performance|lighthouse|core web vitals|lcp|page ?speed|load(?:ing)? time)\b|โหลดช้า|ช้า|ความเร็ว|เร็วขึ้น|โหลดนาน|ลื่น/i, VISITORS = /\b(?:visitors?|real users?|in production|live site|published)\b|คนใช้|ลูกค้า|ผู้เข้าชม|เว็บที่เผยแพร่|เว็บของฉัน|ใช้งานจริง/i, WRONG = /\b(?:errors?|bugs?|broken|crash\w*|fail\w*|problems?)\b|บั๊ก|บัค|พัง|ผิดพลาด|ปัญหา|ใช้ไม่ได้/i;
 /** โปรเจกต์ในหน้า Code มีอะไรบ้าง → เครื่องมือที่ใช้ได้กับโปรเจกต์นี้ */
 export function fitCode(files, { live = 0, asked = '' } = {}) {
-  let sql = false, api = false, pages = 0; for (const [p, t] of files) { if (/\.html?$/i.test(p)) pages++; if (/(?:^|\/)node_modules\//.test(p) || typeof t !== 'string' || t.startsWith('data:')) continue; if (!sql && (/\.sql$/i.test(p) || /\.(?:[cm]?[jt]sx?|py|php)$/i.test(p) && /\bcreate\s+table\b/i.test(t))) sql = true; if (!api && /\.[cm]?[jt]sx?$/i.test(p) && SERVER.test(t)) api = true; }
-  return [...(sql ? ['try_sql'] : []), ...(api ? ['try_api'] : []), ...(pages > 1 ? ['compare_pages'] : []), ...(pages && SLOW.test(asked) ? ['page_speed'] : []), ...(wantsStyle(asked) ? ['site_style'] : []), ...(live || VISITORS.test(asked) && WRONG.test(asked) ? ['site_errors'] : [])];
+  let sql = false, api = false, pages = 0, three = ''; for (const [p, t] of files) { if (/\.html?$/i.test(p)) pages++; if (/(?:^|\/)node_modules\//.test(p) || typeof t !== 'string' || t.startsWith('data:')) continue; if (!three && /\.(?:html?|[cm]?[jt]sx?|vue|svelte)$/i.test(p)) three = THREE_IN.exec(t)?.[0] || ''; if (!sql && (/\.sql$/i.test(p) || /\.(?:[cm]?[jt]sx?|py|php)$/i.test(p) && /\bcreate\s+table\b/i.test(t))) sql = true; if (!api && /\.[cm]?[jt]sx?$/i.test(p) && SERVER.test(t)) api = true; }
+  return [...(sql ? ['try_sql'] : []), ...(api ? ['try_api'] : []), ...(pages > 1 ? ['compare_pages'] : []), ...(pages && SLOW.test(asked) ? ['page_speed'] : []), ...(wantsStyle(asked) ? ['site_style'] : []), ...threeKit({ code: three, asked, names: [...files.keys()] }), ...(live || VISITORS.test(asked) && WRONG.test(asked) ? ['site_errors'] : [])];
 }
 /** ชื่อเครื่องมือที่เข้ากับบทสนทนานี้ · code = อยู่ในโปรเจกต์ (หน้า Code) · files = ไฟล์ของโปรเจกต์ · live = จำนวนปัญหาจากคนใช้เว็บที่เผยแพร่ · kind = งานที่ผู้ใช้สั่ง (buildKind) */
 export function fitChat({ hist, images = [], code = false, kind = '', files = null, live = 0 }) {
@@ -21,7 +21,7 @@ export function fitChat({ hist, images = [], code = false, kind = '', files = nu
   if (code) return ['find_fix', 'version_docs', 'use_page', ...(pics ? ['match_picture'] : []), 'check_security', ...(files ? fitCode(files, { live, asked }) : [])];
   const page = kind === 'visual' || HTML.test(all), src = SRC.test(all), sql = BARE_SQL.test(all), work = page || src || sql || !!kind || CODE.test(asked);
   return [...(work ? ['find_fix', 'version_docs'] : []), ...(page || /https?:\/\//i.test(asked) && PAGE.test(asked) ? ['use_page'] : []), ...(pics && (page || PAGE.test(asked)) ? ['match_picture'] : []), ...(page || src ? ['check_security'] : []),
-    ...(sql || src && SQL.test(all) ? ['try_sql'] : []), ...(src && SERVER.test(all) ? ['try_api'] : []), ...(SLOW.test(asked) && (page || PAGE.test(asked)) ? ['page_speed'] : []), ...(VISITORS.test(asked) && WRONG.test(asked) && (page || PAGE.test(asked)) ? ['site_errors'] : []), ...((page || PAGE.test(asked)) && wantsStyle(asked) ? ['site_style'] : [])];
+    ...(sql || src && SQL.test(all) ? ['try_sql'] : []), ...(src && SERVER.test(all) ? ['try_api'] : []), ...(SLOW.test(asked) && (page || PAGE.test(asked)) ? ['page_speed'] : []), ...(VISITORS.test(asked) && WRONG.test(asked) && (page || PAGE.test(asked)) ? ['site_errors'] : []), ...((page || PAGE.test(asked)) && wantsStyle(asked) ? ['site_style'] : []), ...threeKit({ code: all, asked })];
 }
 
 const EXT = { js: 'js', javascript: 'js', mjs: 'js', ts: 'ts', typescript: 'ts', tsx: 'tsx', jsx: 'jsx', py: 'py', python: 'py', php: 'php', sql: 'sql', go: 'go', java: 'java', ruby: 'rb', rb: 'rb', csharp: 'cs', cs: 'cs', rust: 'rs', vue: 'vue', svelte: 'svelte', env: 'env', yaml: 'yml', yml: 'yml' };

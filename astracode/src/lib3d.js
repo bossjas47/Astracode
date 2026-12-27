@@ -70,6 +70,16 @@ export async function serve3d(req, env, ctx, path) {
   const o = await env.SLIPS?.get(key); if (o) { if (o.customMetadata?.raw && env.BROWSER && +new Date(o.uploaded) < Date.now() - 3600e3) ctx?.waitUntil?.(make().catch(() => {})); return out(o, ext, o.customMetadata?.raw ? { 'cache-control': 'public, max-age=600' } : {}); }
   try { const r = await make(); return out(r.b, ext, { 'content-length': String(r.b.length), ...(r.raw && { 'cache-control': 'public, max-age=600' }) }); } catch (e) { console.log('lib3d', m[1], String(e.message).slice(0, 160)); return plain(502, 'The source did not answer. Try again in a minute.'); }
 }
-/** เก็บไฟล์ที่ทำให้ผู้ใช้ 30 วัน → ลิงก์ที่เดาไม่ได้ */
-export async function putMade(env, b, name) { if (!env.SLIPS) return ''; const m = /^(.*?)\.(glb|stl|3mf)$/i.exec(name) || [0, name, 'glb'], id = rand(16), nm = m[1].split('/').pop().replace(/[^\w.-]+/g, '_').slice(0, 60) || 'model', ext = m[2].toLowerCase(); await env.SLIPS.put(`made3d/${id}.${ext}`, b, { httpMetadata: { contentType: MIME[ext] } }); return `${siteOf(env)}/made3d/${id}/${nm}.${ext}`; }
-export async function cleanMade(env, now = Date.now()) { let cursor, n = 0; for (let i = 0; i < 5 && env.SLIPS?.list; i++) { const l = await env.SLIPS.list({ prefix: 'made3d/', limit: 1000, cursor }), old = l.objects.filter(o => +new Date(o.uploaded) < now - MADE_DAYS * 864e5).map(o => o.key); if (old.length) { await env.SLIPS.delete(old); n += old.length; } if (!l.truncated) break; cursor = l.cursor; } return n; }
+/** เก็บไฟล์ที่ทำให้ผู้ใช้ → ลิงก์ที่เดาไม่ได้ · โปรเจกต์ในหน้า Code = อยู่เท่าที่โปรเจกต์อยู่ · แชต = 1 ปี · โปรแกรมที่ต่อด้วย API key = 30 วัน */
+export async function putMade(env, b, name, { pid = 0, uid = 0, who = '', days = 0 } = {}) {
+  if (!env.SLIPS) return ''; const m = /^(.*?)\.(glb|stl|3mf)$/i.exec(name) || [0, name, 'glb'], id = rand(16), nm = m[1].split('/').pop().replace(/[^\w.-]+/g, '_').slice(0, 60) || 'model', ext = m[2].toLowerCase(), keep = days || (uid && !/^k/.test(who || '') ? 365 : MADE_DAYS);
+  await env.SLIPS.put(`made3d/${id}.${ext}`, b, { httpMetadata: { contentType: MIME[ext] }, customMetadata: { days: String(keep), ...(pid && !days && { pid: String(pid) }) } }); return `${siteOf(env)}/made3d/${id}/${nm}.${ext}`;
+}
+/** งานรายวัน: ลบไฟล์ที่หมดเวลา · ของโปรเจกต์ที่ยังอยู่ไม่ลบ */
+export async function cleanMade(env, now = Date.now()) {
+  let cursor, n = 0; for (let i = 0; i < 5 && env.SLIPS?.list; i++) {
+    const l = await env.SLIPS.list({ prefix: 'made3d/', limit: 500, cursor, include: ['customMetadata'] }), old = l.objects.filter(o => +new Date(o.uploaded) < now - (+o.customMetadata?.days || MADE_DAYS) * 864e5 || (o.customMetadata?.pid && +new Date(o.uploaded) < now - MADE_DAYS * 864e5)), pids = [...new Set(old.map(o => +o.customMetadata?.pid).filter(Boolean))], live = new Set();
+    for (let k = 0; k < pids.length; k += 80) { const x = pids.slice(k, k + 80); for (const q of (await env.DB.prepare(`SELECT id FROM projects WHERE id IN (${x.map(() => '?').join()})`).bind(...x).all()).results) live.add(q.id); }
+    const gone = old.filter(o => !live.has(+o.customMetadata?.pid)).map(o => o.key); if (gone.length) { await env.SLIPS.delete(gone); n += gone.length; } if (!l.truncated) break; cursor = l.cursor;
+  } return n;
+}
