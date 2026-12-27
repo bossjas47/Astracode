@@ -73,7 +73,7 @@ test('Kyber Design: pale text is made readable without the AI, and only what has
 
 test('run panel: the line the browser reports becomes the real file and line of the project', () => {
   const files = { 'app.js': 'const a = 1;\nboom();\n', 'index.html': '<h1>x</h1>\n<script>\nlate();\n</script>', 'src/ผู้ใช้.js': 'x\ny' }, IDE = { logs: [], built: '' };
-  const run = new Function('window', 'IDE', 'has', 'content', 'L4', 'esc', 'ic', '$', file('console.js') + ';return window.KRUN')({}, IDE, p => p in files, p => files[p], a => a, String, () => '', () => null);
+  const srcAt = /\nfunction srcAt\([\s\S]*?\n}\n/.exec(file('code.js'))[0], run = new Function('window', 'IDE', 'has', 'content', 'L4', 'esc', 'ic', '$', srcAt + file('console.js') + ';return window.KRUN')({}, IDE, p => p in files, p => files[p], a => a, String, () => '', () => null);
   assert.deepEqual(run.locate({ f: 'app.js', b: 0, n: 3, rel: true }), { path: 'app.js', line: 2 }); // ไฟล์ที่ฝังในหน้ามีบรรทัดว่างนำหน้า
   assert.deepEqual(run.locate({ f: 'app.js', b: 1, n: 2, rel: false }), { path: 'app.js', line: 2 }); // โมดูล: บรรทัดตรงกับไฟล์
   assert.deepEqual(run.locate({ f: 'index.html', b: 2, n: 2, rel: true }), { path: 'index.html', line: 3 }); // สคริปต์ในไฟล์ HTML
