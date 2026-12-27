@@ -1218,6 +1218,21 @@ const FLOWS = [
     await page.setViewportSize({ width: 1280, height: 760 }); await page.evaluate(() => { setPane('run'); runTab('con'); }); if (!await page.locator('.kd .kd-style').count()) await page.click('.kd [data-tool=style]'); await page.waitForTimeout(700); const [top, stage] = await page.evaluate(() => [document.querySelector('.kd .kd-p:has(.kd-style)').getBoundingClientRect().top, document.querySelector('#out').getBoundingClientRect().top]);
     return [!errs.length || errs.join(' | '), top >= stage || `the style panel starts ${Math.round(stage - top)} px above the preview when the Console is open`, /bigger/.test(q) && /index\.html/.test(q) && /style\.css/.test(q) && /See menu/.test(q) || 'message: ' + q.slice(0, 500), /border-radius: 0/.test(css) || 'roundness not saved: ' + css, asks === 1 || 'style change asked the AI', calls.length > 0];
   }],
+  ['3D scene check: a room is shown with what stands in it, one thing on a floor stays the subject', async () => {
+    const { HOOK3D, KIT3D } = await import('../src/scene3d.js'), out = [];
+    const scene = room => `<!doctype html><script>${HOOK3D}</script><canvas id="c"></canvas><script type="module">import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+      const s = new T.Scene(), cam = new T.PerspectiveCamera(50, 1.6, .1, 100), r = new T.WebGLRenderer({ canvas: document.getElementById('c') }), box = (n, w, h, d, x, y, z, color) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshStandardMaterial({ color })); m.name = n; m.position.set(x, y, z); s.add(m); };
+      if (${room}) { box('back wall', 8, 3, .1, 0, 1.5, -3, '#ddddcc'); box('left wall', .1, 3, 6, -4, 1.5, 0, '#ccccbb'); box('shelf', 1, 2, .4, 2, 1, -2.76, '#885522'); box('sofa', 2, .8, .8, 0, .4, 0, '#cc8866'); }
+      else { box('floor', 20, .1, 20, 0, -.05, 0, '#99aa88'); box('body', 2, 1, 1, 0, .5, 0, '#cc3322'); box('top', 1, .5, .8, 0, 1.25, 0, '#2255cc'); }
+      cam.position.set(0, 2, 9); r.setSize(800, 500); r.render(s, cam); window.ok = 1;</script>`;
+    for (const room of [true, false]) {
+      const { page } = await open('/', {}); await page.route(/three@/, r => r.fulfill({ path: new URL('./mini3.js', import.meta.url).pathname, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })); await page.route(/room-test/, r => r.fulfill({ body: scene(room), contentType: 'text/html' }));
+      await page.goto('http://t.test/room-test'); await page.waitForFunction(() => window.ok); await page.evaluate(KIT3D);
+      const o = await page.evaluate(() => { const X = window.__ky3.check; X.scene({ ms: 4000, inst: 8 }); return { whole: X.C.subject.whole, parts: X.C.subject.parts.map(p => p.own).sort() }; });
+      if (o.whole !== room) out.push(`${room ? 'room' : 'one thing'}: ${JSON.stringify(o)}`); await page.context().close();
+    }
+    return out;
+  }],
   ['Kyber Design on a 3D scene (Code and Artifact): a tap marks one part, a wider pick takes its group, a circle takes what is inside, and the AI gets the name and the code line', async () => {
     const lib = page => page.route(/three@/, r => r.fulfill({ path: new URL('./mini3.js', import.meta.url).pathname, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })), out = [];
     const js = "import * as THREE from 'three';\nconst scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight); cam.position.set(0, 0, 9);\nconst add = (p, name, w, h, color, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .5), new THREE.MeshStandardMaterial({ color })); m.name = name; m.position.set(x, y, 0); p.add(m); return m; };\nconst robot = new THREE.Group(); robot.name = 'robot'; scene.add(robot);\nadd(robot, 'body', 1.2, 1.6, '#d94f3d', 0, -.4);\nadd(robot, 'head', .9, .8, '#f0c040', 0, 1);\nadd(scene, '', 1, 1, '#885522', 2, 1.6);\nconst r = new THREE.WebGLRenderer(); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.render(scene, cam);\n";

@@ -257,7 +257,10 @@ function pageCheck() {
   /** สิ่งที่กล้องมอง: ของที่กินพื้นที่กลางจอมากที่สุด */
   function subjectOf(comps) {
     if (!C.cam) return null; const w = 240, h = 150, d = Q.draw([...C.parts.filter(p => p.role !== 'sky')], Q.camOf(C.cam), w, h, {}), id = new Map(C.parts.map(p => [p.id, p])), key = p => comps.get(p) || p, sc = new Map(); let sum = 0, any = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = id.get(d.ids[y * w + x]); if (!p) continue; any++; p.px = (p.px || 0) + 1; if (p.role) continue; const r = ((x / w - .5) * 2) ** 2 + ((y / h - .5) * 2) ** 2, s = Math.exp(-r * 2.2); sc.set(key(p), (sc.get(key(p)) || 0) + s); sum += s; }
-    C.seen = any / (w * h); const top = [...sc].sort((a, b) => b[1] - a[1]); if (!top.length) return null; const share = top[0][1] / (sum || 1), body = C.body.filter(p => key(p) === top[0][0]); return { share, parts: body, whole: share < .34 || body.length < 2 && C.body.length > 12 };
+    C.seen = any / (w * h); const top = [...sc].sort((a, b) => b[1] - a[1]); if (!top.length) return null; const share = top[0][1] / (sum || 1), body = C.body.filter(p => key(p) === top[0][0]);
+    // ห้อง: ผนังกับของที่ชิดผนังนับเป็นชิ้นเดียวกัน แต่โซฟากับโต๊ะกลางห้องไม่แตะผนัง ถ้าเอาแค่ก้อนแรกภาพจะไม่มีของกลางห้อง · ของอยู่ในกรอบของก้อนแรก = เป็นฉากเดียวกัน
+    const B = sizeOf(body), within = p => [0, 1, 2].every(k => abs(p.c[k] - B.c[k]) < B.d[k] / 2), shell = body.some(p => min(...p.d) < .06 * p.size && p.size > .5 * B.size), held = C.body.reduce((n, p) => n + (key(p) !== top[0][0] && within(p) ? p.px || 0 : 0), 0), mine = body.reduce((n, p) => n + (p.px || 0), 0);
+    return { share, parts: body, whole: share < .34 || body.length < 2 && C.body.length > 12 || held > mine * (shell ? .03 : .3) };
   }
 
   function scene({ ms = 9000, inst = 24 } = {}) {
