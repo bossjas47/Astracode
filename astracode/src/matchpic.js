@@ -5,6 +5,7 @@ import { limited } from './core.js';
 import { CAP_SEE, PHONE_UA, blockedSite, browserMs, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
 import { SHEET, fitWidth, measurePicture, measured, survey } from './picmap.js';
+import { BLANK3D, GL3D } from './scene3d.js';
 import { HOME, openPage, remote, serveSet } from './usepage.js';
 
 export const MATCH_HOUR = 40, MATCH_FREE = 6;
@@ -127,9 +128,9 @@ async function overlay(x, O) {
   const { pg, ctx } = S, nap = ms => new Promise(r => setTimeout(r, ms));
   await S.quiet(pg.evaluate(async h => { for (let y = 0; y < Math.min(h, document.documentElement.scrollHeight); y += innerHeight * .8) { scrollTo(0, y); await new Promise(r => setTimeout(r, 90)); } scrollTo(0, 0); await document.fonts.ready; }, H0), 6000); await nap(300); // เลื่อนผ่านหนึ่งรอบ ให้ของที่โผล่ตอนเลื่อนขึ้นมาครบ
   const p = await pg.evaluate(O_PARTS, O.part || ''); if (!p) return { dead: `nothing on the page matches ${O.part}` };
-  const W = O.part ? Math.round(p.w) : W0, H = Math.min(6000, Math.round(ph * W / pw)), one = O.part ? pg.locator(O.part).first() : null, shot = await (one ? one.screenshot({ type: 'png', animations: 'disabled', timeout: 12000 }) : pg.screenshot({ type: 'png', fullPage: p.h > S.h0 || true, animations: 'disabled', timeout: 15000, clip: { x: 0, y: 0, width: W, height: Math.min(H, Math.max(p.h, 1)) } })).then(b64);
+  const W = O.part ? Math.round(p.w) : W0, H = Math.min(6000, Math.round(ph * W / pw)), one = O.part ? pg.locator(O.part).first() : null, gl = await S.paint(), shot = await (one ? one.screenshot({ type: 'png', animations: 'disabled', timeout: 12000 }) : pg.screenshot({ type: 'png', fullPage: p.h > S.h0 || true, animations: 'disabled', timeout: 15000, clip: { x: 0, y: 0, width: W, height: Math.min(H, Math.max(p.h, 1)) } })).then(b64);
   const shotH = O.part ? Math.round(p.h) : Math.min(H, p.h); await x.page.goto('about:blank').catch(() => {}); await x.page.evaluate('globalThis.__name = f => f'); const r = await x.page.evaluate(O_COMPARE, { pic: O.pic, shot: 'data:image/png;base64,' + shot, W, H, shotW: W, shotH, els: p.els }), map = O.near ? await x.page.evaluate(O_SURVEY, { pic: O.pic, W, sheets: 2 }).catch(() => null) : null;
-  await ctx.close().catch(() => {}); return { ...r, map, W, H, pw, ph, tall: p.h, wide: p.wide, phone, errs: S.log.errs.map(e => e.s) };
+  await ctx.close().catch(() => {}); return { ...r, map, gl, W, H, pw, ph, tall: p.h, wide: p.wide, phone, errs: S.log.errs.map(e => e.s) };
 }
 const code = O => remote(overlay, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_PARTS', () => `(${parts.toString()})`).replace('O_COMPARE', () => `(${compare.toString()})`).replace('O_SURVEY', () => `(${survey.toString()})`).replaceAll('O_FIT', () => `(${fitWidth.toString()})`);
 
@@ -150,7 +151,7 @@ export async function matchPicture(a, ctx) {
     const M = await measurePicture({ env, who, paid, pic: p.pic, limit: [MATCH_HOUR, MATCH_FREE] }).catch(() => null); if (!M) return { ...no('Error: this picture could not be measured now. Build from what you see in it.'), kind: 'rule' };
     return { ok: true, result: M.text, label: 'measured the picture', q: '', n: M.n, kind: 'rule', step: { of: M.of }, pics: M.pics };
   }
-  const o = { home: HOME, pic: p.pic, near: !!ctx.near && !!sees, part: String(a.part || '').slice(0, 200), width: Math.min(1920, Math.max(0, Math.round(+a.width) || 0)), ua: PHONE_UA }; let name = '';
+  const o = { ...GL3D, home: HOME, pic: p.pic, near: !!ctx.near && !!sees, part: String(a.part || '').slice(0, 200), width: Math.min(1920, Math.max(0, Math.round(+a.width) || 0)), ua: PHONE_UA }; let name = '';
   if (/^https?:\/\//i.test(String(a.url || '')) || (a.url && !ctx.files?.size)) { const u = safeUrl(/^https?:\/\//i.test(a.url) ? a.url : 'https://' + a.url); if (!u) return no('Error: this is not a public web address. A page that runs only on this computer needs a tunnel first, for example: cloudflared tunnel --url http://localhost:3000'); if (await blockedSite(u.hostname)) return no('Error: this site is on the filter for adult content or malware, so the browser does not open it.'); o.url = u.href; name = u.host + u.pathname.replace(/\/$/, ''); }
   else { const s = serveSet(ctx.files, a.url); if (s.why) return no(s.why); Object.assign(o, { files: s.files, start: s.start }); name = s.start; }
   if (who && await limited(env, 'match:' + who, paid ? MATCH_HOUR : MATCH_FREE, 3600e3)) return no(`Error: limit reached (${paid ? MATCH_HOUR : MATCH_FREE} comparisons an hour). Go on with what you have.`);
@@ -161,7 +162,7 @@ export async function matchPicture(a, ctx) {
     !o.part && Math.abs(d.tall - d.H) > 24 && (d.tall > d.H ? `The page is ${d.tall} px tall and the picture shows ${d.H} px of it.` : `The page is only ${d.tall} px tall, ${d.H - d.tall} px shorter than the picture.`), !o.part && d.wide > d.W + 2 && `The page is wider than the screen (${d.wide} px), so it scrolls sideways.`,
     d.frame && `Side margins: in the picture the content runs from x ${d.frame[0]} to x ${d.frame[1]}, on the page from x ${d.frame[2]} to x ${d.frame[3]}. Set the width and side padding of the page to that first, it moves everything else.`,
     d.items.length ? `What is different, biggest first:\n${d.items.map((x, i) => `${i + 1}. ${x.s}`).join('\n')}${d.more ? `\n(${d.more} smaller ones not listed)` : ''}` : 'No single difference stands out.',
-    d.errs.length && `JavaScript errors on the page:\n${d.errs.slice(0, 5).map(x => '- ' + x).join('\n')}`,
+    d.gl === 2 && BLANK3D, d.errs.length && `JavaScript errors on the page:\n${d.errs.slice(0, 5).map(x => '- ' + x).join('\n')}`,
     sees ? 'The picture after this shows both side by side with the same numbers: look at it, because fonts, icons, spacing and missing parts are easier to see than to measure.' : '',
     d.score < 40 && 'The layout itself is different: build the main blocks from the picture first (order, columns, sizes, background), then compare again.',
     map && `${measured(map)}\n\n${SHEET(map.sheets.length)}`,

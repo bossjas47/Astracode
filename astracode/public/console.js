@@ -9,12 +9,7 @@ window.KRUN = (() => {
   const empty = (i, h, p, more = '') => `<div class="kc-none"><span class="kc-ni">${ic(i)}</span><b>${h}</b><p>${p}</p>${more}</div>`;
 
   // ---------- บรรทัดที่เบราว์เซอร์บอก → ไฟล์และบรรทัดจริงในโปรเจกต์ ----------
-  // o = { f: ไฟล์จาก sourceURL, b: บรรทัดของไฟล์ที่สคริปต์เริ่ม (0 = ไฟล์ .js ที่ฝังโดยมีบรรทัดว่างนำหน้า), n: บรรทัดที่รายงาน, rel: นับจากต้นสคริปต์ }
-  function locate(o) {
-    if (!o?.f || !o.n) return null; let path; try { path = decodeURI(o.f); } catch { return null; } if (!has(path)) return null; let n = o.n;
-    if (!o.rel && !(o.b === 1 && /\.m?js$/i.test(path))) { const h = IDE.built || '', k = h.indexOf(`//# sourceURL=kp:/${o.f}${o.b ? '?' + o.b : ''}\n`); if (k < 0) return null; n -= h.slice(0, h.lastIndexOf('<script', k)).split('\n').length - 1; }
-    const line = o.b ? o.b + n - 1 : n - 1; return line > 0 && line <= String(content(path)).split('\n').length ? { path, line } : null;
-  }
+  const locate = o => srcAt(o, IDE.built, has, content);
 
   // ---------- Console ----------
   const TOK = /"(?:[^"\\]|\\.)*"(\s*:)?|-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b|\b(?:true|false|null)\b/gi;

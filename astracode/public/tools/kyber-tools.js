@@ -649,12 +649,22 @@ function noteText(n, { now = Date.now(), since = '', max = 2400 } = {}) {
 // อยากได้หน้าตาแบบเว็บที่ชอบ (site_style): บรรทัดเดียวกันพูดถึงสไตล์และมีชื่อเว็บ หรือมีลิงก์
 const STYLE = /\b(?:styles?|styled|look(?:s|ing)? (?:and feel|like)|feel(?:s)? like|inspired|similar to|vibe|theme|design like)\b|สไตล์|สไตล|เหมือนเว็บ|แบบเว็บ|คล้าย|โทนสี|ธีม|หน้าตา|แนวเดียวกับ|ตามเว็บ|เว็บที่ชอบ|ชอบเว็บ/i, SITE = /https?:\/\/|\b[a-z0-9-]{2,}\.(?:com|net|org|io|app|dev|ai|co|th|so|design|studio|me|tv|gg|xyz|site|store|shop)\b/i;
 const wantsStyle = said => { const t = String(said || ''); return STYLE.test(t) && (/https?:\/\//i.test(t) || t.split('\n').some(x => STYLE.test(x) && SITE.test(x))); };
+/** เครื่องมืองาน 3 มิติ: ทำงานบน Kyber ทุกตัว นิยามเดียวกันทั้งเว็บและแอปคอม */
+const THREE_TOOLS = {
+  check_scene: def('check_scene', 'Check a three.js scene from its real objects, not from a picture: parts that float, sink or flicker, with the code line and the move that fixes each; feet, hands and wheels during the animation; what a phone screen cuts off; what makes it slow on a phone. Returns pictures from six sides. Name every part when you build (mesh.name = "beak", group.name = "head"): the check follows parts by name. Use it after building or changing a 3D scene, fix what it lists, then once more.', { url: S('Page to check. Leave out to use the page made here'), click: S('Button to press first, when the scene starts after a click') }),
+  find_model: def('find_model', 'Find free (CC0) 3D models, surface textures and skies that load straight from an address: furniture, plants, food, tools, cars, buildings, dungeon and space pieces, low-poly characters that walk, run and jump; wood, brick, fabric, ground; skies for light. Use it when a 3D scene needs a real object or surface, instead of building it from boxes.', { find: S('What is needed, in English, several with commas: "wooden chair, desk lamp"'), kind: { type: 'string', enum: ['model', 'texture', 'sky'] }, style: { type: 'string', enum: ['real', 'lowpoly'], description: 'Keep one style in a scene' } }, ['find']),
+  shrink_model: def('shrink_model', 'Check a .glb or .gltf model and make it ready for a web page: fewer triangles, smaller pictures and animations, standing on the ground at the origin; says what is broken or missing in it. Use it when a model is heavy, does not load or show, or was just added by the user.', { file: S('Model in the project'), url: S('Or its address'), height: N('Wanted height in scene units'), triangles: N('Most triangles to keep'), texture: N('Longest side of its pictures in pixels'), keep: S('Animations to keep, with commas. Leave out to keep all') }),
+  print_file: def('print_file', 'Make an STL or 3MF file in millimetres for a 3D printer, from the three.js scene made here or from a .glb. Closes open shapes, gives flat parts a thickness, and says what will not print: loose pieces, walls too thin, no flat base. Use it when the user wants to print something or asks for STL or 3MF.', { file: S('Page or .glb. Leave out for the page made here'), height: N('Height in mm. Default 80'), part: S('Only this part, by name; "all" for the whole scene'), base: B('Add a round base to stand on'), format: { type: 'string', enum: ['stl', '3mf'], description: '3mf keeps colours' } }),
+};
+// งาน 3 มิติ (scenecheck.js, lib3d.js, glbtool.js, print3d.js): ดูจากโค้ดที่ใช้ three.js คำขอ และชื่อไฟล์โมเดล
+const THREE_IN = /from\s*['"]three(?:\/|['"])|\bthree@|\bnew\s+THREE\.|['"]three['"]\s*:/; const THREE_SAY = /three\.?js|webgl|\b3\s?-?d\b(?!\s*secure)|\.glb\b|\bgltf\b|(?:3|สาม)\s*มิติ|โมเดล\s*3/i, PRINT_SAY = /\b3\s?-?d\s*-?print|\.stl\b|\b3mf\b|\bstl\b.{0,30}(?:file|print|ไฟล์|พิมพ์)|(?:file|ไฟล์|print|พิมพ์).{0,14}\bstl\b|(?:พิมพ์|ปริ้น\S{0,3}|เครื่องพิมพ์)\s*(?:3|สาม)\s*(?:มิติ|d\b)/i;
+const threeKit = ({ code = '', asked = '', names = [] }) => { const on = THREE_IN.test(code) || THREE_SAY.test(asked); return [...(on ? ['check_scene', 'find_model'] : []), ...(names.some(n => /\.(?:glb|gltf)$/i.test(n)) || /\.(?:glb|gltf)\b/i.test(asked) ? ['shrink_model'] : []), ...(PRINT_SAY.test(asked) ? ['print_file'] : [])]; };
 function waysOf(text) { const t = String(text || ''), m = /^\s*\/ways(?=\s|$)\s*/i.exec(t); return m ? { on: true, cmd: true, text: t.slice(m[0].length) } : { on: /ลอง(?:ทำ|แก้)?\s*(?:หลาย|\d)\s*(?:ทาง|วิธี|แบบ)|(?:try|test|compare)\s+(?:several|multiple|different|\d|two|three|four)\s+(?:different\s+)?(?:ways|approaches|fixes|solutions)/i.test(t), cmd: false, text: t }; }
 const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
 const CROWD = /พร้อมกัน|จองซ้ำ|ตัดเงินซ้ำ|จ่ายซ้ำ|ซื้อซ้ำ|กดซ้ำ|race condition|concurren|double[- ](?:pay|book|charge|spend|submit)|oversell|load test/i;
 /** คำขอมีหลายข้อพอที่ควรตรวจให้ครบก่อนจบไหม · ข้อความยาวมาก (วาง log หรือโค้ดมา) ไม่นับ */
 function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) return []; const l = pointsOf(t); return l.length >= 5 && l.length <= 15 ? l : []; }
-module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, waysOf, WAYS_NOTE, CROWD, manyPoints };
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, THREE_TOOLS, THREE_IN, threeKit, waysOf, WAYS_NOTE, CROWD, manyPoints };
 };
 
 parts['./worktools'] = (module, exports, require) => {
@@ -776,7 +786,7 @@ async function tryApi(ws, a, plan) {
 }
 
 // ---------- เครื่องมือที่ทำงานบน Kyber: ส่งเฉพาะไฟล์ที่ต้องใช้ เก็บ 2 ชั่วโมงแล้วลบ (upfiles.js ของเว็บ) ----------
-const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
+const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest|glb|gltf|bin)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
 /** Map(พาธ → Buffer) → .tar.gz */
 function tarGz(files) {
   const out = [], head = (name, size, type) => { const b = Buffer.alloc(512), n = Buffer.from(name); n.copy(b, 0, 0, 100); b.write('0000644\0', 100); b.write('0000000\0', 108); b.write('0000000\0', 116); b.write(size.toString(8).padStart(11, '0') + ' ', 124); b.write('00000000000 ', 136); b.write('        ', 148); b.write(type, 156); b.write('ustar\u000000', 257); let s = 0; for (const x of b) s += x; b.write(s.toString(8).padStart(6, '0') + '\0 ', 148); return b; }, body = d => { out.push(d, Buffer.alloc((512 - d.length % 512) % 512)); };
@@ -795,6 +805,12 @@ async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
     if (!a.picture && !a.picture_url) return { error: 'give picture: the image file in this project the page should look like (or picture_url)' }; let pic = null; if (a.picture) { const f = ws.abs(a.picture); pic = await fs.readFile(f).catch(() => null); if (!pic) return { error: `no picture at ${a.picture}` }; if (!/\.(?:png|jpe?g|webp)$/i.test(f) || pic.length > 9e6) return { error: 'picture must be a PNG, JPEG or WebP file under 9 MB' }; }
     const p = a.measure === true ? { say: '' } : await kyberPlan(ws, name, a); return p.error ? p : { ...p, pic, say: p.say || 'ส่งรูปไปเทียบที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)' };
   }
+  if (name === 'find_model') return { say: '' };
+  if (name === 'shrink_model' || name === 'print_file' && /\.(?:glb|gltf)$/i.test(String(a.file || ''))) { // โมเดลหนึ่งไฟล์: .glb ส่งตรง · .gltf ไปพร้อมไฟล์ที่มันอ้าง
+    if (/^https?:\/\//i.test(String(a.url || a.file || ''))) return { say: '' }; if (!a.file) return { error: 'give file: the .glb or .gltf in this project (or url)' }; const f = ws.abs(a.file), b = ws.inside(f) ? await fs.readFile(f).catch(() => null) : null; if (!b) return { error: `no file at ${a.file} in this folder` }; if (b.length > 12e6) return { error: 'the model is over 12 MB. Put it on the web and give url (up to 25 MB).' };
+    const say = `ส่งโมเดล ${path.basename(f)} ไปที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)`; if (/\.glb$/i.test(f)) return { raw: b, args: { file: 'model.glb' }, say }; return { files: await pack(ws, path.dirname(f), p => /\.(?:gltf|bin|png|jpe?g|webp)$/i.test(p)), args: { file: path.basename(f) }, say };
+  }
+  if (name === 'print_file' && /^https?:\/\//i.test(String(a.file || ''))) return { say: '' };
   if (needs === 'code') { const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => !!kit.kindOf(p) || TEXTY.test(p) || /\.(?:html?|css)$/i.test(p)); return files.size ? { files, say: `ส่งโค้ด ${files.size} ไฟล์ไปตรวจที่ Kyber (ไม่รวม .env · เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no code was found in that folder' }; }
   if (name === 'site_errors' || name === 'site_style' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^(?:https?:\/\/)?(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
   if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
@@ -803,8 +819,8 @@ async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
   return { files, was, say: `ส่งไฟล์หน้าเว็บ ${files.size} ไฟล์ไปเปิดในเบราว์เซอร์ของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` };
 }
 async function kyberTool(ws, name, a, plan) {
-  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...args } = a;
-  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
+  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...rest } = a, args = { ...rest, ...plan?.args };
+  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
 module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };

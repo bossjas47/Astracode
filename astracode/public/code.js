@@ -619,11 +619,38 @@ async function fileEntry(path, u) {
     return d.length > PF_MAX ? { why: 'รูปใหญ่เกิน ย่อแล้วยังเกิน 500KB' } : { file: { path, content: d } };
   }
   if (BIN_RE.test(path) || looksBinary(u)) {
+    if (u.length > BIN_MAX && /\.glb$/i.test(path)) return glbEntry(path, u);
     if (u.length > BIN_MAX) return { why: 'ไฟล์ไบนารีใหญ่เกิน 370KB' };
     return { file: { path, content: `data:${BIN_MIME[path.split('.').pop().toLowerCase()] || 'application/octet-stream'};base64,` + b64u8(u) } };
   }
   const t = new TextDecoder('utf-8').decode(u).replace(/^﻿/, '');
   return t.length > PF_MAX ? { why: 'ไฟล์ข้อความใหญ่เกิน 500KB' } : { file: { path, content: t } };
+}
+// โมเดล .glb ที่ใหญ่เกิน: ย่อในเครื่องผู้ใช้ด้วยตัวเดียวกับเครื่องมือ shrink_model (/glb.js) จนลงช่อง · ไม่ย้ายหรือปรับขนาดโมเดล
+const kbOf = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB', GLB_IN = 60e6; let shrunk = [];
+let clipPick = null; // ท่าที่เลือกไว้ ใช้ต่อกับโมเดลอื่นในชุดนำเข้าเดียวกัน
+const pickClips = (path, list, fits) => new Promise(done => {
+  const on = new Set(); for (const re of [/idle|stand/i, /walk/i, /run/i, /jump/i, /attack|slash|shoot/i, /death|die/i]) { const c = list.filter(x => re.test(x)).sort((a, b) => a.length - b.length)[0]; if (c && on.size < fits) on.add(c); } if (!on.size) on.add(list[0]);
+  const count = () => L4(`เก็บ ${on.size} ท่าแล้วนำเข้า`, `Keep ${on.size} and add the model`), show = [...on, ...list.filter(c => !on.has(c))]; let left = null; const end = v => { clearInterval(left); done(v); };
+  sheet(L4('เลือกท่าเคลื่อนไหวที่จะเก็บ', 'Choose the animations to keep'), `<div class="sheet-form"><p class="sheet-msg"><b>${esc(path.split('/').pop())}</b> ${L4(`มี ${list.length} ท่า ทำให้ไฟล์ใหญ่เกิน 370KB เก็บได้ราว ${fits} ท่า`, `has ${list.length} animations, which makes the file over 370 KB. About ${fits} fit.`)}</p><div class="clip-l" role="group" aria-label="${L4('ท่าเคลื่อนไหว', 'Animations')}" data-notr>${show.map((c, i) => `<button type="button" data-c="${i}" aria-pressed="${on.has(c)}">${esc(c)}</button>`).join('')}</div><div class="acts"><button type="button" class="btn blue" id="clipgo">${count()}</button></div></div>`, (d, close) => {
+    d.querySelector('.clip-l').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = show[+b.dataset.c]; on.has(c) ? on.delete(c) : on.add(c); b.setAttribute('aria-pressed', on.has(c)); const g = d.querySelector('#clipgo'); g.textContent = count(); g.disabled = !on.size; };
+    d.querySelector('#clipgo').onclick = () => { end([...on]); close(); }; left = setInterval(() => { if (!d.isConnected) end(null); }, 250);
+  });
+});
+async function glbEntry(path, u) {
+  if (u.length > GLB_IN) return { why: L4('โมเดลใหญ่เกิน 60MB', 'The model is over 60 MB') };
+  setStatus(L4(`กำลังย่อ ${path.split('/').pop()} (${kbOf(u.length)})...`, `Making ${path.split('/').pop()} smaller (${kbOf(u.length)})...`)); await new Promise(r => setTimeout(r, 30));
+  try { if (!window.KGLB) await loadJs('/glb.js'); } catch { return { why: L4('โมเดลใหญ่เกิน 370KB และโหลดตัวย่อไม่ได้ ลองใหม่อีกครั้ง', 'The model is over 370 KB and the part that makes it smaller did not load. Try again.') }; }
+  try {
+    const G = KGLB.glbKit(), D = await G.pack(G.read(u), async () => { throw Error('missing'); }), was = G.facts(D), web = G.web(), go = clips => G.fit({ tex: 1024, tris: was.tris > 50000 ? 50000 : 0, clips }, BIN_MAX, o => G.shrink(D, o, web)), n = was.clips.length; let bare = 0;
+    if (n > 1) { const { animations, ...json } = D.json; const b = await G.shrink({ json, bin: D.bin }, { tex: 1024, tris: 0 }, web); bare = G.write(b.json, b.bin).length; }
+    let { r, out, tight } = await go([]); if (tight && n > 1 && out.length > bare * 1.6) { // ที่ใหญ่คือท่าเคลื่อนไหว: ให้คนเลือกท่าที่จะเก็บ
+      const each = Math.max(1, (out.length - Math.min(bare, out.length * .9)) / n), fits = Math.max(1, Math.min(n - 1, Math.floor((BIN_MAX - Math.min(bare, BIN_MAX * .5)) / each))), had = (clipPick || []).filter(c => was.clips.includes(c)), keep = had.length ? had : await pickClips(path, was.clips, fits); if (!keep?.length) return { why: L4(`โมเดลมี ${n} ท่าเคลื่อนไหวจึงใหญ่เกิน 370KB และยังไม่ได้เลือกท่าที่จะเก็บ`, `The model has ${n} animations, which makes it over 370 KB, and none were chosen to keep`) };
+      clipPick = keep; ({ r, out, tight } = await go(keep)); if (tight) return { why: L4(`เก็บ ${keep.length} ท่าแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ลองเลือกท่าให้น้อยลง`, `Still ${kbOf(out.length)} with ${keep.length} animations (370 KB at most). Choose fewer.`) };
+    }
+    if (tight || out.length > BIN_MAX) return { why: L4(`โมเดลย่อแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ใช้โมเดลที่เรียบกว่านี้ หรือให้ AI โหลดจากลิงก์`, `Still ${kbOf(out.length)} after making it smaller (370 KB at most). Use a simpler model, or let the AI load it from a link.`) };
+    shrunk.push([path, u.length, out.length]); return { file: { path, content: `data:${BIN_MIME.glb};base64,` + b64u8(out) } };
+  } catch (e) { console.warn('glb', path, e); return { why: L4('เปิดโมเดลไม่ได้ ไฟล์อาจเสียหรือไม่ครบ', 'The model cannot be opened. The file may be damaged or cut off.') }; }
 }
 const PF_MAX = 500e3, PF_COUNT = 1000, PF_BYTES = 20e6;
 // ส่งขึ้นเซิร์ฟเวอร์ทีละชุด (กันคำขอใหญ่เกิน) · ชุดที่ไม่ผ่านไม่ทำให้ชุดอื่นหาย
@@ -640,9 +667,10 @@ async function writeChunks(files, skip) {
 // สรุปหลังนำเข้า: บอกทุกไฟล์ที่ไม่ได้เข้า พร้อมเหตุผล (เดิมขึ้นแค่แถบสถานะแป๊บเดียว ผู้ใช้เลยคิดว่าไฟล์หาย)
 function importReport(title, done, skip) {
   setStatus(`นำเข้า ${done} ไฟล์` + (skip.length ? ` · ไม่ได้นำเข้า ${skip.length}` : ''), skip.length > 0 && !done);
-  if (!skip.length) return toast(`นำเข้า ${done} ไฟล์แล้ว`, 'ok');
+  const small = shrunk.filter(x => !skip.some(k => k[0] === x[0])), note = small.length ? ((n, a, b) => ' · ' + L4(`ย่อโมเดล ${small.length > 1 ? small.length + ' ไฟล์' : n} จาก ${a} เหลือ ${b}`, `${small.length > 1 ? small.length + ' models' : n} made smaller, ${a} to ${b}`))(small[0][0].split('/').pop(), kbOf(small.reduce((a, x) => a + x[1], 0)), kbOf(small.reduce((a, x) => a + x[2], 0))) : ''; shrunk = []; clipPick = null;
+  if (!skip.length) return toast(`นำเข้า ${done} ไฟล์แล้ว${note}`, 'ok');
   const by = new Map(); for (const [p, why] of skip) (by.get(why) || by.set(why, []).get(why)).push(p);
-  sheet(title, `<div class="sheet-form"><p class="sheet-msg">นำเข้าแล้ว <b>${done}</b> ไฟล์ · ไม่ได้นำเข้า <b>${skip.length}</b> ไฟล์</p>
+  sheet(title, `<div class="sheet-form"><p class="sheet-msg">นำเข้าแล้ว <b>${done}</b> ไฟล์ · ไม่ได้นำเข้า <b>${skip.length}</b> ไฟล์${esc(note)}</p>
     ${[...by].map(([why, ps]) => `<details class="imp-skip"${by.size === 1 ? ' open' : ''}><summary><b>${esc(why)}</b> <span class="muted">${ps.length} ไฟล์</span></summary><ul>${ps.slice(0, 80).map(x => `<li>${esc(x)}</li>`).join('')}${ps.length > 80 ? `<li class="muted">และอีก ${ps.length - 80} ไฟล์</li>` : ''}</ul></details>`).join('')}
     <p class="muted" style="font-size:12.5px;margin:0">node_modules / ไฟล์ build ติดตั้งหรือสร้างใหม่ได้ด้วย npm install / npm run build ในเทอร์มินัล</p></div>`);
 }
@@ -695,14 +723,26 @@ const capFonts = async () => {
   }
   return window.kFonts = out.join('');
 };
-const CAPTURE = `<script>(()=>{const kF=${capFonts};const v=x=>{try{return typeof x==='string'?x:x instanceof Error?String(x):x instanceof Element?x.outerHTML.replace(/ data-kdf?="[^"]*"/g,'').slice(0,300):typeof x==='function'?String(x).slice(0,300):JSON.stringify(x)??String(x)}catch{return String(x)}},src=/kp:\\/([^\\s?:)]+)(?:\\?(\\d+))?:(\\d+):\\d+/,pos=m=>m?{f:m[1],b:+m[2]||0,n:+m[3],rel:window.kRel}:null;let left=200;const at=()=>left--<=0?null:pos(src.exec(new Error().stack||'')),s=(t,a,at,line)=>parent.postMessage({log:t,msg:a.map(v).join(' '),at,line},'*');for(const k of ['log','info','warn','error','debug'])console[k]=(...a)=>s(k,a,at());addEventListener('message',async e=>{if(e.source!==parent||typeof e.data?.kev!=='string')return;try{s('out',[await(0,eval)(e.data.kev)])}catch(x){s('error',[String(x)])}});addEventListener('error',e=>{if(e.message)s('error',[e.message],pos(src.exec(e.filename+':'+e.lineno+':0')),e.lineno)});addEventListener('unhandledrejection',e=>s('error',[String(e.reason)],pos(src.exec(e.reason?.stack||''))));addEventListener('load',()=>parent.postMessage({loaded:1},'*'));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const O=e.data;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;Promise.race([kF().catch(()=>''),new Promise(r=>setTimeout(r,3000,''))]).then(fontEmbedCSS=>htmlToImage.toJpeg(b,{fontEmbedCSS,quality:.8,pixelRatio:O.ratio||Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),O.tall||2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg})).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
+const CAPTURE = `<script>(()=>{const kF=${capFonts};const v=x=>{try{return typeof x==='string'?x:x instanceof Error?String(x):x instanceof Element?x.outerHTML.replace(/ data-kdf?="[^"]*"/g,'').slice(0,300):typeof x==='function'?String(x).slice(0,300):JSON.stringify(x)??String(x)}catch{return String(x)}},src=/kp:\\/([^\\s?:)]+)(?:\\?(\\d+))?:(\\d+):\\d+/,pos=m=>m?{f:m[1],b:+m[2]||0,n:+m[3],rel:window.kRel}:null;let left=200;const at=()=>left--<=0?null:pos(src.exec(new Error().stack||'')),s=(t,a,at,line)=>parent.postMessage({log:t,msg:a.map(v).join(' '),at,line},'*');for(const k of ['log','info','warn','error','debug'])console[k]=(...a)=>s(k,a,at());addEventListener('message',async e=>{if(e.source!==parent||typeof e.data?.kev!=='string')return;try{s('out',[await(0,eval)(e.data.kev)])}catch(x){s('error',[String(x)])}});addEventListener('error',e=>{if(e.message)s('error',[e.message],pos(src.exec(e.filename+':'+e.lineno+':0')),e.lineno)});addEventListener('unhandledrejection',e=>s('error',[String(e.reason)],pos(src.exec(e.reason?.stack||''))));addEventListener('load',()=>parent.postMessage({loaded:1},'*'));addEventListener('message',e=>{if(e.source!==parent||!e.data||!e.data.shot)return;const O=e.data;const done=(img,err)=>parent.postMessage({shotResult:img||null,err:err||null,text:(document.body&&document.body.innerText||'').slice(0,3000)},'*');const go=()=>{let did=0;const snap=()=>{if(did++)return;try{window.__ky3?.again?.()}catch{}const cs=[...document.querySelectorAll('canvas')];for(const c of cs){let u='data:,';try{u=c.toDataURL()}catch{}c.toDataURL=()=>u}const b=document.body,bg=getComputedStyle(b).backgroundColor;Promise.race([kF().catch(()=>''),new Promise(r=>setTimeout(r,3000,''))]).then(fontEmbedCSS=>htmlToImage.toJpeg(b,{fontEmbedCSS,quality:.8,pixelRatio:O.ratio||Math.min(2,devicePixelRatio||1),skipFonts:true,width:Math.max(b.scrollWidth,innerWidth),height:Math.min(Math.max(b.scrollHeight,innerHeight),O.tall||2400),backgroundColor:bg==='rgba(0, 0, 0, 0)'?'#fff':bg})).then(img=>done(img)).catch(x=>done(null,String(x&&x.message||x))).finally(()=>cs.forEach(c=>delete c.toDataURL))};requestAnimationFrame(snap);setTimeout(snap,400)};if(window.htmlToImage)return go();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';sc.integrity='sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=()=>done(null,'โหลดตัวจับภาพไม่ได้');document.head.appendChild(sc)})})()<\/script>`;
 const REL = '<script>window.kRel=/:1:\\d+\\)?$/m.test(new Error().stack||"");document.currentScript.remove()</script>'; // เบราว์เซอร์นับบรรทัดจากต้นสคริปต์ หรือจากต้นหน้า
 const log = (type, msg, o) => KRUN.log(type, msg, o);
+/** ตั้งชื่อสคริปต์ในหน้า HTML ตามไฟล์และบรรทัดที่เริ่ม: คอนโซลและการแตะชิ้นส่วน 3 มิติย้อนกลับมาหาบรรทัดจริงได้ */
+const nameScripts = (html, file) => html.replace(/(<script\b(?![^>]*\bsrc\s*=)(?:(?![^>]*\btype\s*=)|(?=[^>]*\btype\s*=\s*["']?(?:module|text\/javascript)\b))[^>]*>)([\s\S]*?)(<\/script>)/gi, (m, a, body, z, at) => body.trim() ? `${a}${body}\n//# sourceURL=kp:/${encodeURI(file)}?${html.slice(0, at + a.length).split('\n').length}\n${z}` : m);
+/** บรรทัดที่เบราว์เซอร์บอก → ไฟล์และบรรทัดจริง · o = { f: ไฟล์จาก sourceURL, b: บรรทัดของไฟล์ที่สคริปต์เริ่ม (0 = ไฟล์ .js ที่ฝังโดยมีบรรทัดว่างนำหน้า), n: บรรทัดที่รายงาน, rel: นับจากต้นสคริปต์ } */
+function srcAt(o, built, hasF, get) {
+  if (!o?.f || !o.n) return null; let path; try { path = decodeURI(o.f); } catch { return null; } if (!hasF(path)) return null; let n = o.n;
+  if (!o.rel && !(o.b === 1 && /\.m?js$/i.test(path))) { const h = built || '', k = h.indexOf(`//# sourceURL=kp:/${o.f}${o.b ? '?' + o.b : ''}\n`); if (k < 0) return null; n -= h.slice(0, h.lastIndexOf('<script', k)).split('\n').length - 1; }
+  const line = o.b ? o.b + n - 1 : n - 1; return line > 0 && line <= String(get(path)).split('\n').length ? { path, line } : null;
+}
+// งาน 3 มิติ: scene3d.js จำฉากในหน้าตัวอย่างไว้ ให้แตะชิ้นแล้วสั่งแก้ได้ (Kyber Design) · โหลดเฉพาะหน้าที่ใช้ three.js โหลดไม่ได้ก็ใช้หน้าต่อได้
+const is3D = t => /\bTHREE\.|["'\/@]three["'\/@.]/.test(t); let k3Js = null;
+const k3Load = () => window.KSCENE ? Promise.resolve() : (k3Js ||= loadJs('/scene3d.js').catch(() => { k3Js = null; })), k3Tag = () => window.KSCENE ? `<script>${KSCENE.TAP3D}<\/script>` : '';
+const ide3D = () => [...IDE.files].some(([p, t]) => /\.(?:html?|m?js)$/i.test(p) && is3D(content(p) ?? t));
 function buildHtml(htmlPath, jsPath, forExport = false) {
   const entryIsMod = jsPath && /\bmjs$|\bexport\s|\bimport\s/m.test(content(jsPath));
   let html = htmlPath ? content(htmlPath) : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script${entryIsMod ? ' type="module"' : ''} src="${jsPath}"></script></body></html>`;
   const dirOf = f => f ? f.replace(/[^/]*$/, '') : '', from = (f, b = '') => forExport ? '' : `\n//# sourceURL=kp:/${encodeURI(f)}${b && '?' + b}`; // ชื่อไฟล์จริงของแต่ละสคริปต์: Console จึงบอกไฟล์และบรรทัดได้
-  if (htmlPath && !forExport) html = html.replace(/(<script\b(?![^>]*\bsrc\s*=)(?:(?![^>]*\btype\s*=)|(?=[^>]*\btype\s*=\s*["']?(?:module|text\/javascript)\b))[^>]*>)([\s\S]*?)(<\/script>)/gi, (m, a, body, z, at) => body.trim() ? a + body + from(htmlPath, html.slice(0, at + a.length).split('\n').length) + '\n' + z : m);
+  if (htmlPath && !forExport) html = nameScripts(html, htmlPath);
   const resolveFrom = (baseDir, ref) => {
     if (/^([a-z]+:|\/\/|#)/i.test(ref)) return null;
     const out = []; for (const x of (ref.startsWith('/') ? ref.slice(1) : baseDir + ref).split('?')[0].split('/')) { if (x === '..') out.pop(); else if (x && x !== '.') out.push(x); }
@@ -737,7 +777,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     .replace(/<script\b([^>]*\btype\s*=\s*["']module["'][^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, body) => /src=/.test(attrs) ? m : `<script${attrs}>${rewriteMod(body, dir).replace(/<\/script/gi, '<\\/script')}</script>`);
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
   html = html.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const fp = resolveFrom(dir, ref); return fp && isDataBin(IDE.files.get(fp)) ? `url(${q}${IDE.files.get(fp)}${q})` : m; }); // รูป / ฟอนต์ใน CSS
-  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() : '') + REL) + importMap;
+  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() + (ide3D() ? k3Tag() : '') : '') + REL) + importMap;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + headAdd) : headAdd + html;
 }
 // สิ่งที่ปุ่ม Run รันได้จากไฟล์ที่เปิดอยู่: [ไฟล์ html] หรือ [null, ไฟล์ js] · null = โปรเจกต์นี้ยังไม่มีอะไรให้รันบนหน้าเว็บ
@@ -755,7 +795,7 @@ async function run(forShot) { // forShot === true: รันเพื่อจ�
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms allow-popups');
   f.title = 'ผลลัพธ์';
-  let html = buildHtml(...target); if (forShot === true) html = html.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL);
+  if (window.KDK && ide3D()) await k3Load(); let html = buildHtml(...target); if (forShot === true) html = html.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL);
   KRUN.built(html); if (window.DEMO) f.srcdoc = html; // หน้าเดโมไม่มี /preview.html
   else { f.src = '/preview.html'; f.dataset.html = '1'; IDE.pending = html; }
   IDE.frame = f; IDE.loading = true; box.append(f); window.KD?.ran(target[0]); fitOut();

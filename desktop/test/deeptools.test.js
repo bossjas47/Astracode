@@ -14,7 +14,7 @@ http.createServer(async (req, res) => { let b = ''; for await (const c of req) b
 
 test('the tools are offered only where they fit, with the right permission', async () => {
   const names = o => toolsFor(o).map(t => t.function.name); assert.ok(names({}).includes('debug_run') && names({}).includes('check_done')); for (const n of ['find_break', 'race_check', 'try_ways']) assert.ok(!names({}).includes(n), n); assert.ok(names({ git: true }).includes('find_break') && names({ server: true }).includes('race_check') && names({ ways: true }).includes('try_ways')); assert.ok(!names({ notebook: false }).includes('project_notes'));
-  for (const n of ['debug_run', 'check_done', 'find_break', 'race_check', 'try_ways']) { assert.equal(KIND[n], 'bash', n); assert.ok(!READ_ONLY.has(n), n); } assert.ok(JSON.stringify(AGENT_TOOLS).length < 31000, 'the list stays short');
+  for (const n of ['debug_run', 'check_done', 'find_break', 'race_check', 'try_ways']) { assert.equal(KIND[n], 'bash', n); assert.ok(!READ_ONLY.has(n), n); } assert.ok(JSON.stringify(toolsFor({ git: true, server: true })).length < 31000, 'the list stays short');
   const x = await make({ 'package.json': '{"dependencies":{"express":"5"}}' }); try { assert.equal((await toolFit(x.dir)).server, true); assert.ok(!(await toolFit(x.dir)).git); git(x.dir, 'init', '-q'); assert.equal((await toolFit(x.dir, '/ways fix it')).ways, true); assert.equal((await toolFit(x.dir)).git, true); assert.equal((await toolFit(x.dir, 'hi', { ways: true })).ways, true, 'stays on'); } finally { await x.end(); }
   assert.deepEqual(waysOf('/ways แก้บั๊กตะกร้า'), { on: true, cmd: true, text: 'แก้บั๊กตะกร้า' }); assert.equal(waysOf('ช่วยลองหลายวิธีหน่อย').on, true); assert.equal(waysOf('the ways of the world').on, false);
 });

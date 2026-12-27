@@ -1,0 +1,34 @@
+// สร้าง public/lib3d.json = รายการโมเดล พื้นผิว ท้องฟ้า แบบ CC0 ที่ find_model ค้นได้ (src/lib3d.js ส่งไฟล์จริง)
+// ใช้: node tools/lib3d.mjs <โฟลเดอร์รายการของ Poly Haven> <โฟลเดอร์ชุด KayKit> <โฟลเดอร์ชุด Kenney> [ขนาดจริงหลังย่อ.json]
+//   รายการของ Poly Haven: https://api.polyhaven.com/assets?t=models|textures|hdris → ph-models.json, ph-textures.json, ph-hdris.json
+//   ชุด KayKit และ Kenney: git clone จาก GitHub (ใบอนุญาตโมเดลเป็น CC0 ดูใน LICENSE.txt / README ของแต่ละชุด)
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+import { glbKit } from '../src/glb.js';
+const [cat, kay, ken, sizes] = process.argv.slice(2), G = glbKit(), read = f => JSON.parse(fs.readFileSync(f, 'utf8')), real = sizes ? read(sizes) : {};
+const head = d => execFileSync('git', ['-C', d, 'rev-parse', 'HEAD']).toString().trim(), r2 = x => +x.toFixed(x < 1 ? 3 : 2), clean = s => [...new Set(String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 2 && !/^(?:free|cc0|model|models|ideal|with|and|for|the|scene|scenes|realistic|renders?|props?|texture|hdri|perfect|great)$/.test(w)))].join(' ');
+const packs = {}, by = { ph: 'Poly Haven' }, m = [], moves = {}, drop = {};
+const MOVES = ['Idle', 'Walking_A', 'Running_A', 'Jump_Full_Short', 'Interact', 'PickUp', 'Use_Item', 'Throw', 'Cheer', 'Hit_A', 'Death_A', '1H_Melee_Attack_Chop', 'Sit_Chair_Idle', 'Sit_Floor_Idle'];
+const HERO = { Knight: [['Block'], ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword'], 'knight soldier armor sword shield'], Mage: [['Spellcast_Shoot'], ['1H_Wand', 'Spellbook', 'Spellbook_open'], 'mage wizard witch staff hat magic'], Rogue: [['1H_Ranged_Shoot'], ['2H_Crossbow', 'Knife_Offhand', 'Throwable'], 'rogue thief archer'], Rogue_Hooded: [['1H_Ranged_Shoot'], ['2H_Crossbow', 'Knife_Offhand', 'Throwable'], 'rogue hood thief assassin ninja'], Barbarian: [['2H_Melee_Attack_Spin'], ['1H_Axe_Offhand', 'Barbarian_Round_Shield', 'Mug', '2H_Axe'], 'barbarian viking warrior axe'] };
+const SETS = [ // [คำนำหน้า id, โฟลเดอร์, โฟลเดอร์ย่อย, คำค้นของชุด, ข้ามไฟล์]
+  ['city', 'kaykit-city-builder-bits-1.0', 'Assets/gltf', 'city town street', /withoutBase|^base$/], ['room', 'kaykit-furniture-bits-1.0', 'Assets/gltf', 'furniture home interior room'], ['kitchen', 'kaykit-restaurant-bits-1.0', 'Assets/gltf', 'kitchen restaurant cooking cafe'], ['space', 'kaykit-space-base-bits-1.0', 'Assets/gltf', 'space base scifi moon mars station'],
+  ['dungeon', 'kaykit-dungeon-remastered-1.0', 'Assets/gltf', 'dungeon castle medieval fantasy', /_(?:brown|green|white|yellow)$|patternC/], ['weapon', 'kaykit-character-pack-adventures-1.0', 'Assets/gltf', 'weapon fantasy game item'], ['hero', 'kaykit-character-pack-adventures-1.0', 'Characters/gltf', 'character hero person player animated fantasy game', /[^\w].*\.gltf$/] ];
+async function put(key, id, name, words, dir, file, extra = {}) {
+  const f = path.join(dir, file); let D = G.read(new Uint8Array(fs.readFileSync(f))); D = await G.pack(D, async u => new Uint8Array(fs.readFileSync(path.join(path.dirname(f), decodeURIComponent(u)))));
+  const o = { ground: true, centre: true, ...extra }, r = await G.shrink(D, o), n = G.write(r.json, r.bin), x = G.facts({ json: r.json, bin: r.bin }); m.push([id, name, clean(words), ...x.box.d.map(r2), x.tris, Math.round(n.length / 1024), key, file]); if (x.clips.length) moves[id] = x.clips;
+}
+for (const [pre, dir0, sub, words, skip] of SETS) {
+  const root = path.join(kay, dir0), add = fs.readdirSync(path.join(root, 'addons'))[0], rel = `addons/${add}/${sub}/`, dir = path.join(root, rel); packs[pre] = { base: `https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/${dir0}@${head(root)}/${rel}` }; by[pre] = 'KayKit';
+  for (const f of fs.readdirSync(dir).filter(f => /\.(?:gltf|glb)$/.test(f)).sort()) { const n = f.replace(/(?:\.gltf)?\.(?:gltf|glb)$/, ''); if (skip?.test(n)) continue; const h = pre === 'hero' ? HERO[n] : null; if (pre === 'hero' && !h) continue; const id = `${pre}_${n}`.toLowerCase(); if (h) { drop[id] = h[1]; }
+    await put(pre, id, n.replace(/_/g, ' '), `${n.replace(/([a-z])([A-Z])/g, '$1 $2')} ${n.replace(/kitchen(counter|cabinet|table)/, 'kitchen $1').replace(/pictureframe/, 'picture frame').replace(/solarpanel/, 'solar panel').replace(/trafficlight/, 'traffic light').replace(/windturbine/, 'wind turbine')} ${words} ${h?.[2] || ''}`, dir, f, h ? { clips: [...MOVES, ...h[0]], drop: h[1] } : {}); }
+}
+for (const [pre, d, words, skip] of [['town', 'starter-kit-city-builder', 'city town game tile'], ['jump', 'starter-kit-3d-platformer', 'platformer game', /particle|dust/]]) {
+  const root = path.join(ken, d); packs[pre] = { base: `https://cdn.jsdelivr.net/gh/KenneyNL/${d}@${head(root)}/models/` }; by[pre] = 'Kenney';
+  for (const f of fs.readdirSync(path.join(root, 'models')).filter(f => /\.glb$/.test(f)).sort()) { const n = f.replace('.glb', ''); if (skip?.test(n)) continue; await put(pre, `${pre}_${n.replace(/-/g, '_')}`, n.replace(/-/g, ' '), `${n} ${words} ${n === 'character' ? 'person player robot animated' : ''}`, path.join(root, 'models'), f); }
+}
+const PH = read(path.join(cat, 'ph-models.json')), pop = v => Math.min(3, Math.log10(1 + (v.download_count || 0)) / 2);
+for (const [id, v] of Object.entries(PH)) { if (!(v.polycount > 0 && v.polycount <= 150000) || real[id] === 0) continue; const d = (v.dimensions || []).map(x => r2(x / 1000)); if (d.length !== 3) continue; const z = real[id]; m.push([id, v.name, clean(`${(v.tags || []).join(' ')} ${(v.categories || []).join(' ')} ${v.category || ''}`), ...(z ? z.slice(2) : [d[0], d[2], d[1]]), z ? z[0] : Math.min(20000, v.polycount), z ? z[1] : 0, 'ph']); }
+const top = (o, n) => Object.entries(o).sort((a, b) => b[1].download_count - a[1].download_count).slice(0, n);
+const t = top(read(path.join(cat, 'ph-textures.json')), 600).map(([id, v]) => [id, v.name, clean(`${(v.tags || []).join(' ')} ${(v.categories || []).join(' ')} ${v.category || ''}`), r2((v.dimensions?.[0] || 2000) / 1000)]);
+const s = top(read(path.join(cat, 'ph-hdris.json')), 400).map(([id, v]) => [id, v.name, clean(`${(v.tags || []).join(' ')} ${(v.categories || []).join(' ')} ${v.category || ''}`)]); void pop;
+const row = l => '[\n' + l.map(x => JSON.stringify(x)).join(',\n') + '\n]', out = `{"v":1,"by":${JSON.stringify(by)},"packs":${JSON.stringify(packs)},"moves":${JSON.stringify(moves)},"drop":${JSON.stringify(drop)},\n"m":${row(m)},\n"t":${row(t)},\n"s":${row(s)}}\n`; JSON.parse(out);
+fs.writeFileSync(new URL('../public/lib3d.json', import.meta.url), out); console.log(m.length, 'models', m.filter(x => x[8] !== 'ph').length, 'low-poly', t.length, 'textures', s.length, 'skies', (out.length / 1024).toFixed(0), 'KB'); console.log('biggest low-poly', m.filter(x => x[8] !== 'ph').sort((a, b) => b[7] - a[7]).slice(0, 6).map(x => x[0] + ' ' + x[7]).join(', '));

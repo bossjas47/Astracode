@@ -7,6 +7,7 @@ import { VIEWS, browserMs, blockedSite, CAP_SEE, PHONE_UA, runBrowser } from './
 import { safeUrl } from './dexwatch.js';
 import { siteUrl } from './billing.js';
 import { mimeOf } from './sites.js';
+import { BLANK3D, GL3D } from './scene3d.js';
 
 export const USE_HOUR = 20, USE_FREE = 6, STEPS = 15; // ครั้งต่อคนต่อชั่วโมง: แพลนเสียเงิน / ฟรี
 export const HOME = 'https://page.kyber.test/';
@@ -42,7 +43,7 @@ export async function notOwn(env, uid, u) {
 export async function openPage(x, O) {
   const at0 = Date.now(), log = { errs: [], bad: [], says: [], step: 0 }, put = (l, s) => { s = String(s).replace(/\s+/g, ' ').slice(0, 220); if (l.length < 12 && !l.some(y => y.s === s)) l.push({ s, n: log.step }); };
   const ctx = await x.browser.newContext({ viewport: O.view, deviceScaleFactor: O.dpr || 1, ...(O.phone ? { isMobile: true, hasTouch: true, userAgent: O.ua } : {}), ...(O.still ? { reducedMotion: 'reduce' } : {}) }), pg = await ctx.newPage(), own = !!O.files;
-  await ctx.addInitScript('globalThis.__name = f => f;');
+  await ctx.addInitScript('globalThis.__name = f => f;'); if (O.init) await ctx.addInitScript(O.init);
   const bytes = f => (typeof Buffer !== 'undefined' ? Buffer.from(f.b, 'base64') : Uint8Array.from(atob(f.b), c => c.charCodeAt(0)));
   if (own) await ctx.route('**/*', r => {
     const q = r.request(), u = new URL(q.url()); if (u.origin + '/' !== O.home) return q.method() === 'GET' ? r.continue() : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' }); // หน้าทดลอง: ส่งข้อมูลออกข้างนอกไม่ได้
@@ -58,7 +59,7 @@ export async function openPage(x, O) {
   try { const r = await pg.goto(own ? O.home + (O.start === 'index.html' ? '' : O.start) : O.url, { waitUntil: 'domcontentloaded', timeout: 20000 }); if (r && r.status() >= 400) err = 'HTTP ' + r.status(); } catch (e) { err = String((e && e.message) || e).split('\n')[0].slice(0, 200); }
   const quiet = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
   await quiet(pg.waitForLoadState('load', { timeout: 8000 }), 8000); await quiet(pg.waitForLoadState('networkidle', { timeout: 2500 }), 2500); await new Promise(r => setTimeout(r, 400));
-  return { ctx, pg, log, watch, quiet, err, at0 };
+  return { ctx, pg, log, watch, quiet, err, at0, paint: () => (O.paint ? quiet(pg.evaluate(O.paint), 6000) : Promise.resolve(0)) };
 }
 async function walk(x, O) {
   const b64 = b => { if (typeof Buffer !== 'undefined') return Buffer.from(b).toString('base64'); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
@@ -102,7 +103,7 @@ async function walk(x, O) {
     if (!bad && !note) await settle(); if (pg.url() !== url0) note = `now at ${where()}`; if (log.says.length > says) note += `${note ? '; ' : ''}the page said "${short(log.says.at(-1).s)}"`;
     if (bad) stop = { n: i + 1, name, why: bad }; else done.push({ name, note });
   }
-  const now = await see(), pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000, animations: 'disabled' }).then(b64).catch(() => ''), out = { done, stop, ...now, url: where(), href: pg.url(), errs: log.errs, bad: log.bad, says: log.says, pic, start: S.err };
+  const now = await see(), gl = await S.quiet(pg.evaluate(O.paint), 6000), pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000, animations: 'disabled' }).then(b64).catch(() => ''), out = { done, stop, gl, ...now, url: where(), href: pg.url(), errs: log.errs, bad: log.bad, says: log.says, pic, start: S.err };
   await ctx.close().catch(() => {}); return out;
 }
 const code = O => remote(walk, O).replace('O_OPEN', () => `(${openPage.toString()})`);
@@ -111,7 +112,7 @@ export async function usePage(a, ctx) {
   const { env, who, uid, paid, sees } = ctx, steps = (Array.isArray(a.steps) ? a.steps : []).filter(s => s && typeof s === 'object' && s.do).slice(0, STEPS), no = result => ({ ok: false, result, label: 'use the page', q: String(a.url || '').slice(0, 80) });
   if (!env.BROWSER) return no('Error: the browser is not available now.');
   if (!steps.length) return no('Error: give the steps, for example [{"do":"click","on":"Sign up"},{"do":"fill","on":"Email","text":"a@example.com"},{"do":"expect","text":"Welcome"}].');
-  const phone = a.device === 'phone', o = { home: HOME, steps: steps.map(s => ({ do: String(s.do), on: s.on == null ? '' : String(s.on).slice(0, 200), text: s.text == null ? null : String(s.text).slice(0, 2000) })), view: phone ? VIEWS.phone : VIEWS.pc, phone, ua: PHONE_UA, ms: 40e3 }; let name = '';
+  const phone = a.device === 'phone', o = { ...GL3D, home: HOME, steps: steps.map(s => ({ do: String(s.do), on: s.on == null ? '' : String(s.on).slice(0, 200), text: s.text == null ? null : String(s.text).slice(0, 2000) })), view: phone ? VIEWS.phone : VIEWS.pc, phone, ua: PHONE_UA, ms: 40e3 }; let name = '';
   if (/^https?:\/\//i.test(String(a.url || '')) || (a.url && !ctx.files?.size)) {
     const u = safeUrl(/^https?:\/\//i.test(a.url) ? a.url : 'https://' + a.url); if (!u) return no('Error: this is not a public web address. Give a full http(s) URL without a port, IP address or login.');
     const why = await notOwn(env, uid, u); if (why) return no(why); if (await blockedSite(u.hostname)) return no('Error: this site is on the filter for adult content or malware, so the browser does not open it.');
@@ -125,7 +126,7 @@ export async function usePage(a, ctx) {
   const all = steps.length, ls = (t, l) => (l?.length ? `${t}:\n${l.map(x => `- ${x.s}${x.n ? ` (step ${x.n})` : ' (when the page opened)'}`).join('\n')}` : '');
   const text = [d.stop ? (d.stop.held ? `Stopped on purpose before step ${d.stop.n} of ${all}: ${d.stop.name}. ${d.stop.why}.` : `STUCK at step ${d.stop.n} of ${all}: ${d.stop.name}. ${d.stop.why}.`) : `All ${all} steps worked.`,
     [...d.done.map((s, i) => `${i + 1}. ${s.name}: ok${s.note ? ` (${s.note})` : ''}`), ...(d.stop && !d.stop.held ? [`${d.stop.n}. ${d.stop.name}: STUCK`] : [])].join('\n'),
-    d.start && `The first page answered ${d.start}.`, ls('JavaScript errors', d.errs) || 'JavaScript errors: none', ls('Failed requests', d.bad), `Page now: ${d.title || '(no title)'} ${o.live ? d.href : d.url}${sees && d.pic ? ` (see the picture, ${phone ? 'phone' : 'PC'} size)` : ''}`,
+    d.start && `The first page answered ${d.start}.`, sees && d.gl === 2 && BLANK3D, ls('JavaScript errors', d.errs) || 'JavaScript errors: none', ls('Failed requests', d.bad), `Page now: ${d.title || '(no title)'} ${o.live ? d.href : d.url}${sees && d.pic ? ` (see the picture, ${phone ? 'phone' : 'PC'} size)` : ''}`,
     d.stop && !d.stop.held && [d.can.length && `Can be clicked there: ${d.can.join(' | ')}`, d.fields.length && `Fields there: ${d.fields.join(' | ')}`].filter(Boolean).join('\n'), `Text on the page:\n${(d.text || '').trim().slice(0, d.stop ? 2500 : 1500) || '(none)'}`,
     !o.live && 'This was the page from the files: nothing was sent to other servers, so answers from an API are empty here.'].filter(Boolean).join('\n\n');
   return { ok: true, result: text, label: d.stop ? (d.stop.held ? `stopped before step ${d.stop.n}` : `stuck at step ${d.stop.n} of ${all}`) : `${all} steps worked`, q: name, n: d.done.length, pics: d.pic ? [{ view: phone ? 'phone' : 'pc', b64: d.pic }] : [], step: { of: all, ...(d.stop && (d.stop.held ? { held: d.stop.n } : { halt: d.stop.n })) } };

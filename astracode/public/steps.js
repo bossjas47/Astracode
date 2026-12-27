@@ -46,6 +46,11 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   speed: ['clock', 'กำลังวัดความเร็วเว็บ', 'วัดความเร็วเว็บ', 'Measuring the page speed', 'Measured the page speed', 'วัดความเร็ว # รอบ', 'measured speed # times'],
   errs: ['monitor', 'กำลังดูบั๊กจากคนใช้จริง', 'ดูบั๊กจากคนใช้จริง', 'Reading errors from real visitors', 'Read errors from real visitors'],
   style: ['palette', 'กำลังวัดสไตล์ของ', 'ดึงสไตล์จาก', 'Measuring the style of', 'Took the style of', 'ดึงสไตล์ # เว็บ', 'took the style of # sites'],
+  scene: ['cube', 'กำลังตรวจฉาก 3 มิติ', 'ตรวจฉาก 3 มิติ', 'Checking the 3D scene', 'Checked the 3D scene', 'ตรวจฉาก 3 มิติ # รอบ', 'checked the 3D scene # times'],
+  lib3d: ['cube', 'กำลังหาโมเดล 3 มิติ', 'หาโมเดล 3 มิติ', 'Looking for 3D models', 'Looked for 3D models', 'หาโมเดล 3 มิติ # ครั้ง', 'looked for 3D models # times'],
+  glb: ['cube', 'กำลังย่อโมเดล', 'ย่อโมเดล', 'Shrinking the model', 'Shrank the model'],
+  print3d: ['cube', 'กำลังทำไฟล์พิมพ์ 3 มิติ', 'ทำไฟล์พิมพ์ 3 มิติ', 'Making the file for 3D printing', 'Made the file for 3D printing'],
+  make3d: ['cube', 'กำลังสร้างโมเดล 3 มิติ', 'สร้างโมเดล 3 มิติ', 'Making a 3D model', 'Made a 3D model'],
   cite: ['check', 'กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'เช็กแหล่งอ้างอิง', 'Opening the cited links to check them', 'Checked the sources', 'เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
 };
