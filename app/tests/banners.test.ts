@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { customer, DAY } from './customer.ts';
-import { bannersOf, plain, type Banner, type News } from '../src/core/banners.ts';
+import { bannersOf, plain, WHYS, type Banner, type News } from '../src/core/banners.ts';
 import { drain, type Me, type Model } from '../src/core/models.ts';
 import { mulOf, offerLine, offerNow, offerTag } from '../src/core/offer.ts';
 
@@ -53,4 +53,26 @@ test('หลายแพลน: ใบหนึ่งเต็มแต่อี
 test('ข้อความของแอดมิน: ไม่มีเครื่องหมายดิบ และปุ่มไปได้เฉพาะหน้าของเรา', () => {
   assert.deepEqual(plain('📣 **ใหม่** ดู [ราคา](/pricing?m=1) หรือ `code`'), { text: 'ใหม่ ดู ราคา หรือ code', link: { label: 'ราคา', path: '/pricing?m=1' } });
   for (const bad of ['[x](https://evil.example)', '[x](//evil.example)', '[x](javascript:alert(1))']) assert.equal(plain(bad).link, null, bad); assert.equal(plain('ธรรมดา').text, 'ธรรมดา');
+});
+test('สัปดาห์แรกหลังจ่ายเงิน: คำ ปุ่ม และเหตุผลที่ไม่ต่อแพลน ตรงกับเว็บทั้งสองภาษา', () => {
+  const app = readFileSync(new URL('../../astracode/public/app.js', import.meta.url), 'utf8'), cut = (a: string, b: string) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return app.slice(i, j); };
+  for (const lang of ['th', 'en'] as const) for (const w of [{ ask: true }, { goal: 'tool' }, { goal: 'web' }, { sum: true }, { why: { end: 5 } }, null]) {
+    const out: Record<string, any> = {}, sent: any[] = [];
+    vm.runInNewContext(`const L4 = (th, en) => LANG === 'th' ? th : en, ic = () => '', UI1 = true, pageName = () => 'chat', FIRST_AT = ['chat'], me = { first }, x = {}, api = (p, o) => { sent.push([p, o.body]); return Promise.resolve(); }, annAdd = b => { out.html = b.innerHTML; out.close = () => x.onclick(); }, document = { createElement: () => ({ remove() {}, querySelector: () => x }) };
+      ${cut('function firstStrip()', '\n// แพลนหมดแล้ว')}\nout.shown = firstStrip(); ${cut('const W = [[', '\n  setTimeout').replace('const W', 'out.W')} ${cut('const next = {', '\n').replace('const next', 'out.next')}`, { out, sent, first: w, LANG: lang, Promise });
+    const me: Me = { ...base, first: w, trial_offer: { code: 'T', pct: 20, trial_end: Date.now() + DAY } as Me['trial_offer'] }, l = bannersOf(me, {}, { lang, fresh: true, shut: {} }), b = l.find(x => x.id === 'first'), clean = (t: string) => t.replace(/\u2060/g, '');
+    assert.equal(!!b, out.shown); assert.equal(l.some(x => x.id === 'trial'), !(w && 'sum' in w)); assert.equal(bannersOf(me, {}, { lang, fresh: false, shut: {} }).length, 0);
+    if (b) { const m = /<span> (.+?)<\/span><a class="ann-go" href="([^"]+)">([^<]+)</.exec(out.html)!, a = b.acts[0] as { path: string; label: string }; assert.deepEqual([b.text, a.path, a.label], [m[1], m[2], m[3]]); out.close(); assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['/first-week', { off: b.off }]]); assert.deepEqual(bannersOf(me, {}, { lang, fresh: true, shut: { first: b.key } }).filter(x => x.id === 'first'), []); }
+    assert.deepEqual(WHYS.map(x => [x.why, x[lang]]), [...out.W].map(([k, t]: [string, string]) => [k, clean(t)])); assert.deepEqual(Object.fromEntries(WHYS.filter(x => x.next).map(x => [x.why, [x.next!.path, x.next![lang]]])), JSON.parse(JSON.stringify(out.next)));
+  }
+});
+test('สัปดาห์แรกกับ Worker ตัวจริง: จ่ายแล้วขึ้นแถบ ปิดแล้วไม่ขึ้นอีก แพลนหมดถามเหตุผลครั้งเดียว', async () => {
+  const c = await customer({ balance: 0 }), en = { lang: 'en' as const, fresh: true, shut: {} }, see = async () => bannersOf(await c.me(), {}, en).filter(b => b.id === 'first'); assert.deepEqual(await see(), []);
+  const cols = c.db.prepare('PRAGMA table_info(payments)').all() as { name: string; notnull: number; dflt_value: unknown; type: string; pk: number }[], set: Record<string, unknown> = { user_id: c.u.id, plan_id: c.p.id, amount: 399, status: 'approved', slip_key: 'slip/1', created_at: Date.now() - DAY, approved_at: Date.now() - DAY };
+  for (const k of cols) if (k.notnull && k.dflt_value == null && !k.pk && !(k.name in set)) set[k.name] = /INT|REAL|NUM/i.test(k.type) ? 0 : 'x';
+  const ks = Object.keys(set).filter(k => cols.some(x => x.name === k)); c.db.prepare(`INSERT INTO payments (${ks}) VALUES (${ks.map(() => '?')})`).run(...ks.map(k => set[k] as string | number));
+  assert.equal((await see())[0]!.off, 'ask'); assert.equal((await c.api('/api/first-week', { goal: 'web' }, 'PUT')).status, 200); assert.equal((await see())[0]!.text, 'Your first job is not finished yet');
+  assert.equal((await c.api('/api/first-week', { off: 'ask' }, 'PUT')).status, 200); assert.deepEqual(await see(), []);
+  c.db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() - DAY, c.u.id); const me = await c.me(); assert.ok(me.first?.why?.end); assert.deepEqual(await see(), []);
+  for (const w of WHYS) assert.equal((await c.api('/api/first-week', { why: w.why, text: 'x' }, 'PUT')).status, 200, w.why); assert.equal((await c.me()).first, null);
 });

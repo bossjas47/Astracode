@@ -51,6 +51,10 @@ async function orders(u) {
     out.memories = db.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').get(user.id).n;
   }
   if (u.pathname === '/outbox') out.sent = w.outbox.splice(0).map(({ data }) => ({ data })); // ไม่มีโทเคนของเครื่อง
+  if (u.pathname === '/first') { // เพิ่งจ่ายเงินครั้งแรก เลือกงานแรกแล้วแต่ยังไม่ได้ทำ
+    const now = Date.now(); db.prepare("UPDATE payments SET created_at=?, approved_at=? WHERE user_id=? AND status='approved'").run(now, now, user.id); // บัญชีทดสอบมีรายการจ่ายเงินอยู่แล้ว: ย้ายมาเป็นเมื่อครู่นี้
+    db.prepare("INSERT OR REPLACE INTO first_week (user_id,start_at,goal,goal_at) VALUES (?,?,'chat',?)").run(user.id, now, now); out.ok = true;
+  }
   if (u.pathname === '/computer') { job ??= await w.computer(); Object.assign(out, job); }
   return out;
 }

@@ -7,7 +7,7 @@ import type { Lang } from './steps.ts';
 // ตาม notice() ใน astracode/public/chat.js และ trialStrip renewStrip promoStrip offerStrip banner ใน public/app.js
 export type Act = { label: string; main?: boolean } & ({ to: 'web'; path: string } | { to: 'wallet' } | { to: 'reset' } | { to: 'model'; id: number });
 /** key = จำว่าปิดไปแล้ว · '' = ปิดไม่ได้ */
-export type Banner = { id: 'start' | 'full' | 'high' | 'money' | 'trial' | 'renew' | 'topup' | 'offer' | 'news'; key: string; bad?: boolean; text: string; acts: Act[] };
+export type Banner = { id: 'start' | 'full' | 'high' | 'money' | 'first' | 'trial' | 'renew' | 'topup' | 'offer' | 'news'; key: string; bad?: boolean; text: string; acts: Act[]; /** ปิดแล้วจำที่เซิร์ฟเวอร์ด้วย (เปลี่ยนเครื่องก็ไม่ขึ้นอีก) */ off?: 'ask' | 'sum' };
 export type News = { announcement?: string; promo?: { until: number; x4h: number; xweek: number; label?: string } | null; topup_promo?: { label: string; pct: number; min: number; end: number } | null; popup?: string; popup_title?: string };
 
 const DAY = 864e5;
@@ -40,7 +40,13 @@ export function bannersOf(me: Me, news: News, o: { lang: Lang; chosen?: number; 
   else if (used >= 80) out.push({ id: 'high', key: `${u.sub_id ?? 0}:${u.pct4h >= 80 ? u.reset4h : u.resetWeek}`, text: th ? `ใช้ลิมิตไปแล้ว ${Math.round(used)}%` : `You have used ${Math.round(used)}% of your limit`, acts: [upgrade(me, th)] });
   if (o.fresh) {
     const t = me.trial_offer, r = me.renew, p = news.topup_promo, boost = news.promo && news.promo.until > now ? news.promo : null;
-    if (t) { const left = Math.ceil((t.trial_end - now) / DAY), high = t.pct_high ? th ? ` (Pro ขึ้นไปลด ${t.pct_high}%)` : ` (${t.pct_high}% from Pro up)` : ''; out.push({ id: 'trial', key: new Date(now).toDateString(), text: (left > 0 ? th ? `แพลนทดลองเหลือ ${left} วัน` : `Your trial ends in ${left} day${left > 1 ? 's' : ''}` : th ? 'แพลนทดลองหมดแล้ว' : 'Your trial has ended') + (th ? ` อัปเกรดลด ${t.pct}%${high} ด้วยโค้ด ${t.code}` : `. Upgrade and save ${t.pct}%${high} with code ${t.code}`), acts: [web(th ? 'เลือกแพลน' : 'Choose a plan', '/plans?coupon=' + encodeURIComponent(t.code), true)] }); }
+    const w = me.first; // firstStrip() ของเว็บ · ขึ้นสรุปแล้วไม่ต้องขึ้นแถบทดลองอีก
+    if (w && !w.why) {
+      const [text, label, off] = w.sum ? [th ? 'ครบสัปดาห์แรกแล้ว ดูว่าใช้ไปเท่าไรและแพลนไหนพอดี' : 'Your first week is up. See what you used and which plan fits', th ? 'ดูสรุป' : 'See it', 'sum' as const] : w.ask ? [th ? 'จ่ายเงินเรียบร้อย ให้เราพาทำงานแรกจนเสร็จ' : 'You are all set. Let us walk you through your first job', th ? 'เริ่มเลย' : 'Start', 'ask' as const]
+        : [w.goal === 'tool' ? th ? 'ยังต่อโปรแกรมเขียนโค้ดไม่เสร็จ' : 'Your coding tool is not connected yet' : th ? 'งานแรกของคุณยังไม่เสร็จ' : 'Your first job is not finished yet', th ? 'ทำต่อ' : 'Continue', 'ask' as const];
+      out.push({ id: 'first', key: `${me.id}:${off}`, text, off, acts: [web(label, '/start' + (w.sum ? '?sum=1' : ''), true)] });
+    }
+    if (t && !w?.sum) { const left = Math.ceil((t.trial_end - now) / DAY), high = t.pct_high ? th ? ` (Pro ขึ้นไปลด ${t.pct_high}%)` : ` (${t.pct_high}% from Pro up)` : ''; out.push({ id: 'trial', key: new Date(now).toDateString(), text: (left > 0 ? th ? `แพลนทดลองเหลือ ${left} วัน` : `Your trial ends in ${left} day${left > 1 ? 's' : ''}` : th ? 'แพลนทดลองหมดแล้ว' : 'Your trial has ended') + (th ? ` อัปเกรดลด ${t.pct}%${high} ด้วยโค้ด ${t.code}` : `. Upgrade and save ${t.pct}%${high} with code ${t.code}`), acts: [web(th ? 'เลือกแพลน' : 'Choose a plan', '/plans?coupon=' + encodeURIComponent(t.code), true)] }); }
     if (r) { const left = Math.ceil((r.exp - now) / DAY); out.push({ id: 'renew', key: `${r.plan_id}:${r.exp}:${r.lapsed ? 1 : 0}`, text: (r.lapsed ? th ? `${r.name} หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ` : `${r.name} has ended. Your chats and files are still here` : left <= 1 ? th ? `${r.name} หมดอายุภายในวันนี้` : `${r.name} ends today` : th ? `${r.name} หมดอายุในอีก ${left} วัน` : `${r.name} ends in ${left} days`) + (r.code ? th ? ` ต่ออายุลด ${r.pct}% ด้วยโค้ด ${r.code}` : `. Renew and save ${r.pct}% with code ${r.code}` : ''), acts: [web(th ? 'ต่ออายุ' : 'Renew', `/plans?plan=${r.plan_id}${r.code ? '&coupon=' + encodeURIComponent(r.code) : ''}`, true)] }); }
     if (p && p.end > now) out.push({ id: 'topup', key: String(p.end), text: th ? `แถม ${p.pct}% เมื่อเติม Wallet ${baht(p.min)} ขึ้นไป จบในอีก ${until(p.end, o.lang, now)}` : `${p.pct}% extra when you top up ${baht(p.min)} or more. Ends in ${until(p.end, o.lang, now)}`, acts: [{ ...topup, main: true }] });
     // โปรของโมเดล: รวมรุ่นที่ลดเท่ากันและหมดวันเดียวกัน · มีแถบอื่นอยู่แล้วไม่ต้อง หน้าเลือกโมเดลมีป้ายบอกอยู่
@@ -51,3 +57,15 @@ export function bannersOf(me: Me, news: News, o: { lang: Lang; chosen?: number; 
   }
   return out.filter(b => !b.key || o.shut[b.id] !== b.key);
 }
+
+// ---------- แพลนหมดแล้วไม่ต่อ ----------
+/** เหตุผลหนึ่งข้อ และทางไปต่อที่ตรงกับเหตุผลนั้น (whySheet() ของเว็บ) */
+export const WHYS: { why: string; th: string; en: string; next?: { path: string; th: string; en: string } }[] = [
+  { why: 'price', th: 'ราคาสูงไปสำหรับที่ใช้', en: 'It costs too much for what I use', next: { path: '/plans?topup=1', th: 'เติม Wallet จ่ายเท่าที่ใช้', en: 'Top up and pay for what you use' } },
+  { why: 'limit', th: 'ลิมิตหมดเร็ว', en: 'The limit ran out too fast', next: { path: '/start?sum=1', th: 'ดูแพลนที่พอดีกับที่ใช้จริง', en: 'See the plan that fits your use' } },
+  { why: 'unused', th: 'แทบไม่ได้ใช้', en: 'I hardly used it', next: { path: '/start', th: 'ดูงานที่ลองทำได้เลย', en: 'See jobs to try' } },
+  { why: 'setup', th: 'ต่อโปรแกรมไม่ได้หรือใช้ยาก', en: 'I could not connect it, or it was hard to use', next: { path: '/coding#steps', th: 'ให้หน้าเว็บช่วยดูว่าติดตรงไหน', en: 'Let the page find where it stops' } },
+  { why: 'quality', th: 'คำตอบไม่ตรงกับที่ต้องการ', en: 'The answers were not what I needed', next: { path: '/support', th: 'ส่งตัวอย่างให้ทีมงานดู', en: 'Send us an example' } },
+  { why: 'once', th: 'มีงานให้ทำแค่ช่วงนั้น', en: 'I only needed it for a while' },
+  { why: 'other', th: 'เรื่องอื่น', en: 'Something else' },
+];

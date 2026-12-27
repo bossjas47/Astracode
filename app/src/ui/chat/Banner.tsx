@@ -13,17 +13,19 @@ import { usePref } from '../usePref';
 import { openWeb } from '../web';
 import { openLimitDetails } from './Limits';
 import { openModel } from './Model';
+import { openWhy } from './Why';
 
-const ICON: Record<Item['id'], IconName> = { start: 'wallet', full: 'alert', high: 'clock', money: 'wallet', trial: 'sparkles', renew: 'refresh', topup: 'wallet', offer: 'tag', news: 'news' };
+const ICON: Record<Item['id'], IconName> = { start: 'wallet', full: 'alert', high: 'clock', money: 'wallet', first: 'sparkles', trial: 'sparkles', renew: 'refresh', topup: 'wallet', offer: 'tag', news: 'news' };
 /** แถบเดียวเหนือช่องพิมพ์: ลิมิต เงิน แพลน โปร และประกาศ · fresh = หน้าแชตใหม่ */
-export function Banner({ fresh }: { fresh: boolean }) {
+export function Banner({ fresh, typing }: { fresh: boolean; /** มีข้อความในช่องพิมพ์อยู่ไหม: ไม่เปิดแผ่นขึ้นมาทับ */ typing: () => boolean }) {
   const big = useWindowDimensions().fontScale > 1.2;
   const { me, site } = useKyber(), { c } = useTheme(), shut = usePref('shut') ?? {}, chosen = usePref('sub') ?? 0, b = me ? bannersOf(me, site, { lang: lang(), chosen, fresh, shut })[0] : undefined;
   useEffect(() => { if (!site.popup || prefs.get('popup') === site.popup) return; const t = setTimeout(() => { if (!covered() && prefs.get('popup') !== site.popup) openPopup(); }, 1800); return () => clearTimeout(t); }, [site.popup]);
+  const ended = fresh ? me?.first?.why?.end : 0; useEffect(() => { if (!ended) return; const t = setTimeout(() => { if (!covered() && !typing()) openWhy(); }, 1500); return () => clearTimeout(t); }, [ended]);
   if (!b) return null;
-  const close = () => prefs.set('shut', { ...prefs.get('shut'), [b.id]: b.key });
+  const close = () => { prefs.set('shut', { ...prefs.get('shut'), [b.id]: b.key }); if (b.off) void kyber.api('/api/first-week', { method: 'PUT', body: { off: b.off } }).catch(() => {}); };
   const go = (a: Act) => {
-    if (b.key && b.id !== 'high') close();
+    if (b.key && b.id !== 'high' && !b.off) close();
     if (a.to === 'web') openWeb(a.path, a.path.startsWith('/plans?topup') ? L('Top up', 'เติมเงิน') : a.path.startsWith('/plans') ? L('Plans', 'แพลน') : 'Kyber');
     else if (a.to === 'reset') openLimitDetails();
     else if (a.to === 'model') { kyber.pick(a.id); openModel(); }

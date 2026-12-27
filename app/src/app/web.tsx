@@ -16,6 +16,7 @@ import { back } from '@/ui/Page';
 import { confirm, covered, toast } from '@/ui/overlay';
 import { saveFile } from '@/ui/save';
 import { session } from '@/ui/session';
+import { hand } from '@/ui/share';
 import { useTheme } from '@/ui/theme';
 import { RUN, type Run } from '@/ui/web';
 
@@ -40,7 +41,7 @@ export default function Web() {
     const to = left.current ? null : leaves(path, n.url);
     if (!to) return;
     left.current = true;
-    if (to.to === 'chat') { router.dismissTo('/'); if (to.id) kyber.open(to.id); return; }
+    if (to.to === 'chat') { router.dismissTo('/'); if (to.id) kyber.open(to.id); else if (to.text) hand(to.text); return; }
     back(); // ออกจากระบบในหน้าเว็บ: ถามว่าจะออกจากแอปด้วยไหม (ถ้าโทเคนของแอปถูกยกเลิกไปแล้ว คำขอถัดไปพาไปหน้าล็อกอินเอง)
     void kyber.api('/api/me').then(() => confirm({ title: L('Log out of the app too?', 'ออกจากระบบในแอปด้วยไหม'), text: L('You logged out on the web page. The app is still logged in.', 'คุณออกจากระบบในหน้าเว็บแล้ว แต่แอปยังล็อกอินอยู่'), ok: L('Log out', 'ออกจากระบบ') })).then(y => { if (y) void session.logout(); }, () => {});
   };

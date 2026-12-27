@@ -45,3 +45,10 @@ export async function pastes({ note, state }) {
   await tap('#send'); await see('#act-copy', 90e3); await sleep(1500); const s = await state(), said = s.messages.filter(m => m.role === 'user').at(-1)?.text ?? '', got = said.split(line).length - 1; if (got !== N * 2) bad.push(`ถึงเซิร์ฟเวอร์ ${got} จาก ${N * 2} ท่อน`); if (!/^hello/i.test(said)) bad.push('ข้อความในช่องไม่ถึงเซิร์ฟเวอร์');
   note('วางหรือแชร์ข้อความยาว: เป็นไฟล์แนบ อ่านได้ อยู่ต่อหลังปิดแอป ถึงเซิร์ฟเวอร์ครบทุกท่อน', !bad.length, bad.join(' · '));
 }
+
+/** สัปดาห์แรก: แถบพาไปหน้า /start ในแอป แตะตัวอย่างงานแล้วกลับมาที่แชตของแอปพร้อมข้อความ ยังไม่ส่ง */
+export async function firsts({ note, call, state }) {
+  await call('/first'); const had = (await state()).chats; sh('am force-stop ' + PKG); launch(); await see('#composer', 40e3); await see('#banner-first', 20e3); await sleep(800); shot('f-line'); await tap('#banner-web'); await sleep(6000); shot('f-start');
+  await tap(/Sum up a file/, 40e3); await sleep(2500); const at = await see('#composer', 20e3); await sleep(1200); shot('f-chat'); const text = dump().match(/<node [^>]*resource-id="composer"[^>]*>/)?.[0].match(/ text="([^"]*)"/)?.[1] ?? '';
+  const ok = !!at && /^Sum up the attached file in 5 points/.test(text) && (await state()).chats === had; note('งานแรกจากหน้า /start: ข้อความมาอยู่ในช่องพิมพ์ของแอป ยังไม่ส่ง', ok, ok ? '' : text.slice(0, 120));
+}

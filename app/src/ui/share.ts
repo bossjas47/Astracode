@@ -12,6 +12,9 @@ import { readFile } from './pick';
 const listeners = new Set<() => void>();
 /** +native-intent.ts เรียกเมื่อระบบส่งของแชร์มาตอนแอปเปิดอยู่ */
 export const arrived = () => { for (const f of listeners) f(); };
+let waiting = '';
+/** หน้าเว็บในแอปพามาที่แชตพร้อมข้อความ (งานแรกใน /start): ใส่ในช่องพิมพ์ของแชตใหม่ ไม่ส่งเอง */
+export const hand = (text: string) => { waiting = text; arrived(); };
 
 /** ของที่แชร์มาไปอยู่ในช่องพิมพ์ของแชตใหม่ ไม่ส่งเอง · เรียกจากหน้าแชต จึงรอจนล็อกอินแล้วเสมอ */
 export function receive(box: () => ComposerRef | null): () => void {
@@ -19,11 +22,11 @@ export function receive(box: () => ComposerRef | null): () => void {
   const go = async () => {
     if (going) return;
     let raw: Payload[] = [];
-    try { raw = getSharedPayloads(); } catch { return; }
-    if (!raw.length) return;
+    try { raw = getSharedPayloads(); } catch { /* อ่านของที่แชร์ไม่ได้: ยังส่งข้อความจากหน้าเว็บต่อได้ */ }
+    const given = waiting; waiting = ''; if (!raw.length && !given) return;
     going = true;
     try {
-      const text = textOf(raw), files = filesOf(raw);
+      const text = [given, textOf(raw)].filter(Boolean).join('\n\n'), files = filesOf(raw);
       if (Platform.OS === 'android' && files.some(f => !foreign(f, 'dev.hypatir.kyber'))) return toast(L('Kyber cannot open what was shared.', 'เปิดของที่แชร์มาไม่ได้'), true);
       closeAll();
       if (router.canDismiss()) router.dismissTo('/');
