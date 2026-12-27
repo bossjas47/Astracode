@@ -42,6 +42,7 @@ export function normBook(b) {
     ...(s?.freeze ? { freeze: Math.max(0, Math.min(50, +s.freeze | 0)) } : {}),
     ...(s?.header === false ? { header: false } : { header: true }),
     ...(s?.fmt && typeof s.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(s.fmt).filter(([k]) => /^[A-Z]{1,3}$/i.test(k)).slice(0, UF_COLS).map(([k, v]) => [k.toUpperCase(), String(v).slice(0, 40)])) } : {}),
+    ...(s?.tint && typeof s.tint === 'object' && Object.keys(s.tint).length ? { tint: Object.fromEntries(Object.entries(s.tint).filter(([k, v]) => k && k.length <= 60 && /^[0-9A-F]{6}$/.test(v)).slice(0, 24)) } : {}), // สีพื้นตามข้อความในช่อง เช่น ชื่อเวร
     ...(s?.marks && typeof s.marks === 'object' && Object.keys(s.marks).length ? { marks: Object.fromEntries(Object.entries(s.marks).filter(([k, v]) => /^[A-Z]{1,3}\d{1,6}$/.test(k) && v?.t).slice(0, 500).map(([k, v]) => [k, { l: v.l === 'e' ? 'e' : 'w', t: String(v.t).slice(0, 200) }])) } : {}), // จุดที่ check_sheet ทำเครื่องหมายไว้ (sheetcheck.js)
   }));
   if (!sheets.length) sheets.push({ name: 'Sheet1', rows: [], header: true });

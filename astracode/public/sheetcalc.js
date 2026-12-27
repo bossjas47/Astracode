@@ -1,4 +1,6 @@
-// คำนวณสูตร Excel ชุดเดียวทั้งเว็บ (ES module): เซิร์ฟเวอร์ใช้ตรวจไฟล์ (src/sheetcheck.js) · หน้าแชตโหลดด้วย import() ไว้แสดงตารางและใส่ผลลัพธ์ในไฟล์ที่ดาวน์โหลด · อ้างข้ามชีตได้ · ฟังก์ชันที่ไม่รู้จัก = บอกว่าคำนวณไม่ได้ ไม่เดาค่า
+// คำนวณสูตร Excel ชุดเดียวทั้งเว็บ (ES module): เซิร์ฟเวอร์ใช้ตรวจไฟล์ (sheetcheck.js) · หน้าแชตโหลดด้วย import() ไว้แสดงตารางและใส่ผลลัพธ์ในไฟล์ที่ดาวน์โหลด · อ้างข้ามชีตได้
+// แก้ที่ src/sheetcalc.js แล้ว cp ไปที่ public/sheetcalc.js (office.test ตรวจว่าเหมือนกัน)
+// ฟังก์ชันที่ไม่รู้จัก = บอกว่าคำนวณไม่ได้ ไม่เดาค่า
 // ข้อผิดพลาดเป็นค่า { e: '#REF!' } แบบ Excel จึงไหลต่อไปยังช่องที่อ้างถึงได้จริง
 const colNum = s => { let n = 0; for (const c of String(s).toUpperCase()) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; }, colName = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 export const E = e => ({ e }), isE = v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.e === 'string'; const UNKNOWN = '?';
