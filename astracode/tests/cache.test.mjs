@@ -163,3 +163,13 @@ test('one chat answer with many tool steps on Claude: every step reads the quest
   const share = loop.reduce((a, x) => a + x.got, 0) / loop.reduce((a, x) => a + x.total, 0), least = Math.min(...loop.map(x => x.got)); assert.ok(least >= seen[0].total, 'the question is always read from cache: ' + least);
   assert.ok(share > .7, 'share from cache: ' + share.toFixed(2)); assert.ok(new Set(loop.map(x => x.cut)).size <= 2, 'shortened in one go, not a little at every step');
 });
+
+test('a cache write is counted as the provider reports it: not more tokens on the bill, and no long-context price for a request that is not long', async tt => {
+  const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const e of [{ type: 'message_start', message: { usage: { input_tokens: 3, cache_creation_input_tokens: 200000, cache_read_input_tokens: 15000, output_tokens: 1 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 3, cache_creation_input_tokens: 200000, cache_read_input_tokens: 15000, output_tokens: 1000 } }, { type: 'message_stop' }]) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`); res.end(); });
+  const t = await makeEnv({ K: 'k' }); tt.after(() => fm.close()); const m = addModel(t.DB, { name: 'Claude Count', provider: 'anthropic', base_url: fm.url, cost_in: 10, cost_out: 50 }), { u, key } = await keyFor(t);
+  t.DB.raw.prepare('UPDATE models SET cost_cache=1, cost_cache_write=12.5, long_k=272, long_in=2, long_out=1.5 WHERE id=?').run(m.id);
+  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'claude-count', messages: [{ role: 'user', content: 'x'.repeat(320000) }] }, headers: { authorization: 'Bearer ' + key } }), d = await r.json(); await Promise.all(t.ctx.pending.splice(0));
+  assert.ok(JSON.stringify(fm.hits[0].body).includes('"ttl":"1h"'), 'the one-hour cache is in use'); assert.equal(d.usage.prompt_tokens, 215003); assert.equal(d.usage.prompt_tokens_details.cached_tokens, 15000);
+  const row = t.DB.raw.prepare('SELECT tokens_in,tokens_cache,tokens_out,cost FROM usage WHERE user_id=? ORDER BY id DESC').get(u.id);
+  assert.deepEqual([row.tokens_in, row.tokens_cache, row.tokens_out], [200003, 15000, 1000]); assert.ok(Math.abs(row.cost - (3 * 10 + 200000 * 12.5 + 15000 * 1 + 1000 * 50) / 1e6) < 1e-6, 'cost ' + row.cost);
+});

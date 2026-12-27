@@ -523,7 +523,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
       { const k = [e.type, e.content_block?.type || e.delta?.type].filter(Boolean).join(':'); seen[k] = (seen[k] || 0) + 1; } if (e.delta?.stop_reason) why = e.delta.stop_reason; cat ||= (e.delta?.stop_details || e.stop_details)?.category || ''; if (e.delta?.text || e.delta?.thinking || e.content_block?.type === 'tool_use') any = true;
-      if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); } // เขียน cache 1 ชม. แพงกว่า 5 นาที (2× เทียบ 1.25× ของราคา input) → คิดเป็นจำนวนเทียบเท่าตามราคาเขียน cache ที่ตั้งไว้
+      if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = x.cache_creation_input_tokens || 0; } // นับตามจำนวนจริงที่ต้นทางรายงาน: ต้นทางคิดเขียนแคช 1 ชม. ราคาเดียวกับ 5 นาที (เทียบ log รายคำขอแล้ว) ห้ามคูณเผื่อ เพราะเลขนี้ใช้ทั้งหักลิมิต เกณฑ์ context ยาว และยอด token ที่ลูกค้าเห็น
       else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') yield { tc_start: { index: e.index, id: e.content_block.id, name: e.content_block.name } };
       else if (e.type === 'content_block_delta' && e.delta?.text) yield { t: e.delta.text };
       else if (e.type === 'content_block_delta' && e.delta?.thinking) yield { th: e.delta.thinking }; // เหตุผลที่ Claude คิด
@@ -532,7 +532,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       else if (e.type === 'message_delta') {
         if (e.usage) { u.out = e.usage.output_tokens || 0; const x = e.usage; // บางช่องส่ง input เป็น 0 ใน message_start แล้วบอกตัวจริงตอนท้าย
           if ((x.input_tokens || 0) > u.fresh) u.fresh = x.input_tokens; if ((x.cache_read_input_tokens || 0) > u.read) u.read = x.cache_read_input_tokens;
-          const w = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); if (w > u.write) u.write = w; }
+          const w = x.cache_creation_input_tokens || 0; if (w > u.write) u.write = w; }
         if (e.delta?.stop_reason) yield { stop_reason: { tool_use: 'tool_calls', max_tokens: 'length', refusal: 'content_filter' }[e.delta.stop_reason] || 'stop' };
       }
       else if (e.type === 'error') throw new Error(e.error?.message || 'upstream error');
