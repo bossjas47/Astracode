@@ -1,6 +1,7 @@
 // Kyber Harness · ตัวคุมรอบ (Loop Controller) แบบ Claude Code: ส่งงานให้โมเดลผ่าน /v1 → โมเดลขอใช้เครื่องมือ → ทำในเครื่อง → ส่งผลกลับ → วนจนโมเดลตอบโดยไม่ขอเครื่องมือ
 // ใช้ร่วมกันทั้งแอป Desktop (main.js) และเครื่องเสมือนบนคลาวด์ (astracode/container/server.js) · ไม่ผูก Electron จึงทดสอบด้วย node ได้ (fetchImpl / callTool / onEvent ฉีดเข้ามา)
 // ส่วนที่คุมให้ทำงานได้นานโดยไม่เปลือง: ลองใหม่แบบ backoff+jitter · ตรวจวนซ้ำ · เพดานรอบ/เวลา/token · ตรวจ argument กับ schema · อ่านพร้อมกัน/เขียนทีละอัน · ผลยาวเก็บลงไฟล์ · ย่อบทสนทนาแบบไม่ทิ้งงาน · บันทึก checkpoint
+const { manyPoints } = require('./workkit');
 const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวสุดที่ส่งเข้า context (กรณีไม่มีที่เก็บไฟล์)
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
 const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): งาน Agent ยาว ๆ ถูกย่อบ่อยจนลืมของต้นงาน · โมเดลหลักรับได้ 1M token และส่วนเก่าติดแคช (ถูก) // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
@@ -107,6 +108,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   // สถานะที่ต้องคงไว้เสมอแม้ย่อบทสนทนา: รายการงานล่าสุด · ไฟล์ที่แก้แล้ว · error ที่ยังไม่หาย
   const state = { pageTool: tools.some(t => t.function?.name === 'check_page'), todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
   const stats = { rounds: 0, toolCalls: 0, toolErrors: 0, perTool: {}, ttft: [], promptTokens: 0, cachedTokens: 0, outTokens: 0, stuck: 0, retries: 0 };
+  const last = [...messages].reverse().find(m => m.role === 'user' && !String(Array.isArray(m.content) ? m.content.find(c => c.type === 'text')?.text : m.content || '').startsWith('[Kyber')); state.asked = String((Array.isArray(last?.content) ? last.content.find(c => c.type === 'text')?.text : last?.content) || '').split(/\n\n\[(?:Kyber skill|ไฟล์ |โหมด)/)[0]; // คำขอรอบนี้ (ไม่รวมไฟล์และสกิลที่ระบบแนบ)
   const recentSig = [], recentErr = [], hinted = new Set();
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
   const stop = text => { onEvent({ type: 'delta', text: `\n\n(หยุด: ${text} สั่ง "ทำต่อ" ได้)` }); };
@@ -236,17 +238,20 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       // ตรวจงานก่อนจบ (ครั้งเดียว): แก้โค้ดแล้วยังไม่ได้รันเทสต์/บิลด์หลังแก้ครั้งล่าสุด หรืออ้างว่า "ผ่าน" ทั้งที่ไม่ได้รันอะไรเลย → ให้ตรวจจริงก่อน
       const unverified = state.codeEditRound >= 0 && state.verifyRound < state.codeEditRound, claim = CLAIM_RE.test(msg.content || '') && state.verifyRound < 0;
-      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page|run_tests|try_api):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
+      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page|run_tests|try_api|race_check|check_done):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
       if (verifyGate && depth === 0 && (state.badGates || 0) < 2 && stillBad && state.verifyRound >= 0 && round < maxRounds - 1) {
         state.badGates = (state.badGates || 0) + 1; stats.gated = (stats.gated || 0) + 1;
         let adv = null; if (advisor?.unstuck) { onEvent({ type: 'info', text: 'ตรวจไม่ผ่าน: ถามที่ปรึกษา…' }); adv = await Promise.resolve(advisor.unstuck(messages)).catch(() => null); } // เรียกโมเดลแรงตอนที่ช่วยได้จริง
         messages.push({ role: 'user', content: `[Kyber Harness] The last checks still fail:\n${[...state.errors.values()].slice(-4).join('\n') || 'check_page reported errors or a blank page'}\nFix the cause and run the check again. Only finish when it passes; if it truly cannot pass, explain exactly why.${adv ? `\n\n[advisor ${advisor.model}] ${adv.slice(0, 2000)}` : ''}` });
         onEvent({ type: 'info', text: 'ตรวจงานยังไม่ผ่าน: ให้ AI แก้ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
-      if (verifyGate && depth === 0 && !state.gated && (unverified || claim) && round < maxRounds - 1) {
+      const parts = state.doneRan || !schemas.has('check_done') || !(state.changed.size || state.codeEditRound >= 0) ? [] : manyPoints(state.asked); // คำขอหลายข้อ: ให้พิสูจน์ทีละข้อก่อนจบ (รวมกับด่านตรวจงาน เตือนครั้งเดียว)
+      if (verifyGate && depth === 0 && !state.gated && (unverified || claim || parts.length) && round < maxRounds - 1) {
         state.gated = 1; stats.gated = (stats.gated || 0) + 1;
         const web = [...state.changed].some(p => WEB_RE.test(p)) && schemas.has('check_page'), how = (checks.length ? `The project's checks: ${checks.slice(0, 4).map(c => '`' + c + '`').join(', ')}.` : web ? '' : 'Find the project\'s test/build command (package.json scripts, Makefile, pytest, etc.); if there is none, run the code on a small real example (node/python) to see that it works.') + (web ? ' Open every page you changed with check_page and fix what it reports.' : '');
-        messages.push({ role: 'user', content: `[Kyber Harness] ${claim && !unverified ? 'You said it passes, but you have not run any test or build in this task.' : 'You changed code but have not run any test or build since your last change.'} Before finishing, verify your work: ${how} Run the relevant check now with bash, fix real failures, then give the final summary. If there is genuinely nothing to run (no tests, no build step), say that plainly instead of claiming it passes.` });
+        const each = parts.length ? `The user asked for ${parts.length} things. Call check_done with one point for each (from = the user's exact words) and a proof it can check itself, finish what is missing, then give the final summary.` : '';
+        if (!unverified && !claim) { messages.push({ role: 'user', content: '[Kyber Harness] ' + each }); onEvent({ type: 'info', text: `ตรวจให้ครบ ${parts.length} ข้อก่อนจบ` }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue; }
+        messages.push({ role: 'user', content: `[Kyber Harness] ${claim && !unverified ? 'You said it passes, but you have not run any test or build in this task.' : 'You changed code but have not run any test or build since your last change.'} Before finishing, verify your work: ${how} Run the relevant check now with bash, fix real failures, then give the final summary. If there is genuinely nothing to run (no tests, no build step), say that plainly instead of claiming it passes.${each ? ' ' + each : ''}` });
         onEvent({ type: 'info', text: 'ตรวจงานก่อนจบ: ให้ AI รันเทสต์/บิลด์ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
       // ผู้ตรวจงานภาพ (ครั้งเดียว): งานภาพ/สร้างสรรค์ที่มีภาพหน้าจอจาก check_page แล้ว → โมเดลที่ดูรูปเก่งชี้จุดที่ควรเพิ่ม/แก้ ให้ Agent ทำอีกรอบก่อนจบ
@@ -279,6 +284,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     const gate = async (name, args, tc) => {
       if (depth > 0 && name === 'task') return 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
       if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) return 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
+      if (name === 'check_done') { state.doneRan = true; args = { ...args, asked: state.asked || args.asked }; }
       try { return await callTool(name, args, tc); } catch (e) { return 'Error: ' + e.message; }
     };
     const run1 = async tc => {
@@ -417,7 +423,7 @@ function slim(messages, min = SLIM_MIN, editing = null) { // editing = ไฟล
   }
   return n;
 }
-const openErrors = s => [...s.errors.keys()].some(k => /^(bash|run_tests|try_api|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
+const openErrors = s => [...s.errors.keys()].some(k => /^(bash|run_tests|try_api|race_check|check_done|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
 const snapshot = s => ({ todos: s.todos, changed: [...s.changed], errors: [...s.errors.values()], verified: s.verifyRound >= s.codeEditRound });
 // เก็บสถานะงานจากผลเครื่องมือ: todo ล่าสุด · ไฟล์ที่แก้สำเร็จ · error ที่ยังไม่หาย (หายเมื่อเครื่องมือเดียวกันกับไฟล์/คำสั่งเดียวกันสำเร็จ)
 function track(state, name, args, out, ok) {
@@ -426,11 +432,12 @@ function track(state, name, args, out, ok) {
   if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
   if (name === 'change_all' && ok) state.codeEditRound = state.round;
+  if (name === 'try_ways' && /^Way \d+ \(.*\) is now in the project/.test(out)) state.codeEditRound = state.verifyRound = state.round; // ทางที่ผ่านถูกใส่ลงโปรเจกต์แล้ว และคำสั่งตรวจผ่าน
   if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
   const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
   if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
   if (name === 'check_page') state.pageRound = state.round;
-  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page' || ((name === 'run_tests' || name === 'try_api') && ok)) state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
+  if ((name === 'bash' && VERIFY_RE.test(String(args.command || ''))) || name === 'check_page' || ((name === 'run_tests' || name === 'try_api' || name === 'race_check' || (name === 'check_done' && (args.points || []).some?.(p => p?.run))) && ok)) state.verifyRound = state.needPage && name !== 'check_page' ? state.verifyRound : state.round;
   if (name === 'roblox' && ok) { // Roblox Studio: แก้ = write/edit/create/set/delete/run · ตรวจ = play (ใช้ระบบเตือนให้จบเหมือนงานโค้ดปกติ)
     if (['write', 'edit', 'create', 'set', 'delete', 'run'].includes(args.op)) state.codeEditRound = state.round;
     if (args.op === 'play') { state.verifyRound = state.round; state.pageBad = /\[error\]/.test(out); }
@@ -438,7 +445,7 @@ function track(state, name, args, out, ok) {
   if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง|พบปัญหาการจัดวาง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
   const answer1 = name === 'bash' && /^exit 1\b/.test(out) && saysNo(args.command);
-  const failed = !ok || (name === 'bash' && !envOnly && !answer1 && /^exit [1-9]\d*/.test(out)) || (name === 'run_tests' && /^(?:\d+ new failures?:|It stopped with an error:)/m.test(out)) || (name === 'try_api' && /^\d+\. WRONG:/m.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
+  const failed = !ok || (name === 'bash' && !envOnly && !answer1 && /^exit [1-9]\d*/.test(out)) || (name === 'run_tests' && /^(?:\d+ new failures?:|It stopped with an error:)/m.test(out)) || (name === 'try_api' && /^\d+\. WRONG:/m.test(out)) || (name === 'race_check' && /^PROBLEM in/.test(out)) || (name === 'check_done' && /^NOT DONE \d/m.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);
   if (!failed && name === 'bash' && VERIFY_RE.test(String(args.command || ''))) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:') && VERIFY_RE.test(key.slice(5))) state.errors.delete(key); // รันตรวจใหม่ผ่าน (เช่น npm test หลัง npm test -- --foo พัง): error เก่าของคำสั่งตรวจไม่ค้างตีกลับ
   if (!failed && name === 'bash' && state.codeEditRound < 0 && !state.changed.size) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:')) state.errors.delete(key); // ยังไม่ได้แก้ไฟล์ = กำลังสำรวจ: คำสั่งก่อนหน้าที่เขียนผิดแล้วลองใหม่ได้ ไม่ใช่งานที่พัง

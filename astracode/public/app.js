@@ -1933,7 +1933,7 @@ function slashSkills(t, get, set) {
   };
   const draw = () => {
     const on = new Set(get().map(Number));
-    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.run ? '<i>คำสั่ง</i>' : s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || (s.content || '').slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
+    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.run || s.cmd ? '<i>คำสั่ง</i>' : s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || (s.content || '').slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
     pop.hidden = false;
     pop.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
   };
@@ -2184,7 +2184,7 @@ function offerStrip() { // โปรของโมเดล (เช่น ใ�
   if (!me || !['chat', 'cowork', 'account'].includes(pageName()) || app.querySelector(':scope > .ann-dock .ann')) return; const l = me.models.filter(m => !m.wallet && !m.locked && offerNow(m)); if (!l.length) return;
   const top = Math.max(...l.map(m => m.offer.less)), same = l.filter(m => m.offer.less === top && m.offer.until === l.find(x => x.offer.less === top).offer.until), key = `${same.map(m => m.id)}:${top}:${same[0].offer.until}`; try { if (localStorage.getItem('offerX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
   const names = same.slice(0, 3).map(m => m.name.replace(/^Claude /, '')), b = document.createElement('div'), done = () => { try { localStorage.setItem('offerX', key); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; b.className = 'ann promo offer';
-  b.innerHTML = `<span>${ic('sparkles', 'sm')} <b>${esc(names.length > 1 ? names.slice(0, -1).join(', ') + L4(' และ ', ' and ') + names.at(-1) : names[0])}</b> ${names.length > 1 ? offerLine(same[0]).replace(/^Uses /, 'use ') : offerLine(same[0]).replace(/^Uses /, 'uses ')}</span><button type="button" class="ann-go">${L4('ลองใช้', 'Try it')}</button><button type="button" aria-label="${L4('ปิด', 'Close')}">${ic('x')}</button>`;
+  b.innerHTML = `<span>${ic('sparkles', 'sm')} <b>${esc(names.length > 1 ? names.slice(0, -1).join(', ') + L4(' และ ', ' and ') + names.at(-1) : names[0])}</b> ${offerLine(same[0]).replace(/^Uses /, names.length > 1 ? 'use ' : 'uses ').replace('ลิมิต', 'ลิ\u2060มิต')}</span><button type="button" class="ann-go">${L4('ลองใช้', 'Try it')}</button><button type="button" aria-label="${L4('ปิด', 'Close')}">${ic('x')}</button>`;
   const [go1, x] = b.querySelectorAll('button'); x.onclick = done; go1.onclick = () => { done(); const s = $('#model'); if (s && [...s.options].some(o => +o.value === same[0].id)) { s.value = same[0].id; s.dispatchEvent(new Event('change')); modelSheet('#model'); } else { try { localStorage.setItem('model', same[0].id); } catch { /* ไม่มีที่เก็บ */ } go('/chat'); } };
   annAdd(b);
 }

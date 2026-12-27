@@ -6,7 +6,7 @@ const path = require('path');
 const lib = process.env.AGENT_LIB || path.join(__dirname, 'app');
 const { runAgent } = require(path.join(lib, 'agent'));
 const { parseSwarm, runSwarm } = require(path.join(lib, 'swarm'));
-const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, projectMap, makeReviewer } = require(path.join(lib, 'agenttools'));
+const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, projectMap, makeReviewer } = require(path.join(lib, 'agenttools'));
 const { scanFolder } = require(path.join(lib, 'localfs'));
 const { CONNECTORS_TOOL, makeHub } = require(path.join(lib, 'hub'));
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginPrompt, pluginSummary } = require(path.join(lib, 'plugmake'));
@@ -105,9 +105,10 @@ async function turn(o, before) {
     : agentSystem({ model: o.model, extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
   const messages = o.follow && session?.messages ? session.messages : (o.history?.length ? [{ role: 'system', content: sys }, ...o.history.slice(-40)] : [{ role: 'system', content: sys }]);
   const sysText = String(messages[0]?.content || '');
-  messages.push({ role: 'user', content: String(o.prompt || '').slice(0, 100000) + (o.follow && THREE_RE.test(String(o.prompt || '')) && !sysText.includes('Skill: Three.js') && !messages.some(m => String(m.content || '').includes('Skill: Three.js')) ? '\n\n[Kyber skill]\n' + THREE_SKILL : '') });
+  const ways = waysOf(o.prompt), fit = await toolFit(ROOT, String(o.prompt || ''), session?.fit).catch(() => session?.fit || {}); // /ways <งาน>: ลองหลายทางแล้วเก็บทางที่ผ่าน
+  messages.push({ role: 'user', content: (ways.cmd ? ways.text + '\n\n' + WAYS_NOTE : String(o.prompt || '')).slice(0, 100000) + (o.follow && THREE_RE.test(String(o.prompt || '')) && !sysText.includes('Skill: Three.js') && !messages.some(m => String(m.content || '').includes('Skill: Three.js')) ? '\n\n[Kyber skill]\n' + THREE_SKILL : '') });
   const android = !!session?.android || await wantsAndroid(ROOT, o.prompt).catch(() => false); // android_tools เฉพาะงาน Android
-  if (o.cowork) session = { messages, ws, android };
+  if (o.cowork) session = { messages, ws, android, fit };
   const api = (p, init = {}) => fetch(o.site + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key, ...(init.headers || {}) } });
   if (o.cowork) upload = async (rel, abs, size) => { const r = await fetch(o.site + '/v1/cowork/file?path=' + encodeURIComponent(rel), { method: 'PUT', headers: { authorization: 'Bearer ' + o.key, 'content-length': String(size) }, body: require('fs').createReadStream(abs), duplex: 'half' }); return r.ok || null; };
   let conn = []; // Connectors ที่ลูกค้าเชื่อมไว้บนเว็บ (Gmail, Drive, Sheets, Calendar, MCP อื่น ๆ) ผ่าน /v1/mcp · token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่องนี้
@@ -205,7 +206,7 @@ async function turn(o, before) {
   };
   const post = body => api('/v1/chat/completions', { method: 'POST', signal: ac.signal, body: JSON.stringify(body) }), advisorModel = typeof o.advisor === 'string' && o.advisor && o.advisor !== o.model ? o.advisor : null;
   // browser ของแอป Desktop (เบราว์เซอร์ซ่อนใน Electron) ใช้ในเครื่องนี้ไม่ได้ และชื่อชนกับ browser ของ Kyber Harness: ชื่อซ้ำ = ต้นทางตอบ 400 ทั้งคำขอ
-  const toolList = () => uniqueTools([...toolsFor({ android }).filter(t => !['screenshot_url', 'browser', ...(o.cowork ? [] : ['task'])].includes(t.function.name)), ...extra, ...(hasConn ? [CONNECTORS_TOOL] : []), MAKE_PLUGIN_TOOL]);
+  const toolList = () => uniqueTools([...toolsFor({ android, ...fit, notebook: false }).filter(t => !['screenshot_url', 'browser', ...(o.cowork ? [] : ['task'])].includes(t.function.name)), ...extra, ...(hasConn ? [CONNECTORS_TOOL] : []), MAKE_PLUGIN_TOOL]);
   // /swarm [2-5] งาน: ทีม AI แบ่งงานทำพร้อมกันก่อน แล้วตัวหลักรวมงาน+ตรวจในรอบปกติ (แบ่งไม่ได้ = ทำตัวเดียว)
   const swarmStep = async () => {
     const sw = parseSwarm(String(o.prompt || '')); if (!sw?.task) return;
