@@ -1,6 +1,6 @@
 // เครื่องมือ check_sheet: ตรวจไฟล์ Excel ทั้งสมุดด้วยโค้ด (สูตรผิด แถวตกจากยอดรวม ตัวเลขที่เป็นข้อความ แถวซ้ำ ยอดที่ไม่ตรงกับสูตรของแถว) แล้วทำเครื่องหมายไว้ในช่อง
 // ตัดสินจากตัวเลขในไฟล์เท่านั้น · สิ่งที่ไม่แน่ใจ = "look" ให้คนดู ไม่บอกว่าผิด
-import { at, calcBook, cellName, dateOf, isE, relative, tokens, UNKNOWN } from './sheetcalc.js';
+import { at, calcBook, cellName, dateOf, isE, relative, tokens, UNKNOWN } from '../public/sheetcalc.js';
 import { colName } from './files.js';
 
 const TOTAL = /^\s*(?:รวม|ยอดรวม|รวมทั้ง|รวมเป็น|total|sub-?total|grand total|sum\b|ทั้งหมด|ผลรวม|เฉลี่ย|average|คงเหลือ)/i, KEYISH = /เลขที่|รหัส|หมายเลข|\bid\b|code|sku|invoice|ใบแจ้งหนี้|ใบเสร็จ|เลขบัตร|เลขประจำตัว|serial|อีเมล|e-?mail|เบอร์|โทร|phone/i, NOTNUM = /เลขที่|รหัส|หมายเลข|\bid\b|code|sku|เบอร์|โทร|phone|zip|ไปรษณีย์|ปี|year|ลำดับ|^no\.?$|เดือน|month/i;

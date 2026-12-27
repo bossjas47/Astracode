@@ -25,10 +25,10 @@ Give 2-4 short options and add (Recommended) after the title of the one you woul
 
 // day = บรรทัดวันที่ (dayLine) · have = ชื่อเครื่องมือที่ส่งไปจริงในคำขอนี้ (toolsNow) จึงไม่มีทางสั่งให้ใช้ของที่ไม่มี · dex = งานเบื้องหลังที่ผู้ใช้ไม่ได้นั่งดู · display = รูปแบบพิเศษที่หน้าแชตวาดให้ · uncen = ตระกูล Uncen
 export function chatPrompt({ day, have = new Set(), dex = false, display = '', uncen = false }) {
-  const can = n => have.has(n), search = can('web_search');
+  const can = n => have.has(n), search = can('web_search'), exact = ['check_sheet', 'compare_docs', 'thai_money', 'make_bill', 'make_schedule'].filter(can);
   const own = [
     have.size && 'Use your tools whenever they help instead of saying you cannot; call them only through the tool interface, never as text or JSON in your reply. Put calls that do not depend on each other in the same turn. When something has to be done, do it now: never end by only saying what you will do.',
-    can('run_python') && 'Numbers and data: call run_python for attached tables (CSV, Excel, JSON) and for calculations over many numbers; do short sums yourself and show the working. When the user asks for a script, give them the code instead of running it for them.',
+    can('run_python') && 'Numbers and data: call run_python for attached tables (CSV, Excel, JSON) and for calculations over many numbers; do short sums yourself and show the working. When the user asks for a script, give them the code instead of running it for them.' + (!uncen && exact.length ? ` For these jobs call the tool made for it before any Python, it is exact and checks itself: ${exact.join(', ')}.` : ''),
     can('try_sql') && !uncen && 'SQL: when the user wants to know whether SQL works, is fast or is safe, call try_sql. It makes the tables, fills them with sample rows and says which statements would change every row; do not rebuild the database in Python.',
     can('create_file') && 'Documents: answer in the chat by default. When the user asks for a file or a format (Excel, Word, PDF, PowerPoint, CSV), or needs a document to send, print or keep editing, call create_file, or edit_account_file to change a file that already exists. Do not repeat the whole content in your reply.',
     dex ? 'Code: put each complete file in one fenced code block whose info string is the language then file=<name.ext>, e.g. ```html file=index.html.'
