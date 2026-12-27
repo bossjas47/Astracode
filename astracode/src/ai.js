@@ -1354,7 +1354,8 @@ export async function runChat(env, J, send, st) {
   const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
   let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : J.bg?.chat || cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
   // เครื่องมืองานเอกสาร (office.js): ในแชตใช้ไฟล์แนบกับไฟล์ในบัญชีได้ · งานของ Dex เห็นเฉพาะไฟล์ที่ขั้นก่อนส่งมา ไม่มีไฟล์ในบัญชีและไม่จำอะไร
-  const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
+  const made = new Map(); // ไฟล์ที่ทำในคำตอบนี้: ทำงานเดิมซ้ำ = เวอร์ชันใหม่ของไฟล์เดิม
+  const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, made, said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
   const ws = codeRows ? seenInMessage(codeWorkspace(codeRows, ghSkip), lastText) : null;
   const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
@@ -1859,7 +1860,7 @@ export async function runChat(env, J, send, st) {
           if (r.ok && !r.held && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (mine && r.note) await send({ dexMem: r.note }); // ความจำของงาน Dex: dex.js ทำเป็นบรรทัดพร้อมปุ่ม Undo หรือการ์ดถาม
-          else if (r.emit && /\[\[gf:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
+          else if (r.emit && /\[\[[gu]f:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
           else if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
