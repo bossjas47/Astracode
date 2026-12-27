@@ -19,7 +19,7 @@ import { openErrors } from './siteerrs.js';
 import { DEV_NAMES, devTools, runDevTool, TRY_PAGE } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
-import { OFFICE_NAMES, OFFICE_OWN, nameLike, officeCtx } from './office.js';
+import { sameCard, OFFICE_NAMES, OFFICE_OWN, nameLike, officeCtx } from './office.js';
 import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
 import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
@@ -1856,6 +1856,7 @@ export async function runChat(env, J, send, st) {
           if (r.ok && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (mine && r.note) await send({ dexMem: r.note }); // ความจำของงาน Dex: dex.js ทำเป็นบรรทัดพร้อมปุ่ม Undo หรือการ์ดถาม
+          else if (r.emit && /\[\[gf:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
           else if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
