@@ -1431,6 +1431,20 @@ const FLOWS = [
     return [!errs.length || errs.join(' | '), a, b, /The rain had stopped/.test(text) || 'text: ' + text, c];
   }],
   // ---------- หน้าตา V1 ----------
+  ['/ways in Chat and Code: the command is in the list, the sheet says what it does and where it runs, the task goes along to Kyber Cloud, and without that plan the ways out are the plans page and the desktop app', async () => {
+    const out = [], P = { '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] } };
+    const see = async (kind, w, lang, cloud) => {
+      const th = lang === 'th', [url, inp] = kind === 'chat' ? ['/chat', '#t'] : ['/code?p=1', '#ct'], me = API(0, 1)['/api/me'], { page, errs } = await open(url, { ...P, '/api/me': { ...me, plan: { ...me.plan, cowork: cloud } } }), bad = t => out.push(`${kind} ${w}: ${t}`), send = async t => { await page.fill(inp, t); await page.press(inp, 'Control+Enter'); };
+      page.setDefaultTimeout(7000); await page.setViewportSize({ width: w, height: 800 }); await page.evaluate(l => { localStorage.setItem('lang', l); }, lang); await page.reload(); await page.waitForTimeout(800); if (kind === 'code') await page.evaluate(() => window.openAI?.(true));
+      await page.fill(inp, '/way'); await page.waitForFunction(() => /\/ways/.test(document.body.innerText)); await page.press(inp, 'Enter'); if (await page.inputValue(inp) !== '/ways ') bad('after Enter the box holds ' + JSON.stringify(await page.inputValue(inp)));
+      await send('/ways'); await page.waitForTimeout(300); if (await page.locator('.advs').count()) bad('a sheet without a task'); await send('/ways fix the wrong cart total'); await page.waitForSelector('.advs-l [data-w]'); await page.waitForTimeout(500); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/ways-${kind}-${w}.png` });
+      const t = await page.locator('.advs').innerText(), small = await page.evaluate(() => [...document.querySelectorAll('.advs button')].some(b => b.getBoundingClientRect().height < 44)); if (small) bad('small buttons'); if (!(th ? /รันเทสต์ทุกแบบ[^]*Kyber Cloud[^]*แอปคอม/ : /runs the tests on all of them[^]*Kyber Cloud[^]*Desktop app/).test(t) || (!th && /[ก-ฺเ-๛]/.test(t))) bad('sheet: ' + t);
+      if (!cloud) { const go = page.waitForURL(/\/plans/); await page.click('.advs-l [data-w=cloud]'); await go; await page.close(); return; }
+      await page.click('.advs-l [data-w=cloud]'); await page.waitForTimeout(1200); const now = await page.evaluate(() => ({ u: location.search, t: [...document.querySelectorAll('textarea')].filter(x => x.offsetParent).map(x => x.value).join('|'), c: localStorage.getItem('ccloud') }));
+      if (!/\/ways fix the wrong cart total/.test(now.t) || (kind === 'code' ? now.c !== '1' : !/mode=cowork/.test(now.u))) bad('in the cloud: ' + JSON.stringify(now)); if (errs.length) bad(errs.join(' | ')); await page.close();
+    };
+    await Promise.all([see('chat', 390, 'th', 1), see('code', 1280, 'en', 1), see('chat', 1280, 'en', 0)]); return [!out.length || out.join(' · ')];
+  }],
   ['the offer of a model is said where people choose: a strip in Chat, a line and a sign in the picker, a sign in the list and on the prices page; gone when it ends', async () => {
     const DAY = 864e5, until = Date.now() + 2 * DAY, less = { less: 50, off: 20, until }, out = [], old = { less: 50, until: Date.now() - 1000 }, M = (id, name, multiplier, o = {}) => ({ id, name, provider: 'openai', effort: 'medium', effort_levels: 'low,medium,high', multiplier, vision: 1, note: 'Large codebases', ...o });
     const models = [M(1, 'ChatGPT 6 Luna', .5), M(2, 'Claude Opus 5.6', 4.6, { offer: less, new_until: until }), M(3, 'Claude Sonnet 5.6', 2.3, { offer: less }), M(4, 'Claude Opus 5.5', 4.6, { offer: old }), M(5, 'Grok 4.7', 4, { offer: less, wallet: true })];
