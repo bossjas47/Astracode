@@ -252,6 +252,8 @@ test('messages of a chat: newest page first, attached files as names, only live 
   assert.deepEqual(p1.items[2].files, [{ name: 'งบ.xlsx', chars: body.length }, { name: 'b.txt', chars: 1 }]); assert.equal(p1.items[2].content, 'ดูไฟล์นี้'); assert.ok(!JSON.stringify(p1).includes(body));
   assert.equal(p1.items[3].thinking, 'คิด'); assert.deepEqual(p1.items[3].sources, [{ title: 'a', url: 'https://a.co' }]); assert.match(p1.items[3].content, /\[\[file:/, 'answers are left as they are'); assert.deepEqual(p1.items[4].sources, []);
   const all = [...p1.items]; let more = true; while (more) { const p = (await get('?limit=7&before=' + all[0].id)).data; all.unshift(...p.items); more = p.more; } assert.deepEqual(all.map(m => m.id), [...ids, file, ans, ans + 1]);
+  t.DB.raw.prepare('UPDATE messages SET work=?, work_log=? WHERE id=?').run('[{"id":1,"k":"search","q":"x","g":0,"st":"ok","at":0,"ms":5}]', '{"1":{"r":"ผลยาว"}}', ans); const w = (await get('?limit=3')).data.items; assert.match(w[1].work, /"k":"search"/, 'the steps come with the answer'); assert.ok(!JSON.stringify(w).includes('ผลยาว'), 'their details are loaded when opened'); assert.ok(!('work' in w[0]));
+  assert.equal(p1.chat.sum, 0); t.DB.raw.prepare('UPDATE chats SET summary=?, summary_upto=? WHERE id=?').run('- สรุป', ids[23], c); assert.equal((await get('?limit=2')).data.chat.sum, ids[23], 'how far the chat is summed up');
   await t.json('/api/chats/' + c, { method: 'DELETE', cookie: u.cookie }); assert.equal((await get()).status, 404, 'deleted'); assert.equal((await get('', 99999)).status, 404);
 });
 
@@ -281,6 +283,18 @@ test('inbox: OpenDex approvals appear once, with plans that wait to start', asyn
   const r = (await t.json('/api/app/inbox', as(token))).data; assert.deepEqual(r.items.map(x => [x.kind, x.from, x.title || x.action]).sort(), [['cap', 'Mail keeper', 'Over budget'], ['dex', 'Mail keeper', 'Reply to the supplier'], ['plan', 'Mail keeper', 'Plan A']]);
   assert.ok(r.items.filter(x => x.kind !== 'dex').every(x => !x.allow && x.url), 'plans and budgets must be opened first: no blind approval');
   const no = r.items.find(x => x.kind === 'dex').deny; assert.equal((await t.json(no.path, { method: 'POST', ...as(token), body: no.body })).status, 200); assert.ok(!(await t.json('/api/app/inbox', as(token))).data.items.some(x => x.kind === 'dex'));
+});
+
+test('inbox: a fact a Dex suggests is marked as one, saved once when allowed, and a tool that only borrows the name is not', async () => {
+  const t = await makeEnv(), p = addPlan(t.DB, { price: 100 }), u = await t.user({ plan_id: p.id }), token = await login(t, u), now = Date.now(), raw = t.DB.raw, get = async () => (await t.json('/api/app/inbox', as(token))).data.items;
+  raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, now + DAY, u.id); raw.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('opendex','all')").run();
+  await t.json('/api/dex', { cookie: u.cookie }); await t.json('/api/connectors/approve/1', { cookie: u.cookie }); await t.json('/api/memories', { cookie: u.cookie });
+  const d = raw.prepare("INSERT INTO dexes (user_id,name,goal,created_at) VALUES (?,'Scout','g',?) RETURNING id").get(u.id, now).id, a = raw.prepare("INSERT INTO tool_approvals (user_id,server_id,server,tool,args_json,created_at) VALUES (?,1,'Kyber','Remember','{}',?) RETURNING id").get(u.id, now).id;
+  raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,approval_id,created_at) VALUES (?,?,'card','Not a fact','new',?,?)").run(d, u.id, a, now);
+  raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,body,key,status,created_at) VALUES (?,?,'card','Remember','Ships orders on Mondays','mem:0:work:ab12','new',?)").run(d, u.id, now);
+  const list = await get(), m = list.find(x => x.remember); assert.equal(list.length, 2); assert.equal(list.filter(x => x.remember).length, 1); assert.deepEqual([m.kind, m.from, m.detail, m.expires], ['dex', 'Scout', 'Ships orders on Mondays', null]);
+  assert.equal((await t.json(m.allow.path, { method: 'POST', ...as(token), body: m.allow.body })).status, 200); assert.equal((await t.json(m.allow.path, { method: 'POST', ...as(token), body: m.allow.body })).status, 409);
+  assert.ok(!(await get()).some(x => x.remember)); assert.ok(JSON.stringify((await t.json('/api/memories', { cookie: u.cookie })).data).includes('Ships orders on Mondays'));
 });
 
 // ---------- ผู้ใช้หนึ่งคนไม่เห็นของอีกคน ----------
@@ -351,6 +365,8 @@ test('push: the old app gets what it always got; the new app gets kind, chat and
     assert.equal(neu.notification, undefined, 'data only: the app draws it, so it can add buttons and replace an old one'); assert.deepEqual([neu.data.title, neu.data.message, neu.data.channelId, neu.data.tag], ['งานเสร็จแล้ว', 'แตะเพื่อดูผล', 'job_done', 'chat:9']); assert.deepEqual(JSON.parse(neu.data.body), { url: '/chat?id=9', kind: 'job_done', chat_id: '9' });
     assert.ok(Object.values(neu.data).every(v => typeof v === 'string'), 'FCM data must be strings');
     F.sent.length = 0; await pushApp(t.env, u.id, { kind: 'needs_you', chat_id: 9, url: '/chat?id=9', en: ['EN', 'e'], th: ['TH', 'ท'] }); assert.deepEqual(F.sent.map(m => [m.token, m.data.title, m.data.categoryId]), [[NEW, 'TH', 'needs_you']], 'only the new app');
+    await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: NEW, lang: 'th', mute: ['job_done', 'ไม่มีชนิดนี้'] } }); assert.equal(t.DB.raw.prepare('SELECT mute FROM fcm_tokens WHERE token=?').get(NEW).mute, 'job_done'); F.sent.length = 0; await sendPush(t.env, u.id, { title: 'x', url: '/chat?id=9', kind: 'job_done', chat_id: 9 }); assert.deepEqual(F.sent.map(m => m.token), [OLD], 'a kind switched off in the app is not sent to it');
+    F.sent.length = 0; await pushApp(t.env, u.id, { kind: 'needs_you', chat_id: 9, url: '/chat?id=9', en: ['EN', 'e'], th: ['TH', 'ท'] }); assert.equal(F.sent.length, 1, 'other kinds still arrive');
     await t.json('/api/push/fcm', { method: 'POST', ...as(token), body: { token: OLD } }); assert.equal(t.DB.raw.prepare('SELECT app FROM fcm_tokens WHERE token=?').get(OLD).app, 2, 'installed over the old app with the same Firebase token');
     const b = await t.user(); await t.json('/api/push/fcm', { method: 'DELETE', cookie: b.cookie, body: { token: NEW } }); assert.equal(n(t, 'SELECT COUNT(*) n FROM fcm_tokens WHERE token=?', NEW), 1, 'another user cannot remove it');
   } finally { F.restore(); }
@@ -411,8 +427,35 @@ test('the Agent on the computer asks: phones hear it once per question, and long
     const q = { id: 1, title: 'รันคำสั่ง', detail: 'รันคำสั่ง (ใน C:\\work):\n\n' + 'echo "x"\n'.repeat(150), allowAll: true }; await push(q); await push(q); await push(q); assert.equal(F.sent.length, 1, 'the computer repeats the question every 3 seconds'); assert.equal(F.sent[0].data.channelId, 'needs_you'); assert.ok(!/echo/.test(JSON.stringify(F.sent[0])));
     const box = (await t.json('/api/app/inbox', as(token))).data; assert.equal(box.count, 1); assert.equal(box.items[0].detail, q.detail, 'the whole command is visible');
     await t.json(box.items[0].allow.path, { method: 'POST', ...as(token), body: box.items[0].allow.body }); assert.deepEqual((await push(q)).answer, { id: 1, v: 'yes' }); await push(); await push({ ...q, id: 2, detail: 'rm x' }); assert.equal(F.sent.length, 2, 'a new question is announced');
-    for (const detail of ['รันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'z'.repeat(3000)]) { await push({ id: 9, title: 'x', detail }); const [i] = (await t.json('/api/app/inbox', as(token))).data.items; assert.equal(i.allow, undefined, 'the desktop app cuts at this length without saying so'); assert.equal(i.cut, true); assert.ok(i.deny); }
+    for (const detail of ['รันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'โฟลเดอร์งาน: C:\\work\n\nรันคำสั่ง (ใน C:\\work):\n\n' + 'y'.repeat(1500), 'โฟลเดอร์งาน: C:\\work\n\nedit_file a.js\n\n' + Array(40).fill('+ x').join('\n'), 'z'.repeat(3000)]) { await push({ id: 9, title: 'x', detail }); const [i] = (await t.json('/api/app/inbox', as(token))).data.items; assert.equal(i.allow, undefined, 'the desktop app cuts at this length without saying so'); assert.equal(i.cut, true); assert.ok(i.deny); }
     await push({ id: 3, title: 'รันคำสั่ง', detail: 'x'.repeat(30000) + 'rm -rf /', allowAll: true }); const cut = (await t.json('/api/app/inbox', as(token))).data.items[0], web = (await t.json('/api/remote/' + c, { cookie: u.cookie })).data.ask;
     assert.match(cut.detail, /ยังมีอีก 10008 ตัวอักษร/); assert.equal(cut.allow, undefined, 'cannot approve what is not shown'); assert.ok(cut.deny); assert.match(web.detail, /ยังมีอีก 10008/); assert.equal(web.allowAll, false);
   } finally { F.restore(); }
+});
+
+test('app statistics: totals per day only, no user id, no content, nothing unknown gets in', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), send = (body, o = as(token)) => t.json('/api/app/stats', { method: 'POST', ...o, body }), base = { ver: '2.0.0 (10042)', os: 'android 14' };
+  assert.equal((await send({ ...base, open: 3, send: 2, crash: 1, note: 'ลับ', email: u.email })).status, 200); assert.equal((await send({ ...base, open: 2, notice: 1e9, send: -5 })).status, 200);
+  const rows = t.DB.raw.prepare('SELECT * FROM app_stats ORDER BY k').all(); assert.deepEqual(rows.map(r => [r.ver, r.os, r.k, r.n]), [[base.ver, base.os, 'crash', 1], [base.ver, base.os, 'notice', 1000], [base.ver, base.os, 'open', 5], [base.ver, base.os, 'send', 2]]);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['day', 'k', 'n', 'os', 'ver']); assert.match(rows[0].day, /^\d{4}-\d\d-\d\d$/);
+  for (const bad of [{ os: base.os, open: 1 }, { ...base, ver: '<b>', open: 1 }, { ...base, os: 'android 14; Pixel of Somchai', open: 1 }]) assert.equal((await send(bad)).status, 400);
+  assert.equal((await send({ ...base, open: 1 }, { cookie: u.cookie })).status, 403, 'only the app sends these'); for (let i = 0; i < 12; i++) await send({ ...base, open: 100 }); assert.ok(t.DB.raw.prepare("SELECT n FROM app_stats WHERE k='open'").get().n < 700, 'one phone cannot drown the totals');
+});
+
+test('an app that registers for notices in a loop is stopped, and its phone stays registered', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), NEW = 'n'.repeat(140), post = o => t.json('/api/push/fcm', { method: 'POST', ...o, body: { token: NEW } }); let last;
+  for (let i = 0; i < 70; i++) last = await post(as(token)); assert.equal(last.status, 429); assert.equal(n(t, 'SELECT COUNT(*) n FROM fcm_tokens WHERE app=2'), 1);
+  assert.equal((await post(as(await login(t, await t.user())))).status, 200, 'other people are not affected'); for (let i = 0; i < 70; i++) last = await post({ cookie: u.cookie }); assert.equal(last.status, 200, 'the website and the old app are not limited here');
+});
+
+test('beta: the app learns the newest trial build, and hears "none" before there is one', async () => {
+  const files = new Map(), t = await makeEnv({ SLIPS: { get: async k => files.has(k) ? { text: async () => files.get(k) } : null } }), u = await t.user(), token = await login(t, u), ask = async () => (await t.json('/api/app/beta', as(token))).data;
+  assert.deepEqual(await ask(), { build: null }); files.set('dl/beta.txt', '10042\n'); assert.deepEqual(await ask(), { build: 10042 }); files.set('dl/beta.txt', 'oops'); assert.deepEqual(await ask(), { build: null });
+});
+
+test('inbox: "only reads" comes from the tool itself, never from its name', async () => {
+  const t = await makeEnv(), u = await t.user(), token = await login(t, u), c = addChat(t, u, 'Drive', Date.now()); await t.json('/api/connectors/approve/1', { cookie: u.cookie }); await t.json('/api/connectors', { cookie: u.cookie });
+  const sv = t.DB.raw.prepare("INSERT INTO mcp_servers (user_id,name,url,tools_json,enabled,created_at) VALUES (?,'Drive','https://mcp.example/x',?,1,?) RETURNING id").get(u.id, JSON.stringify([{ name: 'find_and_replace' }, { name: 'list_files', ro: true }]), Date.now()).id;
+  for (const tool of ['find_and_replace', 'list_files', 'list_gone']) t.DB.raw.prepare("INSERT INTO tool_approvals (user_id,chat_id,server_id,server,tool,args_json,created_at) VALUES (?,?,?,'Drive',?,'{}',?)").run(u.id, c, sv, tool, Date.now());
+  const { items } = (await t.json('/api/app/inbox', as(token))).data; assert.deepEqual(Object.fromEntries(items.map(i => [i.action, i.ro])), { find_and_replace: undefined, list_files: true, list_gone: undefined });
 });

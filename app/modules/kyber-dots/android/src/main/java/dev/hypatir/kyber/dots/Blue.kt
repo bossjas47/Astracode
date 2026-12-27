@@ -1,0 +1,9 @@
+package dev.hypatir.kyber.dots
+
+import android.util.Base64
+
+/** เกณฑ์ติดดับของช่องไฟ 32×32 (blue noise) ชุดเดียวกับเว็บ (public/v1.js) และ src/ui/art.ts */
+internal object Blue {
+  private val data = Base64.decode("d7TxkUajLXnsn73mV/gHoMcZstGk7MUvswGZQrZhBDwpZwo50hfEkzxlA3EsuId0VPaCBk8hgGDfh+8meqeU/9VR5LFshOZcIPqMx9oaQ+UomWDmj7n1oBtPa8IT3Um+EaB/HvdLCLXWpzNIm2uovg3WP8MxWglAzrAz+leFIW6NMspfqTCadVIQfO0KWfM4i22vEnjVlnDnjwibzzmr8LZE3wKL0+w/yOJhtNGCJM1V+SPrpkf9FSt8TLhm4wZbJ/t2VsAjYxWIK5wcPZO5A6KARJFlJr6rYsTrFimVeMaaE6c89Hy6pf/ATfJw3ktm1xS70ALihFPeOKFy9j/TTWmE2SyWC1AzaQB4rQ0q/Hk36V0ud547CpAdzUmKsg3pIcFcs2zl0oPfQJHVXcObsSCQp/dLyO9urvpdAN1iM6r5QwTtHEGsEZrHI+s1gxJE3FN+GbJhItgxebydJsR6kFfLonuNymEt9lZspUu38W/KBb07ig+Xv1YWQoTzTuESdifaNlTzoHm8GYgGzB9fkjL0ZODN/0WBqPHOZQ6mPrjnY5QStCYISuk5sPxymeIPrHWfJ1hzLecFjiiw2W8imApJ9cNx4YrUaJfbWS7WPFXFHUaNCa7GYj1v41M0i/2/MK2GO1qmMsIOJUODE7mL+YDotNfwmB3borsalckDWn/dbB7QAv5OgrN0xeqqTCRiBDplFk42flUM+0d27qFCzFKc77V6lBXaW/idAWfRnr7bpYbOcbz0k8yFLq0XZ+YaihFFL2bpQaQvHFE6feUVdDBR/CWeAWRCH2ngUMGGKrnzw17eoSK/cOSMz/KWKUb1lAuzPuvILeS1ntEI+D2oczejfQnKU4UFrGi2DFnGh61d1GuBV4yodw5YN3uWXtwGatQf94811/tIGDZ2o+ERNuwjwhDZG0z+y4nuIroUyVCNLLpIbbAbX5jS8L8gak3NcpJI6Jw3u2opRa9w5Ead/q9b6JsN7n3HK4lRgT7/t4MDqTGyel7gF5/ZApFjKH4Y3wB8ONpWoT/oDqvdB5Ur21n5Zh3yBZKCwlrxOtK96j5PxapoJbsTdbdkJ2/JW6waQbyHyE/QQPgwch6qUAukc9UeiPzLkDL2StOc9UeJ7XWZ4w8uo2uuEE64lX/7Z48sXppBEE1g14EBjjkYui8J1lQ4eO+OH+p70+cHzjQXwO4HtuV3ru0ZpsRY4aR7z2mxIaXMRWDBNZ1jKEdtsdxEf/dtNMkqmEBoJP1uC1LwQ479XAC1GOJUFIjBovJSlyWpFkrchgRx3reJNK/YkyTAFH7Yl/R9ktSr/jochQ90xljPnyBfvfpVDNBMG4A7qWTgNUpuKj1qDElz2FzL6jHjjA==", Base64.DEFAULT)
+  fun at(c: Int, r: Int): Float = ((data[((r and 31) shl 5) or (c and 31)].toInt() and 255) + 0.5f) / 256f
+}

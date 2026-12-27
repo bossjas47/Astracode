@@ -154,6 +154,9 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id);
 
+-- แอปมือถือ 2.0: ยอดรวมต่อวัน ไม่มีรหัสผู้ใช้ (src/appapi.js สร้างให้เองด้วย)
+CREATE TABLE IF NOT EXISTS app_stats (day TEXT NOT NULL, ver TEXT NOT NULL, os TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, ver, os, k));
+
 CREATE TABLE IF NOT EXISTS usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
