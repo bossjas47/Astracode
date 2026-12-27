@@ -1,8 +1,8 @@
 // ---------- สร้างโมเดล 3 มิติจากข้อความหรือรูป (เครื่องมือ make_model) ----------
 // ปิดอยู่จนกว่าเจ้าของจะเลือกผู้ให้บริการ ตั้งราคาขาย และใส่ key ในหลังบ้าน (ตั้งค่า › สร้างโมเดล 3 มิติ) · ปิด = AI ไม่เห็นเครื่องมือนี้เลย
 // จ่ายจาก Wallet ต่อโมเดล ไม่สำเร็จคืนเงิน เหมือนวิดีโอ (ใช้ตาราง videos ร่วมกัน kind='model') · ไฟล์ที่ได้ย่อด้วย glbtool แล้วเก็บเป็นลิงก์ /made3d/
-import { limited } from './core.js';
-import { getSettings } from './billing.js';
+import { limited, plainErr } from './core.js';
+import { getSettings, sideErr } from './billing.js';
 import { glbKit } from './glb.js';
 import { ensureVideos, refundVideo, vidMarker } from './video.js';
 
@@ -49,7 +49,7 @@ export async function createModel(env, u, a, { images = [], chat_id = null, pid 
   const v = await DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,model,kind,res) VALUES (?,?,'','queued',?,?,?,?,?,?,'model',?) RETURNING *").bind(u.id, prompt, c.price, c.cost, now, now, chat_id || null, c.model, JSON.stringify(opt)).first();
   await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -c.price, took.balance, 'video', 'สร้างโมเดล 3 มิติ #' + v.id, now).run();
   try { const id = await SIDES[c.kind].start(caller(c), c, { prompt, image, faces }); if (!id) throw Error('no task id'); await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(id), Date.now(), v.id).run(); return { id: v.id, price: c.price, url: at.url, row: { ...v, upstream_id: String(id), status: 'processing' } }; }
-  catch (e) { await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + e.message); throw bad(`it could not be started, the money was given back: ${e.message}`, 502); }
+  catch (e) { await sideErr(env, null, 'make_model', e); await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + plainErr(e)); throw bad(`it could not be started, the money was given back: ${plainErr(e)}`, 502); }
 }
 /** ถามผู้ให้บริการ · เสร็จ = ย่อ วางบนพื้น เก็บไฟล์ตามที่อยู่ที่จองไว้ · ล้มเหลว = คืนเงิน */
 export async function checkModel(env, v, { gap = 5000 } = {}) {
@@ -57,7 +57,7 @@ export async function checkModel(env, v, { gap = 5000 } = {}) {
   const mine = await DB.prepare("UPDATE videos SET checked_at=?1 WHERE id=?2 AND status IN ('queued','processing') AND (checked_at IS NULL OR checked_at<?3) RETURNING id").bind(now, v.id, now - gap).first(); if (!mine) return await DB.prepare('SELECT * FROM videos WHERE id=?').bind(v.id).first() || v; // หน้าเว็บ cron และ AI ถามพร้อมกันได้: คนเดียวทำ
   const fail = async why => { await refundVideo(env, v, why); return { ...v, status: 'failed', error: why }; }; if (now - v.created_at > OLD) return fail('ใช้เวลานานเกิน 30 นาที');
   const opt = JSON.parse(v.res || '{}'), c = await modelConf(env); if (!c.key || !SIDES[opt.side]) return v; let s; try { s = await SIDES[opt.side].look(caller({ ...c, kind: opt.side }), v.upstream_id); } catch (e) { return e.http === 404 ? fail('ผู้ให้บริการไม่พบงานนี้') : v; }
-  if (s.state === 'run') return v; if (s.state === 'fail') return fail(String(s.why || 'ผู้ให้บริการสร้างไม่สำเร็จ'));
+  if (s.state === 'run') return v; if (s.state === 'fail') return fail(String(s.why || 'ผู้ให้บริการสร้างไม่สำเร็จ')); // เหตุผลเรื่องรูปหรือคำบรรยายของลูกค้าเอง (เช่น รูปไม่ชัด): บอกตามจริง AI จะได้แก้ถูก
   await DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(now + 60e3, v.id).run(); // กำลังดาวน์โหลดและย่อ: รอบอื่นยังไม่ต้องทำซ้ำ
   try {
     const r = await fetch(s.url, { signal: AbortSignal.timeout(60e3) }); if (!r.ok) return v; const raw = new Uint8Array(await r.arrayBuffer()); if (raw.length > MAX) return fail('ไฟล์ที่ได้ใหญ่เกินไป'); const T = await import('./glbtool.js'), L = await import('./lib3d.js'); let out = raw, f = null;

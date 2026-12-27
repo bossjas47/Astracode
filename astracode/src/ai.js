@@ -37,6 +37,7 @@ import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
+import { fileShim } from './pagefiles.js';
 import { toolArgs } from './toolargs.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
 import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, seenInMessage, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
@@ -885,7 +886,8 @@ export function bundleProject(files, page = null) { // page = หน้า .html
     .replace(/<script\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (m, a, src, b) => { const f = resolve(src); if (!f) return m; const tag = `<script${(a + b).replace(/\s+defer\b(=["']?[^"'\s>]*["']?)?/gi, '')}>\n${files.get(f).replace(/<\/script/gi, '<\\/script')}\n</script>`; if (/\bdefer\b/i.test(a + b) && !/type\s*=\s*["']module/i.test(a + b)) { deferred.push(tag); return ''; } return tag; }) // defer ใช้กับสคริปต์ฝังไม่ได้ → ย้ายไปท้าย body (ลำดับเดิม)
     .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const f = resolve(ref); return f && isImg(f) && data(f) ? `url(${q}${data(f)}${q})` : m; });
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + STORAGE_SHIM) : STORAGE_SHIM + html;
+  const add = STORAGE_SHIM + fileShim(files, dir, 'https://page.kyber.test/'); // หน้านี้เปิดจากข้อความ HTML ไม่มีที่อยู่: ให้ที่อยู่สมมติไว้ เส้นทางไฟล์แบบสั้นจึงอ่านได้
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + add) : add + html;
 }
 // อ่านลิงก์ในข้อความล่าสุด (สูงสุด 2 ลิงก์): ดึงหน้าเว็บแล้วตัดเหลือข้อความ ให้ AI สรุป/ตอบจากเนื้อหาจริง
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local
@@ -1108,7 +1110,7 @@ export async function chat(req, env, u, ctx) {
   const audio = Array.isArray(b.audio) && !b.regenerate ? b.audio.slice(0, 1) : []; // ไฟล์เสียง WAV (base64) ไม่เกิน ~5 นาที: ส่งให้โมเดลฟังรอบนี้ ไม่เก็บลงประวัติ
   if (audio.some(a => typeof a?.data !== 'string' || a.data.length > AUDIO_B64 || !/^UklGR[A-Za-z0-9+/]+=*$/.test(a.data))) return err('ไฟล์เสียงต้องเป็น WAV ยาวไม่เกิน 5 นาที');
   const files = Array.isArray(b.files) && !b.regenerate ? b.files : [];
-  if (files.length > FILES_MAX || files.some(f => typeof f?.name !== 'string' || typeof f?.text !== 'string' || f.name.length > 120)) return err('ไฟล์แนบไม่ถูกต้อง (สูงสุด 5 ไฟล์)');
+  if (files.length > FILES_MAX || files.some(f => typeof f?.name !== 'string' || typeof f?.text !== 'string' || f.name.length > 120)) return err(`ไฟล์แนบไม่ถูกต้อง (สูงสุด ${FILES_MAX} ไฟล์)`);
   if (new TextEncoder().encode(files.map(f => f.text).join('')).length > ATT_BYTES) return err('ไฟล์รวมกันใหญ่เกิน 1.8MB ต่อข้อความ ลองแบ่งส่ง หรืออัปโหลดเข้าโปรเจกต์ใน Code');
   let text = typeof b.text === 'string' ? b.text.trim() : '';
   // งานของ OpenDex (ctx ตั้งจากฝั่งเซิร์ฟเวอร์เท่านั้น) ส่งผลของขั้นก่อนหน้าพร้อมไฟล์โค้ดเต็ม จึงยาวกว่าข้อความที่คนพิมพ์
@@ -1576,7 +1578,7 @@ export async function runChat(env, J, send, st) {
     return '[Automatic check] Before the user runs it, re-read the code you just wrote for real bugs only: undefined names, missing imports, wrong signatures, unclosed blocks, placeholders left in. If you find any, list them in one line each, then give the complete corrected code. If there are none, reply with exactly: ✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา';
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
-  const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
+  const H = { read: new Set(ws?.read.keys()), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ไฟล์ที่แนบมาครบในข้อความนับว่าอ่านแล้ว · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   const live = (J.bg || J.bgTurn && J.perm === 'auto') && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code และคำตอบต่อจากผลงาน: ผู้ใช้อาจปิดหน้าไปแล้ว จึงเขียนลงโปรเจกต์เองทุกรอบ ไม่รอหน้าเว็บกดใช้
   let bgCap = BG_ROUNDS, lastPart = '', glue = false; // lastPart = ข้อความของรอบสุดท้าย (= ผลที่ส่งต่อของงานเบื้องหลัง) · glue = รอบถัดไปเขียนต่อจากที่ถูกตัด
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
@@ -1689,7 +1691,7 @@ export async function runChat(env, J, send, st) {
         const fb = !part.trim() && (!partTh || refused) && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
         if (fb && usage) { const c = await bill(); early.cost += c; early.in += usage.fresh + usage.read + usage.write; early.out += usage.out; early.read += usage.read; if (walletBal != null) walletBal = Math.max(0, walletBal - c); usage = null; } // เปลี่ยนตัวกลางงาน: รอบที่ตัวเดิมทำไปแล้วคิดราคาของตัวเดิม
         if (fb) { partTh = ''; sigs = []; await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
-        await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'แอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') && !refused ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
+        await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'เห็นเฉพาะแอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') && !refused ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
           : broke && !await canReroute(env) ? ((await dryModels(env)).get(model.id) === 'part' ? `${model.name} ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองข้อความสั้นลงหรือโมเดลที่เล็กกว่า หรือรอสักพักแล้วส่งใหม่` // เงินเหลือเศษ: คำขอเล็กยังผ่าน
             : `AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา${usage ? '' : ' ไม่คิดเงินและไม่เสียลิมิต'} · ลองใหม่ได้ในอีกสักพัก`) // ทุกโมเดลใช้เงินก้อนเดียวกัน: อย่าชวนให้สลับไปหาตัวที่หยุดเหมือนกัน · usage = รอบก่อนหน้าตอบไปแล้วและคิดตามจริง

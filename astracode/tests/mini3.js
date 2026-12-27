@@ -24,7 +24,7 @@ export class Object3D {
   constructor() { Object.defineProperties(this, { position: { enumerable: true, value: new Vector3() }, scale: { enumerable: true, value: new Vector3(1, 1, 1) }, modelViewMatrix: { value: new Matrix4() }, normalMatrix: { value: {} } }); Object.assign(this, { name: '', parent: null, children: [], visible: true, matrixWorld: new Matrix4() }); }
   add(...l) { for (const o of l) { o.parent = this; this.children.push(o); } return this; }
   traverse(f) { f(this); for (const c of this.children) c.traverse(f); }
-  updateMatrixWorld() { const m = new Matrix4(), { x, y, z } = this.position, s = this.scale; m.elements = [s.x, 0, 0, 0, 0, s.y, 0, 0, 0, 0, s.z, 0, x, y, z, 1]; this.matrixWorld = this.parent ? new Matrix4().multiplyMatrices(this.parent.matrixWorld, m) : m; if (this.isCamera) this.matrixWorldInverse = this.matrixWorld.clone().invert(); for (const c of this.children) c.updateMatrixWorld(); }
+  updateMatrixWorld() { const m = new Matrix4(), { x, y, z } = this.position, s = this.scale; m.elements = [s.x, 0, 0, 0, 0, s.y, 0, 0, 0, 0, s.z, 0, x, y, z, 1]; this.matrix = m; this.matrixWorld = this.parent ? new Matrix4().multiplyMatrices(this.parent.matrixWorld, m) : m; if (this.isCamera) this.matrixWorldInverse = this.matrixWorld.clone().invert(); for (const c of this.children) c.updateMatrixWorld(); }
 }
 export class Group extends Object3D { isGroup = true; }
 export class Scene extends Object3D { isScene = true; constructor() { super(); tell(this); } }
@@ -35,9 +35,12 @@ export class BoxGeometry {
 }
 export class MeshStandardMaterial { visible = true; side = 0; constructor({ color = '#888888' } = {}) { this.color = { getHexString: () => color.slice(1) }; } }
 export class Mesh extends Object3D { isMesh = true; constructor(geometry, material) { super(); this.geometry = geometry; this.material = material; } }
+export class InstancedMesh extends Mesh { isInstancedMesh = true; instanceColor = null; constructor(g, m, count) { super(g, m); this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16) }; } setMatrixAt(i, m) { this.instanceMatrix.array.set(m.elements, i * 16); } }
 export class WebGLRenderer {
   constructor({ canvas } = {}) { this.domElement = canvas || document.createElement('canvas'); this.info = { render: { calls: 0, triangles: 0 } }; tell(this); }
   setSize(w, h) { this.domElement.width = w; this.domElement.height = h; }
+  setRenderTarget(t) { this.target = t || null; }
+  getRenderTarget() { return this.target || null; }
   render(scene, cam) {
     scene.updateMatrixWorld(); cam.updateMatrixWorld(); const c = this.domElement, g = c.getContext('2d'), VP = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse), l = []; g.fillStyle = '#bfe3ff'; g.fillRect(0, 0, c.width, c.height);
     scene.traverse(o => { if (o.isMesh) l.push(o); }); for (const o of l) { const M = VP.clone().multiply(o.matrixWorld), a = o.geometry.attributes.position.array, P = []; for (let i = 0; i < a.length; i += 3) { const v = new Vector3(a[i], a[i + 1], a[i + 2]).applyMatrix4(M); P.push([(v.x + 1) / 2 * c.width, (1 - v.y) / 2 * c.height]); } g.fillStyle = '#' + o.material.color.getHexString(); for (let i = 0; i < P.length; i += 3) { g.beginPath(); for (const [x, y] of P.slice(i, i + 3)) g.lineTo(x, y); g.fill(); } }

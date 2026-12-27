@@ -367,6 +367,8 @@ window.KDK = (() => {
       }
       const q = getComputedStyle(c), v = Math.round(c.getBoundingClientRect().bottom - r.top); return /^(?:absolute|fixed|sticky)$/.test(q.position) || layer(c) || (c.parentElement === e.parentElement && c.className && c.className === e.className) || v < 4 || v > r.height * .6 ? null : { v, by: { ...what(c), sel: sel(c), text: flat(c.innerText || '').slice(0, 60) }, text: flat(e.innerText || '').slice(0, 60) };
     };
+    /** อะไรอยู่ตรงจุดนี้ เรียงจากบนลงล่าง · ข้อความที่ปล่อยให้แตะทะลุ (pointer-events: none เช่นป้ายบนฉาก 3 มิติ) เบราว์เซอร์ไม่นับให้ ถ้าไม่เปิดชั่วคราวจะดูเหมือนถูกบังทั้งที่มองเห็น */
+    const through = (e, x, y) => { const s = e.style, P = 'pointer-events', none = s && getComputedStyle(e).pointerEvents === 'none', bare = !e.hasAttribute('style'), v = none && s.getPropertyValue(P), i = none && s.getPropertyPriority(P); if (none) s.setProperty(P, 'auto', 'important'); const l = doc.elementsFromPoint(x, y).filter(k => !mine(k)); if (none) { if (v) s.setProperty(P, v, i); else s.removeProperty(P); if (bare && !e.getAttribute('style')) e.removeAttribute('style'); /* ต้องอ่านค่าก่อนลบ ไม่อย่างนั้น Chrome เหลือ style="" ไว้ */ } return l; };
     const measure = async o => {
       const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
       const tall = Math.min(de.scrollHeight, H * 9);
@@ -376,10 +378,10 @@ window.KDK = (() => {
           if (!boxed.has(e)) { const r = e.getBoundingClientRect(); if (r.top >= 8 && r.top < H - 60 && r.height >= 90) { boxed.add(e); const k = tucked(e, W, H); if (k) hit('tuck', e, k); } }
           if (!made.has(e)) { const r = e.getBoundingClientRect(); if (r.bottom > 0 && r.top < H && r.width && vis(e)) { made.add(e); for (const at of ['::before', '::after']) { const d = drawn(e, at); if (d && fade(e) > .5) words.push({ e, at, px: d.px, text: d.text }); } } }
           if (seen.has(e)) continue; const t = own(e); if (!t) continue; const g = doc.createRange(); const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()); g.selectNodeContents(n); const r = [...g.getClientRects()].find(k => k.width > 2 && k.height > 2); if (!r || r.top < 0 || r.bottom > H || r.left > W - 6 || r.right < 6 /* แผงที่ปิดเก็บไว้นอกจอ */ || !vis(e)) continue; seen.add(e);
-          const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), top = doc.elementsFromPoint(cx, cy).find(k => !mine(k)), px = parseFloat(s.fontSize), op = fade(e);
+          const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), pile = through(e, cx, cy), top = pile[0], px = parseFloat(s.fontSize), op = fade(e);
           if (px < 12 && t.length > 2) hit('small', e, { v: Math.round(px * 10) / 10 });
           if (op < .1) continue; if (top && top !== e && !e.contains(top) && !top.contains(e) && getComputedStyle(top).pointerEvents !== 'none' && !/^(?:fixed|sticky)$/.test(getComputedStyle(top).position) && !lineage(top).some(k => /^(?:fixed|sticky)$/.test(getComputedStyle(k).position))) { hit('under', e, { by: what(top) }); continue; }
-          if (op > .5 && doc.elementsFromPoint(cx, cy).includes(e) && !e.closest('[aria-hidden=true]')) words.push({ e, px });
+          if (op > .5 && pile.includes(e) && !e.closest('[aria-hidden=true]')) words.push({ e, px });
           if (e.closest(':disabled, [aria-disabled="true"]')) continue; /* ปุ่มที่ยังกดไม่ได้ตั้งใจให้จาง */ if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, V = b.map(k => con(over(F, k), k)), best = Math.max(...V), on = b[V.indexOf(best)], need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, on)), bg: hex(on), ...(b.grad?.length > 1 ? { grad: b.grad } : {}) });
         }
       }

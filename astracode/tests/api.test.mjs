@@ -481,6 +481,14 @@ test('cloud agent: starts a job in a fake container, streams events, writes chan
   assert.equal(t.DB.raw.prepare("SELECT revoked FROM api_keys WHERE name='Cloud Agent'").get().revoked, 1);
   assert.equal(box.running, false);
   assert.equal((await t.json('/api/cloud-agent/' + r.data.id, { cookie: u2.cookie })).status, 404);
+  // ไฟล์แนบของคำสั่ง (รวมข้อความยาวที่วาง): เครื่องได้ไฟล์ใน _attached/ และรู้ว่าต้องอ่าน แต่ไม่เข้าโปรเจกต์แม้ Agent แก้หรือลบ
+  const go = files => t.json('/api/cloud-agent', { method: 'POST', cookie: u.cookie, body: { project_id: pid, prompt: 'ทำตามนี้', files } }), long = 'ก'.repeat(25000);
+  assert.equal((await go(Array.from({ length: 21 }, () => ({ name: 'a.txt', text: 'x' })))).status, 413); assert.equal((await go([{ name: 'a.txt', text: 'ก'.repeat(700000) }])).status, 413); assert.equal((await go([{ name: 'a.txt' }])).status, 413);
+  const r2 = await go([{ name: '../ข้อความ ที่วาง.txt', text: long }, { name: 'ข้อความ-ที่วาง.txt', text: 'b' }]); assert.equal(r2.status, 200);
+  assert.deepEqual(run.files.map(f => f.path).sort(), ['_attached/2-ข้อความ-ที่วาง.txt', '_attached/ข้อความ-ที่วาง.txt', 'a.js']); assert.equal(run.files.find(f => f.path === '_attached/ข้อความ-ที่วาง.txt').content, long);
+  assert.match(run.prompt, /^ทำตามนี้\n\n\[ไฟล์ที่ผู้ใช้แนบ[^\n]+\]\n_attached\/ข้อความ-ที่วาง\.txt \(25,000 ตัวอักษร\)/); assert.equal((await t.json('/api/cloud-agent/' + r2.data.id, { cookie: u.cookie })).data.prompt, 'ทำตามนี้');
+  const { finishJob } = await import('../src/cloud.js'); await finishJob(t.env, r2.data.id, { status: 'done', final: 'ok', changed: [{ path: 'b.js', content: 'b' }, { path: '_attached/x.txt', content: 'x' }], deleted: ['_attached/ข้อความ-ที่วาง.txt'] });
+  assert.deepEqual(t.DB.raw.prepare('SELECT path FROM project_files WHERE project_id=? ORDER BY path').all(pid).map(f => f.path), ['a.js', 'b.js']); assert.equal((await t.json('/api/cloud-agent/' + r2.data.id, { cookie: u.cookie })).data.status, 'done');
 });
 
 test('connect Google: consent flow stores a sealed refresh token, adds a Google MCP row, tools call Google with a refreshed access token, disconnect revokes', async () => {

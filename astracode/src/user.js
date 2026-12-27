@@ -1,9 +1,9 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
-import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
+import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
-import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, siteUrl, walletAdd } from './billing.js';
+import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
 import { admin } from './admin.js';
 import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
@@ -535,10 +535,11 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     let out = '', used = m.name;
     try { out = await run(m, 25e3, imgs); }
     catch (x) { // ช้าหรือพัง → ลองโมเดลเร็ว/ถูกสุดอีกรอบ (ไม่ส่งรูป)
+      await sideErr(env, m.id, 'prompt helper', x);
       const fast = !imgs.length && (ms.find(y => /deepseek.*4\.1.*flash/i.test(y.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0]);
-      if (!fast || fast.id === m.id) return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + String(x.message).slice(0, 120), 502);
+      if (!fast || fast.id === m.id) return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + plainErr(x), 502);
       try { out = await run(await DB.prepare('SELECT * FROM models WHERE id=?').bind(fast.id).first(), 20e3, []); used = fast.name; }
-      catch (y) { return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + String(y.message).slice(0, 120), 502); }
+      catch (y) { return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + plainErr(y), 502); }
     }
     const prompt = out.replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^```\w*\n?|```$/g, '').replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, 2000);
     return prompt ? json({ prompt, model: used }) : err('AI ไม่ได้ส่ง prompt กลับมา ลองใหม่อีกครั้ง', 502);
@@ -825,9 +826,9 @@ export async function imageGen(req, env, u, ref = null) {
   const refs = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length <= 8e6).slice(0, IMG_REF_MAX);
   const gen = sz => refs.length ? imageEditCall({ base: s.image_base_url, key: env[s.image_key_name], model: s.image_model, prompt, refs, opts: { size: sz } }) : fetch(s.image_base_url.replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env[s.image_key_name] },
     body: JSON.stringify({ model: s.image_model, prompt, n: 1, size: sz }) });
-  let r; try { r = await gen(size); } catch (x) { return err(x.message, 400); } if (r.status === 400 && size !== '1024x1024') r = await gen('1024x1024').catch(() => r); // ผู้ให้บริการไม่รับขนาดนี้: ใช้จัตุรัสแทน
+  let r; try { r = await gen(size); } catch (x) { return err(plainErr(x), 400); } if (r.status === 400 && size !== '1024x1024') r = await gen('1024x1024').catch(() => r); // ผู้ให้บริการไม่รับขนาดนี้: ใช้จัตุรัสแทน
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { await event(env, 'error', null, 'image: ' + (d.error?.message || r.status)); return err(u.role === 'admin' ? 'แอดมิน: ' + (d.error?.message || r.status) : 'สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
+  if (!r.ok) { await event(env, 'error', null, 'image: ' + (d.error?.message || r.status)); return err(u.role === 'admin' ? 'เห็นเฉพาะแอดมิน: ' + (d.error?.message || r.status) : 'สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
   const item = d.data?.[0]; let bytes;
   if (item?.b64_json) bytes = unb64(item.b64_json); else if (item?.url) bytes = new Uint8Array(await (await fetch(item.url)).arrayBuffer()); else return err('ไม่ได้รูปกลับมา', 502);
   const now = Date.now(); await touchWindows(env, u.id, now, plan);

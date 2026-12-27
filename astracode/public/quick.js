@@ -3,6 +3,12 @@
 const D = window.astraDesktop?.quick, $ = s => document.querySelector(s);
 // คำถาม + ข้อความที่เลือก → ข้อความที่ส่งให้ AI (ไม่มีคำถาม = ให้ AI อธิบายข้อความนั้น)
 const quickPrompt = (q, sel) => { q = String(q || '').trim(); sel = String(sel || '').trim(); return sel ? `${q || 'อธิบายข้อความนี้สั้น ๆ'}\n\n"""\n${sel}\n"""` : q; };
+// ยาวเกินที่แชตรับเป็นข้อความ (20,000 ตัวอักษร): ส่งส่วนที่ยาวเป็นไฟล์แนบ → { text, files }
+const quickParts = (q, sel) => {
+  const all = quickPrompt(q, sel); q = String(q || '').trim(); sel = String(sel || '').trim(); if (all.length <= 20000) return { text: all, files: [] };
+  const files = []; if (sel) files.push({ name: 'ข้อความที่เลือก.txt', text: sel.slice(0, 600000) }); if (q.length > 20000 || !sel) { files.unshift({ name: 'ข้อความที่วาง.txt', text: q.slice(0, 600000) }); q = ''; }
+  return { text: q || (sel && files.length < 2 ? 'อธิบายข้อความในไฟล์นี้สั้น ๆ' : 'ทำตามข้อความในไฟล์นี้'), files };
+};
 if (typeof document !== 'undefined') (() => {
   try { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark'; } catch { /* โหมดส่วนตัว */ }
   if (!D) return location.replace('/chat'); // เปิดในเบราว์เซอร์ธรรมดา: ไม่มีกล่องลอย
@@ -13,11 +19,11 @@ if (typeof document !== 'undefined') (() => {
   const reset = async () => { ctrl?.abort(); ctrl = null; chatId = null; answer = ''; t.value = ''; out.hidden = $('#acts').hidden = true; out.textContent = ''; $('#see').checked = false; busy(false); tip();
     const c = await D.ctx().catch(() => null); sel = c?.text || ''; $('#sel').hidden = !sel; $('#selt').textContent = sel.replace(/\s+/g, ' ').slice(0, 200); fit(); t.focus(); };
   async function ask() {
-    const text = quickPrompt(t.value, sel); if (!text) return;
+    const { text, files } = quickParts(t.value, sel); if (!text) return;
     let images = []; if ($('#see').checked) { tip('กำลังจับภาพจอ…'); const s = await D.shot().catch(() => null); if (s) images = [s]; else tip('จับภาพจอไม่ได้ ส่งแต่ข้อความ', true); }
     ctrl = new AbortController(); answer = ''; out.hidden = false; out.textContent = '…'; $('#acts').hidden = true; busy(true); if (!hint.classList.contains('bad')) tip('กำลังตอบ…'); fit();
     try {
-      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl.signal, body: JSON.stringify({ chat_id: chatId, model_id: +localStorage.getItem('model') || 'auto', text, images }) });
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl.signal, body: JSON.stringify({ chat_id: chatId, model_id: +localStorage.getItem('model') || 'auto', text, images, files }) });
       if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? 'ยังไม่ได้ล็อกอิน เปิดหน้าต่าง Kyber แล้วล็อกอินก่อน' : r.status === 429 && 'pct4h' in d ? 'ลิมิตเต็มแล้ว' : d.error || 'ส่งไม่สำเร็จ (' + r.status + ')'); }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
       for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');

@@ -381,7 +381,7 @@ async function chatView(id) {
   pcInit(); setTimeout(remoteWatch, 400);
   const t = $('#t');
   t.oninput = () => { estSoon(); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; clearTimeout(chat.draftT); chat.draftT = setTimeout(() => draft.set(t.value), 400); };
-  const dft = draft.get(); if (dft && !t.value) { t.value = dft; setTimeout(() => t.oninput(), 0); } // ร่างที่พิมพ์ค้างไว้ (รีเฟรช/สลับแชต/แอปรีโหลด) ไม่หาย
+  const dft = draft.get(); if (dft && !t.value) { t.value = dft; setTimeout(() => t.oninput(), 0); } const dfs = draft.files(); if (dfs.length && !chat.files.length) { chat.files = dfs; setTimeout(drawThumbs, 0); } // ร่างที่พิมพ์ค้างไว้ (รีเฟรช/สลับแชต/แอปรีโหลด) ไม่หาย
   const skTok = qs().get('skill'); // เปิดจากลิงก์แชร์ Skill: นำเข้าแล้วเปิดใช้ทันที
   if (skTok) api('/skills/import', { method: 'POST', body: { token: skTok, peek: true } }).then(async p => {
     history.replaceState(null, '', location.pathname); // รีเฟรชแล้วไม่ถามซ้ำ
@@ -389,13 +389,13 @@ async function chatView(id) {
     return api('/skills/import', { method: 'POST', body: { token: skTok } });
   }).then(async s => { if (!s) return; await loadSkills(true); if (!chat.skills.includes(s.id) && chat.skills.length < 3) chat.skills.push(s.id); localStorage.setItem('skills', JSON.stringify(chat.skills)); skillModel(s); modelUI(); toast(`เพิ่ม Skill "${s.name}" แล้ว`, 'ok'); }).catch(x => toast(x.message, 'bad'));
   const shared = [qs().get('title'), qs().get('text'), qs().get('url')].filter(Boolean).join('\n'); // ข้อความที่แชร์มาจากแอปอื่น (manifest share_target)
-  if (shared && !qs().get('id')) { t.value = shared.slice(0, 20000); setTimeout(() => t.oninput(), 0); }
+  if (shared && !qs().get('id')) { if (shared.length > PASTE_MAX && pasteFile(shared)) pasteSaid(shared.length); else t.value = shared.slice(0, PASTE_MAX); setTimeout(() => t.oninput(), 0); }
   const shf = (qs().get('shared') || '').match(/^([0-9a-f]{16})\.([1-4])$/); // ไฟล์ที่แชร์มาจากแอปอื่น: ดึงมาแนบในแชตใหม่
   if (shf && !qs().get('id')) Promise.all(Array.from({ length: +shf[2] }, async (_, i) => { const r = await fetch(`/api/shared/${shf[1]}/${i}`); if (!r.ok) return null; return new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'file'), { type: r.headers.get('x-type') || '' }); }))
     .then(fs => { fs = fs.filter(Boolean); if (fs.length) addFiles(fs); else toast('ไฟล์ที่แชร์หมดอายุแล้ว แชร์ใหม่อีกครั้ง', 'bad'); history.replaceState(null, '', '/chat'); }).catch(() => {});
   slashSkills(t, () => chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); });
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } };
-  $('#f').onsubmit = e => { e.preventDefault(); if (!chat.busy) return send(); if ($('#t').value.trim()) return qAdd(); stopRun(); }; // กำลังทำงาน: มีข้อความ = เข้าคิว · ช่องว่าง = หยุด
+  $('#f').onsubmit = e => { e.preventDefault(); if (!chat.busy) return send(); if (qHas()) return qAdd(); stopRun(); }; // กำลังทำงาน: มีข้อความหรือไฟล์ = เข้าคิว · ช่องว่าง = หยุด
   t.addEventListener('input', goIcon);
   $('#file').onchange = async e => { await addFiles([...e.target.files]); e.target.value = ''; };
   // เลือกข้อความในคำตอบ → แถบลอย "อธิบาย / แปล / ถามต่อ" เหนือช่องพิมพ์ (มือถือ: เมนูคัดลอกของระบบบังบริเวณข้อความ จึงไม่วางติดข้อความ)
@@ -415,6 +415,7 @@ async function chatView(id) {
   comp.ondragleave = () => comp.classList.remove('drop');
   comp.ondrop = e => { e.preventDefault(); comp.classList.remove('drop'); addFiles([...e.dataTransfer.files]); };
   t.onpaste = e => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
+  longPaste(t, pasteFile); // ข้อความยาวเกิน 20,000 ตัวอักษร = ไฟล์แนบ
   const answer = e => { const a = askAnswer(e); if (a != null && !chat.busy) { e.preventDefault?.(); t.value = a; t.oninput(); send(); } return a != null; };
   $('#msgs').onkeydown = e => { answer(e); }; // ห้าม return ค่า: on-handler ที่คืน false = ยกเลิกปุ่มที่กด → พิมพ์ในช่องใดๆ ในรายการข้อความไม่ได้ (เช่นช่องตอบคำถามของ Agent)
   $('#msgs').addEventListener('toggle', e => { const d = e.target; if (d?.matches?.('details.fold[data-fold]') && chat.msgs[+d.dataset.fold]) chat.msgs[+d.dataset.fold].unfold = d.open; }, true); // จำว่าเปิดรายละเอียดไว้ (ไม่พับกลับตอนวาดใหม่)
@@ -439,6 +440,7 @@ async function chatView(id) {
     if (b.dataset.mem != null) remember(chat.msgs[+b.dataset.mem], b);
     if (b.dataset.tocv != null) { toCanvas(chat.msgs[+b.dataset.tocv]); return; }
     if (b.dataset.toagent) { toAgent(String(chat.msgs[+b.dataset.toagent - 1]?.content || '')); return; }
+    if (b.dataset.fopen) { const [i, k] = b.dataset.fopen.split(':'), f = [...String(chat.msgs[+i]?.content || '').matchAll(FILE_RE)][+k]; if (f) fileSheet(f[1], f[2]); return; }
     if (b.dataset.copy) { const r = bubbleText(b.closest('.msg')); copy(r?.text || chat.msgs[+b.dataset.copy].content, b, r?.html); }
     if (b.dataset.vote != null) { const m = chat.msgs[+b.dataset.vote], v = m.vote === +b.dataset.v ? 0 : +b.dataset.v; api('/feedback', { method: 'POST', body: { message_id: m.id, vote: v } }).then(() => { m.vote = v || null; renderAll(); }).catch(x => toast(x.message, 'bad')); }
     if (b.dataset.report != null) reportMsg(chat.msgs[+b.dataset.report]);
@@ -1375,10 +1377,16 @@ async function readFile(f) {
     text = await f.text();
     if (text.includes('\u0000')) throw new Error('ไฟล์นี้ไม่ใช่ข้อความ');
   } else throw new Error('ยังไม่รองรับไฟล์ชนิดนี้ (รองรับ โค้ด/ข้อความ, PDF, Word, Excel, zip, รูป)');
-  if (text.length > FILE_MAX) text = text.slice(0, FILE_MAX) + `\n…(ไฟล์ยาวเกิน ตัดเหลือ ${FILE_MAX.toLocaleString()} ตัวอักษรแรก)`;
-  return text;
+  return fileCut(text);
 }
 const AUDIO_MAX_S = 300;
+// ข้อความที่วางยาวเกินช่องพิมพ์ → ไฟล์แนบ · โหมด Agent กับโมเดลสร้างรูปใช้ไฟล์แนบไม่ได้ จึงคงเป็นข้อความ
+function pasteFile(text) {
+  if (agentOn() || isImgMode()) return false;
+  if (!pasteInto(chat.files, text)) return false; drawThumbs(); draft.keep(); return true;
+}
+// กันพลาดตอนกดส่ง: ข้อความในช่องยาวเกิน (วางหลายครั้ง พิมพ์ด้วยเสียง หรือเพิ่งปิดโหมด Agent) = เก็บเป็นไฟล์ แทนที่จะขึ้น error
+function longText() { const t = $('#t'), v = t.value.trim(); if (v.length <= PASTE_MAX || !pasteFile(v)) return; t.value = ''; t.oninput?.(); pasteSaid(v.length); }
 async function addFiles(list) {
   $('#e').textContent = '';
   for (const f of list) {
@@ -1413,10 +1421,12 @@ function drawThumbs() {
   const box = $('#thumbs'); if (!box) return;
   box.innerHTML = chat.images.map((d, i) => `<div class="thumb"><img src="${d}" alt=""><button data-rm="${i}" aria-label="ลบรูป">${ic('x')}</button></div>`).join('')
     + (chat.audio || []).map(a => `<div class="fchip">${ic('mic')}<span>${esc(a.name)}</span><small>${Math.floor(a.s / 60)}:${String(a.s % 60).padStart(2, '0')}</small><button data-rma aria-label="ลบไฟล์เสียง">${ic('x')}</button></div>`).join('')
-    + chat.files.map((f, i) => `<div class="fchip">${ic('filetext')}<span>${esc(f.name)}</span><small>${f.text == null ? 'กำลังอ่าน...' : tok(f.text.length)}</small><button data-rmf="${i}" aria-label="ลบไฟล์">${ic('x')}</button></div>`).join('');
+    + chat.files.map((f, i) => `<div class="fchip">${ic('filetext')}<button type="button" class="fopen" data-vf="${i}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${esc(f.name)}</button><small>${f.text == null ? 'กำลังอ่าน...' : tok(f.text.length)}</small><button data-rmf="${i}" aria-label="ลบไฟล์">${ic('x')}</button></div>`).join('');
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { chat.images.splice(+b.dataset.rm, 1); drawThumbs(); });
   box.querySelectorAll('[data-rma]').forEach(b => b.onclick = () => { chat.audio = []; drawThumbs(); });
-  box.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { chat.files.splice(+b.dataset.rmf, 1); drawThumbs(); });
+  box.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { chat.files.splice(+b.dataset.rmf, 1); drawThumbs(); draft.keep(); });
+  box.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { const f = chat.files[+b.dataset.vf]; if (f?.text != null) fileSheet(f.name, f.text); });
+  goIcon(); estSoon();
 }
 // ไฟล์ที่ AI เขียน (```lang file=path) → ปุ่มดาวน์โหลด .zip
 // ถ้าก่อนหน้านี้แนบ zip โปรเจกต์มา: เอาไฟล์ข้อความทั้งหมดจาก zip นั้นเป็นฐาน แล้วทับด้วยไฟล์ที่ AI แก้ = ได้โปรเจกต์ครบทั้งก้อน
@@ -1518,7 +1528,7 @@ function msgHTML(m, i, isNew) {
   if (m.role === 'user') {
     const kd = /\n\n\[Kyber Design\]\n(?!ผู้ใช้ล็อก)/.test(m.content), files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ: ตอนส่ง (ในเครื่อง) หรือที่เซิร์ฟเวอร์เก็บไว้ (หลังโหลดใหม่)
-    return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs${kd ? ' spot' : ''}">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map(f => `<span class="fchip">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></span>`).join('')}</div>` : ''}</div>
+    return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs${kd ? ' spot' : ''}">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map((f, k) => `<button type="button" class="fchip" data-fopen="${i}:${k}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></button>`).join('')}</div>` : ''}</div>
       ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy && !kd ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">${L4('จำไว้', 'Remember')}</button>`}</div>` : ''}</div>`;
   }
   const last = i === chat.msgs.length - 1;
@@ -1642,20 +1652,21 @@ function chatWorkTick() {
 }
 setInterval(chatWorkTick, 500);
 function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
-function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && !!$('#t')?.value.trim(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
+function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && qHas(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
 let cqN = 0; const CQ = new Map(), cqKey = () => chat.id || (chat.qk ||= 'new' + ++cqN);
 function setChatId(id) { const k = cqKey(), q = CQ.get(k); chat.id = id; if (q) { CQ.delete(k); CQ.set(id, [...(CQ.get(id) || []), ...q]); qDraw(); } }
 function qDraw() {
   const el = $('#queue'); if (!el) return; const q = CQ.get(cqKey()) || []; el.hidden = !q.length; if (!q.length) { el.innerHTML = ''; return; }
-  el.innerHTML = q.map((t, i) => `<div class="cq-item"><span class="cq-n">คิว ${i + 1}</span><span class="cq-t">${esc(t.text.slice(0, 160))}${t.images?.length ? ` <small class="muted">+ รูป ${t.images.length}</small>` : ''}</span><button type="button" data-cqedit="${i}" title="แก้ไขข้อความในคิว" aria-label="แก้ไขคิว ${i + 1}">${ic('pen', 'sm')}</button>${chat.agentBusy ? `<button type="button" data-cqnow="${i}" title="ส่งเข้างานที่กำลังทำ ให้ Agent เห็นก่อนขั้นถัดไป">แทรกเลย</button>` : ''}<button type="button" data-cqdel="${i}" aria-label="ลบออกจากคิว">${ic('x', 'sm')}</button></div>`).join('') + `<small class="muted">${chat.busy ? 'จะส่งให้เองทีละข้อเมื่องานปัจจุบันเสร็จ' : 'รอส่ง'}</small>`;
+  el.innerHTML = q.map((t, i) => `<div class="cq-item"><span class="cq-n">คิว ${i + 1}</span><span class="cq-t">${esc(t.text.slice(0, 160))}${t.images?.length ? ` <small class="muted">+ รูป ${t.images.length}</small>` : ''}${t.files?.length ? ` <small class="muted">+ ${esc(t.files.map(f => f.name).join(', ').slice(0, 80))}</small>` : ''}</span><button type="button" data-cqedit="${i}" title="แก้ไขข้อความในคิว" aria-label="แก้ไขคิว ${i + 1}">${ic('pen', 'sm')}</button>${chat.agentBusy ? `<button type="button" data-cqnow="${i}" title="ส่งเข้างานที่กำลังทำ ให้ Agent เห็นก่อนขั้นถัดไป">แทรกเลย</button>` : ''}<button type="button" data-cqdel="${i}" aria-label="ลบออกจากคิว">${ic('x', 'sm')}</button></div>`).join('') + `<small class="muted">${chat.busy ? 'จะส่งให้เองทีละข้อเมื่องานปัจจุบันเสร็จ' : 'รอส่ง'}</small>`;
 }
-function qAdd() { const t = $('#t'), v = t.value.trim(); if (!v) return; const k = cqKey(); CQ.set(k, [...(CQ.get(k) || []), { text: v, images: chat.images.slice(0, IMG_MAX) }]); chat.images = []; drawThumbs(); t.value = ''; t.style.height = 'auto'; draft.del(); goIcon(); qDraw(); toast('เข้าคิวแล้ว จะส่งให้เองเมื่องานนี้เสร็จ', 'ok'); }
+const qHas = () => !!$('#t')?.value.trim() || chat.files.length > 0 && !agentOn(); // มีอะไรให้ส่ง (โหมด Agent ไม่ใช้ไฟล์แนบ)
+function qAdd() { longText(); const t = $('#t'), v = t.value.trim(), files = agentOn() ? [] : chat.files; if (!v && !files.length) return; if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน'); const k = cqKey(); CQ.set(k, [...(CQ.get(k) || []), { text: v, images: chat.images.slice(0, IMG_MAX), files }]); chat.images = []; if (files.length) { chat.files = []; draft.keep(); } drawThumbs(); t.value = ''; t.style.height = 'auto'; draft.del(); goIcon(); qDraw(); toast('เข้าคิวแล้ว จะส่งให้เองเมื่องานนี้เสร็จ', 'ok'); }
 function qNext(cid) { // งานเสร็จ: ส่งข้อความถัดไปในคิวของแชตนี้ (เฉพาะตอนกำลังเปิดแชตนั้นอยู่ และช่องพิมพ์ว่าง ไม่ทับที่ลูกค้าพิมพ์ค้าง)
   const k = cid || cqKey(), q = CQ.get(k), t = $('#t'); if (!q?.length || chat.busy || cqKey() !== k || !t) return false;
-  if (t.value.trim()) { toast(`มีข้อความรอในคิว ${q.length} ข้อ · ล้างช่องพิมพ์แล้วจะส่งต่อให้`, ''); return false; }
-  const v = q.shift(); if (!q.length) CQ.delete(k); qDraw(); t.value = v.text; chat.images = v.images || []; drawThumbs(); send(); return true;
+  if (qHas()) { toast(`มีข้อความรอในคิว ${q.length} ข้อ · ล้างช่องพิมพ์แล้วจะส่งต่อให้`, ''); return false; }
+  const v = q.shift(); if (!q.length) CQ.delete(k); qDraw(); t.value = v.text; chat.images = v.images || []; if (v.files?.length) chat.files = v.files; drawThumbs(); send(); return true;
 }
 document.addEventListener('click', async e => { // แก้ไขข้อความที่รอในคิว (ลูกค้าขอ): แก้แล้วยังอยู่ลำดับเดิม · ลบข้อความทั้งหมด = เอาออกจากคิว
   const ed = e.target.closest?.('[data-cqedit]'); if (!ed) return;
@@ -1663,7 +1674,7 @@ document.addEventListener('click', async e => { // แก้ไขข้อค�
   const next = await promptSheet('แก้ไขข้อความที่รอในคิว', cur.text, { title: `แก้ไขคิว ${i + 1}`, ok: 'บันทึก', type: 'textarea' }); if (next == null) return;
   const k2 = CQ.get(k)?.includes(cur) ? k : [...CQ.keys()].find(x => CQ.get(x).includes(cur)), q2 = CQ.get(k2) || [], j = q2.indexOf(cur); if (j < 0) // แชตใหม่เพิ่งได้เลขระหว่างแก้: คิวย้ายกุญแจแล้ว
     return toast('ข้อความนี้ถูกส่งไปแล้ว', '');
-  if (!String(next).trim()) { q2.splice(j, 1); if (!q2.length) CQ.delete(k2); } else q2[j] = { ...cur, text: String(next).trim() };
+  if (!String(next).trim() && !cur.files?.length) { q2.splice(j, 1); if (!q2.length) CQ.delete(k2); } else q2[j] = { ...cur, text: String(next).trim() };
   qDraw();
 });
 document.addEventListener('click', e => {
@@ -1734,7 +1745,11 @@ const draft = {
   key: () => 'draft:' + (chat.id || 'new'),
   get() { try { return sessionStorage.getItem(this.key()) || ''; } catch { return ''; } },
   set(v) { try { if (v && v.trim()) sessionStorage.setItem(this.key(), v.slice(0, 50000)); else sessionStorage.removeItem(this.key()); } catch { /* โหมดส่วนตัว/เต็ม: ข้าม */ } },
-  del() { clearTimeout(chat.draftT); try { sessionStorage.removeItem(this.key()); } catch { /* ข้าม */ } },
+  del() { clearTimeout(chat.draftT); try { sessionStorage.removeItem(this.key()); sessionStorage.removeItem(this.fkey()); } catch { /* ข้าม */ } },
+  // ข้อความยาวที่วางแล้วกลายเป็นไฟล์แนบ อยู่ต่อหลังรีเฟรชเหมือนข้อความในช่อง
+  fkey: () => 'draftf:' + (chat.id || 'new'),
+  keep() { try { const l = chat.files.filter(f => f.paste); if (l.length) sessionStorage.setItem(this.fkey(), JSON.stringify(l)); else sessionStorage.removeItem(this.fkey()); } catch { /* เต็ม: ข้าม */ } },
+  files() { try { return JSON.parse(sessionStorage.getItem(this.fkey()) || '[]'); } catch { return []; } },
 };
 /** ผลลัพธ์ที่ .made = แผงแสดงของใหม่แล้ว · ตัวมันเอง = AI ตรวจงานเสร็จแล้ว (design.js: made) */
 function kdRun(ai, round) { if (window.KD) return KD.made(ai, round); const j = kdChat().then(() => window.KD && KD.made(ai, round)).catch(() => {}); j.made = j; return j; }
@@ -1750,8 +1765,8 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
   let advFirst = false; if (!own && !regenerate && !resume && !edit_id && !agentOn()) { const x = advTake($('#t').value); if (x === '') { $('#t').value = ''; $('#t').oninput?.(); return; } if (x && !chat.busy) { $('#t').value = x; advFirst = true; } } // /advisor (advisor.js)
   if (!own && !regenerate && !resume && !edit_id && !agentOn() && !chat.busy && waysGo($('#t').value, { ok: cloudOk(), cloud: () => switchMode('cowork', '/chat?mode=cowork&text=' + encodeURIComponent($('#t').value.trim().slice(0, 4000))), pc: PCD?.agent ? async () => { const t = $('#t').value; localStorage.setItem('pcAgent', '1'); if (chatLocked()) { go('/chat'); await new Promise(ok => setTimeout(ok, 400)); } await chatEnvPick('pc'); prefill('#t', t); } : null })) return; // /ways <งาน> (advisor.js)
-  mwSeen();
-  if (chat.busy) { if (!regenerate && !resume && !edit_id && $('#t').value.trim()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
+  mwSeen(); if (!own && !regenerate && !resume && !edit_id) longText();
+  if (chat.busy) { if (!regenerate && !resume && !edit_id && qHas()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!own && !regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
     setBusy(true); const ok = await enhancePrompt(true); setBusy(false);
     if (ok === 'net') { chat.imgWake = 'send'; if (document.visibilityState === 'visible') imgWake(); return; } // เน็ตหลุดตอนปิดจอ: กลับมาแล้วส่งต่อให้เอง
@@ -1768,11 +1783,12 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const can = pickOrder(me.models).filter(x => !noAgent(x) && !x.locked && x.provider !== 'image'), alt = can.filter(x => /code/.test(x.cats || '')).sort((a, b) => a.multiplier - b.multiplier)[0] || can[0]; if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!own && !regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
-  const quiet = regenerate || resume || !!edit_id, t = $('#t'), text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value), imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
+  const quiet = regenerate || resume || !!edit_id, t = $('#t'); let text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value); const imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet || own ? [] : chat.files, audio = quiet || own || !m?.audio ? [] : chat.audio || [];
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
   if (files.some(f => f.text == null)) return showErr('รออ่านไฟล์ให้เสร็จก่อน');
   if (!quiet && !text && !imgs.length && !files.length && !audio.length) return;
+  if (!quiet && !text && !imgs.length && !audio.length) text = pasteAsk(files);
   $('#e').textContent = '';
   if (edit_id) { /* already sliced */ } else if (resume) { if (chat.msgs.at(-1)?.role !== 'user') return; } // ต่อคำตอบ: ต้องมีคำถามค้างอยู่
   else if (regenerate) { if (chat.msgs.at(-1)?.role === 'assistant') chat.msgs.pop(); }
@@ -1840,14 +1856,14 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     else if (x.status === 429 && /กำลังตอบข้อความก่อนหน้า/.test(x.message) && !chat.lockRetry) { // คำตอบเดิมค้าง (เช่น โมเดลเงียบ): หยุดคำตอบเดิมแล้วส่งใหม่ให้เอง 1 ครั้ง
       chat.lockRetry = true; chat.msgs.pop(); if (chat.msgs.at(-1)?.role === 'user' && !regenerate && !resume) chat.msgs.pop(); setBusy(false); renderAll(); showErr('กำลังหยุดคำตอบเดิมที่ค้างอยู่ แล้วส่งใหม่ให้…');
       await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {});
-      await new Promise(r => setTimeout(r, 1200)); if (!own) $('#t').value ||= text; try { return await send({ regenerate, edit_id, edit_text, model: forced, own }); } finally { chat.lockRetry = false; }
+      await new Promise(r => setTimeout(r, 1200)); if (!own) { $('#t').value ||= text; if (!quiet) { chat.images = imgs; chat.files = files; chat.audio = audio; } } try { return await send({ regenerate, edit_id, edit_text, model: forced, own }); } finally { chat.lockRetry = false; }
     }
     else if (started && x instanceof TypeError && m.provider === 'image' && chat.id) { // ปิดจอระหว่างสร้างภาพ: เซิร์ฟเวอร์สร้างต่อเบื้องหลัง กลับมาแล้วดึงภาพมาให้
       chat.msgs.pop(); chat.imgWake = 'resume'; setBusy(false); renderAll(); if (document.visibilityState === 'visible') imgWake(); return;
     }
-    else if (x.busy) { // AI กำลังตอบต่อจากผลงานเบื้องหลังอยู่: ข้อความนี้เข้าคิว แล้วส่งให้เองเมื่อคำตอบนั้นจบ (มีไฟล์แนบ = คืนไว้ในช่องพิมพ์ คิวเก็บไฟล์ไม่ได้)
-      const att = files.length || audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
-      if (own) { /* งานของ Kyber Design ไม่เข้าคิว */ } else if (att) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } else if (!quiet) CQ.set(k, [{ text, images: imgs }, ...(CQ.get(k) || [])]);
+    else if (x.busy) { // AI กำลังตอบต่อจากผลงานเบื้องหลังอยู่: ข้อความนี้เข้าคิว แล้วส่งให้เองเมื่อคำตอบนั้นจบ (มีไฟล์เสียง = คืนไว้ในช่องพิมพ์ คิวเก็บไฟล์เสียงไม่ได้)
+      const att = audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
+      if (own) { /* งานของ Kyber Design ไม่เข้าคิว */ } else if (att) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } else if (!quiet) CQ.set(k, [{ text, images: imgs, files }, ...(CQ.get(k) || [])]);
       setBusy(false); renderAll(); if (quiet || att || own) showErr(x.message); if (x.live) return void liveJoin(); bgWatch().catch(() => {}); return;
     }
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่

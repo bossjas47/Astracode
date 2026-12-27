@@ -79,4 +79,8 @@ test('quick ask (desktop): selected text is quoted under the question; no questi
   const quickPrompt = new Function(q.slice(q.indexOf('const quickPrompt'), q.indexOf("if (typeof document")) + '\nreturn quickPrompt;')();
   assert.equal(quickPrompt(' แปลอันนี้ ', ' hello '), 'แปลอันนี้\n\n"""\nhello\n"""'); assert.equal(quickPrompt('ถามเฉย ๆ', ''), 'ถามเฉย ๆ');
   assert.match(quickPrompt('', 'hello'), /^อธิบายข้อความนี้/); assert.equal(quickPrompt(' ', ''), '');
+  // ยาวเกิน 20,000 ตัวอักษร: ส่วนที่ยาวไปเป็นไฟล์แนบ คำถามสั้นยังเป็นข้อความ
+  const parts = new Function(q.slice(q.indexOf('const quickPrompt'), q.indexOf("if (typeof document")) + '\nreturn quickParts;')(), big = 'ก'.repeat(21000);
+  assert.deepEqual(parts('แปล', 'hello'), { text: quickPrompt('แปล', 'hello'), files: [] }); assert.deepEqual(parts('แปล', big), { text: 'แปล', files: [{ name: 'ข้อความที่เลือก.txt', text: big }] });
+  assert.match(parts('', big).text, /^อธิบาย/); const own = parts(big, ''); assert.equal(own.files[0].name, 'ข้อความที่วาง.txt'); assert.ok(own.text.length < 60); assert.equal(parts(big, big).files.length, 2);
 });

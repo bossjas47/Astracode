@@ -1,5 +1,6 @@
 // Kyber Canvas: AI แก้เฉพาะส่วนที่ลูกค้าเลือกในเอกสาร (หน้ากระดาษข้างแชต) · หักลิมิตแพลนเหมือนงานแปล
-import { err, json, limited, planOf, pickBucket, usageStatus } from './core.js';
+import { err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
+import { sideErr } from './billing.js';
 import { callModel, logUsage, fallbackFor, logFallback, FB_HOPS } from './ai.js';
 import { pickModel } from './translate.js';
 
@@ -42,7 +43,7 @@ The text before and after the passage is context only; never repeat it.`;
     try { for await (const e of callModel(env, model, [{ role: 'user', content: user }], { effort: null, system: sys, maxTokens: Math.min(16000, 1500 + text.length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } break; }
     catch (e) {
       const fb = !out && hop < FB_HOPS ? await fallbackFor(env, model, { tried }).catch(() => null) : null;
-      if (!fb) return err('แก้ไม่สำเร็จ: ' + String(e.message || e).slice(0, 120), 502);
+      if (!fb) { await sideErr(env, model.id, 'canvas', e); return err('แก้ไม่สำเร็จ: ' + plainErr(e), 502); }
       await logFallback(env, model, fb, 'error: ' + String(e.message || e).slice(0, 120), 'canvas', u.id); model = fb;
     }
   }
