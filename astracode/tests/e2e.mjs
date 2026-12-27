@@ -880,7 +880,7 @@ const FLOWS = [
     const see = async (name, html) => {
       let n = 0; const { page, errs, calls } = await open('/code?p=1', { '/api/slow': { _wait: 2600, data: {} }, '/api/projects/1': { id: 1, name: 'Site', instructions: '', gh: null, files: [{ path: 'index.html', content: '<h1>x</h1>' }] },
         chat: () => [{ chat_id: 7 }, { t: n++ ? 'เสร็จแล้ว' : 'ทำฉากแล้ว\n```html path=index.html\n' + html + '\n```' }, { done: true, mid: 98 + n, pct4h: 1, pctWeek: 1 }] });
-      await page.fill('#ct', 'ทำฉาก 3D'); await page.click('#cgo'); for (let i = 0; i < 60 && calls.filter(c => c.p === '/api/chat').length < 2; i++) await page.waitForTimeout(200);
+      await page.fill('#ct', 'ทำฉาก 3D'); await page.click('#cgo'); for (let i = 0; i < 150 && calls.filter(c => c.p === '/api/chat').length < 2; i++) await page.waitForTimeout(200); // หน้าเว็บรอตัวจับภาพได้ถึง 12 วินาที เทสต์ต้องรอนานกว่านั้น
       const img = JSON.parse(calls.filter(c => c.p === '/api/chat')[1]?.body || '{}').images?.[0] || '', px = img && await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].join(); }, img);
       return [!errs.length || name + ': ' + errs.join(' | '), n === 2 || name + ': the self-check did not run: ' + n, /^25[345],[0-3],[0-3],255$/.test(px) || name + ': the AI got an empty picture: ' + (px || 'no picture')];
     };
