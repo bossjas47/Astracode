@@ -24,8 +24,8 @@ test('the number is saved, checked, kept by the on switch and cleared on request
   await w.put({ auto_compact: false }); me = await w.me(); assert.deepEqual([me.auto_compact, me.compact_at], [false, 0]);
   await w.put({ compact_at: 200e3 }); assert.equal((await w.me()).auto_compact, true, 'choosing a number turns it on'); await w.put({ compact_at: null }); me = await w.me(); assert.deepEqual([me.auto_compact, me.compact_at], [true, 0]);
 });
-test('a chosen size keeps the whole chat until it is reached; the standard setting sends 20 messages', async () => {
-  const w = await world(), a = await w.say('first'); w.old(a.cid, 60, 900); await w.say('next', a.cid); assert.ok(w.seen.at(-1).messages.filter(x => x.role !== 'system').length <= 21); assert.ok(w.sum(a.cid).summary, 'standard: summed up after 20 messages');
+test('a chosen size keeps the whole chat until it is reached; the standard setting sends at most 60 messages and sums up long before', async () => {
+  const w = await world(), a = await w.say('first'); w.old(a.cid, 60, 900); await w.say('next', a.cid); assert.ok(w.seen.at(-1).messages.filter(x => x.role !== 'system').length <= 60); assert.ok(w.sum(a.cid).summary, 'standard: summed up');
   await w.put({ compact_at: 400e3 }); const b = await w.say('first'); w.old(b.cid, 60, 900); const r = await w.say('next', b.cid); assert.ok(w.seen.at(-1).messages.filter(x => x.role !== 'system').length >= 60, 'every message goes along'); assert.equal(w.sum(b.cid).summary, null); assert.ok(!r.done.squeeze);
   assert.equal((await w.t.json(`/api/context?chat_id=${b.cid}&model_id=${w.m.id}`, { cookie: w.u.cookie })).data.compact_at, 400e3);
   await w.say('job', b.cid, { hist_last: 4 }); assert.ok(w.seen.at(-1).messages.filter(x => x.role !== 'system').length <= 5, 'scheduled work keeps its own short history');

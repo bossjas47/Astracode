@@ -2234,6 +2234,25 @@ function trialStrip() { // คนทดลองใกล้หมด/หมด�
   b.querySelector('button').onclick = () => { try { localStorage.setItem('trialX', today); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; // ปิดแล้วพักไว้หนึ่งวัน
   annAdd(b);
 }
+const FIRST_AT = ['chat', 'account', 'dex'];
+function firstStrip() { // สัปดาห์แรกหลังจ่ายเงิน (จาก /api/me → first, src/firstweek.js): ยังไม่ได้เริ่ม · งานแรกค้างอยู่ · ถึงเวลาดูสรุป
+  const o = me?.first; if (!o || o.why || !UI1 || !FIRST_AT.includes(pageName())) return false;
+  const [t, go1, off] = o.sum ? [L4('ครบสัปดาห์แรกแล้ว ดูว่าใช้ไปเท่าไรและแพลนไหนพอดี', 'Your first week is up. See what you used and which plan fits'), L4('ดูสรุป', 'See it'), 'sum'] : o.ask ? [L4('จ่ายเงินเรียบร้อย ให้เราพาทำงานแรกจนเสร็จ', 'You are all set. Let us walk you through your first job'), L4('เริ่มเลย', 'Start'), 'ask'] : [o.goal === 'tool' ? L4('ยังต่อโปรแกรมเขียนโค้ดไม่เสร็จ', 'Your coding tool is not connected yet') : L4('งานแรกของคุณยังไม่เสร็จ', 'Your first job is not finished yet'), L4('ทำต่อ', 'Continue'), 'ask'];
+  const b = document.createElement('div'); b.className = 'ann promo'; b.innerHTML = `<span>${ic('sparkles', 'sm')} ${t}</span><a class="ann-go" href="/start${o.sum ? '?sum=1' : ''}">${go1}</a><button type="button" aria-label="${L4('ปิด', 'Close')}">${ic('x')}</button>`;
+  b.querySelector('button').onclick = () => { b.remove(); api('/first-week', { method: 'PUT', body: { off } }).catch(() => {}); }; annAdd(b); return true;
+}
+// แพลนหมดแล้วไม่ต่อ: ถามเหตุผลหนึ่งข้อ ครั้งเดียวต่อรอบแพลน (จำที่เซิร์ฟเวอร์ ปิดแล้วไม่ถามซ้ำแม้เปลี่ยนเครื่อง) · ตอบแล้วบอกทางไปต่อที่ตรงกับเหตุผล
+function whySheet() {
+  if (!me?.first?.why || !UI1 || !FIRST_AT.includes(pageName())) return; const W = [['price', L4('ราคาสูงไปสำหรับที่ใช้', 'It costs too much for what I use')], ['limit', L4('ลิ\u2060มิตหมดเร็ว', 'The limit ran out too fast')], ['unused', L4('แทบไม่ได้ใช้', 'I hardly used it')], ['setup', L4('ต่อโปรแกรมไม่ได้หรือใช้ยาก', 'I could not connect it, or it was hard to use')], ['quality', L4('คำตอบไม่ตรงกับที่ต้องการ', 'The answers were not what I needed')], ['once', L4('มีงานให้ทำแค่ช่วงนั้น', 'I only needed it for a while')], ['other', L4('เรื่องอื่น', 'Something else')]];
+  setTimeout(() => { if (!FIRST_AT.includes(pageName()) || document.querySelector('.sheet-bg, .v-open, dialog[open]') || document.querySelector('#t')?.value) return; let sent = false; const send = (why, text) => { sent = true; me.first = null; return api('/first-week', { method: 'PUT', body: { why, text } }); };
+    sheet(L4('แพลนหมดแล้ว ยังไม่ต่อเพราะอะไร', 'Your plan has ended. What kept you from renewing?'), `<p class="v-whyn">${L4('ตอบข้อเดียว เราใช้แก้ระบบให้ตรงจุด แชตและไฟล์ของคุณยังอยู่ครบ', 'One answer is enough. It tells us what to fix. Your chats and files are all still here.')}</p><div class="v-why">${W.map(([k, t]) => `<button type="button" class="v-btn" data-w="${k}">${t}</button>`).join('')}</div>`, (d, close) => {
+      const mo = new MutationObserver(() => { if (!d.isConnected) { mo.disconnect(); if (!sent) send('skip').catch(() => {}); } }); mo.observe(document.body, { childList: true });
+      const next = { price: ['/plans?topup=1', L4('เติม Wallet จ่ายเท่าที่ใช้', 'Top up and pay for what you use')], limit: ['/start?sum=1', L4('ดูแพลนที่พอดีกับที่ใช้จริง', 'See the plan that fits your use')], unused: ['/start', L4('ดูงานที่ลองทำได้เลย', 'See jobs to try')], setup: ['/coding#steps', L4('ให้หน้าเว็บช่วยดูว่าติดตรงไหน', 'Let the page find where it stops')], quality: ['/support', L4('ส่งตัวอย่างให้ทีมงานดู', 'Send us an example')] };
+      d.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const k = b.dataset.w, box = d.querySelector('.sheet-b'), n = next[k]; send(k).catch(() => {});
+        box.innerHTML = `<form><label for="whyT">${L4('อยากบอกเพิ่มไหม (ไม่บังคับ)', 'Anything to add? (optional)')}</label><textarea id="whyT" name="t" maxlength="300" rows="3"></textarea><div class="v-why row2"><button class="v-btn ink">${L4('ส่ง', 'Send')}</button>${n ? `<a class="v-btn" href="${n[0]}">${n[1]}</a>` : ''}</div></form>`;
+        box.querySelector('form').onsubmit = async e => { e.preventDefault(); const t = e.target.t.value.trim(); try { if (t) await send(k, t); toast(L4('ขอบคุณครับ ทีมงานได้รับแล้ว', 'Thank you. We have it'), 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } }; });
+    }); }, 1500);
+}
 function renewStrip() { // แพลนรายเดือนใกล้หมด (3 วัน) หรือหมดแล้วไม่เกิน 14 วัน: ปุ่มไปหน้าจ่ายเงินของแพลนเดิม ใส่โค้ดให้ถ้ามี (จาก /api/me)
   const o = me?.renew, key = `${o?.plan_id}:${o?.exp}:${o?.lapsed ? 1 : 0}`; if (!o || ['plans', 'admin', 'receipt'].includes(pageName())) return;
   try { if (localStorage.getItem('renewX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
@@ -2293,7 +2312,7 @@ function whatsNew() {
   show(0); dlg.showModal(); q('[data-wn-next]').focus();
 }
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
-  trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;

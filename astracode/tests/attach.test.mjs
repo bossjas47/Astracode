@@ -24,7 +24,7 @@ test('files attached long ago: the AI is told they exist and can open every one 
   const s = await setup((res, body, n) => steps[n - 1] ? sse(res, call(...steps[n - 1]), 'tool_calls') : sse(res, { content: 'เสร็จ' }));
   s.SLIPS.store.set(`zip/${s.u.id}/${ZID}.json`, JSON.stringify({ 'proj/main.py': 'print("hello-from-zip")', 'proj/README.md': '# x' }));
   const inside = 'ข้อ 1 ค่าปรับวันละ 500 บาท\nตัวอย่างข้อความ [[file:ไม่ใช่ไฟล์]] ในเอกสาร\nจบ'; // เนื้อหาไฟล์ที่มีเครื่องหมายของเราเอง ต้องไม่ถูกนับเป็นไฟล์
-  const id = await s.chat([`แก้โปรเจกต์นี้\n\n${ZIP}`, 'ได้ครับ', `สองไฟล์\n\n[[file:สัญญา.txt]]\n${inside}\n[[/file]]\n\n[[file:b.csv]]\na,b\n1,2\n[[/file]]`, 'ครับ', `ผล\n\n[[file:out.pdf]]\n[ไฟล์ที่ Python สร้าง · 12 KB] [[pyfile:${ZID}]]\n[[/file]]`, 'ครับ', ...talk(30)]);
+  const id = await s.chat([`แก้โปรเจกต์นี้\n\n${ZIP}`, 'ได้ครับ', `สองไฟล์\n\n[[file:สัญญา.txt]]\n${inside}\n[[/file]]\n\n[[file:b.csv]]\na,b\n1,2\n[[/file]]`, 'ครับ', `ผล\n\n[[file:out.pdf]]\n[ไฟล์ที่ Python สร้าง · 12 KB] [[pyfile:${ZID}]]\n[[/file]]`, 'ครับ', ...talk(90)]);
   const ev = await s.send(id, 'แก้ main.py ต่อ'); assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /เสร็จ/);
   const first = s.seen[0], msgs = first.messages.filter(x => x.role !== 'system'), note = text(msgs[0]);
   assert.match(note, /^\[Note from Kyber/); assert.match(note, /- proj\.zip \(archive with 2 text files\): proj\/main\.py, proj\/README\.md\n/); assert.match(note, /- สัญญา\.txt \(\d+ characters\)/); assert.match(note, /- b\.csv \(7 characters\)/); assert.match(note, /- out\.pdf \(made earlier with Python/); assert.doesNotMatch(note, /ไม่ใช่ไฟล์/);
@@ -40,17 +40,17 @@ test('files attached long ago: the AI is told they exist and can open every one 
 test('files attached long ago: a short chat, another user\'s archive and models without tools', async () => {
   const s = await setup((res, body, n) => n === 1 ? sse(res, call('read_file', { path: 'main.py' }), 'tool_calls') : sse(res, { content: 'ok' })), other = await s.t.user();
   s.SLIPS.store.set(`zip/${other.id}/${ZID}.json`, JSON.stringify({ 'proj/main.py': 'secret of another user' }));
-  const id = await s.chat([`x\n\n${ZIP}`, 'ok', ...talk(30)]); await s.send(id, 'อ่าน main.py'); assert.doesNotMatch(JSON.stringify(s.seen.at(-1).messages), /secret of another user/, 'the archive id of another user opens nothing');
+  const id = await s.chat([`x\n\n${ZIP}`, 'ok', ...talk(90)]); await s.send(id, 'อ่าน main.py'); assert.doesNotMatch(JSON.stringify(s.seen.at(-1).messages), /secret of another user/, 'the archive id of another user opens nothing');
   const short = await s.chat(['สวัสดี', 'ครับ']); await s.send(short, 'ทำอะไรได้บ้าง'); const b = s.seen.at(-1); assert.doesNotMatch(JSON.stringify(b.messages), /Note from Kyber/); assert.ok(!(b.tools || []).some(x => x.function.name === 'read_file'), 'no file tools without files');
   s.fm.close();
-  const n = await setup(res => sse(res, { content: 'ok' }), { tools: 'off' }), c = await n.chat(['x\n\n[[file:a.txt]]\nhello\n[[/file]]', 'ok', ...talk(30)]); await n.send(c, 'ไฟล์เขียนว่าอะไร');
+  const n = await setup(res => sse(res, { content: 'ok' }), { tools: 'off' }), c = await n.chat(['x\n\n[[file:a.txt]]\nhello\n[[/file]]', 'ok', ...talk(90)]); await n.send(c, 'ไฟล์เขียนว่าอะไร');
   assert.match(text(n.seen[0].messages.find(x => x.role === 'user')), /attached earlier in this chat and you can no longer see their content: a\.txt\. If you need one, say so/); assert.equal(n.seen[0].tools, undefined); n.fm.close();
 });
 
 test('an archive that left the window: the system prompt is still the one from when it was visible (the cache holds), for Uncen too', async () => {
   for (const model of [{ name: 'X Uncen', cats: 'uncen' }, { name: 'GLM 5.4' }]) {
     const run = async n => { const s = await setup(res => sse(res, { content: 'ok' }), model), id = await s.chat([`x\n\n${ZIP}`, 'ok', ...talk(n)]); await s.send(id, 'ต่อ'); s.fm.close(); return s.seen[0]; };
-    const [near, gone] = await Promise.all([run(2), run(30)]); assert.equal(sys(gone), sys(near), model.name); assert.match(sys(gone), /read_file/);
+    const [near, gone] = await Promise.all([run(2), run(90)]); assert.equal(sys(gone), sys(near), model.name); assert.match(sys(gone), /read_file/);
     const first = b => text(b.messages.find(x => x.role === 'user')); assert.doesNotMatch(first(near), /Note from Kyber/); assert.match(first(gone), /Note from Kyber/); for (const b of [near, gone]) assert.ok(b.tools.some(x => x.function.name === 'read_file'), model.name);
   }
 });

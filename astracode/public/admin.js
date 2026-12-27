@@ -1220,8 +1220,8 @@ ADMIN.abuse = async (box, reload) => {
 };
 
 ADMIN.churn = async box => {
-  const [rows, wb] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null)]);
-  box.innerHTML = `${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
+  const [rows, wb, fw] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null), api('/admin/first-week').catch(() => null)]);
+  box.innerHTML = `${fw?.goals ? firstWeekCard(fw) : ''}${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
     ${rows.length ? `<div class="tw"><table class="tbl"><tr><th>ผู้ใช้</th><th>แพลน</th><th>หมดเมื่อ</th><th>จ่ายรวม</th><th>ข้อความ 30 วันก่อนหมด</th><th>ใช้ล่าสุด</th><th>โมเดลสุดท้าย</th></tr>${rows.map(r => `<tr class="click" data-user="${r.id}"><td>${esc(r.email)}</td><td>${esc(r.plan)}${r.plan_period === 'year' ? ' (ปี)' : ''}</td><td>${when(r.plan_expires)}</td><td>฿${baht(r.paid)}</td><td>${r.msgs_last30}</td><td>${r.last_use ? when(r.last_use) : 'ไม่เคยใช้'}</td><td>${esc(r.last_model || '-')}</td></tr>`).join('')}</table></div>` : '<p class="empty-s">ยังไม่มีคนเลิกใช้ใน 60 วัน</p>'}`;
   box.querySelectorAll('[data-user]').forEach(tr => tr.onclick = () => userDrawer(+tr.dataset.user));
   const f = box.querySelector('#wbf'); if (!f) return;
@@ -1233,6 +1233,14 @@ ADMIN.churn = async box => {
     try { const r = await api('/admin/winback', { method: 'POST', body: { ...body(), dry_run: false, confirm: 'SEND' } }); toast(`ส่งแล้ว ${r.sent}/${r.total} คน · ข้าม ${r.skipped} (ได้รับไปแล้วใน 60 วัน)`, 'ok'); } catch (x) { toast(x.message, 'bad'); }
   };
 };
+// สัปดาห์แรกของคนที่เพิ่งจ่ายเงิน และเหตุผลที่ไม่ต่อ (src/firstweek.js)
+function firstWeekCard(f) {
+  const G = { tool: 'ต่อโปรแกรมเขียนโค้ด', web: 'สร้างเว็บหรือโปรแกรม', chat: 'ถามงาน เขียน แปล', team: 'ทีม AI (OpenDex)' }, W = { price: 'ราคาสูงไป', limit: 'ลิมิตหมดเร็ว', unused: 'แทบไม่ได้ใช้', setup: 'ต่อไม่ได้หรือใช้ยาก', quality: 'คำตอบไม่ตรง', once: 'มีงานแค่ช่วงนั้น', other: 'เรื่องอื่น', skip: 'ปิดไม่ตอบ' };
+  const all = f.goals.reduce((a, g) => a + g.n, 0), used = f.goals.reduce((a, g) => a + (g.used || 0), 0), picked = f.goals.filter(g => g.goal);
+  return `<section class="card"><h3>สัปดาห์แรกของคนที่เพิ่งจ่ายเงิน (${f.days} วัน)</h3><p class="muted" style="margin:0 0 8px">จ่ายครั้งแรก ${all} คน · เริ่มใช้ใน 7 วัน ${used} คน · ไม่ได้เริ่มใช้ ${all - used} คน</p>
+    ${picked.length ? `<div class="tw"><table class="tbl"><tr><th>อยากทำอะไรก่อน</th><th>เลือก</th><th>งานแรกเสร็จ</th></tr>${picked.map(g => `<tr><td>${G[g.goal] || esc(g.goal)}</td><td>${g.n}</td><td>${g.done}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีใครเลือกงานแรก</p>'}
+    <h4>เหตุผลที่ไม่ต่อแพลน</h4>${f.why.length ? `<div class="tw"><table class="tbl">${f.why.map(w => `<tr><td>${W[w.why] || esc(w.why)}</td><td>${w.n}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีคำตอบ</p>'}${f.texts.map(t => `<p style="margin:8px 0 0"><span class="muted">${when(t.at)} · ${esc(t.plan || '-')} · ${W[t.why] || esc(t.why)}</span><br>${esc(t.text)}</p>`).join('')}</section>`;
+}
 // การ์ดแคมเปญดึงลูกค้ากลับ: นับกลุ่ม (ใช้ล่าสุด 14-90 วันก่อน) + ฟอร์มทดลอง · ปุ่มส่งจริงต้องพิมพ์ SEND
 function winbackCard(wb) {
   const segs = Object.entries(wb.segments);

@@ -101,3 +101,21 @@ test('Claude upstream gets a stable session id: the client metadata.user_id (Cla
   assert.equal(r.status, 200, r.x); assert.equal(seen.length - n0, 2); assert.equal(seen.at(-1).metadata, undefined);
   fm.close();
 });
+
+test('a long chat: what was sent before is sent again unchanged until the chat is summed up, and then it changes once (it used to change three times in every five questions)', async tt => {
+  const seen = [], sums = [], fm = await fakeModel((q, res, b) => { (b.tools ? seen : sums).push(b); fm.sse(res, 'answer ' + (seen.length + sums.length)); }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'GPT 5 Long', base_url: fm.url, cost_in: 10, cost_out: 20, cost_cache: 1 }), { u } = await keyFor(t); t.DB.raw.prepare('INSERT INTO plan_models SELECT plan_id,? FROM users WHERE id=?').run(m.id, u.id);
+  let cid; for (let i = 0; i < 40; i++) { t.DB.raw.exec('DELETE FROM rate'); const x = await (await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'question ' + i, chat_id: cid } })).text(); cid ||= +x.match(/"chat_id":(\d+)/)[1]; await Promise.all(t.ctx.pending.splice(0)); }
+  assert.equal(seen.length, 40); const parts = b => [JSON.stringify(b.tools), ...b.messages.map(x => JSON.stringify(x))], broke = [];
+  for (let i = 1; i < seen.length; i++) { const a = parts(seen[i - 1]), c = parts(seen[i]); if (a.some((x, k) => x !== c[k])) broke.push(i); }
+  assert.deepEqual(broke, [21, 36], 'only where the summary comes in'); assert.equal(sums.length, 2); assert.match(JSON.stringify(seen[21].messages), /Summary of the earlier part/); assert.match(JSON.stringify(seen.at(-1).messages), /question 39/);
+});
+
+test('when to sum up depends on how much cheaper the cache is; a chat that is long only because of its newest messages is not summed up again with every message', async () => {
+  const { sumRows, HISTORY, HISTORY_CODE } = await import('../src/core.js'), { compact } = await import('../src/ai.js');
+  assert.deepEqual([[10, 0.5], [10, 2], [10, 3], [10, null], [10, 10]].map(([cost_in, cost_cache]) => sumRows({ cost_in, cost_cache })), [40, 30, 24, 24, 24]); assert.equal(sumRows({ cost_in: 10, cost_cache: 1 }, true), 20); assert.ok(Math.min(HISTORY, HISTORY_CODE) > 42, 'the window never moves before the summary');
+  const fm = await fakeModel((q, res) => fm.sse(res, 'sum')), t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'S', base_url: fm.url }), u = await t.user();
+  const chat = lens => { const id = t.DB.raw.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').get(u.id, 'x', 1).id; lens.forEach((n, i) => t.DB.raw.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').run(id, i % 2 ? 'assistant' : 'user', 'x'.repeat(n), m.id, i)); return id; }, run = id => compact(t.env, u, id, false, false, 0, false, 40);
+  assert.equal(await run(chat([...Array(4).fill(100), ...Array(12).fill(20000)])), false, 'the old part is tiny: nothing to win'); assert.equal(await run(chat([...Array(12).fill(20000), ...Array(12).fill(5000)])), true, 'the old part is most of it');
+  assert.equal(await run(chat(Array(40).fill(50))), false); assert.equal(await run(chat(Array(42).fill(50))), true); fm.close();
+});

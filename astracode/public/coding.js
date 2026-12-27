@@ -25,7 +25,7 @@ PAGES.coding = async () => {
   const week = trial && !(trial.once && used.some(p => p.plan_id === trial.id && p.status !== 'rejected')) ? trial : null; // แพลนลองซื้อได้ครั้งเดียว คนที่เคยซื้อแล้วไม่ต้องเห็น
   const mine = (me ? pickOrder(me.models).filter(m => !m.locked) : pr.models).filter(m => !['image', 'embedding'].includes(m.provider)).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet })), inPlan = mine.filter(m => !m.wallet), list = inPlan.length ? [...inPlan, ...mine.filter(m => m.wallet)] : mine;
   const pick = (t, not) => (list.find(m => TOOLS[t].want.test(m.name) && m.slug !== not) || list.find(m => m.slug !== not) || { slug: 'claude-sonnet-5.6' }).slug, other = m => (list.find(x => /^claude opus 5\.6$/i.test(x.name) && x.slug !== m) || list.find(x => x.slug !== m) || { slug: m }).slug;
-  let tool = 'Claude Code', os = /^(Mac|Linux (x86|i\d86))/i.test(navigator.platform || '') ? 'unix' : 'win' /* เปิดจากมือถือ: คนส่วนใหญ่กลับไปทำต่อบน Windows */, model = pick(tool), made = null, touched = false;
+  let tool = qs().get('tool') in TOOLS ? qs().get('tool') : 'Claude Code', os = /^(Mac|Linux (x86|i\d86))/i.test(navigator.platform || '') ? 'unix' : 'win' /* เปิดจากมือถือ: คนส่วนใหญ่กลับไปทำต่อบน Windows */, model = pick(tool), made = null, touched = false;
   const DOTS8 = '••••••••', cmdOf = (t, o, u = `${root}/setup/${DOTS8}`) => o === 'win' ? `powershell -c "irm ${u}.ps1 | iex"` : `curl -fsSL ${u}.sh | sh`;
   const cmd = (text, id = '', ghost = false) => `<div class="v-cmd${ghost ? ' ghost' : ''}"${id ? ` id="${id}"` : ''}><code>${esc(text)}</code>${ghost ? '' : `<button type="button" class="v-rb" data-copy aria-label="${L('คัดลอก', 'Copy')}" title="${L('คัดลอก', 'Copy')}">${vi('copy', 19)}</button>`}</div>`;
   const out = (href, t) => `<a href="${href}" target="_blank" rel="noopener">${t}</a>`;
@@ -79,7 +79,12 @@ PAGES.coding = async () => {
     if (tool === 'OpenCode') return step(4, L('เปิดในโปรเจกต์ของคุณ', 'Open it in your project'), `<p>${fresh}</p>${cmd('opencode')}<ul><li>${L(`พิมพ์ ${sw('/models')} แล้วเลือกโมเดลในกลุ่ม Kyber`, `Type ${sw('/models')} and choose one under Kyber.`)}</li>${webLi()}</ul>${kitBox()}`);
     if (tool === 'Cline') return step(4, L('สั่งงานในช่องของ Cline', 'Give Cline a task'), `<p>${L('กด Done แล้วพิมพ์งานได้เลย เปลี่ยนโมเดลโดยแก้ช่อง Model ID', 'Press Done and type your task. Change the Model ID to use another model.')}</p><p>${L('อยากให้ค้นเว็บได้ด้วย กดไอคอน MCP Servers ด้านบนของ Cline เลือกแท็บ Configure แล้วกด Configure MCP Servers วางค่านี้ลงในไฟล์ ถ้ามีเซิร์ฟเวอร์อื่นอยู่แล้ว ใส่เฉพาะส่วน kyber', 'To let it search the web, press the MCP Servers icon at the top of Cline, open the Configure tab and press Configure MCP Servers. Paste this into the file. If other servers are there already, add only the kyber part.')}</p><div class="v-cmd pre" id="cMcp"><code>${esc(mcpJson())}</code><button type="button" class="v-rb" data-copy aria-label="${L('คัดลอก', 'Copy')}" title="${L('คัดลอก', 'Copy')}">${vi('copy', 19)}</button></div>`);
     return step(4, L('เลือกโมเดลที่เพิ่มไว้ในช่องแชต', 'Choose the model you added in the chat box'), `<ul><li>${L('ระหว่างเปิด Override ไว้ โมเดลสาย OpenAI ในแอป Cursor จะวิ่งมาที่ Kyber ด้วย ปิดสวิตช์เมื่ออยากกลับไปใช้ของ Cursor', 'While the override is on, Cursor sends its own OpenAI models here too. Turn it off to go back.')}</li><li>${L('การเติมโค้ดด้วยปุ่ม Tab ยังใช้โมเดลของ Cursor เอง', 'Tab completion keeps using Cursor’s own model.')}</li><li>${L('Cursor บางรุ่นหรือบางแพลนไม่มีช่อง Override ให้ ถ้าหาไม่เจอ ใช้ Cline หรือ OpenCode แทนได้', 'Some Cursor versions and plans do not show the override. Use Cline or OpenCode if yours does not.')}</li></ul>`); };
-  const stepsHTML = () => [s1(), s2(), s3(), s4()].join('');
+  // ขั้นสุดท้าย: หน้านี้ดูคำขอจริงจากเครื่องลูกค้าให้ แล้วบอกว่าต่อติดหรือยัง ติดตรงไหน แก้ยังไง (CONN ใน firstweek.js)
+  const s5 = () => step(5, L('เช็กว่าต่อติดแล้ว', 'Check that it works'), `<div id="cConn">${ready ? '' : `<p>${L('หลังวางคำสั่ง หน้านี้จะบอกเองว่าคำขอแรกผ่านหรือยัง ถ้าไม่ผ่านจะบอกวิธีแก้', 'After you paste the command, this page tells you whether the first request went through, and how to fix it if it did not.')}</p>`}</div>`);
+  const stepsHTML = () => [s1(), s2(), s3(), s4(), s5()].join('');
+  const conn = () => { const box = q('#cConn'); if (!box || !ready) return; const li = box.closest('li'), T = TOOLS[tool], has = keys.some(k => k.name === (T.cli ? 'Setup ' + tool : tool)) || made?.tool === tool;
+    li.classList.remove('ok'); if (!has) { CONN.stop(); const [, h, body] = CONN.text({ state: 'none' }); box.innerHTML = `<div class="v-conn"><span class="v-cdot" aria-hidden="true"></span><div><b>${h}</b>${body}</div></div>`; return; }
+    CONN.watch(box, () => ({ tool, os, alt: other(model) }), { onok: () => li.classList.add('ok'), onremake: () => { made = null; redraw(); jump('steps'); q('#cModel')?.focus({ preventScroll: true }); } }); };
 
   // ── ราคา ──
   const WANT = [/^claude sonnet 5\.6$/i, /^claude opus 5\.6$/i, /^claude sonnet 5\.5$/i, /^claude opus 5\.5$/i, /^chatgpt 6\.2 sol$/i, /^chatgpt 6 luna$/i, /^gemini 3\.8 flash$/i, /^deepseek 4\.1 flash/i], rows = WANT.map(r => pr.models.find(m => r.test(m.name))).filter(m => m?.out > 0), cur = v => curSign() + money(toCur(v));
@@ -114,7 +119,7 @@ PAGES.coding = async () => {
       <p class="v-note" id="cFrom">${ready ? (me.plan?.paid ? L(`แพลน ${esc(me.plan.name)} · Wallet ฿${baht(me.balance)}`, `${esc(me.plan.name)} plan · Wallet ฿${baht(me.balance)}`) : `Wallet ฿${baht(me.balance)}`) : week ? L(`แพลน ${esc(week.name)} ${week.days} วัน ${fmtPlanPrice(week.price)} หรือเติม Wallet เริ่มที่ ฿${top}`, `${esc(week.name)} plan: ${week.days} days for ${fmtPlanPrice(week.price)}. Or top up from ฿${top}.`) : L(`เติม Wallet เริ่มที่ ฿${top}`, `Top up from ฿${top}`)}</p>
       <button type="button" class="v-send" id="cSend">${vi('share', 18)}<span>${L('ส่งหน้านี้ไปเปิดบนคอม', 'Send this page to your computer')}</span></button></div>
       <div class="v-isle v-term" id="cWin">${V1.plate(26)}<div class="v-tabs" role="tablist" aria-label="${L('เลือกเครื่องมือ', 'Choose a tool')}">${names.map(t => `<button type="button" role="tab" id="ct-${t.replace(/\W/g, '')}" data-tab="${t}" aria-controls="cTerm" aria-selected="${t === tool}">${t}</button>`).join('')}</div><div class="v-termb" id="cTerm" role="tabpanel" tabindex="0"></div></div></section>
-    <section class="v-two" id="steps"><div class="v-stick"><h2>${L('ต่อให้เสร็จใน 4 ขั้น', 'Four steps to connect')}</h2><p class="v-ld">${L('เลือกเครื่องมือกับระบบของคุณ คำสั่งในแต่ละขั้นจะเปลี่ยนตาม', 'Choose your tool and system. The commands change to match.')}</p>
+    <section class="v-two" id="steps"><div class="v-stick"><h2>${L('ต่อให้เสร็จใน 5 ขั้น', 'Five steps to connect')}</h2><p class="v-ld">${L('เลือกเครื่องมือกับระบบของคุณ คำสั่งในแต่ละขั้นจะเปลี่ยนตาม', 'Choose your tool and system. The commands change to match.')}</p>
       <div class="v-ctools" role="group" aria-label="${L('เครื่องมือ', 'Tool')}">${chips()}</div>
       <div class="v-seg" id="cOs" role="group" aria-label="${L('ระบบ', 'System')}"><button type="button" data-os="win">Windows</button><button type="button" data-os="unix">Mac / Linux</button></div></div>
       <ol class="v-steps" id="cSteps">${stepsHTML()}</ol></section>
@@ -133,7 +138,7 @@ PAGES.coding = async () => {
   const field = q('#cField'), win = q('#cWin'), light = V1.glow(field, win, ['#cH1', '#cSub', '#cAct', '#cFrom', '#cSend'].map(q), .6); let up = true;
   const onScroll = () => { if (!win.isConnected) return removeEventListener('scroll', onScroll); const t = scrollY < 90; if (t === up) return; up = t; light.to(t ? 1 : 0, t ? .9 : .45); field.classList.toggle('off', !t); }; addEventListener('scroll', onScroll, { passive: true }); onScroll();
   const osUI = () => { q('#cOs').hidden = !TOOLS[tool].cli; qa('[data-os]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.os === os))); };
-  const redraw = () => { q('#cSteps').innerHTML = stepsHTML(); qa('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool))); osUI(); };
+  const redraw = () => { q('#cSteps').innerHTML = stepsHTML(); qa('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool))); osUI(); conn(); };
   const choose = t => { touched = true; if (t !== tool) { tool = t; model = pick(t); made = null; redraw(); } play(t); };
   const jump = id => document.getElementById(id)?.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
   const put = async t => { try { await navigator.clipboard.writeText(t); return true; } catch { await copy(t); return false; } };
@@ -153,6 +158,6 @@ PAGES.coding = async () => {
   });
   q('main').addEventListener('change', e => { if (e.target.id === 'cModel') { model = e.target.value; made = null; redraw(); play(shown, true); q('#cModel')?.focus({ preventScroll: true }); } });
   q('.v-tabs').addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const t = names[(names.indexOf(shown) + d + names.length) % names.length]; choose(t); q(`[data-tab="${t}"]`).focus({ preventScroll: true }); });
-  osUI(); play(tool); loop();
+  osUI(); conn(); play(tool); loop();
   if (location.hash.length > 1) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 260);
 };
