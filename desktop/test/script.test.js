@@ -103,3 +103,14 @@ test('script: map, rename and tests are functions, and count as work of the job'
   assert.match(o.m, /src\/tax\.js:1-3 function getTax/); assert.match(o.m, /\[bill\]/); assert.match(at(d, 'src/bill.js'), /const \{ taxFor \} = require[\s\S]*n \+ taxFor\(n\)/); assert.match(o.t, /1 passed|pass/i);
   assert.match(r.text, /code_map 1, change_all 1, run_tests 1/);
 });
+
+test('script: a word edge that JavaScript turned into a backspace still finds the word', async () => {
+  const d = dir({ 'a.js': 'const tax = 1;\nconst taxes = 2;\n' });
+  const r = await go(d, `return (await grep('\\btax\\b')).map(x => x.line);`); assert.equal(r.ok, true, r.text); assert.deepEqual(JSON.parse(r.text.split('Result:\n')[1]), [1]);
+});
+
+test('agent loop: diff and grep that end with 1 only say "different" or "not found"; a failing test next to them still counts', async () => {
+  const back = async cmd => (await agent(dir({ 'a.js': 'let a = 1;\n', 'b.js': 'let b = 1;\n', 't.js': 'process.exit(1);\n' }), [{ calls: [['script', { code: `await edit('a.js', '1', '2'); await sh('node -e "0" test'); await sh(${JSON.stringify(cmd)});` }]] }, { text: 'เสร็จ' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' }])).messages.some(m => /last checks still fail/.test(String(m.content)));
+  assert.equal(await back('git diff --no-index a.js b.js'), false); assert.equal(await back('git grep nothing_here -- a.js || git diff --no-index a.js b.js'), false);
+  assert.equal(await back('node t.js && git diff'), true); assert.equal(await back('node t.js'), true);
+});
