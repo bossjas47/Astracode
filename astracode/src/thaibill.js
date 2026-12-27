@@ -4,7 +4,7 @@
 import { strangerText, strangers } from './truecopy.js';
 import { runBrowser } from './browser.js';
 import { ppTarget, promptpay, qrSvg } from './qr.js';
-import { dateOf } from '../public/sheetcalc.js';
+import { dateOf } from './sheetcalc.js';
 import { remote } from './usepage.js';
 
 const r2 = x => Math.round((x + Number.EPSILON * Math.sign(x)) * 100) / 100, num = v => { const x = typeof v === 'string' ? +v.replace(/[,\s฿%]/g, '') : +v; return Number.isFinite(x) ? x : 0; }, money = x => r2(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

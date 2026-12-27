@@ -2704,8 +2704,8 @@ function drawFile(box, live) {
   for (let r = 0; r < n; r++) {
     h += `<tr class="${r === 0 && sh.header !== false ? 'hd' : ''}"><th>${r + 1}</th>`;
     for (let c = 0; c < w; c++) { const raw = sh.rows[r]?.[c] ?? '', isF = typeof raw === 'string' && raw[0] === '=', out = isF ? V(c, r) : raw, shown = ufFmt(out, isF && !fmt[colL(c)] && shCalc?.isDateF(raw) ? 'dd/mm/yyyy' : fmt[colL(c)]);
-      const mark = M[colL(c) + (r + 1)];
-      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
+      const mark = M[colL(c) + (r + 1)], tn = r && Object.hasOwn(sh.tint || {}, out) ? sh.tint[out] : '';
+      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" ${tn && /^[0-9A-F]{6}$/.test(tn) ? ` style="background:#${tn};color:#24251f;text-align:center"` : ''} title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
     h += '</tr>';
   }
   box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด</p>` : ''}</div>`;
@@ -2751,6 +2751,7 @@ async function bookXlsx(book, name) {
       if (z && !hd) cell.z = z;
       cell.s = hd ? { font: { bold: true, color: { rgb: '1F2937' } }, fill: { fgColor: { rgb: 'E8EEF7' } }, border: { bottom: { style: 'medium', color: { rgb: '9AA8BD' } } }, alignment: { vertical: 'center', wrapText: true } }
         : { border: { bottom: line }, ...(z ? { numFmt: z } : {}), alignment: { vertical: 'top' } };
+      if (!hd && Object.hasOwn(sh.tint || {}, v)) { cell.s.fill = { fgColor: { rgb: sh.tint[v] } }; cell.s.alignment = { vertical: 'center', horizontal: 'center' }; }
       if (mark) { cell.s.fill = { fgColor: { rgb: mark.l === 'e' ? 'FFC7CE' : 'FFEB9C' } }; cell.c = [{ a: 'Kyber', t: mark.t }]; cell.c.hidden = true; }
       ws[a] = cell;
     }));
