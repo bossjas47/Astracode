@@ -96,9 +96,13 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     if (painting) return null;
     const files = wordsOf(have), body = fileCut(t), no = noRoom(files.map(f => f.text), body);
     if (no) { if (no === 'big') toast(BIG(), true); return null; }
-    toast(pasteSaid(t.length, lang), false, 78); return { key: newKey(), name: pasteName(files.map(f => f.name), lang), kind: 'file', text: body, paste: true };
+    toast(pasteSaid(t.length, lang), false, Math.max(78, tall.current.all - tall.current.menu - 84)); return { key: newKey(), name: pasteName(files.map(f => f.name), lang), kind: 'file', text: body, paste: true };
   };
-  const type = (t: string): void => { stir(); const p = pasted(now.current.text, t), f = p && asFile(p.text, now.current.att); if (f) { setText(p!.rest); setAtt(a => [...a, f]); } else setText(t); };
+  const type = (t: string): void => {
+    stir(); const p = pasted(now.current.text, t), f = p && asFile(p.text, now.current.att); if (!f) return setText(t);
+    // แอนดรอยด์วัดความสูงช่องจากก้อนที่เพิ่งวาง และไม่วัดใหม่เมื่อค่าที่ตั้งกลับเท่ากับค่าเดิม ช่องจึงสูงค้าง: ตั้งค่าที่ต่างไปก่อนครู่หนึ่ง
+    const rest = p!.rest, other = rest + ' '; setText(other); setTimeout(() => setText(x => x === other ? rest : x), 50); setAtt(a => [...a, f]);
+  };
   const paste = (t: string): void => { const f = t.length > PASTE ? asFile(t, now.current.att) : null; if (f) setAtt(a => [...a, f]); else setText(x => x.trim() ? x.trimEnd() + '\n' + t : t); input.current?.focus(); };
   useImperativeHandle(ref, () => ({ paste, put: (t, replace) => { setText(x => replace || !x.trim() ? t : x.trimEnd() + '\n' + t); input.current?.focus(); }, attach, focus: () => input.current?.focus(), text: () => text }));
 
