@@ -74,6 +74,13 @@ test('project_notes: one notebook for the folder, whatever program writes it', a
   } finally { if (was === undefined) delete process.env.KYBER_HOME; else process.env.KYBER_HOME = was; await x.end(); }
 });
 test('a hook of the project can stop these commands too', async () => { const x = await make(CART, { hooks: { before_bash: 'node -e "process.exit(1)"' } }); try { assert.match(await x.ws.call('debug_run', { command: 'node cart.js' }), /^Error: blocked by the project/); assert.match(await x.ws.call('check_done', { points: [{ want: 'a', run: 'node cart.js' }] }), /^Error: blocked/); } finally { await x.end(); } });
+test('check_done leaves out what cannot be run: a sentence that says what is broken, and a point that is only an answer', async () => {
+  const { doneText, uncovered } = await import('../workkit.js').then(m => m.default || m), asked = 'npm test fails. Find the cause and fix it in lib/. Do not change the tests. Then say in one line what the cause was.';
+  assert.deepEqual(uncovered(asked, ['fix it in lib/', 'Do not change the tests']), []);
+  assert.deepEqual(uncovered('หน้าตะกร้าพัง\nแก้ยอดรวม\nถ้ายอดติดลบต้องไม่พัง', ['แก้ยอดรวม']), ['ถ้ายอดติดลบต้องไม่พัง']);
+  const t = doneText([{ want: 'Fix lib', ok: true }, { want: 'Explain the cause in one line', ok: null, why: 'no proof was given' }], []); assert.match(t, /^1 of 1 points are proven\. Everything asked for is done\./); assert.match(t, /For your answer: Explain the cause/);
+  assert.match(doneText([{ want: 'Explain the cause', ok: false, why: 'x' }], []), /NOT DONE 1/);
+});
 test('the agent is asked once to prove every point of a long request', async () => {
   const x = await make({}); let n = 0; const calls = [], say = (content, tool) => new Response('data: ' + JSON.stringify({ choices: [{ delta: { content, ...(tool && { tool_calls: [{ index: 0, id: 'c' + n, function: { name: tool[0], arguments: JSON.stringify(tool[1]) } }] }) }, finish_reason: tool ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
   const steps = [() => say('', ['write_file', { path: 'a.md', content: 'hello' }]), () => say('Finished.'), () => say('', ['check_done', { points: [{ want: 'a', from: 'write the readme', file: 'a.md' }] }]), () => say('Done.')]; const messages = [{ role: 'system', content: 's' }, { role: 'user', content: '1. write the readme\n2. add a licence file\n3. describe the setup' }];
