@@ -112,7 +112,7 @@ export function verifyWork(ws, touched) {
 export const codeWorkspace = (rows, known = []) => ({ files: new Map(rows.map(r => [r.path, r.content])), orig: new Map(rows.map(r => [r.path, r.content])), known: new Set(known), read: new Map(), budget: 200e3 });
 // ไฟล์ที่หน้า Code แนบเนื้อหาครบมากับข้อความล่าสุดแล้ว = โมเดลเห็นแล้ว: อ่านซ้ำได้เฉพาะที่เปลี่ยน (เดิมแก้เสร็จแล้วอ่านตรวจ ได้ทั้งไฟล์อีกรอบ)
 export function seenInMessage(ws, text) {
-  const t = String(text || ''), i = t.indexOf('[เนื้อหาไฟล์'); if (i < 0) return ws; const tail = t.slice(i); for (const [p, c] of ws.files) if (c && !c.startsWith('data:') && tail.includes(`\n${p}:\n${c}`)) ws.read.set(p, { text: c, att: true }); return ws;
+  const t = String(text || ''), i = t.indexOf('[เนื้อหาไฟล์'); if (i < 0) return ws; const tail = t.slice(i); for (const [p, c] of ws.files) if (c && !c.startsWith('data:') && tail.includes(`\n${p}:\n${c.trimEnd()}`)) ws.read.set(p, { text: c, att: true }); return ws;
 }
 
 // คืน { result: ข้อความให้โมเดล, emit: ข้อความต่อท้ายคำตอบ (การแก้ไฟล์), ok, label: ป้ายให้หน้าเว็บ }

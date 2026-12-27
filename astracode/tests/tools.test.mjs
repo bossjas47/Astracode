@@ -443,6 +443,10 @@ test('Code mode harness: write_file over an unread existing file is refused unti
   assert.match(fm.hits[1].body.messages.find(x => x.role === 'tool').content, /NOT overwritten/);
   assert.ok(ev.some(e => e.mcp && !e.mcp.ok && /ยังไม่ได้อ่าน/.test(e.mcp.tool)), 'the user sees why');
   assert.deepEqual(changesOf(ev.filter(e => e.t).map(e => e.t).join(''), () => null).map(c => c.path), ['a.js'], 'written once, after reading');
+  // หน้า Code แนบไฟล์ที่เปิดอยู่มาครบทั้งไฟล์แล้ว = เขียนใหม่ได้เลย ไม่ต้องอ่านซ้ำ · สำเนาที่ถูกตัดไม่นับ
+  const save = c => t.json(`/api/projects/${pid}/file`, { method: 'PUT', cookie: u.cookie, body: { path: 'a.js', content: c } }), ask = body => t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'เปลี่ยน a เป็น 2\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\na.js\n\n[เนื้อหาไฟล์ที่เปิดอยู่]\n' + body, model_id: m.id, project_id: pid } }).then(readSSE), firstWrite = ev => ev.find(e => e.mcp && /เขียน/.test(e.mcp.tool)).mcp;
+  await save('let a = 1 // งานผู้ใช้\n'); assert.deepEqual(firstWrite(await ask('a.js:\nlet a = 1 // งานผู้ใช้\n')), { server: 'ไฟล์', tool: 'เขียนทับ a.js', ok: true }, 'the whole file came with the message');
+  await save('let a = 1 // งานผู้ใช้\nlet b = 2\n'); assert.equal(firstWrite(await ask('a.js (ตัดเหลือ 8000 ตัวอักษรแรก):\nlet a = 1 // งานผู้ใช้')).ok, false, 'a cut copy must be read first');
   fm.close();
 
   const L = await setup((fm, res) => toolSSE(res, [['read_file', { path: 'a.js' }]]));
