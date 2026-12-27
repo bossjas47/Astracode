@@ -293,7 +293,7 @@ const V1 = (() => {
   const plate = (e, z) => { if (e && !q(':scope > .v-plate', e)) e.insertAdjacentHTML('afterbegin', PLATE(z)); };
   const vendorKey = name => { const raw = vendorOf(name).toLowerCase(); return raw === 'auto' || raw === 'อัตโนมัติ' ? 'auto' : VENDOR_ALIAS[raw] || raw; };
   const maker = name => { const k = vendorKey(name); return { auto: 'Auto', openai: 'OpenAI', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', x: 'xAI', meta: 'Meta', kimi: 'Kimi', zhipu: 'GLM' }[k] || vendorOf(name) || 'Kyber'; };
-  const groupKey = m => m?.id !== 'auto' && isUncen(m) ? 'uncen' : vendorKey(m?.name); // กลุ่มในหน้าเลือกโมเดล: Uncen ทุกค่ายอยู่ด้วยกัน ไม่ปนกับรุ่นปกติของค่าย
+  const groupKey = m => { const v = vendorKey(m?.name); return m?.id !== 'auto' && v !== 'deepseek' && isUncen(m) ? 'uncen' : v; }; // กลุ่มในหน้าเลือกโมเดล: DeepSeek Uncen อยู่กับ DeepSeek (เจ้าของสั่ง) · Uncen ของค่ายอื่นอยู่ด้วยกันในช่อง Uncen
   const short = name => { const s = String(name || ''), w = s.trim().split(/\s+/); return w.length > 1 && !/^(auto|อัตโนมัติ)$/i.test(w[0]) && w.slice(1).join(' ').length > 1 && /\p{L}/u.test(w.slice(1).join(' ')) ? w.slice(1).join(' ') : s; }; // เหลือแต่ตัวเลข ("Orbit 4.7") = ใช้ชื่อเต็ม
   const vlogo = (name, cls = '') => vendorKey(name) === 'auto' ? `<span class="vlogo ${cls}">${vi('sparkles', 18)}</span>` : vendorLogo(name, cls);
   const left = () => { const u = (typeof curSub === 'function' && curSub()) || me?.usage || {}, p = u.use4h === false ? u.pctWeek : Math.max(+u.pct4h || 0, +u.pctWeek || 0); return clamp(1 - (+p || 0) / 100); }; // ส่วนของลิมิตที่เหลือ 0–1 (ลูกค้าเห็นเฉพาะรอบที่แพลนใช้จริง)
