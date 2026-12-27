@@ -263,6 +263,7 @@ export async function route(req, env, ctx, url, path, M) {
     return json({ pools: out });
   }
   if (path === '/api/version') return json({ version: env.VERSION || 'dev' }); // workflow ใช้ยืนยันว่า deploy ขึ้นจริง
+  if (path === '/api/try' && M === 'POST') return (await import('./try.js')).tryHit(req, env); // เปิดดูงานตัวอย่างในหน้า /try
   if (path === '/api/v' && M === 'POST') return (await import('./links.js')).visit(req, env); // เปิดเว็บจากลิงก์โพสต์ (public/theme.js)
   if (path === '/api/clienterr' && M === 'POST') { // error ที่เกิดในเบราว์เซอร์ผู้ใช้ → events (แอดมินดูที่แท็บระบบ)
     if (burstHit('ce:' + ip(req, env), 10, 600e3) || await limited(env, 'ce:' + ip(req, env), 30, 3600e3)) return new Response(null, { status: 204 }); // ในหน่วยความจำ + ในฐานข้อมูล (กันถูกยิงข้าม isolate จนตาราง events บวม)
@@ -623,6 +624,6 @@ export const STAFF = ['admin', 'support', 'viewer'];
 export function staffMay(role, M, path) {
   if (role === 'admin') return true;
   if (!STAFF.includes(role) || /^\/api\/admin\/(export|backups|audit)/.test(path)) return false;
-  if (M === 'GET') return role === 'viewer' || /^\/api\/admin\/(stats|payments|slip|tickets|users|quality|reports|fraud|churn|first-week)/.test(path);
+  if (M === 'GET') return role === 'viewer' || /^\/api\/admin\/(stats|payments|slip|tickets|users|quality|reports|fraud|churn|first-week|try)/.test(path);
   return role === 'support' && (/^\/api\/admin\/payments\/\d+\/(approve|reject)$/.test(path) || /^\/api\/admin\/tickets\/\d+$/.test(path) || /^\/api\/admin\/reports\/\d+$/.test(path));
 }

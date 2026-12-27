@@ -138,7 +138,7 @@ document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) 
 function starterHTML() {
   const s = me.starter; if (!s) return '';
   return `<div class="notice starter" role="status"><div><b>เริ่มใช้ AI ได้ 2 แบบ</b><span><i>เติม Wallet จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล หรือสมัคร</i> <b>${esc(s.name)} ฿${baht(s.price)}</b><i>/เดือน ใช้ได้ทั้งเดือนตามลิมิต</i></span></div>`
-    + `<div class="starter-acts"><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a><a class="btn blue sm" href="/plans?plan=${+s.id}"><span>ซื้อ</span>&nbsp;${esc(s.name)} ฿${baht(s.price)}</a></div></div>`;
+    + `<div class="starter-acts"><a class="btn out sm" href="/try">ดูงานจริง</a><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a><a class="btn blue sm" href="/plans?plan=${+s.id}"><span>ซื้อ</span>&nbsp;${esc(s.name)} ฿${baht(s.price)}</a></div></div>`;
 }
 function notice(u) {
   if (me.starter) return starterHTML();
@@ -146,7 +146,7 @@ function notice(u) {
     return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
-  if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿10)</a></div>`;
+  if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿${+site.topup_min || 25})</a></div>`;
   return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}</div>` : '';
 }
 // แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
