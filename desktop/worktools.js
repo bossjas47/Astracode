@@ -87,9 +87,15 @@ function startOf(files) {
   if (files.has('manage.py')) return 'python3 manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `python3 -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `python3 -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
   const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
 }
-function startServer(ws, cmd, port) {
-  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1' } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
+function startServer(ws, cmd, port, env = {}) {
+  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
   return { log, line, stop: () => new Promise(ok => { if (log.code != null && win) return ok(); p.once('close', ok); setTimeout(ok, 3000).unref?.(); try { if (win) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { return ok(); } if (!win) setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, 1500).unref?.(); }) };
+}
+/** เปิดเซิร์ฟเวอร์ของโปรเจกต์แล้วรอจนเรียกได้ → { srv, base, port } | { srv, error } · คนเรียกต้องสั่ง srv.stop() */
+async function openServer(ws, start, a, env) {
+  let port = Math.floor(+a.port) || await freePort(), host = ''; if (+a.port && await opens(port)) return { srv: null, error: `Error: port ${port} is already in use. Pass url to call the server that runs there, or leave port out.` }; const srv = startServer(ws, start, port, env);
+  for (const end = Date.now() + 1000 * Math.min(180, +a.timeout_s || 60); !host && Date.now() < end && srv.log.code == null && !ws.signal?.aborted;) { await new Promise(r => setTimeout(r, 150)); host = await opens(port); if (!host) for (const m of srv.log.t.replace(/\u001b\[[\d;]*m/g, '').matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\bport)\D{0,3}(\d{2,5})\b/gi)) { const h = +m[1] !== port && await opens(+m[1]); if (h) { host = h; port = +m[1]; } } }
+  return host ? { srv, port, base: `http://${host === '::1' ? '[::1]' : host}:${port}` } : { srv, error: `Error: the server did not start (${srv.line})${srv.log.code != null ? `, it stopped with code ${srv.log.code}` : ': nothing listens after a minute'}.\n${srv.log.t.trim().slice(-2500)}` };
 }
 async function apiPlan(ws, a) {
   const list = api.reqsOf(a.requests); if (!list.length) return { error: 'give requests, for example [{"method":"POST","path":"/api/todos","body":{"title":"milk"},"expect":{"status":201},"keep":{"id":"id"}},{"path":"/api/todos/{{id}}"}]' };
@@ -99,11 +105,7 @@ async function apiPlan(ws, a) {
 async function tryApi(ws, a, plan) {
   let srv = null, base = plan.base, port = 0; const t0 = Date.now();
   try {
-    if (!base) {
-      port = Math.floor(+a.port) || await freePort(); if (+a.port && await opens(port)) return `Error: port ${port} is already in use. Pass url to call the server that runs there, or leave port out.`; srv = startServer(ws, plan.start, port); let host = '';
-      for (const end = Date.now() + 1000 * Math.min(180, +a.timeout_s || 60); !host && Date.now() < end && srv.log.code == null && !ws.signal?.aborted;) { await new Promise(r => setTimeout(r, 150)); host = await opens(port); if (!host) for (const m of srv.log.t.replace(/\u001b\[[\d;]*m/g, '').matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\bport)\D{0,3}(\d{2,5})\b/gi)) { const h = +m[1] !== port && await opens(+m[1]); if (h) { host = h; port = +m[1]; } } }
-      if (!host) return `Error: the server did not start (${srv.line})${srv.log.code != null ? `, it stopped with code ${srv.log.code}` : ': nothing listens after a minute'}.\n${srv.log.t.trim().slice(-2500)}`; base = `http://${host === '::1' ? '[::1]' : host}:${port}`;
-    }
+    if (!base) { const o = await openServer(ws, plan.start, a); srv = o.srv; if (o.error) return o.error; ({ base, port } = o); }
     const send = async o => { const t = Date.now(); try { const r = await fetch(base + o.path, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: AbortSignal.timeout(20e3) }), x = await r.text(); return { status: r.status, type: r.headers.get('content-type') || '', text: x.slice(0, 200000), ms: Date.now() - t, cookies: r.headers.getSetCookie?.() || [] }; } catch (e) { return { err: e.name === 'TimeoutError' ? 'no answer after 20 seconds' : 'no answer: ' + (e.cause?.code || e.message) }; } };
     const r = await api.runReqs(plan.list, send, { probe: a.probe !== false, until: t0 + 170e3 }), bad = r.out.filter(x => x.bad?.length).length, good = r.out.filter(x => !x.skip && !x.bad.length).map(x => plan.list[r.out.indexOf(x)]); let kept = '';
     if (a.save && good.length) { const p = api.testPath(a.save), w = await ws.call('write_file', { path: p, content: api.apiTest(good, { start: plan.start || '', port: +new URL(base).port || port }) }); kept = /^Error/.test(typeof w === 'string' ? w : '') ? `\n\nThe test was not saved: ${w}` : `\n\nSaved ${good.length} request${good.length > 1 ? 's' : ''} as a test: ${p}. Run it with: node --test ${p}`; }
@@ -138,4 +140,4 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
+module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
