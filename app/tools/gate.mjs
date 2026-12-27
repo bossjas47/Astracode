@@ -130,8 +130,8 @@ still(true);
 await notices({ note, call, out, only });
 if (only.test('readable')) await readable({ note, out }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
 if (only.test('keys')) await keys({ note, out }).catch(e => { shot('keys-failed'); note('แผ่นที่มีช่องพิมพ์ตอนคีย์บอร์ดเปิด', false, String(e.message).slice(0, 300)); });
-if (only.test('firsts')) await firsts({ note, call, state }).catch(e => { shot('firsts-failed'); note('งานแรกจากหน้า /start', false, String(e.message).slice(0, 300)); });
 if (only.test('pastes')) await pastes({ note, state }).catch(e => { shot('pastes-failed'); note('วางหรือแชร์ข้อความยาว', false, String(e.message).slice(0, 300)); });
+if (only.test('firsts')) await firsts({ note, call, state }).catch(e => { shot('firsts-failed'); note('งานแรกจากหน้า /start', false, String(e.message).slice(0, 300)); }); // หลัง pastes: ทิ้งข้อความร่างไว้ในช่องพิมพ์
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
 const storm = busiest(seen()); note('แอปไม่ยิงคำขอรัว (เส้นทางเดียวกันไม่เกิน 10 ครั้งใน 10 วินาที)', storm.n <= 10, `มากสุด ${storm.n} ครั้ง · ${storm.path}`);
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
