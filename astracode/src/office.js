@@ -21,8 +21,8 @@ export * from './officetools.js';
 const SQL = 'CREATE TABLE IF NOT EXISTS work_data (user_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, key))', DATA_MAX = 600e3;
 export const ensureWork = env => schemaOnce(env, 'work', SQL, () => env.DB.prepare(SQL).run());
 export async function recall(env, uid, kind, key) { await ensureWork(env); const r = await env.DB.prepare('SELECT data FROM work_data WHERE user_id=? AND kind=? AND key=?').bind(uid, kind, String(key).slice(0, 120)).first(); try { return r ? JSON.parse(r.data) : null; } catch { return null; } }
-export async function remember(env, uid, kind, key, value) {
-  await ensureWork(env); const s = JSON.stringify(value); if (s.length > DATA_MAX) throw new Error('too much to remember for one subject');
+export async function remember(env, uid, kind, key, value) { // value = null: ลบ
+  await ensureWork(env); if (value === null) return void await env.DB.prepare('DELETE FROM work_data WHERE user_id=? AND kind=? AND key=?').bind(uid, kind, String(key).slice(0, 120)).run(); const s = JSON.stringify(value); if (s.length > DATA_MAX) throw new Error('too much to remember for one subject');
   await env.DB.prepare('INSERT INTO work_data (user_id,kind,key,data,updated_at) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(user_id,kind,key) DO UPDATE SET data=?4, updated_at=?5').bind(uid, kind, String(key).slice(0, 120), s, Date.now()).run();
 }
 

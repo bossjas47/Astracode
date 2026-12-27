@@ -37,7 +37,7 @@ test('make_bill: Thai words for amounts, VAT inside or on top, withholding, tax 
   const codes = [], BROWSER = { script: async code => { codes.push(code); return new Response(JSON.stringify({ success: true, result: { pdf: btoa('%PDF-1.4'), shots: [btoa('jpg')], pages: 1 } }), { headers: { 'content-type': 'application/json' } }); } };
   const { run } = await setup({}, { BROWSER }), seller = { name: 'บริษัท ตัวอย่างการค้า จำกัด', address: '99/9 ถนนตัวอย่าง', tax_id: '0105500000003', promptpay: '0812345678' }, a = { kind: 'invoice', data: { seller, buyer: { name: 'ลูกค้าทดสอบ' }, items, vat: 'add' } };
   const r = await run('make_bill', a); assert.ok(r.ok, r.result); assert.match(r.emit, /\[\[gf:[0-9a-f]{16}\|[^\]]*\.pdf\|/); assert.match(codes[0], /ตัวอย่างการค้า/); assert.doesNotMatch(billHtml.toString(), /' : ''\}\$\{'/);
-  const again = await run('make_bill', { ...a, data: { ...a.data, seller: undefined } }); assert.ok(again.ok, again.result); assert.match(codes.at(-1), /ตัวอย่างการค้า/); // ครั้งหน้าไม่ต้องกรอกข้อมูลร้านซ้ำ
+  const again = await run('make_bill', { ...a, data: { ...a.data, seller: undefined } }); assert.ok(again.ok, again.result); assert.match(codes.at(-1), /ตัวอย่างการค้า/); assert.ok((await run('make_bill', { kind: 'forget_seller', items: [] })).ok); assert.match((await run('make_bill', { ...a, data: { ...a.data, seller: undefined } })).result, /seller name/); // ครั้งหน้าไม่ต้องกรอกข้อมูลร้านซ้ำ
   assert.equal((await run('make_bill', { kind: 'tax_invoice', data: { seller: { ...seller, tax_id: '0105500000001' }, buyer: { name: 'x' }, items, vat: 'add' } })).ok, false);
 });
 test('thai_money: tax, home loan and car loan worked out by code, with the steps', async () => {
