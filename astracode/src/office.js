@@ -3,7 +3,7 @@
 // officeCtx = ของที่เครื่องมือเหล่านี้ใช้: ไฟล์ในบัญชี ไฟล์แนบ ไฟล์ที่ทำให้ (R2) และข้อมูลที่จำไว้ต่อคน (ตาราง work_data)
 import { rand, schemaOnce } from './core.js';
 import { compareTool } from './doccompare.js';
-import { createAccountFile, getFile, saveVer, sheetText, ufMarker } from './files.js';
+import { createAccountFile, getFile, kindOf, parseSheetContent, saveVer, sheetText, ufMarker } from './files.js';
 import { fillForm } from './formfill.js';
 import { quizTool } from './quiz.js';
 import { productPhoto } from './productpic.js';
@@ -45,17 +45,22 @@ const b64of = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0
 const tidy = s => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 /** ชื่อที่ AI เรียก → ชื่อไฟล์จริง: ตรงตัวก่อน แล้วค่อยแบบหลวม */
 export const nameLike = (names, want) => { const w = tidy(want), base = s => tidy(s).replace(/\.[a-z0-9]{2,5}$/, ''); if (!w) return ''; return names.find(n => n === want) || names.find(n => tidy(n) === w) || names.find(n => base(n) === base(w)) || names.find(n => tidy(n).includes(base(w))) || names.find(n => w.includes(base(n)) && base(n).length > 3) || ''; };
-/** ทำไฟล์ชื่อเดิมซ้ำในคำตอบเดียวกัน (กรอกใหม่เพราะช่องผิด): การ์ดใบก่อนหายไป เหลือใบล่าสุดใบเดียว · cut = ถอยหน้าจอกี่ตัวก่อนส่ง t */
-export function sameCard(out, emit) { const name = /\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|/.exec(emit)?.[1], old = name == null ? null : [...out.matchAll(/\n*\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === name); if (!old) return { cut: 0, t: emit, out: out + emit }; const t = out.slice(old.index + old[0].length) + emit; return { cut: out.length - old.index, t, out: out.slice(0, old.index) + t }; }
+/** ทำไฟล์เดิมซ้ำในคำตอบเดียวกัน (กรอกใหม่เพราะช่องผิด · ไฟล์ในบัญชีได้เวอร์ชันใหม่): การ์ดใบก่อนหายไป เหลือใบล่าสุดใบเดียว · cut = ถอยหน้าจอกี่ตัวก่อนส่ง t */
+export function sameCard(out, emit) { const name = /\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|/.exec(emit)?.[1], uf = /\[\[uf:(\d+)\|/.exec(emit)?.[1], old = name != null ? [...out.matchAll(/\n*\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === name) : uf ? [...out.matchAll(/\n*\[\[uf:(\d+)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === uf) : null; if (!old) return { cut: 0, t: emit, out: out + emit }; const t = out.slice(old.index + old[0].length) + emit; return { cut: out.length - old.index, t, out: out.slice(0, old.index) + t }; }
 export const madeMarker = (id, name, thumb = '') => `\n\n[[gf:${id}|${String(name).replace(/[\]|[\n]/g, ' ').slice(0, 110)}|${thumb}]]\n`;
 
 /** ของที่เครื่องมือชุดนี้ใช้ในแชต · files() = ไฟล์ที่แนบทั้งแชต { ชื่อ: ข้อความ } · put = เก็บภาพของแชต (putImage) · fix = false เมื่อห้ามเขียนอะไร */
-export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false, said } = {}) {
+export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false, said, made = new Map() } = {}) {
   let got; const att = () => got ||= Promise.resolve(files()).then(f => f || {}).catch(() => ({})), own = async ref => { const m = /^\s*(?:file_id\s*=?\s*)?#?(\d{1,12})(?:\s*(?:@|v\.?)\s*(\d{1,4}))?\s*$/i.exec(String(ref ?? '')), f = m && await getFile(env, u, +m[1]); if (!f || !m[2] || +m[2] === f.ver) return f || null; const v = await env.DB.prepare('SELECT ver,data FROM user_file_versions WHERE file_id=? AND ver=?').bind(f.id, +m[2]).first(); return v ? { ...f, ...v, name: `${f.name} v${v.ver}` } : null; };
   return {
     temp, said: said && (async () => said() + '\n' + Object.entries(await att()).map(([n, t]) => n + '\n' + t).join('\n').slice(0, 400000)), accountFile: async (ref, kind) => { let f = await own(ref); if (!f && ref != null && !/^\s*\d+\s*$/.test(String(ref))) f = await env.DB.prepare('SELECT * FROM user_files WHERE user_id=? AND name=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, String(ref).trim().slice(0, 100)).first(); return f && (!kind || f.kind === kind) ? f : null; },
     saveFile: async (f, data, note) => { const ver = await saveVer(env, f, data, note); return { ver, emit: ufMarker(f.id, ver, f.name) }; },
-    newFile: (name, content) => createAccountFile(env, u, cid, name, typeof content === 'string' ? content : JSON.stringify(content)),
+    /** again = กุญแจของงานเดียวกัน: ทำซ้ำในคำตอบเดียวกัน (ครั้งแรกลืมเงื่อนไข) = เวอร์ชันใหม่ของไฟล์เดิม ไม่เหลือไฟล์ผิดค้างในแชต */
+    newFile: async (name, content, { again } = {}) => {
+      const text = typeof content === 'string' ? content : JSON.stringify(content), f = again && made.has(again) ? await getFile(env, u, made.get(again)) : null;
+      if (f && f.kind === kindOf(name)) { const ver = await saveVer(env, f, f.kind === 'sheet' ? parseSheetContent(text) : { md: text }, 'made again'); return { id: f.id, ver, ok: true, emit: ufMarker(f.id, ver, f.name), result: `The file from before in this answer now holds this version instead: file_id=${f.id} "${f.name}" v${ver}. There is one file, not two.` }; }
+      const r = await createAccountFile(env, u, cid, name, text); if (again) made.set(again, r.id); return r;
+    },
     docNames: async () => Object.keys(await att()),
     docText: async ref => {
       const f = await own(ref); if (f) { const d = JSON.parse(f.data); return { name: f.name, text: f.kind === 'sheet' ? sheetText(d) : String(d.md || ''), pdf: false }; }

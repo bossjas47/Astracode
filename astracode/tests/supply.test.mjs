@@ -105,11 +105,13 @@ test('the breaker counts a model the provider took away, not requests that only 
   assert.equal(await A.modelDown(s.t.env, m.id), true); assert.equal(await A.modelDown(s.t.env, h.id), false); assert.equal(await A.modelDown(s.t.env, c.id), false); assert.equal(await A.modelDown(s.t.env, w.id), false, 'it still answers other customers: the request asked for something missing, the model is not gone');
 });
 
-test('a model that has answered nobody for a while stays down for an hour, not five minutes; one success ends it', async () => {
-  const s = await shop(), A = await import('../src/ai.js'), min = 60e3, now = Date.now(), M = n => addModel(s.t.DB, { name: n, base_url: 'http://x' }), [dead, back, two, old, pic] = ['Long Dead', 'Came Back', 'Two Errors', 'Old Errors', 'Pictures'].map(M);
+test('a model that has answered nobody for a while rests longer after each failed retry; a short fault is over after five minutes; one success ends it', async () => {
+  const s = await shop(), A = await import('../src/ai.js'), min = 60e3, now = Date.now(), M = n => addModel(s.t.DB, { name: n, base_url: 'http://x' }), [dead, back, two, old, pic, blip, again, due, bad] = ['Long Dead', 'Came Back', 'Two Errors', 'Old Errors', 'Pictures', 'Three Seconds', 'Failed Again', 'Retry Due', 'Bad Requests'].map(M);
   const ev = (m, ago) => s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'api: The upstream service could not complete this stream.',?)").run(m.id, now - ago * min), ok = (m, ago, out, cost) => s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,?,0,0,?,?,'api')").run(s.u.id, m.id, out, cost, now - ago * min);
-  for (const a of [40, 39, 38]) { ev(dead, a); ev(back, a); ev(pic, a); ev(old, a + 40); } ev(two, 20); ev(two, 19); ok(dead, 50, 5, .01); ok(back, 10, 5, .01); ok(pic, 10, 0, .5);
+  for (const a of [40, 39, 38]) { ev(back, a); ev(pic, a); ev(old, a + 40); } for (const a of [40, 39.98, 39.95, 34, 23]) ev(dead, a); for (const a of [6, 5.97, 5.95]) { ev(blip, a); ev(bad, a); } for (const a of [14, 13.98, 13.95, 8.5]) ev(again, a); for (const a of [21, 20.98, 20.95, 15.5]) ev(due, a);
+  s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'api: upstream 400: {\"error\":{\"message\":\"bad image\"}}',?)").run(bad.id, now - 50 * min); ev(two, 20); ev(two, 19); ok(dead, 50, 5, .01); ok(back, 10, 5, .01); ok(pic, 10, 0, .5);
   assert.deepEqual(await Promise.all([dead, back, two, old, pic].map(m => A.modelDown(s.t.env, m.id))), [true, false, false, false, false]);
+  assert.deepEqual(await Promise.all([blip, again, due, bad].map(m => A.modelDown(s.t.env, m.id))), [false, true, false, false], 'a fault of three seconds is tried again after five minutes; a failed retry waits twice as long as the outage so far; a customer request that was wrong long ago does not make the outage look longer');
 });
 
 test('one alert per empty wallet, one per model for a bad key, none for an ordinary error', async () => {

@@ -839,7 +839,8 @@ export async function putImage(env, uid, mime, b64s) {
   return `/api/img/${uid}/${key}.${ext}`;
 }
 // ตัวตัดวงจร: ถือว่าโมเดลล่มเมื่อ (ก) error ≥3 ครั้งใน 5 นาที หรือ (ข) เจอ error ที่ลองใหม่ยังไงก็ไม่หาย (channel ถูกปิด / key ไม่ผูก / เครดิตต้นทางหมด / ไม่มีโมเดล) แม้ครั้งเดียวใน 3 นาที
-// หรือ (ค) error ≥3 ครั้งใน 1 ชม. โดยไม่เคยตอบใครสำเร็จเลยตั้งแต่ครั้งแรก = ล่มยาว: ไม่ให้ลูกค้าคนแรกหลังเงียบไป 5 นาทีต้องรอตัวที่ล่ม 20 วินาทีซ้ำทุกครั้ง · ลองใหม่เองเมื่อครบ 1 ชม.
+// หรือ (ค) error ≥3 ครั้งใน 1 ชม. โดยไม่เคยตอบใครสำเร็จเลยตั้งแต่ครั้งแรก = ล่มยาว: พักให้นานขึ้นตามเวลาที่ล่มมาแล้ว (สองเท่า) แล้วลองใหม่เอง = ลองที่ราว 5, 15, 45 นาที
+//   ห้ามพักยาวรวดเดียว: ระหว่างพักไม่มีใครได้ลอง จึงไม่มีทางรู้ว่าหายแล้ว (เคยสะดุด 3 วินาทีจากคำขอเดียว แล้วลูกค้าทุกคนได้โมเดลสำรองทั้งชั่วโมง)
 // → ส่งไปตัวสำรองตั้งแต่แรก ลูกค้าไม่ต้องรอให้ตัวที่ล่มตอบ error ก่อน
 const DOWN_LONG = 3600e3;
 const DEAD_SQL = "(detail LIKE '%disabled by the administrator%' OR detail LIKE '%not bound to this Channel%' OR detail LIKE '%unavailable on the selected Channel%' OR detail LIKE '%model_not_found%' OR (detail LIKE '%nsufficient%' AND detail NOT LIKE '%while other requests%') OR detail LIKE '%GROUP_DISABLED%' OR detail LIKE '%no active subscription%' OR detail LIKE '%balance is zero%')";
@@ -849,10 +850,10 @@ export { brokeKeys };
 // + หน้าคอลัมน์ = ให้ฐานข้อมูลไล่จากดัชนีเวลา (events_time) เท่านั้น: ไม่ใส่แล้วมันเลือก events_model เพราะจัดกลุ่มตามโมเดล = อ่าน error ทั้งประวัติทุกคำขอ
 export const downStmt = (env, now = Date.now()) => env.DB.prepare(`SELECT model_id id, SUM(created_at>?2 AND detail NOT LIKE '%upstream 400%') n, SUM(created_at>?1 AND detail NOT LIKE '%upstream 400%' AND ${DEAD_SQL}) dead, SUM(created_at>?1 AND ${GONE_SQL}) gone,
     CASE WHEN SUM(created_at>?1 AND ${GONE_SQL})>=2 THEN EXISTS (SELECT 1 FROM usage WHERE created_at>?3 AND model_id=events.model_id AND tokens_out>0) END alive,
-    SUM(detail NOT LIKE '%upstream 400%') h, MIN(created_at) since, CASE WHEN SUM(detail NOT LIKE '%upstream 400%')>=3 THEN (SELECT MAX(created_at) FROM usage WHERE created_at>?4 AND model_id=events.model_id AND (tokens_out>0 OR cost>0)) END ok
+    SUM(detail NOT LIKE '%upstream 400%') h, MIN(CASE WHEN detail NOT LIKE '%upstream 400%' THEN created_at END) since, MAX(CASE WHEN detail NOT LIKE '%upstream 400%' THEN created_at END) last, CASE WHEN SUM(detail NOT LIKE '%upstream 400%')>=3 THEN (SELECT MAX(created_at) FROM usage WHERE created_at>?4 AND model_id=events.model_id AND (tokens_out>0 OR cost>0)) END ok
   FROM events WHERE +kind='error' AND created_at>?4 AND +model_id>0 AND detail NOT LIKE '%ตัดคำตอบ%' AND detail NOT LIKE '%while other requests%' GROUP BY +model_id`).bind(now - 180e3, now - 300e3, now - 600e3, now - DOWN_LONG);
 const downMemo = new WeakMap(); // โมเดลที่ล่มอยู่ จำ 5 วินาที · แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive) || (r.h >= 3 && !(r.ok > r.since))).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
+export const downSet = (env, rows, now = Date.now()) => { const v = new Set(rows.filter(r => r.n >= 3 || r.dead >= 1 || (r.gone >= 2 && !r.alive) || (r.h >= 3 && !(r.ok > r.since) && now - r.last < Math.max(300e3, 2 * (r.last - r.since)))).map(r => r.id)); downMemo.set(env.DB, { t: now, v }); return v; }; // alive: ยังตอบคนอื่นได้ = เป็นที่คำขอนั้น ไม่ใช่โมเดลหาย
 export const downCheck = async env => { // คืนฟังก์ชันถามว่าโมเดลไหนล่ม (ถามกี่ตัวก็อ่านฐานข้อมูลครั้งเดียว)
   const broke = await brokeModels(env), c = downMemo.get(env.DB), ids = c && Date.now() - c.t < 5e3 ? c.v : downSet(env, (await downStmt(env).all().catch(() => ({ results: [] }))).results);
   return id => broke.has(id) || ids.has(id);
@@ -1353,7 +1354,8 @@ export async function runChat(env, J, send, st) {
   const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
   let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : J.bg?.chat || cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
   // เครื่องมืองานเอกสาร (office.js): ในแชตใช้ไฟล์แนบกับไฟล์ในบัญชีได้ · งานของ Dex เห็นเฉพาะไฟล์ที่ขั้นก่อนส่งมา ไม่มีไฟล์ในบัญชีและไม่จำอะไร
-  const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
+  const made = new Map(); // ไฟล์ที่ทำในคำตอบนี้: ทำงานเดิมซ้ำ = เวอร์ชันใหม่ของไฟล์เดิม
+  const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, made, said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
   const ws = codeRows ? seenInMessage(codeWorkspace(codeRows, ghSkip), lastText) : null;
   const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
@@ -1858,7 +1860,7 @@ export async function runChat(env, J, send, st) {
           if (r.ok && !r.held && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (mine && r.note) await send({ dexMem: r.note }); // ความจำของงาน Dex: dex.js ทำเป็นบรรทัดพร้อมปุ่ม Undo หรือการ์ดถาม
-          else if (r.emit && /\[\[gf:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
+          else if (r.emit && /\[\[[gu]f:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
           else if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
