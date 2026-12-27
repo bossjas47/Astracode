@@ -38,6 +38,18 @@ if (only.test('opens')) {
   const mid = middle(opens), of = k => middle(parts.map(p => p[k]));
   note('เปิดซ้ำจนเห็นจอและพิมพ์ได้ไม่เกิน 2 วินาที (ค่ากลาง 9 ครั้ง)', mid <= 2000, `${mid} ms · ${opens.join(', ')} · แอปตั้งค่าของเครื่อง ${of('settings')} ms · โค้ดของเราเริ่ม ${of('code')} ms · ช่องพิมพ์พร้อม ${of('ready')} ms`);
 }
+// ---------- เทียบเวลาเปิดของสองรุ่นบนเครื่องเดียวกัน (only=versus กับเลข run ของรุ่นที่เทียบ) ----------
+// เครื่องของ GitHub ช้าเร็วต่างกันได้ 40% ข้ามรอบจึงเทียบตัวเลขตรง ๆ ไม่ได้: สลับติดตั้งทีละรุ่นหลายรอบ ทิ้งครั้งแรกหลังติดตั้ง
+if (process.env.VERSUS) {
+  const apps = [['รุ่นก่อน', process.env.VERSUS], ['รุ่นนี้', apk]], got = { 'รุ่นก่อน': [], 'รุ่นนี้': [] };
+  sh('am force-stop com.android.chrome');
+  for (let i = 0; i < 6; i++) for (const [name, file] of i % 2 ? [...apps].reverse() : apps) {
+    adb('install', '-r', '-d', file); await sleep(4000); await open(); await sleep(3000); // ครั้งแรกหลังติดตั้งระบบยังเตรียมโค้ดอยู่ ไม่นับ
+    for (let k = 0; k < 5; k++) { const { at, ...o } = await open(); got[name].push(o); }
+  }
+  const mid = (name, k) => middle(got[name].map(o => o[k])), say = name => `${name} ${mid(name, 'typing')} ms (โค้ดเริ่ม ${mid(name, 'code')} · พร้อม ${mid(name, 'ready')} · ภาพขึ้น ${mid(name, 'shown')})`, more = mid('รุ่นนี้', 'typing') / mid('รุ่นก่อน', 'typing') - 1;
+  writeFileSync(join(out, 'versus.json'), JSON.stringify(got)); note('เปิดแอปไม่ช้ากว่ารุ่นก่อนเกิน 5% (เครื่องเดียวกัน รุ่นละ 30 ครั้ง)', more <= 0.05, `${(more * 100).toFixed(1)}% · ${say('รุ่นก่อน')} · ${say('รุ่นนี้')}`);
+}
 // ---------- สืบปัญหาตอนเปิดแอป (รันเมื่อขอเท่านั้น: only=stress เปิดซ้ำ 80 ครั้งหาแอปปิดตัวเอง · only=trace ดูว่า GPU ใช้เวลากับอะไรในภาพแรก) ----------
 if (process.env.ONLY === 'stress') {
   const died = [], times = [];

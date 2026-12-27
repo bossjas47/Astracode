@@ -6,6 +6,7 @@ on:
     inputs:
       beta: { description: 'ปล่อยเป็นรุ่นทดลองที่ /download/android-beta (เฉพาะ main)', type: boolean, default: false }
       only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens) · rollback = ซ้อมถอยกลับ · ว่าง = ครบทุกชุด', type: string, default: '' }
+      versus: { description: 'เลข run ของรุ่นที่จะเทียบเวลาเปิดแอปบนเครื่องเดียวกัน (ใช้คู่กับ only = versus)', type: string, default: '' }
   push:
     branches: [main, 'claude/**']
     paths: ['app/**', '.github/workflows/app.yml']
@@ -163,6 +164,7 @@ jobs:
   gate:
     if: github.ref != 'refs/heads/main' && inputs.only != 'rollback' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
+    permissions: { contents: read, actions: read } # actions: อ่าน APK ของรอบก่อน (versus)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy: { fail-fast: false, matrix: { include: "${{ fromJSON(inputs.only && '[{\"part\":\"only\"}]' || '[{\"part\":\"chat\",\"only\":\"opens|motion|^0[1-5]\"},{\"part\":\"network\",\"only\":\"^0[6-9]|^1[0456]\"},{\"part\":\"notices\",\"only\":\"^1[1-37]|readable\"},{\"part\":\"pages\",\"only\":\"pages\",\"gpu\":\"host\"},{\"part\":\"tablet\",\"only\":\"^01|^10|readable\",\"screen\":\"800x1280@160\"}]') }}" } }
@@ -174,6 +176,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/download-artifact@v4
         with: { name: kyber-app-x86_64, path: apk }
+      - uses: actions/download-artifact@v4
+        if: inputs.versus
+        with: { name: kyber-app-x86_64, path: apk-before, run-id: '${{ inputs.versus }}', github-token: '${{ github.token }}' }
       - name: Maestro
         env: { MAESTRO_VERSION: 2.7.0 }
         run: |
@@ -187,6 +192,7 @@ jobs:
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+          if [ -f apk-before/Kyber-x86_64.apk ]; then export VERSUS=apk-before/Kyber-x86_64.apk; fi
           node app/tools/gate.mjs apk/Kyber-x86_64.apk gate-out
       - uses: actions/upload-artifact@v4
         if: always()
