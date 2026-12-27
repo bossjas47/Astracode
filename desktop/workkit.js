@@ -75,9 +75,12 @@ function noteText(n, { now = Date.now(), since = '', max = 2400 } = {}) {
 
 // ---------- เครื่องมือไหนควรมีในงานนี้ ----------
 /** /ways <งาน> หรือขอเองว่าลองหลายทาง · คืน { on, text } (ตัดคำสั่งออกแล้ว) */
+// อยากได้หน้าตาแบบเว็บที่ชอบ (site_style): บรรทัดเดียวกันพูดถึงสไตล์และมีชื่อเว็บ หรือมีลิงก์
+const STYLE = /\b(?:styles?|styled|look(?:s|ing)? (?:and feel|like)|feel(?:s)? like|inspired|similar to|vibe|theme|design like)\b|สไตล์|สไตล|เหมือนเว็บ|แบบเว็บ|คล้าย|โทนสี|ธีม|หน้าตา|แนวเดียวกับ|ตามเว็บ|เว็บที่ชอบ|ชอบเว็บ/i, SITE = /https?:\/\/|\b[a-z0-9-]{2,}\.(?:com|net|org|io|app|dev|ai|co|th|so|design|studio|me|tv|gg|xyz|site|store|shop)\b/i;
+const wantsStyle = said => { const t = String(said || ''); return STYLE.test(t) && (/https?:\/\//i.test(t) || t.split('\n').some(x => STYLE.test(x) && SITE.test(x))); };
 function waysOf(text) { const t = String(text || ''), m = /^\s*\/ways(?=\s|$)\s*/i.exec(t); return m ? { on: true, cmd: true, text: t.slice(m[0].length) } : { on: /ลอง(?:ทำ|แก้)?\s*(?:หลาย|\d)\s*(?:ทาง|วิธี|แบบ)|(?:try|test|compare)\s+(?:several|multiple|different|\d|two|three|four)\s+(?:different\s+)?(?:ways|approaches|fixes|solutions)/i.test(t), cmd: false, text: t }; }
 const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
 const CROWD = /พร้อมกัน|จองซ้ำ|ตัดเงินซ้ำ|จ่ายซ้ำ|ซื้อซ้ำ|กดซ้ำ|race condition|concurren|double[- ](?:pay|book|charge|spend|submit)|oversell|load test/i;
 /** คำขอมีหลายข้อพอที่ควรตรวจให้ครบก่อนจบไหม · ข้อความยาวมาก (วาง log หรือโค้ดมา) ไม่นับ */
 function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) return []; const l = pointsOf(t); return l.length >= 3 && l.length <= 15 ? l : []; }
-module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, waysOf, WAYS_NOTE, CROWD, manyPoints };
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, waysOf, WAYS_NOTE, CROWD, manyPoints };

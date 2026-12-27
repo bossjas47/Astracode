@@ -32,7 +32,7 @@ export const histChars = h => JSON.stringify(h, function (k, v) { return typeof 
 // → ผลเครื่องมือเก็บเฉพาะตัวหนังสือ แล้วแนบรูปในข้อความ user ถัดจากผลเครื่องมือชุดนั้น · เดิมรูปกลายเป็น base64 หลายแสนตัวอักษร (Codex) หรือหายไป (Claude Code) โมเดลมองไม่เห็นและลูกค้าเสีย token
 const picUrl = p => { const u = p?.type === 'image_url' || p?.type === 'input_image' ? p.image_url?.url || p.image_url : p?.type === 'image' ? (p.source?.data ? `data:${p.source.media_type};base64,${p.source.data}` : p.source?.url || (p.data ? `data:${p.mimeType || 'image/png'};base64,${p.data}` : '')) : ''; return typeof u === 'string' ? u : ''; };
 const docText = p => p.source?.type === 'text' ? String(p.source.data || '') : `[A file was attached${p.title || p.filename ? ` (${p.title || p.filename})` : ''}, but this model cannot open it here. Read it with a command instead, for example pdftotext.]`;
-const partText = p => typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : ['document', 'file', 'input_file'].includes(p?.type) ? docText(p) : JSON.stringify(p ?? '').slice(0, 4000);
+const partText = p => typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : p?.type === 'tool_reference' ? `Ready to call: ${p.tool_name}` : ['document', 'file', 'input_file'].includes(p?.type) ? docText(p) : JSON.stringify(p ?? '').slice(0, 4000);
 const partsText = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x?.type === 'text').map(x => x.text).join('\n') : '';
 export function toolPics(msgs, vision = true) {
   const out = []; let pics = [];
@@ -749,7 +749,7 @@ export function anthropicToChat(b) {
   if (b.max_tokens) o.max_tokens = b.max_tokens;
   if (b.temperature != null) o.temperature = b.temperature; if (b.top_p != null) o.top_p = b.top_p;
   if (b.stop_sequences?.length) o.stop = b.stop_sequences.slice(0, 4);
-  if (Array.isArray(b.tools)) o.tools = b.tools.filter(t => t?.name).map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.input_schema || { type: 'object', properties: {} } } }));
+  if (Array.isArray(b.tools)) o.tools = b.tools.filter(t => t?.name && t.name !== 'DeferredToolPlaceholder').map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.input_schema || { type: 'object', properties: {} } } }));
   const tc = b.tool_choice?.type; if (tc === 'any') o.tool_choice = 'required'; else if (tc === 'auto' || tc === 'none') o.tool_choice = tc; else if (tc === 'tool') o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   if (b.thinking?.type === 'adaptive') o.reasoning_effort = ['low', 'medium', 'high', 'max'].includes(b.output_config?.effort) ? b.output_config.effort : 'high'; // Claude Code รุ่นใหม่ส่งแบบ adaptive + effort
   if (b.thinking?.type === 'enabled') { const bt = +b.thinking.budget_tokens || 0; o.reasoning_effort = bt <= 2048 ? 'low' : bt <= 8192 ? 'medium' : 'high'; }

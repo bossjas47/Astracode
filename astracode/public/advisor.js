@@ -80,3 +80,18 @@ function advSheet() {
 SLASH_BUILTIN.push({ name: 'advisor', get description() { return advOn() ? L4('เปิดอยู่: เลือกที่ปรึกษา จำนวนครั้ง หรือปิด', 'On: choose the model, how often, or turn it off') : L4('ให้โมเดลนี้ถามโมเดลที่เก่งกว่าเมื่อเจอจุดยาก', 'Let this model ask a stronger one on hard points'); }, run: advCmd });
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-adv]'); if (!b) return; e.preventDefault(); if (b.dataset.adv === 'off') { advTurn(false); document.querySelector('#t,#ct,#nt')?.focus({ preventScroll: true }); } else advSheet(); });
 setInterval(() => { for (const e of document.querySelectorAll('.adv-s')) e.textContent = advSec(+e.dataset.t0); }, 1000);
+
+// ---------- /ways <งาน>: ลองหลายทางแล้วเก็บทางที่เทสต์ผ่าน ----------
+// ทำในเครื่องที่มีโปรเจกต์และรันเทสต์ได้: Kyber Cloud หรือแอปคอม (try_ways ใน desktop/deeptools.js) · ในแชตและหน้า Code บนเบราว์เซอร์ให้เลือกที่ทำงานก่อน ข้อความที่พิมพ์อยู่ครบ
+SLASH_BUILTIN.push({ name: 'ways', cmd: true, as_text: true, content: '/ways ', get description() { return L4('บั๊กแก้ยาก: ลองแก้ 2 ถึง 4 ทาง รันเทสต์ทุกทาง เก็บทางที่ผ่าน', 'Hard bugs: try 2 to 4 fixes, test each one, keep the one that passes'); } });
+const waysTo = u => { location.href = u; };
+/** คืน true เมื่อเป็นคำสั่งนี้และยังส่งจากที่นี่ไม่ได้ · go = { cloud, pc, ok } ปุ่มเปลี่ยนที่ทำงาน */
+function waysGo(text, go) {
+  const x = /^\s*\/ways(?:\s+([\s\S]*))?$/i.exec(String(text || '')); if (!x) return false; if (!(x[1] || '').trim()) { toast(L4('พิมพ์งานต่อท้าย เช่น /ways แก้ตะกร้าที่ยอดรวมผิด', 'Add the task, for example /ways fix the wrong cart total'), 'bad'); return true; }
+  sheet(L4('ลองหลายทาง', 'Try several ways'), `<div class="advs"><p class="advs-p">${L4('AI จะคิดวิธีแก้ 2 ถึง 4 แบบ ทำแต่ละแบบในสำเนาของโปรเจกต์ รันเทสต์ทุกแบบ แล้วเก็บแบบที่ผ่าน เหมาะกับบั๊กที่แก้แล้วยังไม่หาย และใช้โทเคนมากกว่าการแก้ทางเดียว', 'The AI works out 2 to 4 fixes, makes each one in a copy of the project, runs the tests on all of them and keeps the one that passes. Good for a bug that keeps coming back. It uses more tokens than a single fix.')}</p>
+    <h4>${L4('เลือกที่ทำงานที่รันเทสต์ได้', 'Choose a place that can run the tests')}</h4><div class="advs-l">
+    <button type="button" data-w="cloud">${ic('cloud', 'sm')}<span class="advs-n"><b>Kyber Cloud</b><small>${go.ok ? L4('ทำต่อได้แม้ปิดแอป', 'Goes on with the app closed') : L4('ต้องมีแพลนที่รวม Cloud', 'Needs a plan with Cloud')}</small></span></button>
+    <button type="button" data-w="pc">${ic('laptop', 'sm')}<span class="advs-n"><b>${L4('แอปคอม', 'Desktop app')}</b><small>${go.pc ? L4('ใช้โฟลเดอร์ในเครื่องนี้', 'Uses a folder on this computer') : L4('โหลดแอปแล้วพิมพ์คำสั่งเดิมในโหมด Agent', 'Get the app, then type the same line in Agent mode')}</small></span></button></div></div>`,
+  (d, close) => d.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { close(); if (b.dataset.w === 'cloud') return go.ok ? go.cloud() : waysTo('/plans'); if (go.pc) go.pc(); else waysTo('/#download'); }; }));
+  return true;
+}

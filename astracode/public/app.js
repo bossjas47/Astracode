@@ -1926,7 +1926,7 @@ function slashSkills(t, get, set) {
   };
   const draw = () => {
     const on = new Set(get().map(Number));
-    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.run ? '<i>คำสั่ง</i>' : s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || (s.content || '').slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
+    pop.innerHTML = items.length ? items.map((s, i) => `<button type="button" role="option" class="${i === idx ? 'on' : ''}" data-i="${i}"><b>/${esc(s.name)}</b>${s.run || s.cmd ? '<i>คำสั่ง</i>' : s.as_text ? '<i>พรอมต์</i>' : on.has(s.id) ? '<i>✓</i>' : ''}<small>${esc(s.description || (s.content || '').slice(0, 70))}</small></button>`).join('') : '<p class="muted">ไม่พบ Skill ที่ตรงกัน</p>';
     pop.hidden = false;
     pop.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
   };

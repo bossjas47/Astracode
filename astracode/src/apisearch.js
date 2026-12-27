@@ -54,7 +54,7 @@ export function claudeStream(msg, content, usage) {
 }
 
 // ---------- MCP ----------
-const TITLE = { find_fix: 'Find the fix for an error', version_docs: 'Docs for the exact version', use_page: 'Use a page like a person', match_picture: 'Compare the page with a picture', check_security: 'Security check', code_map: 'Map of the code', try_sql: 'Try SQL on a test database', try_api: 'Call the API you wrote', compare_pages: 'Pages before and after a change', page_speed: 'Page speed', site_errors: 'Errors from real visitors', check_sources: 'Check the sources' };
+const TITLE = { find_fix: 'Find the fix for an error', version_docs: 'Docs for the exact version', use_page: 'Use a page like a person', match_picture: 'Compare the page with a picture', check_security: 'Security check', code_map: 'Map of the code', try_sql: 'Try SQL on a test database', try_api: 'Call the API you wrote', compare_pages: 'Pages before and after a change', page_speed: 'Page speed', site_errors: 'Errors from real visitors', check_sources: 'Check the sources', site_style: 'Style of a site' };
 const SEND = 'For files on this computer, call it once: the result gives one command that sends the folder (Kyber keeps it for 2 hours).', NO_OPEN = new Set(['check_security', 'code_map', 'try_sql', 'try_api', 'compare_pages']);
 const LOCAL = { // ในโปรแกรมบนเครื่องลูกค้า: ไฟล์อยู่ที่เครื่องนั้น ไม่ได้อยู่กับเรา
   use_page: `Use a page like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Works on HTML files of this project and on sites of the user. Never pays or deletes. ${SEND}`,
@@ -70,7 +70,7 @@ const MORE = { compare_pages: { reset: { type: 'boolean', description: 'Keep the
 // ชุดเครื่องมือในเครื่องลูกค้า (desktop/localmcp.js) ถามรายการนี้: บรรทัดสั้นที่โมเดลเห็นทุกคำขอ กับชนิดไฟล์ที่ต้องส่ง · เครื่องมือที่ทำในเครื่องได้เอง (code_map, try_api) ไม่อยู่ในนี้
 const LINE = {
   web_search: '', web_fetch: '', check_package: 'does it exist on npm or PyPI, latest version, deprecated; before you add a dependency', see_page: 'pictures of a public page on a phone and a computer, its text and JavaScript errors', find_fix: 'solved issues and official docs for an error message', version_docs: 'docs of the exact version in use, and what breaks when upgrading',
-  site_errors: 'errors real visitors got on a site published on Kyber', check_sources: 'opens every link of a text and checks that the numbers are really there',
+  site_errors: 'errors real visitors got on a site published on Kyber', check_sources: 'opens every link of a text and checks that the numbers are really there', site_style: 'colours, fonts, sizes, spacing and buttons of a site the user likes, as CSS variables; before you design',
   use_page: ['pages', 'click, type and go through steps in a real browser: pictures, errors, where it got stuck'], match_picture: ['pages', 'how far the page is from the picture it should look like, and what is off by how much; picture is a file here'], check_security: ['code', 'leaked keys, injection, unlocked pages, with file and line; before publishing'],
   try_sql: ['sql', 'run SQL on a throwaway database with sample rows: result, slow queries, dangerous statements'], compare_pages: ['pages', 'pictures of every page before (git) and after your change; names the pages that changed without being asked'], page_speed: ['pages', 'what makes the page slow on a phone, biggest gain first'],
 };

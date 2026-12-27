@@ -640,12 +640,15 @@ function noteText(n, { now = Date.now(), since = '', max = 2400 } = {}) {
 
 // ---------- เครื่องมือไหนควรมีในงานนี้ ----------
 /** /ways <งาน> หรือขอเองว่าลองหลายทาง · คืน { on, text } (ตัดคำสั่งออกแล้ว) */
+// อยากได้หน้าตาแบบเว็บที่ชอบ (site_style): บรรทัดเดียวกันพูดถึงสไตล์และมีชื่อเว็บ หรือมีลิงก์
+const STYLE = /\b(?:styles?|styled|look(?:s|ing)? (?:and feel|like)|feel(?:s)? like|inspired|similar to|vibe|theme|design like)\b|สไตล์|สไตล|เหมือนเว็บ|แบบเว็บ|คล้าย|โทนสี|ธีม|หน้าตา|แนวเดียวกับ|ตามเว็บ|เว็บที่ชอบ|ชอบเว็บ/i, SITE = /https?:\/\/|\b[a-z0-9-]{2,}\.(?:com|net|org|io|app|dev|ai|co|th|so|design|studio|me|tv|gg|xyz|site|store|shop)\b/i;
+const wantsStyle = said => { const t = String(said || ''); return STYLE.test(t) && (/https?:\/\//i.test(t) || t.split('\n').some(x => STYLE.test(x) && SITE.test(x))); };
 function waysOf(text) { const t = String(text || ''), m = /^\s*\/ways(?=\s|$)\s*/i.exec(t); return m ? { on: true, cmd: true, text: t.slice(m[0].length) } : { on: /ลอง(?:ทำ|แก้)?\s*(?:หลาย|\d)\s*(?:ทาง|วิธี|แบบ)|(?:try|test|compare)\s+(?:several|multiple|different|\d|two|three|four)\s+(?:different\s+)?(?:ways|approaches|fixes|solutions)/i.test(t), cmd: false, text: t }; }
 const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
 const CROWD = /พร้อมกัน|จองซ้ำ|ตัดเงินซ้ำ|จ่ายซ้ำ|ซื้อซ้ำ|กดซ้ำ|race condition|concurren|double[- ](?:pay|book|charge|spend|submit)|oversell|load test/i;
 /** คำขอมีหลายข้อพอที่ควรตรวจให้ครบก่อนจบไหม · ข้อความยาวมาก (วาง log หรือโค้ดมา) ไม่นับ */
 function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) return []; const l = pointsOf(t); return l.length >= 3 && l.length <= 15 ? l : []; }
-module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, waysOf, WAYS_NOTE, CROWD, manyPoints };
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, waysOf, WAYS_NOTE, CROWD, manyPoints };
 };
 
 parts['./worktools'] = (module, exports, require) => {
@@ -786,7 +789,7 @@ async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
     const p = a.measure === true ? { say: '' } : await kyberPlan(ws, name, a); return p.error ? p : { ...p, pic, say: p.say || 'ส่งรูปไปเทียบที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)' };
   }
   if (needs === 'code') { const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => !!kit.kindOf(p) || TEXTY.test(p) || /\.(?:html?|css)$/i.test(p)); return files.size ? { files, say: `ส่งโค้ด ${files.size} ไฟล์ไปตรวจที่ Kyber (ไม่รวม .env · เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no code was found in that folder' }; }
-  if (name === 'site_errors' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^https?:\/\/(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
+  if (name === 'site_errors' || name === 'site_style' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^(?:https?:\/\/)?(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
   if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
   const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => PAGES.test(p)); if (![...files.keys()].some(p => /\.html?$/i.test(p))) return { error: 'no HTML page was found there. For a project with a build step, build it first and give folder (dist, build or out).' };
   let was = null; if (name === 'compare_pages') { const ch = new Map(), base = fwd(path.relative(ws.root, dir)); for (const [p, b] of await changesOf(ws)) { const rel = base ? (p.startsWith(base + '/') ? p.slice(base.length + 1) : null) : p; if (rel && PAGES.test(rel)) ch.set(rel, b); } if (!ch.size) return { error: 'no page file, CSS or script has been changed yet in this folder, so there is nothing to compare.' }; was = new Map(files); for (const [p, b] of ch) if (b === null) was.delete(p); else was.set(p, Buffer.from(b)); }
