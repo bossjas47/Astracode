@@ -49,7 +49,7 @@ const REPORT = '## สรุป\n\nLoom House ถูกกว่าตัวล�
 const ADVICE = 'ใช้ unique index ที่ (ห้อง, ช่วงเวลา) ให้ฐานข้อมูลเป็นคนกันจองซ้ำ\n\n1. อ่านก่อนแล้วค่อยเขียนไม่พอ สองคนกดพร้อมกันจะผ่านทั้งคู่\n2. จับ error ของ index แล้วบอกผู้ใช้ว่าห้องเต็ม\n\n```sql\nCREATE UNIQUE INDEX one_booking ON bookings (room, slot);\n```';
 const BOOKED = 'ระบบจองพร้อมใช้แล้ว ฐานข้อมูลเป็นคนกันจองซ้ำ สองคนกดพร้อมกันจะมีคนเดียวที่ได้ห้อง\n\nคนที่สองเห็นข้อความว่าห้องเต็ม แล้วเลือกเวลาอื่นได้ทันที';
 /** ภาพหน้าจอปลอม: แถบหัว ตัวหนังสือ และปุ่ม */
-function shot(w, h) {
+export function shot(w, h) {
   const rgb = Buffer.alloc((w * 3 + 1) * h), box = (x0, y0, x1, y1, c) => { for (let y = y0 | 0; y < y1 && y < h; y++) for (let x = x0 | 0; x < x1 && x < w; x++) rgb.set(c, y * (w * 3 + 1) + 1 + x * 3); };
   box(0, 0, w, h, [250, 248, 243]); box(0, 0, w, h * .1, [32, 84, 92]); box(w * .08, h * .2, w * .7, h * .27, [30, 34, 34]); for (let i = 0; i < 5; i++) box(w * .08, h * (.34 + i * .055), w * (.92 - (i % 3) * .1), h * (.355 + i * .055), [150, 156, 154]); box(w * .08, h * .68, w * .5, h * .78, [214, 96, 52]);
   const crcs = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }), crc = b => { let c = ~0; for (const x of b) c = crcs[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
@@ -102,7 +102,7 @@ const SITES = {
 };
 
 /** ที่เก็บไฟล์ (R2) ในหน่วยความจำ: หน้าเว็บของฉันต้องใช้ */
-const bucket = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v); }, get: async k => m.has(k) ? { body: m.get(k), arrayBuffer: async () => new TextEncoder().encode(String(m.get(k))).buffer, text: async () => String(m.get(k)), writeHttpMetadata() {}, httpMetadata: {}, size: 0 } : null, head: async k => m.has(k) ? { size: 0 } : null, delete: async k => { for (const x of [k].flat()) m.delete(x); }, list: async () => ({ objects: [...m.keys()].map(key => ({ key, size: 0 })), truncated: false }) }; };
+const bucket = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v); }, get: async k => m.has(k) ? { body: m.get(k), arrayBuffer: async () => { const v = m.get(k); return (v instanceof ArrayBuffer ? new Uint8Array(v) : ArrayBuffer.isView(v) ? new Uint8Array(v) : new TextEncoder().encode(String(v))).slice().buffer; }, text: async () => String(m.get(k)), writeHttpMetadata() {}, httpMetadata: {}, size: 0 } : null, head: async k => m.has(k) ? { size: 0 } : null, delete: async k => { for (const x of [k].flat()) m.delete(x); }, list: async () => ({ objects: [...m.keys()].map(key => ({ key, size: 0 })), truncated: false }) }; };
 /** สร้างโลก: { t, user, token, fake, runs, login() } · base = ที่อยู่ที่แอปเรียก */
 export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = true } = {}) {
   const fake = await fakeModel((q, s, b) => { act(q, s, b).catch(e => { console.error('fake model', e.message); s.destroy(); }); });
@@ -178,5 +178,14 @@ export async function makeWorld({ base = 'https://kyber.hypatir.dev', seed = tru
     void (async () => { for (let i = 0; i < 400 && !job.answer; i++) { const d = await push({ ask: q }).catch(() => ({})); if (d.answer) job.answer = d.answer.v; else await wait(500); } if (job.answer === 'yes') { await push({ events: [{ type: 'text', text: 'เทสต์ผ่าน 12 ข้อ ทำขั้นต่อไป', t: Date.now() }] }); job.continued = true; } })();
     return job;
   }
-  return { t, db, user, token, plan, models, fake, runs, web, outbox, computer, close: () => { fake.close(); globalThis.fetch = inner; } };
+  /** แชตที่มีผลของเครื่องมืองานเอกสาร: ไฟล์ที่ทำเสร็จ (มีและไม่มีภาพตัวอย่าง) ชุดข้อสอบ และขั้นตอนทั้งสิบชนิด · ข้อสอบกับไฟล์สร้างด้วยโค้ดจริงของเซิร์ฟเวอร์ */
+  async function office() {
+    const [{ officeCtx }, { quizTool }, { putImage }] = await Promise.all(['src/office.js', 'src/quiz.js', 'src/ai.js'].map(load)), at = Date.now(), chat = Number(db.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?)').run(user.id, 'ใบเสนอราคาและติวสอบ', at).lastInsertRowid), kit = officeCtx(t.env, user, chat, { put: putImage });
+    const pdf = await kit.keepFile('ใบเสนอราคา เสื้อยืด 50 ตัว.pdf', Buffer.from('%PDF-1.4\n%test\n').toString('base64'), { thumb: shot(620, 800) }), zip = await kit.keepFile('รูปสินค้า.zip', Buffer.from('PK\x05\x06' + '\0'.repeat(18), 'latin1').toString('base64'));
+    const quiz = await quizTool({ do: 'add', subject: 'ชีววิทยา ม.4', exam: new Date(at + 20 * DAY).toISOString().slice(0, 10), questions: [{ question: 'ไมโทคอนเดรียทำหน้าที่อะไร', choices: ['สร้างพลังงานให้เซลล์', 'เก็บน้ำ', 'สังเคราะห์แสง', 'ย่อยอาหาร'], answer: 'สร้างพลังงานให้เซลล์', topic: 'เซลล์', why: 'เป็นที่ที่เซลล์หายใจแบบใช้ออกซิเจน จึงได้ ATP มากที่สุด' }, { question: 'สังเคราะห์แสงเกิดที่ไหนในเซลล์พืช', answer: 'คลอโรพลาสต์', topic: 'พืช', why: 'มีคลอโรฟิลล์ที่รับแสง' }] }, { ...kit, env: t.env, uid: user.id }); if (!quiz.ok) throw new Error(quiz.result);
+    const S = (id, k, q, o) => ({ id, k, q, g: 0, st: 'ok', at: id * 900, ms: 800, ...o }), work = [S(1, 'bill', 'ใบเสนอราคา', {}), S(2, 'money', 'VAT 7%', {}), S(3, 'law', 'คุ้มครองผู้บริโภค มาตรา 30', { n: 2 }), S(4, 'form', 'ใบสมัคร.pdf', { n: 12, left: 2 }), S(5, 'cmp', 'สัญญาเช่า', { n: 4 }), S(6, 'sheet', 'งบ.xlsx', { n: 5, bad: 2 }), S(7, 'deck', 'เสนองาน.pptx', { n: 12, bad: 3, done: 3 }), S(8, 'photo', 'เสื้อยืดสีขาว', { n: 1, sizes: 3 }), S(9, 'rota', 'เวรเดือนมกราคม', { bad: 0 }), S(10, 'quiz', 'ชีววิทยา ม.4', { n: 2, add: 2, what: 'ask' })];
+    db.prepare("INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,'user','ทำใบเสนอราคาเสื้อยืด 50 ตัว แล้วช่วยติวชีวะหน่อย',?)").run(chat, at); db.prepare("INSERT INTO messages (chat_id,role,content,model_id,created_at,work) VALUES (?,'assistant',?,?,?,?)").run(chat, 'ทำเสร็จแล้ว ตรวจยอดกับ VAT ให้แล้ว' + pdf.emit + zip.emit + quiz.emit + '\nเริ่มตอบข้อแรกได้เลย', models[0], at + 1, JSON.stringify(work));
+    return { chat, pdf: pdf.id, zip: zip.id, quiz: /\[\[qz:([0-9a-f]{16})/.exec(quiz.emit)[1] };
+  }
+  return { t, db, user, token, plan, models, fake, runs, web, outbox, computer, office, close: () => { fake.close(); globalThis.fetch = inner; } };
 }

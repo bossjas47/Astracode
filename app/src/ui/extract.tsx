@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BASE } from '@/core/api';
-import { CALL, type File } from '@/core/extract';
+import { CALL, type File, type Mode } from '@/core/extract';
 import { ours } from '@/core/links';
 import { L } from '@/i18n';
 import { kyber } from './kyber';
@@ -10,12 +10,12 @@ import { kyber } from './kyber';
 // ถอดข้อความจาก PDF, Word, Excel และ zip ด้วยฟังก์ชัน readFile ของเว็บเราเอง ในหน้าเว็บที่ซ่อนไว้ (เซิร์ฟเวอร์ไม่มีตัวถอด)
 type Job = File & { ok(text: string): void; no(e: Error): void };
 let jobs: Job[] = [], n = 0, wake: (() => void) | null = null;
-export const extract = (name: string, type: string, b64: string, sound = false) => new Promise<string>((ok, no) => { jobs.push({ id: ++n, name, type, b64, sound, ok, no }); wake?.(); });
+export const extract = (name: string, type: string, b64: string, mode: Mode = 'text') => new Promise<string>((ok, no) => { jobs.push({ id: ++n, name, type, b64, mode, ok, no }); wake?.(); });
 
 /** วางไว้ที่รากของแอปหนึ่งตัว · เปิดหน้าเว็บเมื่อมีไฟล์ให้ถอดเท่านั้น และปิดเมื่อเสร็จ */
 export function Extractor() {
   const [src, set] = useState<{ uri: string; headers?: Record<string, string> } | null>(null), view = useRef<WebView<object>>(null), ready = useRef(false), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const next = () => { const j = jobs[0]; clearTimeout(timer.current); if (!j) { ready.current = false; set(null); return; } if (ready.current) view.current?.injectJavaScript(CALL(j)); timer.current = setTimeout(() => finish(j.id, null, L('The file could not be read in time.', 'อ่านไฟล์ไม่ทันเวลา ลองใหม่')), 60e3); };
+  const next = () => { const j = jobs[0]; clearTimeout(timer.current); if (!j) { ready.current = false; set(null); return; } if (ready.current) view.current?.injectJavaScript(CALL(j)); timer.current = setTimeout(() => finish(j.id, null, L('The file could not be read in time.', 'อ่านไฟล์ไม่ทันเวลา ลองใหม่')), 120e3); };
   const finish = (id: number, text: string | null, error?: string) => { const j = jobs.find(x => x.id === id); if (!j) return; jobs = jobs.filter(x => x !== j); if (text != null) j.ok(text); else j.no(new Error(error)); next(); };
   useEffect(() => {
     wake = () => { if (jobs.length > 1) return; kyber.api<{ url: string; headers: Record<string, string> }>('/api/app/web-ticket', { body: { next: '/chat' } }).then(t => { ready.current = false; set({ uri: t.url, headers: t.headers }); next(); }, () => finish(jobs[0]!.id, null, L('No connection. Try again.', 'ต่อเน็ตไม่ได้ ลองใหม่'))); };

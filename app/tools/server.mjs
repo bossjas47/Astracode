@@ -47,6 +47,7 @@ async function orders(u) {
     out.messages = last ? db.prepare('SELECT role,content FROM messages WHERE chat_id=? ORDER BY id').all(last.id).map(m => ({ role: m.role, text: m.content, pictures: (m.content.match(/\]\(\/api\/img\//g) || []).length })) : [];
     out.approvals = db.prepare('SELECT status,COUNT(*) n FROM tool_approvals GROUP BY status').all();
     out.told = db.prepare("SELECT COUNT(*) n FROM messages WHERE chat_id=1 AND id>=(SELECT MIN(id) FROM messages WHERE chat_id=1 AND role='user' AND content LIKE '[ผลจากเครื่องมือที่อนุญาต]%ส่งอีเมลถึง%')").get().n; // ผลของเครื่องมือที่อนุญาต + คำตอบต่อของ AI
+    out.orig = [...w.t.env.SLIPS.m.keys()].filter(k => k.startsWith('orig/')).map(k => k.split('.').pop()); try { out.why = db.prepare('SELECT why,why_text FROM first_week WHERE user_id=?').get(user.id) ?? null; } catch { out.why = null; }
     out.phones = db.prepare('SELECT COUNT(*) n FROM fcm_tokens WHERE app=2').get().n;
     out.memories = db.prepare('SELECT COUNT(*) n FROM memories WHERE user_id=?').get(user.id).n;
   }
@@ -55,6 +56,9 @@ async function orders(u) {
     const now = Date.now(); db.prepare("UPDATE payments SET created_at=?, approved_at=? WHERE user_id=? AND status='approved'").run(now, now, user.id); // บัญชีทดสอบมีรายการจ่ายเงินอยู่แล้ว: ย้ายมาเป็นเมื่อครู่นี้
     db.prepare("INSERT OR REPLACE INTO first_week (user_id,start_at,goal,goal_at) VALUES (?,?,'chat',?)").run(user.id, now, now); out.ok = true;
   }
+  if (u.pathname === '/ended') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() - 864e5, user.id); // แพลนหมดเมื่อวานและยังไม่ต่อ
+  if (u.pathname === '/renewed') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() + 20 * 864e5, user.id);
+  if (u.pathname === '/office') Object.assign(out, await w.office());
   if (u.pathname === '/computer') { job ??= await w.computer(); Object.assign(out, job); }
   return out;
 }

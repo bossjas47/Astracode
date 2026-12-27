@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, StyleSheet, View } from 'react-native';
 import type { Message, Task } from '@/core/chat';
 import { imageSource } from '@/core/images';
 import { optionOf, type Ask, type Card, type MemNote, type SourceRow, type TaskResult } from '@/core/marks';
@@ -10,12 +10,14 @@ import { kyber, useKyber } from '../kyber';
 import { bad } from '../load';
 import { Markdown } from '../Markdown';
 import { openSheet, toast } from '../overlay';
+import { saveRemote } from '../save';
 import { session } from '../session';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
 import { Busy } from './Busy';
 import { openPicture } from './Picture';
 import { Args, MoreButton, useWhole } from './Whole';
+import { QuizCard } from './Quiz';
 import { ToolCard } from './Tool';
 
 
@@ -55,6 +57,17 @@ function MediaTile({ id, web }: { id: number; web: string }) {
   const ready = k === 'model' ? [v?.tris && `${v.tris.toLocaleString('en-US')} ${L('triangles', 'สามเหลี่ยม')}`, v?.kb && `${v.kb.toLocaleString('en-US')} KB`, v?.charged != null && baht(v.charged), L('open to download the .glb file', 'เปิดเพื่อดาวน์โหลดไฟล์ .glb')].filter(Boolean).join(' · ') : L('Open to watch', 'เปิดเพื่อดู');
   const note = !v || v.status === 'done' ? ready : v.status === 'failed' ? L('It could not be made. The money was given back.', 'สร้างไม่สำเร็จ คืนเงินแล้ว') : k === 'model' ? L('Being made, about 1 to 3 minutes', 'กำลังสร้าง ประมาณ 1–3 นาที') : k === 'image' ? L('Being made, under a minute', 'กำลังสร้าง ไม่ถึงนาที') : L('Being made, about 1 to 5 minutes', 'กำลังสร้าง ประมาณ 1–5 นาที');
   return <Tile icon={v?.status === 'failed' ? 'alert' : k === 'model' ? 'cube' : k === 'image' ? 'image' : 'play'} busy={!!v && !over} title={title} note={note} onPress={() => openWeb(web, title)} testID={'media-' + id} />;
+}
+/** ไฟล์ที่ทำเสร็จแล้ว (ฟอร์มที่กรอก ใบเสนอราคา รูปสินค้า สไลด์): ภาพตัวอย่างกับปุ่มดาวน์โหลด */
+function Made({ id, title, pic }: { id: string; title: string; pic: string }) {
+  const { c } = useTheme(), [busy, wait] = useState(false), [ratio, set] = useState(0), [gone, lose] = useState(false), kind = ext(title), icon: IconName = /^(png|jpe?g|webp)$/.test(kind) ? 'image' : kind === 'zip' ? 'folder' : 'filetext';
+  const get = () => { wait(true); saveRemote(title, `/api/zipref/${id}/raw`).catch(bad).finally(() => wait(false)); };
+  return (
+    <View testID={'made-' + id} style={[s.made, { backgroundColor: c.solid, borderColor: c.line }]}>
+      {pic && !gone ? <Press label={L('See it larger', 'ดูภาพใหญ่')} onPress={() => openPicture(pic, title)} testID="made-picture" style={{ backgroundColor: '#fff' }}><Image source={imageSource(pic, session.token)} onLoad={e => { const z = e.nativeEvent.source; if (z?.width) set(z.height / z.width); }} onError={() => lose(true)} resizeMode="cover" style={{ width: '100%', height: ratio ? undefined : 180, aspectRatio: ratio ? Math.max(1 / ratio, 0.9) : undefined }} /></Press> : null}
+      <Press disabled={busy} plain label={L(`Download ${title}`, `ดาวน์โหลด ${title}`)} onPress={get} testID="made-get" style={s.madeRow}><View style={[s.tileIcon, { backgroundColor: c.fill }]}><Icon name={icon} size={19} /></View><View style={{ flex: 1, minWidth: 0 }}><Txt kind="label" numberOfLines={2}>{title}</Txt><Txt kind="small" tone="muted">{KIND[kind] ?? L('File', 'ไฟล์')} · {L('Ready', 'ทำเสร็จแล้ว')}</Txt></View><View style={[s.get, { backgroundColor: c.ink }]}>{busy ? <ActivityIndicator size="small" color={c.onInk} /> : <Icon name="download" size={19} color={c.onInk} />}</View></Press>
+    </View>
+  );
 }
 /** แถวเหนือช่องพิมพ์: มีงานเบื้องหลังทำอยู่กี่งาน */
 export function TasksLine({ tasks }: { tasks: Task[] }) {
@@ -117,7 +130,7 @@ function Approve({ id, label }: { id: number; label: string }) {
     </View>
   );
 }
-const KIND: Record<string, string> = { xlsx: 'Excel', xls: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', html: 'HTML', json: 'JSON' }, ext = (n: string) => n.split('.').pop()?.toLowerCase() ?? '';
+const KIND: Record<string, string> = { xlsx: 'Excel', xls: 'Excel', csv: 'CSV', docx: 'Word', pdf: 'PDF', pptx: 'PowerPoint', md: 'Markdown', html: 'HTML', json: 'JSON', zip: 'ZIP', png: 'PNG', jpg: 'JPG' }, ext = (n: string) => n.split('.').pop()?.toLowerCase() ?? '';
 export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card[] }) {
   const { conv } = useKyber(), chat = conv?.snapshot().id, web = `/chat?id=${chat ?? ''}`;
   return <View style={{ gap: 8, marginVertical: 6 }}>{cards.map((x, i) => {
@@ -129,6 +142,8 @@ export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card
     if (x.kind === 'download') return <Tile key={i} icon="download" title={x.title} note={L('Open it to save the file', 'เปิดเพื่อบันทึกไฟล์')} onPress={() => openWeb(web, x.title)} />;
     if (x.kind === 'python') return <Tile key={i} icon="terminal" title="Python" note={L('Runs on the web page. Open it to see the result', 'รันในหน้าเว็บ เปิดเพื่อดูผล')} onPress={() => openWeb(web, 'Python')} />;
     if (x.kind === 'video') return <MediaTile key={i} id={x.id} web={web} />;
+    if (x.kind === 'made') return <Made key={x.id} id={x.id} title={x.title} pic={x.pic} />;
+    if (x.kind === 'quiz') return <QuizCard key={x.id} id={x.id} title={x.title} n={x.n} />;
     return <Tile key={i} icon="shield" title={L('Terms to accept first', 'เงื่อนไขที่ต้องยอมรับก่อน')} note={L('Read and answer on the web page', 'อ่านและตอบในหน้าเว็บ')} onPress={() => openWeb(web, 'Kyber')} />;
   })}</View>;
 });
@@ -187,7 +202,7 @@ export function Pictures({ list }: { list: string[] }) {
 }
 
 const s = StyleSheet.create({
-  tile: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 10 }, tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, card: { borderRadius: 20, overflow: 'hidden' }, taskHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 56 },
+  get: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, made: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', maxWidth: 460 }, madeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, padding: 10 }, tile: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 10 }, tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, card: { borderRadius: 20, overflow: 'hidden' }, taskHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 56 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, marginHorizontal: 10, marginBottom: 8 }, args: { borderRadius: 14, padding: 12, gap: 8 }, opt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 10, minHeight: 48 }, radio: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   follow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth }, pill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 13, marginVertical: 4 }, fav: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, mem: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 16, paddingLeft: 12, minHeight: 44 },
 });

@@ -5,6 +5,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firsts, keys, pastes } from './keys.mjs';
+import { ended, forms, office, twenty } from './office.mjs';
 import { notices } from './notices.mjs';
 import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
@@ -132,6 +133,7 @@ if (only.test('readable')) await readable({ note, out }).catch(e => { sh('settin
 if (only.test('keys')) await keys({ note, out }).catch(e => { shot('keys-failed'); note('แผ่นที่มีช่องพิมพ์ตอนคีย์บอร์ดเปิด', false, String(e.message).slice(0, 300)); });
 if (only.test('pastes')) await pastes({ note, state }).catch(e => { shot('pastes-failed'); note('วางหรือแชร์ข้อความยาว', false, String(e.message).slice(0, 300)); });
 if (only.test('firsts')) await firsts({ note, call, state }).catch(e => { shot('firsts-failed'); note('งานแรกจากหน้า /start', false, String(e.message).slice(0, 300)); }); // หลัง pastes: ทิ้งข้อความร่างไว้ในช่องพิมพ์
+for (const [k, f, what] of [['office', office, 'เครื่องมืองานเอกสาร'], ['forms', forms, 'แนบแบบฟอร์มและสไลด์'], ['twenty', twenty, 'รูปยี่สิบรูป'], ['ended', ended, 'แพลนหมดแล้วไม่ต่อ']]) if (only.test(k)) await f({ note, call, state, out }).catch(e => { shot(k + '-failed'); note(what, false, String(e.message).slice(0, 300)); });
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
 const storm = busiest(seen()); note('แอปไม่ยิงคำขอรัว (เส้นทางเดียวกันไม่เกิน 10 ครั้งใน 10 วินาที)', storm.n <= 10, `มากสุด ${storm.n} ครั้ง · ${storm.path}`);
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));

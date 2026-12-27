@@ -7,7 +7,7 @@ import { L } from '@/i18n';
 import type { ComposerRef } from './chat/Composer';
 import { kyber } from './kyber';
 import { closeAll, toast } from './overlay';
-import { readFile } from './pick';
+import { inTurn, readFile } from './pick';
 
 const listeners = new Set<() => void>();
 /** +native-intent.ts เรียกเมื่อระบบส่งของแชร์มาตอนแอปเปิดอยู่ */
@@ -38,7 +38,7 @@ export function receive(box: () => ComposerRef | null): () => void {
       if (files.length) await to.attach(async () => {
         const got = (await getResolvedSharedPayloadsAsync()).filter(p => p.contentUri && p.shareType !== 'text' && p.shareType !== 'url').slice(0, FILES_MAX);
         if (!got.length) throw new Error(L('Kyber cannot open what was shared.', 'เปิดของที่แชร์มาไม่ได้'));
-        return Promise.all(got.map(p => readFile({ uri: p.contentUri!, name: p.originalName ?? L('file', 'ไฟล์'), mimeType: p.contentMimeType, size: p.contentSize })));
+        return inTurn(got, p => readFile({ uri: p.contentUri!, name: p.originalName ?? L('file', 'ไฟล์'), mimeType: p.contentMimeType, size: p.contentSize }));
       });
     } finally { going = false; try { clearSharedPayloads(); } catch { /* ไม่มีอะไรให้ล้าง */ } }
   };

@@ -22,6 +22,8 @@ export type Step = {
   fx?: number; was?: number;
   /** ดึงสไตล์จากเว็บ: ฟอนต์และสีหลัก */
   font?: string; cols?: string[];
+  /** งานเอกสาร: ช่องที่ยังว่าง · ข้อที่เพิ่ม · รอบนี้ถาม ตรวจ หรือสรุป · จุดที่แก้แล้ว · จำนวนขนาดของรูป */
+  left?: number; add?: number; what?: string; done?: number; sizes?: number;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
@@ -83,15 +85,28 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   print3d: { icon: 'cube', doing: ['กำลังทำไฟล์พิมพ์ 3 มิติ', 'Making the file for 3D printing'], done: ['ทำไฟล์พิมพ์ 3 มิติ', 'Made the file for 3D printing'] },
   make3d: { icon: 'cube', doing: ['กำลังสร้างโมเดล 3 มิติ', 'Making a 3D model'], done: ['สร้างโมเดล 3 มิติ', 'Made a 3D model'] },
   cite: { icon: 'check', doing: ['กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'Opening the cited links to check them'], done: ['เช็กแหล่งอ้างอิง', 'Checked the sources'], many: ['เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'] },
+  sheet: { icon: 'sheet', doing: ['กำลังตรวจไฟล์ทีละช่อง', 'Checking every cell'], done: ['ตรวจไฟล์', 'Checked the file'], many: ['ตรวจไฟล์ # ครั้ง', 'checked files # times'] },
+  cmp: { icon: 'compare', doing: ['กำลังเทียบเอกสารทีละข้อ', 'Comparing the documents'], done: ['เทียบเอกสาร', 'Compared the documents'], many: ['เทียบเอกสาร # ครั้ง', 'compared documents # times'] },
+  form: { icon: 'pen', doing: ['กำลังกรอกแบบฟอร์ม', 'Working on the form'], done: ['แบบฟอร์ม', 'Form'], many: ['แบบฟอร์ม # รอบ', 'worked on the form # times'] },
+  bill: { icon: 'filetext', doing: ['กำลังทำเอกสาร', 'Making the document'], done: ['ทำเอกสาร', 'Made the document'], many: ['ทำเอกสาร # ฉบับ', 'made # documents'] },
+  money: { icon: 'wallet', doing: ['กำลังคำนวณ', 'Calculating'], done: ['คำนวณ', 'Calculated'], many: ['คำนวณ # ครั้ง', '# calculations'] },
+  law: { icon: 'bank', doing: ['กำลังเปิดตัวบทกฎหมาย', 'Reading the law'], done: ['อ่านกฎหมาย', 'Read the law'], many: ['อ่านกฎหมาย # ครั้ง', 'read the law # times'] },
+  quiz: { icon: 'book', doing: ['กำลังเตรียมคำถาม', 'Preparing questions'], done: ['ติวสอบ', 'Study coach'], many: ['ติวสอบ # รอบ', '# study rounds'] },
+  deck: { icon: 'layers', doing: ['กำลังเปิดดูทุกสไลด์', 'Looking at every slide'], done: ['ตรวจสไลด์', 'Checked the slides'], many: ['ตรวจสไลด์ # ไฟล์', 'checked # decks'] },
+  photo: { icon: 'image', doing: ['กำลังลบพื้นหลังและจัดรูป', 'Cutting out the background'], done: ['ทำรูปสินค้า', 'Product pictures'], many: ['ทำรูปสินค้า # ชุด', '# sets of product pictures'] },
+  rota: { icon: 'clock', doing: ['กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'Looking for a schedule that fits'], done: ['จัดตาราง', 'Made the schedule'], many: ['จัดตาราง # รอบ', 'made the schedule # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };
 /** ชื่อช่องของคำสั่งที่ AI ส่ง */
 export const FIELDS: Record<string, L2> = {
   path: ['ไฟล์', 'File'], filename: ['ไฟล์', 'File'], query: ['คำค้น', 'Search words'], url: ['ลิงก์', 'Link'], pattern: ['คำที่หา', 'Pattern'], glob: ['เฉพาะไฟล์', 'Files'], content: ['เนื้อหา', 'Content'], html: ['เนื้อหา', 'Content'],
-  old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'], text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'],
-  offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'], start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'],
-  question: ['คำถาม', 'Question'], packages: ['แพ็กเกจ', 'Packages'], registry: ['แหล่ง', 'Registry'], device: ['ขนาดจอ', 'Screen'], files: ['ไฟล์ที่ให้อ่าน', 'Files to read'],
-  error: ['ข้อความ error', 'Error text'], package: ['แพ็กเกจ', 'Package'], context: ['กำลังทำอะไรอยู่', 'What was being done'], from: ['ย้ายจากรุ่น', 'Moving from version'], steps: ['ขั้นที่ลองทำ', 'Steps tried'], picture: ['รูปที่เทียบ', 'Picture number'], picture_url: ['ลิงก์รูปที่เทียบ', 'Picture link'], part: ['เฉพาะส่วน', 'Only this part'], width: ['ความกว้างจอ', 'Screen width'],
+  old_string: ['ข้อความเดิม', 'Before'], new_string: ['ข้อความใหม่', 'After'], replace_all: ['แทนทุกจุด', 'Replace all'], law: ['กฎหมาย', 'Law'], section: ['มาตรา', 'Section'], find: ['คำที่หา', 'Words'], old: ['ฉบับเดิม', 'Earlier version'],
+  new: ['ฉบับใหม่', 'Later version'], form: ['แบบฟอร์ม', 'Form'], values: ['ค่าที่กรอก', 'Values'], data: ['ข้อมูล', 'Data'], kind: ['ชนิด', 'Kind'], items: ['รายการ', 'Items'], file_id: ['ไฟล์', 'File'], sheet: ['ชีต', 'Sheet'],
+  subject: ['วิชา', 'Subject'], questions: ['คำถาม', 'Questions'], do: ['คำสั่ง', 'Action'], topic: ['เรื่อง', 'Topic'], answers: ['คำตอบ', 'Answers'], code: ['โค้ด', 'Code'], prompt: ['คำสั่ง', 'Prompt'], title: ['ชื่อ', 'Title'],
+  text: ['ข้อความ', 'Text'], instructions: ['รายละเอียดงาน', 'Brief'], offset: ['เริ่มที่บรรทัด', 'From line'], from_line: ['เริ่มที่บรรทัด', 'From line'], to_line: ['ถึงบรรทัด', 'To line'], limit: ['จำนวนบรรทัด', 'Lines'],
+  start: ['เริ่มที่ตัวอักษร', 'From character'], action: ['คำสั่ง', 'Action'], question: ['คำถาม', 'Question'], packages: ['แพ็กเกจ', 'Packages'], registry: ['แหล่ง', 'Registry'], device: ['ขนาดจอ', 'Screen'],
+  files: ['ไฟล์ที่ให้อ่าน', 'Files to read'], error: ['ข้อความ error', 'Error text'], package: ['แพ็กเกจ', 'Package'], context: ['กำลังทำอะไรอยู่', 'What was being done'], from: ['ย้ายจากรุ่น', 'Moving from version'],
+  steps: ['ขั้นที่ลองทำ', 'Steps tried'], picture: ['รูปที่เทียบ', 'Picture number'], picture_url: ['ลิงก์รูปที่เทียบ', 'Picture link'], part: ['เฉพาะส่วน', 'Only this part'], width: ['ความกว้างจอ', 'Screen width'],
 };
 const APP = KINDS.app!;
 /** ชนิดที่แอปยังไม่รู้จัก (เซิร์ฟเวอร์ใหม่กว่าแอป) แสดงเป็นการใช้แอป */
@@ -183,6 +198,14 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'errs' && s.st === 'ok') o.push(n ? (th ? `เจอ ${n} ปัญหา` : `${n} ${n === 1 ? 'problem' : 'problems'}`) : th ? 'ยังไม่มีปัญหา' : 'No problems');
   else if (s.k === 'cite' && !run) o.push(s.st === 'bad' ? (th ? 'เปิดแหล่งอ้างอิงไม่ได้' : 'The sources could not be opened') : s.fx ? (th ? `แก้ให้ตรงกับแหล่งแล้ว ${s.fx} จุด` : `${s.fx} corrected to match the source`) : '', n ? (th ? `ยังไม่พบในแหล่ง ${n} จุด` : `${n} not found in the source`) : s.st === 'ok' && !s.fx ? (th ? `ตัวเลข ${s.of} ตัวตรงกับแหล่งที่อ้าง` : `${s.of} numbers match the sources`) : '');
   else if (s.k === 'style' && s.st === 'ok') o.push(s.font ? (th ? `ฟอนต์ ${s.font}` : `Font ${s.font}`) : '', s.cols?.length ? (th ? `สี ${s.cols.join(' ')}` : `Colours ${s.cols.join(' ')}`) : '');
+  else if (s.k === 'sheet' && s.st === 'ok') { const wrong = s.bad ?? 0; o.push(n ? [wrong > 0 && (th ? `ผิด ${wrong} จุด` : `${wrong} wrong`), n > wrong && (th ? `ควรดู ${n - wrong} จุด` : `${n - wrong} to look at`)].filter(Boolean).join(' · ') : th ? 'ไม่เจอจุดผิด' : 'Nothing wrong found'); }
+  else if (s.k === 'cmp' && s.st === 'ok') o.push(n ? (th ? `ต่างกัน ${n} จุด` : `${n} ${n === 1 ? 'difference' : 'differences'}`) : th ? 'เหมือนกันทุกข้อ' : 'No differences');
+  else if (s.k === 'form' && s.st === 'ok') o.push(s.of != null ? (th ? `เจอช่องว่าง ${s.of} ช่อง` : `${s.of} ${s.of === 1 ? 'blank' : 'blanks'} found`) : th ? `กรอก ${s.n} ช่อง` : `${s.n} filled`, s.left ? (th ? `ยังว่าง ${s.left} ช่อง` : `${s.left} still empty`) : '');
+  else if (s.k === 'quiz' && s.st === 'ok') o.push(s.add ? (th ? `เพิ่ม ${s.add} ข้อ ทุกข้อมีที่มาในไฟล์` : `${s.add} added, each one found in the file`) : '', s.what === 'ask' ? (th ? `ถามรอบนี้ ${s.n} ข้อ` : `${s.n} in this round`) : s.what === 'mark' ? (th ? `ตรวจ ${s.n} ข้อ` : `${s.n} marked`) : '');
+  else if (s.k === 'deck' && s.st === 'ok') o.push(th ? `${s.n} สไลด์` : `${s.n} slides`, !s.bad ? (th ? 'ไม่พบจุดผิด' : 'nothing wrong') : s.done ? (th ? `แก้ ${s.done} จาก ${s.bad} จุด` : `${s.done} of ${s.bad} fixed`) : th ? `${s.bad} จุดที่ควรดู` : `${s.bad} to look at`);
+  else if (s.k === 'photo' && s.st === 'ok') o.push(th ? `${s.n} รูป · ${s.sizes} ขนาด` : `${s.n} photo${n > 1 ? 's' : ''} · ${s.sizes} size${(s.sizes ?? 0) > 1 ? 's' : ''}`, s.bad ? (th ? `มี ${s.bad} จุดที่ควรดู` : `${s.bad} to look at`) : '');
+  else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? (th ? `เงื่อนไขขัดกัน ${s.bad} ข้อ` : `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : th ? 'ผ่านครบทุกเงื่อนไข' : 'Every condition is met');
+  else if (s.k === 'law' && s.st === 'ok' && n) o.push(th ? `${n} มาตรา` : `${n} ${n === 1 ? 'section' : 'sections'}`);
   else if (s.k === 'match' && s.st === 'ok') o.push(th ? `เหมือน ${s.n} จาก 100` : `${s.n} of 100 alike`);
   else if (s.k === 'rule' && s.st === 'ok') o.push(th ? `กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด` : `${s.n} shapes, ${s.of} lines of text`);
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? (th ? `ติดที่ขั้น ${s.halt} จาก ${s.of}` : `Stuck at step ${s.halt} of ${s.of}`) : s.held ? (th ? `หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง` : `Stopped before step ${s.held}: it pays or deletes for real`) : th ? `ผ่านครบ ${s.of} ขั้น` : `All ${s.of} steps worked`);

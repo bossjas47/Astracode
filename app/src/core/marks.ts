@@ -10,6 +10,8 @@ export type Card =
   | { kind: 'download'; title: string; body: string }
   | { kind: 'python'; code: string }
   | { kind: 'video'; id: number }
+  /** ไฟล์ที่เครื่องมือทำเสร็จแล้ว (แบบฟอร์มที่กรอก ใบเสนอราคา รูปสินค้า สไลด์) · pic = ภาพตัวอย่าง */ | { kind: 'made'; id: string; title: string; pic: string }
+  /** ชุดข้อสอบให้ตอบทีละข้อ */ | { kind: 'quiz'; id: string; title: string; n: number }
   | { kind: 'adult' }
   | { kind: 'task'; id: number; title: string }
   | { kind: 'tool'; id: number; v: number; title: string }
@@ -22,15 +24,15 @@ const hideAsks = (t: string, live: boolean) => {
 };
 /** ตัดเครื่องหมายออกจากข้อความที่จะแสดง · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
 export function hideMarks(text: string, live = false): string {
-  const t = hideAsks(text, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py):[^\]\n]*|adult-consent|[a-z]{2,12}:\d+\|[^\]\n]*)\]\]/g, ''); // ข้อสุดท้าย: การ์ดชนิดใหม่ที่เว็บมีแต่แอปรุ่นนี้ยังไม่รู้จัก ต้องไม่ขึ้นเป็นตัวหนังสือดิบ
-  return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t;
+  const t = hideAsks(text, live).replace(/\[([^\]\n]+)\]\((?:sandbox:|\/mnt\/data\/)[^)\n]*\)/g, '$1').replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py|gf|qz):[^\]\n]*|adult-consent|[a-z]{2,12}:\d+\|[^\]\n]*)\]\]/g, ''); // ข้อสุดท้าย: การ์ดชนิดใหม่ที่เว็บมีแต่แอปรุ่นนี้ยังไม่รู้จัก ต้องไม่ขึ้นเป็นตัวหนังสือดิบ
+  return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|gf|qz|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t;
 }
 
 const fromB64 = (b: string) => { try { return new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0))); } catch { return ''; } };
 /** การ์ดใต้คำตอบ เรียงตามที่ AI ทำ · ของชิ้นเดียวที่แก้หลายรอบเหลือการ์ดเดียว (รุ่นล่าสุด) */
 export function cardsOf(content: string): Card[] {
   const out = new Map<string, Card>();
-  for (const m of content.matchAll(/\[\[(?:(art|uf|tool):(\d+)\|(\d+)\|([^\]\n]{0,120})|(bg):(\d+)\|([^\]\n]{0,160})|(approve):(\d+)\|([^\]\n]{1,120})|(vid):(\d+)|(dl):([^|\]\n]{1,120})\|([A-Za-z0-9+/=]+)|(py):([A-Za-z0-9+/=]+)|(adult-consent))\]\]/g)) {
+  for (const m of content.matchAll(/\[\[(?:(art|uf|tool):(\d+)\|(\d+)\|([^\]\n]{0,120})|(bg):(\d+)\|([^\]\n]{0,160})|(approve):(\d+)\|([^\]\n]{1,120})|(vid):(\d+)|(dl):([^|\]\n]{1,120})\|([A-Za-z0-9+/=]+)|(py):([A-Za-z0-9+/=]+)|(adult-consent)|(gf):([0-9a-f]{16})\|([^|\]\n]{1,120})\|([^\]\n]*)|(qz):([0-9a-f]{16})\|([^|\]\n]{0,80})\|(\d+))\]\]/g)) {
     const key = m[1] ? m[1] + m[2] : m[0];
     if (m[1]) { out.delete(key); out.set(key, { kind: m[1] === 'uf' ? 'file' : m[1] as 'art' | 'tool', id: +m[2]!, v: +m[3]!, title: m[4]! }); }
     else if (m[5]) out.set('bg' + m[6], { kind: 'task', id: +m[6]!, title: m[7]! });
@@ -38,6 +40,8 @@ export function cardsOf(content: string): Card[] {
     else if (m[11]) out.set('vid' + m[12], { kind: 'video', id: +m[12]! });
     else if (m[13]) out.set(key, { kind: 'download', title: m[14]!, body: fromB64(m[15]!) });
     else if (m[16]) out.set(key, { kind: 'python', code: fromB64(m[17]!) });
+    else if (m[19]) { const k = 'gf' + m[21]; out.delete(k); out.set(k, { kind: 'made', id: m[20]!, title: m[21]!, pic: /^\/api\/img\/[\w/.-]+$/.test(m[22]!) ? m[22]! : '' }); } // ทำชื่อเดิมซ้ำในคำตอบเดียว = เอาฉบับล่าสุด
+    else if (m[23]) out.set('qz' + m[24], { kind: 'quiz', id: m[24]!, title: m[25]!, n: +m[26]! });
     else out.set('adult', { kind: 'adult' });
   }
   return [...out.values()];

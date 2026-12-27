@@ -1,7 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
-import { Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { advisorCommand, type AdvisorLive, waysCommand } from '@/core/advisor';
 import type { Conversation, Draft, Queued } from '@/core/chat';
+import { wantsForm, wantsShop } from '@/core/attach';
 import { compactCommand } from '@/core/compact';
 import { estimatePath, estimateText, type Estimate } from '@/core/estimate';
 import { laneOf, leftOf } from '@/core/models';
@@ -15,7 +16,7 @@ import { kyber, useChats } from '../kyber';
 import { bad } from '../load';
 import { openSheet, toast } from '../overlay';
 import { prefs } from '../prefs';
-import { newKey, type Attachment } from '../pick';
+import { due, newKey, prepare, type Attachment } from '../pick';
 import { session } from '../session';
 import { stats } from '../stats';
 import { useTheme } from '../theme';
@@ -63,7 +64,7 @@ function Improving({ from, stop }: { from: number; stop: () => void }) {
 /** หนึ่งช่องพิมพ์ต่อหนึ่งแชต (key = conv.uid ใน Screen.tsx): ร่างของแชตหนึ่งต้องไม่ไปโผล่ในอีกแชต */
 export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, flash, ref }: Props) {
   const { c } = useTheme(), input = useRef<ComponentRef<typeof TextInput>>(null), id = conv.snapshot().id, draft = 'draft:' + (id ?? 'new'), [text, setText] = useState(''), [att, setAtt] = useState<Attachment[]>(() => kept.get(draft) ?? []), [box, setBox] = useState({ w: 0, h: 0 }), search = usePref('search'), skills = usePref('skills')?.length ?? 0, tall = useRef({ all: 0, menu: 0 }), size = (p: Partial<{ all: number; menu: number }>) => { Object.assign(tall.current, p); onHeight(tall.current.all - tall.current.menu); }; // เมนู / ทับเนื้อหา ไม่ดันหน้าขึ้น
-  const lang = useLang(), auto = usePref('imgAuto') !== false, smart = usePref('smart') === true, [improving, setImproving] = useState(0), better = useRef(''), cut = useRef<AbortController | null>(null);
+  const lang = useLang(), auto = usePref('imgAuto') !== false, smart = usePref('smart') === true, [improving, setImproving] = useState(0), [prep, setPrep] = useState(false), better = useRef(''), cut = useRef<AbortController | null>(null);
   usePref('model'); usePref('effort'); usePref('lane'); useChats(); // Smart มีเฉพาะแชตที่เป็นงาน รู้เมื่อรายการแชตมาถึง
   const painting = kyber.model().provider === 'image', guess = useEstimate(id, text, att), est = guess && estimateText(guess.chars, guess.e, lang);
   const voice = useVoice(setText);
@@ -121,12 +122,15 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
 
   const loading = att.some(a => a.kind === 'busy'), can = !!text.trim() || att.length > 0;
   const send = async () => {
+    if (prep) return;
     if (loading) return toast(L('Wait until the file has been read.', 'รออ่านไฟล์ให้เสร็จก่อน'));
     if (!can || improving) return;
     voice.drop();
     // กันพลาด: ข้อความในช่องยาวเกิน (วางหลายครั้ง พูดยาว หรือเพิ่งออกจากโหมดสร้างภาพ) = เก็บเป็นไฟล์แทนที่จะส่งไม่ได้
     const over = text.trim().length > PASTE ? asFile(text.trim(), att) : null; if (over) return void sendNow('', [...att, over]);
-    return void sendNow(text, att);
+    // แบบฟอร์มต้องมีต้นฉบับ รูปสินค้าต้องละเอียดกว่าปกติ: เตรียมก่อนส่ง (เฉพาะเมื่อข้อความสั่งแบบนั้น)
+    const form = wantsForm(text), shop = !busy && wantsShop(text); if (!att.some(a => due(a, form, shop))) return void sendNow(text, att);
+    setPrep(true); const all = await prepare(att, form, shop); if (gone.current) return; setPrep(false); void sendNow(text, all); // ไปแชตอื่นแล้ว: ยังเป็นร่างอยู่ที่เดิม
   };
   const sendNow = async (text: string, att: Attachment[]) => {
     // คำสั่งของ Kyber: ทำในแอป ไม่ส่งให้ AI (เหมือนเว็บ)
@@ -174,11 +178,11 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
             {painting && <Press label={L('Creating pictures. Size, or turn it off', 'โหมดสร้างภาพ เลือกขนาดหรือปิด')} onPress={() => openPainting()} testID="painting" style={[s.flag, { backgroundColor: c.wash }]}><Icon name="brush" size={17} color={c.accentText} /></Press>}
             {search && !painting && <Press label={L('Web search is on. Tap to turn it off', 'เปิดค้นเว็บอยู่ แตะเพื่อปิด')} onPress={() => toggleSearch()} style={[s.flag, { backgroundColor: c.wash }]}><Icon name="globe" size={17} color={c.accentText} /></Press>}
             {skills > 0 && !painting && <Press label={L(`${skills} skills on. Choose or turn off`, `เปิด Skill อยู่ ${skills} อัน เลือกหรือปิด`)} onPress={openSkills} testID="skills-on" style={[s.flag, { backgroundColor: c.wash }]}><Icon name="sparkles" size={17} color={c.accentText} /></Press>}
-            <TextInput ref={input} testID="composer" value={text} onChangeText={type} multiline editable={!improving} {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
+            <TextInput ref={input} testID="composer" value={text} onChangeText={type} multiline editable={!improving && !prep} {...(Platform.OS === 'web' ? { rows: Math.min(6, text.split('\n').length) } : {})} maxFontSizeMultiplier={1.6} textAlignVertical="center" underlineColorAndroid="transparent"
               placeholder={painting ? L('Describe the picture', 'อธิบายรูปที่อยากได้') : busy ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก…' : 'พิมพ์คำถาม'} placeholderTextColor={c.muted} accessibilityLabel={L('Message', 'ข้อความ')} style={[s.input, { color: c.ink }]} />
             {!can || voice.on ? <IconButton name="mic" size={20} color={voice.on ? c.accent : undefined} label={voice.on ? L('Stop voice typing', 'หยุดพิมพ์ด้วยเสียง') : L('Type with your voice', 'พิมพ์ด้วยเสียง')} state={{ selected: voice.on }} onPress={() => voice.toggle(text)} testID="mic" /> : null}
             {busy && !can ? <Press label={L('Stop', 'หยุด')} testID="stop" onPress={() => void conv.stop()} style={[s.go, { backgroundColor: c.ink }]}><View style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: c.onInk }} /></Press>
-              : <Press label={busy ? L('Add to the queue', 'เข้าคิว') : L('Send', 'ส่ง')} testID="send" disabled={!can || improving > 0} plain onPress={() => void send()} style={[s.go, { backgroundColor: can ? c.ink : c.ink + '73' }]}><Icon name={busy ? 'clock' : 'up'} size={20} color={c.onInk} width={2.2} /></Press>}
+              : <Press label={busy ? L('Add to the queue', 'เข้าคิว') : L('Send', 'ส่ง')} testID="send" disabled={!can || improving > 0 || prep} plain onPress={() => void send()} style={[s.go, { backgroundColor: can ? c.ink : c.ink + '73' }]}>{prep ? <ActivityIndicator size="small" color={c.onInk} /> : <Icon name={busy ? 'clock' : 'up'} size={20} color={c.onInk} width={2.2} />}</Press>}
           </View>
         </Glass>
       </View>
