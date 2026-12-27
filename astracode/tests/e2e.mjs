@@ -1218,18 +1218,19 @@ const FLOWS = [
     await page.setViewportSize({ width: 1280, height: 760 }); await page.evaluate(() => { setPane('run'); runTab('con'); }); if (!await page.locator('.kd .kd-style').count()) await page.click('.kd [data-tool=style]'); await page.waitForTimeout(700); const [top, stage] = await page.evaluate(() => [document.querySelector('.kd .kd-p:has(.kd-style)').getBoundingClientRect().top, document.querySelector('#out').getBoundingClientRect().top]);
     return [!errs.length || errs.join(' | '), top >= stage || `the style panel starts ${Math.round(stage - top)} px above the preview when the Console is open`, /bigger/.test(q) && /index\.html/.test(q) && /style\.css/.test(q) && /See menu/.test(q) || 'message: ' + q.slice(0, 500), /border-radius: 0/.test(css) || 'roundness not saved: ' + css, asks === 1 || 'style change asked the AI', calls.length > 0];
   }],
-  ['3D scene check: a room is shown with what stands in it, one thing on a wide floor stays the subject with all its parts', async () => {
+  ['3D scene check: a room is shown with what stands in it, one thing on a wide floor keeps all its parts, a player in front of far mountains is the subject', async () => {
     const { HOOK3D, KIT3D } = await import('../src/scene3d.js'), out = [];
-    const scene = room => `<!doctype html><script>${HOOK3D}</script><canvas id="c"></canvas><script type="module">import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+    const scene = kind => `<!doctype html><script>${HOOK3D}</script><canvas id="c"></canvas><script type="module">import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
       const s = new T.Scene(), cam = new T.PerspectiveCamera(50, 1.6, .1, 100), r = new T.WebGLRenderer({ canvas: document.getElementById('c') }), box = (n, w, h, d, x, y, z, color) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshStandardMaterial({ color })); m.name = n; m.position.set(x, y, z); s.add(m); };
-      if (${room}) { box('back wall', 8, 3, .1, 0, 1.5, -3, '#ddddcc'); box('left wall', .1, 3, 6, -4, 1.5, 0, '#ccccbb'); box('shelf', 1, 2, .4, 2, 1, -2.76, '#885522'); box('sofa', 2, .8, .8, 0, .4, 0, '#cc8866'); }
+      const kind = '${kind}'; if (kind === 'room') { box('back wall', 8, 3, .1, 0, 1.5, -3, '#ddddcc'); box('left wall', .1, 3, 6, -4, 1.5, 0, '#ccccbb'); box('shelf', 1, 2, .4, 2, 1, -2.76, '#885522'); box('sofa', 2, .8, .8, 0, .4, 0, '#cc8866'); }
+      else if (kind === 'game') { box('floor', 400, .1, 400, 0, -.05, 0, '#99aa88'); box('body', 1.2, 1.4, .6, 1.6, .7, 3, '#ccee22'); box('head', .8, .7, .7, 1.6, 1.75, 3, '#aacc11'); for (const [x, w] of [[-14, 30], [12, 34], [36, 26]]) { box('', w, 26, 12, x, 8, -60, '#556655'); s.children.at(-1).geometry.type = 'ConeGeometry'; } }
       else { box('floor', 400, .1, 400, 0, -.05, 0, '#99aa88'); box('grille', 1.4, .01, .02, 0, .6, .505, '#dddddd'); box('body', 2, 1, 1, 0, .5, 0, '#cc3322'); box('top', 1, .5, .8, 0, 1.25, 0, '#2255cc'); }
       cam.position.set(0, 2, 9); r.setSize(800, 500); r.render(s, cam); window.ok = 1;</script>`;
-    for (const room of [true, false]) {
-      const { page } = await open('/', {}); await page.route(/three@/, r => r.fulfill({ path: new URL('./mini3.js', import.meta.url).pathname, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })); await page.route(/room-test/, r => r.fulfill({ body: scene(room), contentType: 'text/html' }));
+    for (const kind of ['room', 'thing', 'game']) {
+      const { page } = await open('/', {}); await page.route(/three@/, r => r.fulfill({ path: new URL('./mini3.js', import.meta.url).pathname, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })); await page.route(/room-test/, r => r.fulfill({ body: scene(kind), contentType: 'text/html' }));
       await page.goto('http://t.test/room-test'); await page.waitForFunction(() => window.ok); await page.evaluate(KIT3D);
-      const o = await page.evaluate(() => { const X = window.__ky3.check; X.scene({ ms: 4000, inst: 8 }); return { whole: X.C.subject.whole, parts: X.C.subject.parts.map(p => p.own).sort(), ground: X.C.ground.map(p => p.own).join() }; });
-      if (o.whole !== room || !room && o.ground !== 'floor') out.push(`${room ? 'room' : 'one thing'}: ${JSON.stringify(o)}`); await page.context().close();
+      const o = await page.evaluate(() => { const X = window.__ky3.check, r = X.scene({ ms: 4000, inst: 8 }); return { whole: X.C.subject.whole, parts: X.C.subject.parts.map(p => p.own).sort().join(), ground: X.C.ground.map(p => p.own).join(), bad: r.bad.map(e => e.kind + ' ' + e.me.own).join() }; }), want = { room: { whole: true }, thing: { whole: false, parts: 'body,grille,top', ground: 'floor', bad: '' }, game: { whole: false, parts: 'body,head', ground: 'floor', bad: '' } }[kind];
+      for (const [k, v] of Object.entries(want)) if (o[k] !== v) out.push(`${kind}: ${k} is ${JSON.stringify(o[k])}`); await page.context().close();
     }
     return out;
   }],
