@@ -11,6 +11,7 @@ import { trialOffers } from './trial.js';
 import { lapsedReminders, renewLink } from './renew.js';
 import { backupCron } from './backup.js';
 import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
+import { cleanOrig } from './office.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -139,7 +140,7 @@ export async function cron(env) {
   await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 15% (Pro ขึ้นไป 10%) // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
   // 4.5) เช็กสุขภาพโมเดลที่ไม่มีใครใช้ในชั่วโมงที่ผ่านมา (ยิงข้อความสั้นมาก) · แอดมินปิดได้ที่ health_check
   if ((await getSetting(env, 'health_check')) === '1') await healthCheck(env).catch(e => console.log('health', e.message)); // ปิดเป็นค่าเริ่มต้น: ยิงโมเดลจริงทุกชั่วโมงเสียเครดิต upstream
-  if (new Date(now + BKK).getUTCHours() === 4) { await cleanImages(env).catch(e => console.log('cleanImages', e.message)); await step('bg-tasks', () => cleanBg(env)); await step('made3d', async () => (await import('./lib3d.js')).cleanMade(env)); } // ล้างรูปที่ไม่มีข้อความไหนอ้างถึงแล้ว และงานเบื้องหลังของแชตที่ลบถาวรแล้ว (วันละครั้ง)
+  if (new Date(now + BKK).getUTCHours() === 4) { await cleanImages(env).catch(e => console.log('cleanImages', e.message)); await step('bg-tasks', () => cleanBg(env)); await step('made3d', async () => (await import('./lib3d.js')).cleanMade(env)); await step('orig', () => cleanOrig(env)); await step('thai-law', async () => (await import('./thailaw.js')).refreshLaw(env, now)); } // ล้างรูปที่ไม่มีข้อความไหนอ้างถึงแล้ว และงานเบื้องหลังของแชตที่ลบถาวรแล้ว (วันละครั้ง)
   // 5) ล้างข้อมูลหมดอายุ
   await step('setup-tokens', () => DB.prepare('DELETE FROM setup_tokens WHERE expires_at<? OR uses>=3').bind(now).run().catch(e => { if (!/no such table/.test(e.message)) throw e; })); // payload มี API key ตัวเต็ม: ไม่เก็บค้างหลังลิงก์หมดอายุ
   await step('share-files', () => cleanShared(env, now)); // ไฟล์ที่แชร์จากแอปอื่น (ไม่ต้องล็อกอิน) ที่ไม่มีใครเปิด: ลบหลัง 1 วัน

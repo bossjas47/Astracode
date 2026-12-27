@@ -1339,7 +1339,16 @@ async function zipTexts(blob) { // ไฟล์ข้อความใน zip +
   }
   return { files, head: `[zip: ${Object.keys(files).length} ไฟล์ข้อความ${bin.length ? `, ไฟล์อื่น ${bin.length} ไฟล์ (ไม่ได้อ่าน): ${bin.slice(0, 30).join(', ')}` : ''}]` };
 }
-async function readFile(f) {
+// ต้นฉบับของแบบฟอร์ม PDF/Word: ข้อความที่ถอดออกมากรอกกลับลงไฟล์ไม่ได้ จึงส่งตัวไฟล์ขึ้นเก็บ 30 วันให้เครื่องมือกรอกฟอร์มใช้ (src/office.js)
+// ส่งเฉพาะไฟล์ที่ดูเป็นแบบฟอร์ม (มีช่องให้กรอก) หรือเมื่อผู้ใช้พิมพ์ว่าจะกรอก · เอกสารทั่วไปไม่เก็บต้นฉบับ
+const ORIG_MAX = 6e6, FORM_ASK = /กรอก|แบบฟอร์ม|ฟอร์ม|\bfill\b|\bforms?\b/i, FORM_NAME = /ฟอร์ม|ใบสมัคร|คำร้อง|คำขอ|\bforms?\b|application/i;
+const formish = (t, name = '') => (t.match(/[.…_]{5,}(?![.…_]|\s*\d{1,3}\s*(?:\n|$))/g) || []).length > 2 || (t.match(/[☐□]|\(\s{2,}\)/g) || []).length > 1 || FORM_NAME.test(name.replace(/_/g, ' '));
+async function origUp(f) { if (window.DEMO || f.size > ORIG_MAX) return ''; try { const fd = new FormData(); fd.append('file', f); return (await api('/orig', { method: 'POST', body: fd })).id || ''; } catch { return ''; } }
+const origNote = id => id ? `[ไฟล์ต้นฉบับ form_id=${id} · ถ้าผู้ใช้ให้กรอกแบบฟอร์มนี้ ใช้ fill_form]\n` : '';
+/** ก่อนส่ง: สั่งให้กรอกแต่ไฟล์ที่แนบยังไม่ได้เก็บต้นฉบับ → เก็บตอนนี้ */
+const origDue = () => FORM_ASK.test($('#t')?.value || '') ? chat.files.filter(f => f.raw && f.text != null && !f.orig) : [];
+async function origAll(list) { await Promise.all(list.map(async f => { f.orig = await origUp(f.raw) || '-'; if (f.orig !== '-') f.text = origNote(f.orig) + f.text; })); }
+async function readFile(f, item) {
   const n = f.name.toLowerCase(); let text;
   if (f.size > (/\.(apk|aab|xapk|apks)$/.test(n) ? 300e6 : RAW_MAX)) throw new Error(/\.(apk|aab|xapk|apks)$/.test(n) ? 'APK ใหญ่เกิน 300MB' : 'ไฟล์ใหญ่เกิน 20MB');
   if (n.endsWith('.pdf')) {
@@ -1350,7 +1359,10 @@ async function readFile(f) {
       pages.push(`--- หน้า ${i} ---\n` + c.items.map(x => x.str + (x.hasEOL ? '\n' : '')).join(''));
     }
     text = pages.join('\n');
-    if (!text.replace(/--- หน้า \d+ ---/g, '').trim()) throw new Error('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน ลองแคปหน้าจอแล้วแนบเป็นรูปแทน');
+    const scan = !text.replace(/--- หน้า \d+ ---/g, '').trim(), form = item && (scan || formish(text, f.name) || await pdf.getFieldObjects?.().catch(() => null));
+    if (form) item.orig = await origUp(f);
+    if (scan) { if (!item?.orig) throw new Error('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน ลองแคปหน้าจอแล้วแนบเป็นรูปแทน'); text = `[PDF นี้เป็นภาพสแกน ${pdf.numPages} หน้า ไม่มีข้อความให้อ่าน · ถ้าผู้ใช้ให้กรอกแบบฟอร์มนี้ fill_form จะส่งภาพหน้าเอกสารมาให้ดู]`; }
+    text = origNote(item?.orig) + text;
   } else if (/\.(apk|aab|xapk|apks)$/.test(n)) { // APK: แปลง Manifest/layout/dex ให้อ่านได้ แล้วเก็บแบบ zip ให้ AI เปิดทีละไฟล์ (ไม่ส่งตัว APK ขึ้นเซิร์ฟเวอร์)
     const { files, bin } = await apkFiles(f), list = Object.keys(files);
     const head = `[apk: ${f.name} · ${list.length} ไฟล์ที่อ่านได้ (Manifest/resource แปลงจากไบนารีแล้ว, dex เป็นรายชื่อคลาส)${bin.length ? `, ไฟล์ไบนารีอื่น ${bin.length} ไฟล์: ${bin.slice(0, 40).join(', ')}${bin.length > 40 ? '…' : ''}` : ''}] · แก้แล้วแพ็กกลับ/เซ็น APK ต้องทำในแอป Kyber บนคอม (Agent มีเครื่องมือ android_tools)`;
@@ -1368,7 +1380,7 @@ async function readFile(f) {
       : head + '\n\n' + list.map(p => `===== ${p} =====\n${files[p]}`).join('\n\n');
   } else if (n.endsWith('.docx')) {
     await lib('mammoth'); const ab = await f.arrayBuffer(); text = (await mammoth.extractRawText({ arrayBuffer: ab })).value;
-    const mdx = await mammoth.convertToMarkdown?.({ arrayBuffer: ab }).then(r => r.value.replace(/\\([.()\-#*_!])/g, '$1')).catch(() => null); text = ufNote(await ufUpload(f.name, 'doc', { md: mdx || text })) + text;
+    const mdx = await mammoth.convertToMarkdown?.({ arrayBuffer: ab }).then(r => r.value.replace(/\\([.()\-#*_!])/g, '$1')).catch(() => null); if (item && formish(text, f.name)) item.orig = await origUp(f); text = ufNote(await ufUpload(f.name, 'doc', { md: mdx || text })) + origNote(item?.orig) + text;
   } else if (/\.(xlsx|xlsm|xls|ods)$/.test(n)) {
     await lib('xlsx'); const wb = XLSX.read(await f.arrayBuffer());
     text = wb.SheetNames.map(s => `--- ชีต ${s} ---\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s])).join('\n');
@@ -1412,7 +1424,8 @@ async function addFiles(list) {
     if (chat.files.length >= FILES_MAX) { showErr(`แนบไฟล์ได้สูงสุด ${FILES_MAX} ไฟล์`); continue; }
     const item = { name: f.name.replace(/[\[\]\r\n]/g, '').slice(0, 120) || 'file', text: null };
     chat.files.push(item); drawThumbs();
-    try { item.text = await readFile(f); } catch (x) { chat.files.splice(chat.files.indexOf(item), 1); showErr(`${item.name}: ${x.message}`); }
+    if (/\.(pdf|docx)$/i.test(f.name)) item.raw = f;
+    try { item.text = await readFile(f, item); } catch (x) { chat.files.splice(chat.files.indexOf(item), 1); showErr(`${item.name}: ${x.message}`); }
     drawThumbs();
   }
   drawThumbs();
@@ -1535,10 +1548,10 @@ function msgHTML(m, i, isNew) {
   const { text: tTools, files: dlFiles, py: pyCodes, approves, arts } = parseTools(m.content);
   const { text: t0, prompt: imgP } = parseImg(hideAsks(tTools, m.streaming), m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
   const W = wkOn(m), folded = t => { const f = !m.streaming && typeof splitSummary === 'function' ? splitSummary(t) : null; return f ? `${md(f.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(f.rest)}</details>` : md(t); };
-  const did = dlFiles.length || pyCodes.length || approves.length || arts.length || m.pyOut || /\[\[(?:vid|uf|bg|tool|mem):/.test(m.content || ''); // สั่งรันโค้ด/ทำไฟล์โดยไม่พูดอะไร = ไม่ใช่คำตอบว่าง
+  const did = dlFiles.length || pyCodes.length || approves.length || arts.length || m.pyOut || /\[\[(?:vid|uf|gf|bg|tool|mem):/.test(m.content || ''); // สั่งรันโค้ด/ทำไฟล์โดยไม่พูดอะไร = ไม่ใช่คำตอบว่าง
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
   return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP || did ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? folded(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : did ? '' : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
-    ${vidCards(m.content)}${ufCards(m.content)}${arts.map((a, n) => artCard(a, n === arts.length - 1 && m.look && window.KD ? KD.card(m) : '')).join('')}${!arts.length && m.look && window.KD ? KD.card(m) : ''}${toolCards(m, i, dlFiles, pyCodes, approves)}${toolNew(m.content)}${bgChips(m.content)}${memNotes(m)}
+    ${vidCards(m.content)}${ufCards(m.content)}${gfCards(m.content)}${arts.map((a, n) => artCard(a, n === arts.length - 1 && m.look && window.KD ? KD.card(m) : '')).join('')}${!arts.length && m.look && window.KD ? KD.card(m) : ''}${toolCards(m, i, dlFiles, pyCodes, approves)}${toolNew(m.content)}${bgChips(m.content)}${memNotes(m)}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
     ${m.streaming ? '' : `<div class="acts">${m.model ? `<span class="muted">${esc(m.model)}</span>` : ''}${i < 0 ? '' : `<button data-copy="${i}" class="cp-msg">${ic('copy', 'sm')} Copy</button>${m.id ? `<button data-vote="${i}" data-v="1" class="${m.vote === 1 ? 'on' : ''}" aria-label="คำตอบดี" aria-pressed="${m.vote === 1}">${ic('thumbup')}</button><button data-vote="${i}" data-v="-1" class="${m.vote === -1 ? 'on' : ''}" aria-label="คำตอบไม่ดี" aria-pressed="${m.vote === -1}">${ic('thumbdown')}</button>` : ''}${last && !chat.busy && !m.agent ? `<button data-regen>${ic('refresh', 'sm')} Regenerate</button>` : ''}<details class="amore"><summary aria-label="เพิ่มเติม">${ic('more')}</summary><div class="amenu">${m.model ? `<span class="am-m">${esc(m.model)}</span>` : ''}${i > 0 && !m.agent && /```/.test(m.content || '') && BUILD_ASK.test(String(chat.msgs[i - 1]?.content || '')) ? `<button data-toagent="${i}">${ic('code')}<span><b>Agent</b><small>ให้ Agent เขียนไฟล์ รันดูผล และแก้เองจนผ่าน</small></span></button>` : ''}${String(m.content || '').length > 200 ? `<button data-tocv="${i}">${ic('filetext')}<span><b>Canvas</b><small>เปิดคำตอบนี้เป็นเอกสาร แก้เองหรือสั่ง AI แก้เฉพาะส่วน แล้วส่งออก Word / PDF</small></span></button>` : ''}${m.id ? `<button data-branch="${i}">${ic('branch')}<span><b>Branch</b><small>เปิดแชตใหม่ที่มีข้อความถึงตรงนี้ แล้วถามต่อคนละทาง</small></span></button>` : ''}${'speechSynthesis' in window ? `<button data-say="${i}">${ic('volume')}<span><b>Read aloud</b><small>อ่านคำตอบนี้ออกเสียง กดซ้ำเพื่อหยุด</small></span></button>` : ''}${m.id ? `<button data-report="${i}">${ic('alert')}<span><b>Report</b><small>แจ้งทีมงานว่าคำตอบนี้มีปัญหา</small></span></button>` : ''}</div></details>`}${tokHTML(m)}</div>`}</div>`;
@@ -1783,6 +1796,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const can = pickOrder(me.models).filter(x => !noAgent(x) && !x.locked && x.provider !== 'image'), alt = can.filter(x => /code/.test(x.cats || '')).sort((a, b) => a.multiplier - b.multiplier)[0] || can[0]; if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!own && !regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
+  if (!own && !regenerate && !resume && !edit_id) { const due = origDue(); if (due.length) { if (chat.origBusy) return; const at = chat.files; chat.origBusy = true; try { await origAll(due); } finally { chat.origBusy = false; } if (chat.files !== at) return; } }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'); let text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value); const imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet || own ? [] : chat.files, audio = quiet || own || !m?.audio ? [] : chat.audio || [];
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');
@@ -2370,7 +2384,7 @@ const unb64t = b => { try { return new TextDecoder().decode(Uint8Array.from(atob
 function parseTools(content) {
   const files = [], py = [];
   const approves = [], arts = [];
-  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(BG_MARK, '').replace(TOOL_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, '').replace(MEM_DEL, '').replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
+  const text = String(content || '').replace(ART_RE, (_, id, v, t) => { arts.push({ id: +id, v: +v, t }); return ''; }).replace(UF_RE, '').replace(GF_RE, '').replace(BG_MARK, '').replace(TOOL_MARK, '').replace(VID_RE, '').replace(DL_RE, (_, name, b) => { files.push({ name, b }); return ''; }).replace(PY_RE, (_, b) => { py.push(unb64t(b)); return ''; }).replace(MEM_MARK, '').replace(MEM_DEL, '').replace(APPROVE_RE, (_, id, label) => { approves.push({ id: +id, label }); return ''; });
   return { text, files, py, approves, arts: arts.filter((a, n) => !arts.some((b, k) => k > n && b.id === a.id)) }; // คำตอบเดียวแก้หน้าเดิมหลายครั้ง: การ์ดเดียวของรุ่นล่าสุด รุ่นก่อนเลือกได้ในแผง
 }
 function toolCards(m, i, files, py, asks = []) {
@@ -2415,7 +2429,7 @@ function pyFiles() {
   const out = new Map(), put = (name, v) => out.set(name, { path: '/data/' + name, ...v });
   for (const m of chat.msgs) if (m.role === 'user') for (const [, raw, body] of String(m.content || '').matchAll(FILE_RE)) {
     const name = raw.replace(/[\\/]/g, '_'), ref = body.match(REF_RE)?.[1], apk = /\.(apk|aab|xapk|apks)$/i.test(name);
-    const text = body.replace(/^\[ไฟล์นี้บันทึกในบัญชีแล้ว[^\n]*\n/, '').replace(/\n…\(ไฟล์ยาวเกิน[^\n]*$/, ''); // บรรทัดที่เราเติมให้ AI อ่าน ไม่ใช่ข้อมูลในไฟล์
+    const text = body.replace(/^(?:\[(?:ไฟล์นี้บันทึกในบัญชีแล้ว|ไฟล์ต้นฉบับ)[^\n]*\n)+/, '').replace(/\n…\(ไฟล์ยาวเกิน[^\n]*$/, ''); // บรรทัดที่เราเติมให้ AI อ่าน ไม่ใช่ข้อมูลในไฟล์
     if (ref) put(apk ? name + '.zip' : name, { zip: ref });
     else if (/\.(xlsx|xlsm|xls|ods)$/i.test(name)) { const s = text.split(/^--- ชีต (.+) ---$/m); for (let i = 1; i < s.length; i += 2) put(name.replace(/\.\w+$/, '') + '__' + s[i].replace(/[^\w\-ก-๙]/g, '_') + '.csv', { content: s[i + 1].trim() }); }
     else put(apk || /\.(pdf|docx|zip)$/i.test(name) ? name + '.txt' : name, { content: text });
@@ -2612,6 +2626,11 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-ar
 // ---------- ไฟล์ในบัญชี (แบบ Kyber Harness): Excel/Word ที่ AI สร้างหรือแก้ เปิดข้างแชตและอัปเดตสดทุกครั้งที่ AI แก้ [[uf:id|ver|ชื่อ]] ----------
 ICONS.sheet ||= '';
 const UF_RE = /\[\[uf:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g;
+// ไฟล์ที่เครื่องมือทำเสร็จแล้ว (แบบฟอร์มที่กรอก ใบเสนอราคา รูปสินค้า) [[gf:id|ชื่อ|ภาพตัวอย่าง]] · ทำชื่อเดิมซ้ำในคำตอบเดียว = เอาฉบับล่าสุด
+const GF_RE = /\[\[gf:([0-9a-f]{16})\|([^|\]\n]{1,120})\|([^\]\n]*)\]\]/g, GF_T = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', zip: 'ZIP', png: 'PNG', jpg: 'JPG' };
+const gfCards = content => { const seen = new Map(); for (const [, id, name, pic] of String(content || '').matchAll(GF_RE)) { seen.delete(name); seen.set(name, { id, name, pic: /^\/api\/img\/[\w/.-]+$/.test(pic) ? pic : '' }); }
+  return [...seen.values()].map(f => `<div class="gf-card">${f.pic ? `<a class="gf-pic" href="${esc(f.pic)}" target="_blank" rel="noopener" aria-label="${L4('ดูภาพใหญ่', 'See it larger')}"><img src="${esc(f.pic)}" alt="" loading="lazy"></a>` : ''}<div class="gf-row"><i class="ak-ic">${ic(/\.(png|jpe?g|webp)$/i.test(f.name) ? 'image' : /\.zip$/i.test(f.name) ? 'folder' : 'filetext')}</i><span><b data-notr>${esc(f.name)}</b><small>${GF_T[ufType(f.name)] || L4('ไฟล์', 'File')} · ${L4('ทำเสร็จแล้ว', 'Ready')}</small></span><button type="button" class="gf-dl" data-ref="${f.id}" data-name="${esc(f.name)}">${ic('download', 'sm')}${L4('ดาวน์โหลด', 'Download')}</button></div></div>`).join(''); };
+document.addEventListener('error', e => { if (e.target.matches?.('.gf-pic img')) e.target.parentElement.remove(); }, true); // ภาพตัวอย่างหมดอายุก่อนไฟล์
 const ufKind = n => /\.(xlsx|xlsm|xls|ods|csv)$/i.test(n) ? 'sheet' : 'doc';
 const ufType = n => (/\.(\w+)$/.exec(n)?.[1] || '').toLowerCase(), ufLabel = n => ({ xlsx: 'Excel', xls: 'Excel', csv: 'Excel', pptx: 'PowerPoint', pdf: 'PDF' })[ufType(n)] || 'Word';
 const ufIcon = n => ufKind(n) === 'sheet' ? 'sheet' : ufType(n) === 'pptx' ? 'layers' : 'filetext';
@@ -2710,11 +2729,13 @@ function drawFile(box, live) {
   const sh = f.data.sheets[chat.ufSheet] || f.data.sheets[0], V = ufEval(sh.rows), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {};
   const tabs = f.data.sheets.length > 1 ? `<div class="uf-tabs">${f.data.sheets.map((s, k) => `<button type="button" data-ufsh="${k}" class="${k === chat.ufSheet ? 'on' : ''}">${esc(s.name)}</button>`).join('')}</div>` : '';
   const n = Math.min(sh.rows.length, 2000);
-  let h = `<div class="uf-grid"><table><thead><tr><th></th>${Array.from({ length: w }, (_, c) => `<th style="${sh.widths?.[c] ? `min-width:${sh.widths[c] * 7}px` : ''}">${colL(c)}</th>`).join('')}</tr></thead><tbody>`;
+  const M = sh.marks || {}, mk = Object.keys(M).filter(a => /^[A-Z]{1,3}\d+$/.test(a) && +a.replace(/\D/g, '') <= n), errs = mk.filter(a => M[a].l === 'e').length;
+  let h = (mk.length ? `<div class="uf-mk"><p><b>${[errs && L4(`ผิด ${errs} จุด`, `${errs} wrong`), mk.length > errs && L4(`ควรดู ${mk.length - errs} จุด`, `${mk.length - errs} to look at`)].filter(Boolean).join(' · ')}</b><span id="ufmkt" aria-live="polite">${L4('แตะช่องเพื่อดูว่าผิดตรงไหน', 'Tap a cell to see why')}</span></p><div class="uf-mkl">${mk.slice(0, 200).map(a => `<button type="button" data-ufmk="${a}" class="${M[a].l === 'e' ? 'e' : 'w'}">${a}</button>`).join('')}</div></div>` : '') + `<div class="uf-grid"><table><thead><tr><th></th>${Array.from({ length: w }, (_, c) => `<th style="${sh.widths?.[c] ? `min-width:${sh.widths[c] * 7}px` : ''}">${colL(c)}</th>`).join('')}</tr></thead><tbody>`;
   for (let r = 0; r < n; r++) {
     h += `<tr class="${r === 0 && sh.header !== false ? 'hd' : ''}"><th>${r + 1}</th>`;
     for (let c = 0; c < w; c++) { const raw = sh.rows[r]?.[c] ?? '', isF = typeof raw === 'string' && raw[0] === '=', out = isF ? V(c, r) : raw, shown = ufFmt(out, fmt[colL(c)]);
-      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}" title="${isF ? esc(raw) : ''}">${esc(String(shown))}</td>`; }
+      const mark = M[colL(c) + (r + 1)];
+      h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
     h += '</tr>';
   }
   box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด</p>` : ''}</div>`;
@@ -2728,8 +2749,14 @@ document.addEventListener('dblclick', e => {
   const td = e.target.closest?.('#cv-s td[data-r]'); if (!td || chat.uf?.shown !== chat.uf?.ver) return;
   const sh = chat.uf.data.sheets[chat.ufSheet], r = +td.dataset.r, c = +td.dataset.c, raw = sh.rows[r]?.[c] ?? '';
   const inp = Object.assign(document.createElement('input'), { value: String(raw), className: 'uf-in' }); td.textContent = ''; td.append(inp); inp.focus(); inp.select();
-  const done = keep => { if (!inp.isConnected) return; if (keep) { const v = inp.value.trim(), val = v !== '' && !/^0\d/.test(v) && !isNaN(v) ? +v : inp.value; while (sh.rows.length <= r) sh.rows.push([]); while (sh.rows[r].length < c) sh.rows[r].push(''); if (sh.rows[r][c] !== val) { sh.rows[r][c] = val; ufSave(); } } drawFile($('#cv-s')); };
+  const done = keep => { if (!inp.isConnected) return; if (keep) { const v = inp.value.trim(), val = v !== '' && !/^0\d/.test(v) && !isNaN(v) ? +v : inp.value; while (sh.rows.length <= r) sh.rows.push([]); while (sh.rows[r].length < c) sh.rows[r].push(''); if (sh.rows[r][c] !== val) { sh.rows[r][c] = val; if (sh.marks) delete sh.marks[colL(c) + (r + 1)]; ufSave(); } } drawFile($('#cv-s')); };
   inp.onkeydown = k => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); }; inp.onblur = () => done(true);
+});
+// ช่องที่ check_sheet ทำเครื่องหมายไว้: แตะช่องหรือแตะชื่อช่องในแถบ = เลื่อนไปที่ช่องและบอกว่าผิดตรงไหน
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('#cv-s [data-ufmk], #cv-s td[class*="mk-"]'), sh = b && chat.uf?.data.sheets?.[chat.ufSheet || 0]; if (!sh?.marks) return;
+  const a = b.dataset.ufmk || colL(+b.dataset.c) + (+b.dataset.r + 1), m = sh.marks[a], box = $('#cv-s'), col = [...a.replace(/\d/g, '')].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1, td = box.querySelector(`td[data-r="${a.replace(/\D/g, '') - 1}"][data-c="${col}"]`); if (!m) return;
+  $('#ufmkt').textContent = `${a}: ${m.t}`; box.querySelectorAll('.mk-on').forEach(x => x.classList.remove('mk-on')); td?.classList.add('mk-on'); if (b.dataset.ufmk) { b.classList.add('mk-on'); td?.scrollIntoView({ block: 'center', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
 });
 document.addEventListener('click', async e => {
   if (!e.target.closest?.('#cv-s')) return;
@@ -2747,11 +2774,12 @@ async function bookXlsx(book, name) {
   for (const sh of book.sheets) {
     const ws = {}, w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {}, line = { style: 'thin', color: { rgb: 'D0D7E2' } };
     sh.rows.forEach((row, r) => row.forEach((v, c) => {
-      if (v === '' || v == null) return; const a = X.utils.encode_cell({ r, c }), z = fmt[colL(c)], hd = r === 0 && sh.header !== false;
-      const cell = typeof v === 'string' && v[0] === '=' && v.length > 1 ? { t: 'n', f: v.slice(1) } : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v) };
+      const mark = sh.marks?.[colL(c) + (r + 1)]; if ((v === '' || v == null) && !mark) return; const a = X.utils.encode_cell({ r, c }), z = fmt[colL(c)], hd = r === 0 && sh.header !== false;
+      const cell = typeof v === 'string' && v[0] === '=' && v.length > 1 ? { t: 'n', f: v.slice(1) } : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v ?? '') };
       if (z && !hd) cell.z = z;
       cell.s = hd ? { font: { bold: true, color: { rgb: '1F2937' } }, fill: { fgColor: { rgb: 'E8EEF7' } }, border: { bottom: { style: 'medium', color: { rgb: '9AA8BD' } } }, alignment: { vertical: 'center', wrapText: true } }
         : { border: { bottom: line }, ...(z ? { numFmt: z } : {}), alignment: { vertical: 'top' } };
+      if (mark) { cell.s.fill = { fgColor: { rgb: mark.l === 'e' ? 'FFC7CE' : 'FFEB9C' } }; cell.c = [{ a: 'Kyber', t: mark.t }]; cell.c.hidden = true; }
       ws[a] = cell;
     }));
     ws['!ref'] = X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, sh.rows.length - 1), c: w - 1 } });
