@@ -57,10 +57,11 @@ export async function refundVideo(env, v, why) {
   const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged").bind(String(why).slice(0, 300), now, v.id).first();
   if (!done?.charged) return;
   const b = await env.DB.prepare('UPDATE users SET balance=balance+? WHERE id=? RETURNING balance').bind(done.charged, v.user_id).first();
-  await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', (v.kind === 'image' ? 'คืนเงินรูปที่สร้างไม่สำเร็จ #' : 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #') + v.id, now).run();
+  await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', ({ image: 'คืนเงินรูปที่สร้างไม่สำเร็จ #', model: 'คืนเงินโมเดล 3 มิติที่สร้างไม่สำเร็จ #' }[v.kind] || 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #') + v.id, now).run();
 }
 // ถามสถานะจากผู้ให้บริการ · เสร็จ = ดาวน์โหลด mp4 เก็บ R2 · ล้มเหลว = คืนเงิน
 export async function checkVideo(env, v, c) {
+  if (v.kind === 'model') return (await import('./makemodel.js')).checkModel(env, v);
   if (!['queued', 'processing'].includes(v.status) || !v.upstream_id) return v;
   if (v.checked_at && Date.now() - v.checked_at < 8000) return v;
   await env.DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(Date.now(), v.id).run();
@@ -83,14 +84,15 @@ export async function checkVideo(env, v, c) {
   return v;
 }
 export const fileKey = v => `video/${v.user_id}/${v.id}.${v.kind === 'image' ? 'img' : 'mp4'}`;
-const pub = v => ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null });
+const resOf = v => { try { return JSON.parse(v.res) || {}; } catch { return {}; } };
+const pub = v => v.kind === 'model' ? { kind: 'model', id: v.id, prompt: v.prompt, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? resOf(v).url : null, kb: resOf(v).kb, tris: resOf(v).tris } : ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null });
 
 export async function videoApi(req, env, u, path, M) {
   if (!path.startsWith('/api/videos')) return null;
   await ensureVideos(env); const c = await videoConf(env), DB = env.DB;
   if (path === '/api/videos' && M === 'GET') {
     const L = (await DB.prepare('SELECT * FROM videos WHERE user_id=? ORDER BY id DESC LIMIT 30').bind(u.id).all()).results;
-    const out = []; for (const v of L) out.push(c.key && env.SLIPS ? await checkVideo(env, v, c) : v);
+    const out = []; for (const v of L) out.push((c.key || v.kind === 'model') && env.SLIPS ? await checkVideo(env, v, c) : v);
     return json({ enabled: c.enabled && !!env.SLIPS, why: ['admin', 'support'].includes(u.role) ? c.why : undefined, price: c.price, max_s: VIDEO_MAX_S, max_images: VIDEO_IMGS, max_audios: VIDEO_AUDIOS, items: out.map(pub) });
   }
   if (path === '/api/videos' && M === 'POST') {
@@ -99,19 +101,20 @@ export async function videoApi(req, env, u, path, M) {
   }
   const m = path.match(/^\/api\/videos\/(\d+)(\/file)?$/); if (!m) return err('not found', 404);
   let v = await DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!v) return err('ไม่พบวิดีโอ', 404);
-  if (!m[2] && M === 'GET') { if (c.key && env.SLIPS) v = await checkVideo(env, v, c); return json(pub(v)); }
+  if (!m[2] && M === 'GET') { if ((c.key || v.kind === 'model') && env.SLIPS) v = await checkVideo(env, v, c); return json(pub(v)); }
+  if (m[2] && v.kind === 'model') return err('not found', 404);
   if (m[2] && M === 'GET') {
     const o = v.status === 'done' && env.SLIPS && await env.SLIPS.get(fileKey(v)); if (!o) return err('ไม่พบไฟล์', 404);
     const img = v.kind === 'image', mime = img ? v.mime || 'image/png' : 'video/mp4', ext = img ? (mime.split('/')[1] || 'png').replace('jpeg', 'jpg') : 'mp4';
     return new Response(o.body, { headers: { 'content-type': mime, 'content-disposition': `inline; filename="kyber-${img ? 'image' : 'video'}-${v.id}.${ext}"`, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' } });
   }
-  if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
+  if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(v.kind === 'model' ? `made3d/${resOf(v).id}.glb` : fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
   return err('not found', 404);
 }
 // cron: งานที่ลูกค้าปิดหน้าไปแล้ว ยังเก็บไฟล์/คืนเงินให้ครบ
 export async function cronVideos(env) {
-  await ensureVideos(env); const c = await videoConf(env); if (!c.key || !env.SLIPS) return;
-  for (const v of (await env.DB.prepare("SELECT * FROM videos WHERE status IN ('queued','processing') LIMIT 30").all()).results) await checkVideo(env, v, c).catch(() => {});
+  await ensureVideos(env); const c = await videoConf(env); if (!env.SLIPS) return;
+  for (const v of (await env.DB.prepare("SELECT * FROM videos WHERE status IN ('queued','processing') LIMIT 30").all()).results) if (c.key || v.kind === 'model') await checkVideo(env, v, c).catch(() => {});
 }
 
 // /v1/videos สำหรับ API key (Kyber Harness บนคลาวด์ และลูกค้า API): POST สร้าง · GET /v1/videos/:id สถานะ · GET /v1/videos/:id/content ไฟล์ mp4
@@ -133,7 +136,7 @@ export async function videoV1(req, env, k, path) {
   }
   const m = path.match(/^\/v1\/videos\/(\d+)(\/content)?$/); if (!m || req.method !== 'GET') return null;
   await ensureVideos(env); const c = await videoConf(env);
-  let v = await env.DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=?').bind(+m[1], k.id).first(); if (!v) return out({ error: { message: 'video not found' } }, 404);
+  let v = await env.DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=? AND COALESCE(kind,\'\')<>\'model\'').bind(+m[1], k.id).first(); if (!v) return out({ error: { message: 'video not found' } }, 404);
   if (c.key && env.SLIPS) v = await checkVideo(env, v, c);
   if (m[2]) { const o = v.status === 'done' && await env.SLIPS.get(fileKey(v)); return o ? new Response(o.body, { headers: { 'content-type': v.kind === 'image' ? v.mime || 'image/png' : 'video/mp4', ...V1_CORS } }) : out({ error: { message: 'not ready' } }, 409); }
   return out({ id: String(v.id), object: 'video', status: v.status === 'done' ? 'completed' : v.status, error: v.error ? { message: v.error } : null, output: v.status === 'done' ? { url: `/v1/videos/${v.id}/content` } : null });

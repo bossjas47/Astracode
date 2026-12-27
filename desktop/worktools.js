@@ -116,7 +116,7 @@ async function tryApi(ws, a, plan) {
 }
 
 // ---------- เครื่องมือที่ทำงานบน Kyber: ส่งเฉพาะไฟล์ที่ต้องใช้ เก็บ 2 ชั่วโมงแล้วลบ (upfiles.js ของเว็บ) ----------
-const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
+const PAGES = /\.(?:html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|webmanifest|glb|gltf|bin)$/i, SECRET = /(?:^|\/)\.env(?!\.example|\.sample)/;
 /** Map(พาธ → Buffer) → .tar.gz */
 function tarGz(files) {
   const out = [], head = (name, size, type) => { const b = Buffer.alloc(512), n = Buffer.from(name); n.copy(b, 0, 0, 100); b.write('0000644\0', 100); b.write('0000000\0', 108); b.write('0000000\0', 116); b.write(size.toString(8).padStart(11, '0') + ' ', 124); b.write('00000000000 ', 136); b.write('        ', 148); b.write(type, 156); b.write('ustar\u000000', 257); let s = 0; for (const x of b) s += x; b.write(s.toString(8).padStart(6, '0') + '\0 ', 148); return b; }, body = d => { out.push(d, Buffer.alloc((512 - d.length % 512) % 512)); };
@@ -135,6 +135,12 @@ async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
     if (!a.picture && !a.picture_url) return { error: 'give picture: the image file in this project the page should look like (or picture_url)' }; let pic = null; if (a.picture) { const f = ws.abs(a.picture); pic = await fs.readFile(f).catch(() => null); if (!pic) return { error: `no picture at ${a.picture}` }; if (!/\.(?:png|jpe?g|webp)$/i.test(f) || pic.length > 9e6) return { error: 'picture must be a PNG, JPEG or WebP file under 9 MB' }; }
     const p = a.measure === true ? { say: '' } : await kyberPlan(ws, name, a); return p.error ? p : { ...p, pic, say: p.say || 'ส่งรูปไปเทียบที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)' };
   }
+  if (name === 'find_model') return { say: '' };
+  if (name === 'shrink_model' || name === 'print_file' && /\.(?:glb|gltf)$/i.test(String(a.file || ''))) { // โมเดลหนึ่งไฟล์: .glb ส่งตรง · .gltf ไปพร้อมไฟล์ที่มันอ้าง
+    if (/^https?:\/\//i.test(String(a.url || a.file || ''))) return { say: '' }; if (!a.file) return { error: 'give file: the .glb or .gltf in this project (or url)' }; const f = ws.abs(a.file), b = ws.inside(f) ? await fs.readFile(f).catch(() => null) : null; if (!b) return { error: `no file at ${a.file} in this folder` }; if (b.length > 12e6) return { error: 'the model is over 12 MB. Put it on the web and give url (up to 25 MB).' };
+    const say = `ส่งโมเดล ${path.basename(f)} ไปที่ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)`; if (/\.glb$/i.test(f)) return { raw: b, args: { file: 'model.glb' }, say }; return { files: await pack(ws, path.dirname(f), p => /\.(?:gltf|bin|png|jpe?g|webp)$/i.test(p)), args: { file: path.basename(f) }, say };
+  }
+  if (name === 'print_file' && /^https?:\/\//i.test(String(a.file || ''))) return { say: '' };
   if (needs === 'code') { const dir = ws.abs(a.folder || '.'); if (!ws.inside(dir)) return { error: 'folder must be inside the working folder' }; const files = await pack(ws, dir, p => !!kit.kindOf(p) || TEXTY.test(p) || /\.(?:html?|css)$/i.test(p)); return files.size ? { files, say: `ส่งโค้ด ${files.size} ไฟล์ไปตรวจที่ Kyber (ไม่รวม .env · เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no code was found in that folder' }; }
   if (name === 'site_errors' || name === 'site_style' || /^https?:\/\//i.test(String(a.url || ''))) { if (/^(?:https?:\/\/)?(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(a.url || ''))) return { error: 'this measures from the internet, where localhost cannot be opened. Leave url out and give folder: the folder with index.html (for a project with a build step, build it first and give dist).' }; return { say: '' }; }
   if (name === 'try_sql') { if (a.schema || /\bcreate\s+table\b/i.test(String(a.sql || ''))) return { say: '' }; const all = await projectFiles(ws), files = new Map([...all].filter(([p, t]) => /\.sql$/i.test(p) || (/\.(?:[cm]?[jt]sx?|py|php|prisma)$/i.test(p) && !kit.isTest(p) && /\bcreate\s+table\b/i.test(t))).map(([p, t]) => [p, Buffer.from(t)])); return files.size ? { files, say: `ส่งไฟล์โครงตาราง ${files.size} ไฟล์ไปลองบนฐานข้อมูลจำลองของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` } : { error: 'no CREATE TABLE statements were found in this project. Pass them in schema.' }; }
@@ -143,8 +149,8 @@ async function kyberPlan(ws, name, a, { needs = '', picture = false } = {}) {
   return { files, was, say: `ส่งไฟล์หน้าเว็บ ${files.size} ไฟล์ไปเปิดในเบราว์เซอร์ของ Kyber (เก็บ 2 ชั่วโมงแล้วลบ)` };
 }
 async function kyberTool(ws, name, a, plan) {
-  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...args } = a;
-  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
+  const k = kyber(ws); if (!k) return 'Error: this tool needs a Kyber key. Sign in first.'; const { folder: _, picture: _p, ...rest } = a, args = { ...rest, ...plan?.args };
+  try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
 module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };

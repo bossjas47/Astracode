@@ -64,17 +64,19 @@ export async function serve3d(req, env, ctx, path) {
   const plain = (s, m) => new Response(m, { status: s, headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-max-age': '86400' } }); if (req.method !== 'GET' && req.method !== 'HEAD') return plain(405, 'GET only');
   const out = (o, ext, more) => new Response(req.method === 'HEAD' ? null : o.body ?? o, { headers: H(ext, { ...(o.size != null && { 'content-length': String(o.size) }), ...more }) });
-  let m = /^\/made3d\/([0-9a-f]{32})\/([\w.-]{1,90})\.(glb|stl|3mf)$/.exec(path); if (m) { const o = await env.SLIPS?.get(`made3d/${m[1]}.${m[3]}`); return o ? out(o, m[3], { 'cache-control': 'public, max-age=86400', ...(m[3] !== 'glb' && { 'content-disposition': `attachment; filename="${m[2]}.${m[3]}"` }) }) : plain(404, 'This file is gone: files made for you are kept for 30 days.'); }
+  let m = /^\/made3d\/([0-9a-f]{32})\/([\w.-]{1,90})\.(glb|stl|3mf)$/.exec(path); if (m) { const o = await env.SLIPS?.get(`made3d/${m[1]}.${m[3]}`); return o ? out(o, m[3], { 'cache-control': 'public, max-age=86400', ...(m[3] !== 'glb' && { 'content-disposition': `attachment; filename="${m[2]}.${m[3]}"` }) }) : plain(404, 'This file is not here: it is still being made, or its time is over.'); }
   m = /^\/lib3d\/([\w-]{1,80})(?:\.(glb|hdr)|\/(color|normal|arm)\.webp)$/.exec(path); const L = m && await lib3d(env), hit = L?.at.get(m[1]), kind = m && (m[2] === 'glb' ? 'm' : m[2] === 'hdr' ? 's' : 't'); if (!hit || hit[0] !== kind) return plain(404, 'Not in the library. Search it with find_model.');
   const ext = m[2] || 'webp', key = `lib3d/${LIB_VER}/${m[1]}${m[3] ? '-' + m[3] : ''}.${ext}`, make = () => { if (!busy.has(key)) busy.set(key, fetchOne(env, L, kind, hit[1], m[3]).then(async r => { await env.SLIPS?.put(key, r.b, { httpMetadata: { contentType: MIME[ext] }, ...(r.raw && { customMetadata: { raw: '1' } }) }); return r; }).finally(() => busy.delete(key))); return busy.get(key); };
   const o = await env.SLIPS?.get(key); if (o) { if (o.customMetadata?.raw && env.BROWSER && +new Date(o.uploaded) < Date.now() - 3600e3) ctx?.waitUntil?.(make().catch(() => {})); return out(o, ext, o.customMetadata?.raw ? { 'cache-control': 'public, max-age=600' } : {}); }
   try { const r = await make(); return out(r.b, ext, { 'content-length': String(r.b.length), ...(r.raw && { 'cache-control': 'public, max-age=600' }) }); } catch (e) { console.log('lib3d', m[1], String(e.message).slice(0, 160)); return plain(502, 'The source did not answer. Try again in a minute.'); }
 }
 /** เก็บไฟล์ที่ทำให้ผู้ใช้ → ลิงก์ที่เดาไม่ได้ · โปรเจกต์ในหน้า Code = อยู่เท่าที่โปรเจกต์อยู่ · แชต = 1 ปี · โปรแกรมที่ต่อด้วย API key = 30 วัน */
-export async function putMade(env, b, name, { pid = 0, uid = 0, who = '', days = 0 } = {}) {
-  if (!env.SLIPS) return ''; const m = /^(.*?)\.(glb|stl|3mf)$/i.exec(name) || [0, name, 'glb'], id = rand(16), nm = m[1].split('/').pop().replace(/[^\w.-]+/g, '_').slice(0, 60) || 'model', ext = m[2].toLowerCase(), keep = days || (uid && !/^k/.test(who || '') ? 365 : MADE_DAYS);
-  await env.SLIPS.put(`made3d/${id}.${ext}`, b, { httpMetadata: { contentType: MIME[ext] }, customMetadata: { days: String(keep), ...(pid && !days && { pid: String(pid) }) } }); return `${siteOf(env)}/made3d/${id}/${nm}.${ext}`;
+export async function putMade(env, b, name, { pid = 0, uid = 0, who = '', days = 0, id = '' } = {}) {
+  if (!env.SLIPS) return ''; const at = madeAt(env, name, id), keep = days || (uid && !/^k/.test(who || '') ? 365 : MADE_DAYS);
+  await env.SLIPS.put(at.key, b, { httpMetadata: { contentType: MIME[at.ext] }, customMetadata: { days: String(keep), ...(pid && !days && { pid: String(pid) }) } }); return at.url;
 }
+/** ที่อยู่ของไฟล์ที่ทำให้ · จองไว้ก่อนมีไฟล์ได้ */
+export function madeAt(env, name, id = rand(16)) { const m = /^(.*?)\.(glb|stl|3mf)$/i.exec(name) || [0, name, 'glb'], nm = m[1].split('/').pop().replace(/[^\w.-]+/g, '_').slice(0, 60) || 'model', ext = m[2].toLowerCase(); id ||= rand(16); return { id, ext, key: `made3d/${id}.${ext}`, url: `${siteOf(env)}/made3d/${id}/${nm}.${ext}` }; }
 /** งานรายวัน: ลบไฟล์ที่หมดเวลา · ของโปรเจกต์ที่ยังอยู่ไม่ลบ */
 export async function cleanMade(env, now = Date.now()) {
   let cursor, n = 0; for (let i = 0; i < 5 && env.SLIPS?.list; i++) {
