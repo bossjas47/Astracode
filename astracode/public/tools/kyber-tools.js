@@ -676,6 +676,7 @@ async function projectFiles(ws, { bin = false } = {}) {
   }));
   ws.kitFiles = now; for (const [rel] of todo) if (now.has(rel)) out.set(rel, now.get(rel).t); return out;
 }
+const PY = process.platform === 'win32' ? 'python' : 'python3'; // ตัวติดตั้งบน Windows ไม่มีชื่อ python3
 const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, ws.abs(p))).replace(/^\.$/, ''));
 
 async function codeMap(ws, a) { if (relOf(ws, a.path).startsWith('..')) return 'Error: path must be inside the working folder'; const r = kit.codeMap(await projectFiles(ws), { find: a.find, path: relOf(ws, a.path) }); return r.ok ? r.text : 'Error: ' + r.text; }
@@ -696,7 +697,7 @@ async function changeAll(ws, plan) {
 
 // ---------- เทสต์เฉพาะที่เกี่ยว ----------
 const clean = () => { const e = { ...process.env, CI: '1', NO_COLOR: '1' }; delete e.NODE_TEST_CONTEXT; delete e.FORCE_COLOR; return e; }; // NODE_TEST_CONTEXT ติดมา = node --test ข้ามทุกไฟล์แล้วบอกว่าผ่าน
-const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^node$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
+const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^(?:node|git)$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
 /** ไฟล์ที่งานนี้แก้ → Map(พาธ → เนื้อหาก่อนแก้ | null = ไฟล์ใหม่) · ไม่ได้แก้ผ่านเครื่องมือ = ใช้ที่ยังไม่ commit ใน git */
 async function changesOf(ws) {
   const m = new Map(); for (const h of ws.hist) { const rel = fwd(path.relative(ws.root, h.a)); if (!rel.startsWith('..') && !m.has(rel)) m.set(rel, h.buf); } if (m.size) return m;
@@ -712,7 +713,7 @@ function commandsFor(files, list, all) {
     else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
     if (!all && play.length) npx('playwright', 'test', ...play);
   }
-  const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push(['python3', ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
+  const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push([PY, ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
   const go = by(/_test\.go$/); if (go.length || (all && files.has('go.mod'))) { const d = all ? ['./...'] : [...new Set(go.map(p => './' + path.posix.dirname(p)))]; out.push(['go', ['test', ...d], `go test ${d.join(' ')}`]); }
   if (files.has('Cargo.toml') && (all || [...files.keys()].some(p => /\.rs$/.test(p) && list.includes(p)))) out.push(['cargo', ['test', '--quiet'], 'cargo test']); const php = by(/\.php$/), rb = by(/\.rb$/); if (php.length) out.push([path.join('vendor', 'bin', 'phpunit'), php, 'phpunit']); if (rb.length) out.push(['bundle', ['exec', 'rspec', ...rb], 'rspec']); return out;
 }
@@ -744,7 +745,7 @@ const opens = port => Promise.any(['127.0.0.1', '::1'].map(host => new Promise((
 /** คำสั่งเปิดเซิร์ฟเวอร์ของโปรเจกต์ · เดาไม่ได้ = '' */
 function startOf(files) {
   let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const s = pkg.scripts || {}; for (const k of ['start', 'dev', 'serve', 'server']) if (s[k] && !/^\s*(?:vite|webpack|parcel|react-scripts)\b/.test(s[k])) { if (k === 'start' && /\bnext start\b|\bnode\s+(?:dist|build)\//.test(s[k]) && s.dev) continue; return 'npm run ' + k; }
-  if (files.has('manage.py')) return 'python3 manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `python3 -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `python3 -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
+  if (files.has('manage.py')) return PY + ' manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `${PY} -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `${PY} -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
   const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
 }
 function startServer(ws, cmd, port, env = {}) {
@@ -824,7 +825,7 @@ try { cfg = JSON.parse(process.env.KYBER_PROBE || ''); const inspector = require
 const ask = (m, p) => { let r = null; s.post(m, p, (e, x) => { r = e ? null : x; }); return r; };
 const urls = new Map(), src = new Map(), maps = new Map(); let busy = false, seen = 0, wrote = 0, hits = Object.create(null);
 const fileOf = u => { try { return u.startsWith('file:') ? require('url').fileURLToPath(u.replace(/[?#].*$/, '')) : u; } catch { return u; } };
-const root = cfg.root, inside = f => { if (!f || !path.isAbsolute(f)) return false; const r = path.relative(root, f); return !!r && !r.startsWith('..') && !path.isAbsolute(r) && !/(?:^|[\\\\/])node_modules[\\\\/]/.test(r); };
+const root = cfg.root, relTo = f => path.relative(root, f).split(path.sep).join('/'), inside = f => { if (!f || !path.isAbsolute(f)) return false; const r = path.relative(root, f); return !!r && !r.startsWith('..') && !path.isAbsolute(r) && !/(?:^|[\\\\/])node_modules[\\\\/]/.test(r); };
 const fileLines = f => { let l = src.get(f); if (!l) { try { l = fs.readFileSync(f, 'utf8').split(/\\r?\\n/); } catch { l = []; } src.set(f, l); } return l; };
 const out = o => { if (wrote > 4e6) return; const t = JSON.stringify(o) + '\\n'; wrote += t.length; try { fs.appendFileSync(cfg.out, t); } catch { /* ปลายทางหาย */ } };
 // แผนที่บรรทัดของโค้ดที่ถูกแปลง (tsx, ts-node, vitest, babel): อ่านเฉพาะที่ฝังมากับโค้ด
@@ -843,10 +844,10 @@ const SHOW = 'function(){ const HIDE = /${HIDE}/i, seen = new Set(); const show 
 const text = (v, name) => { if (!v) return '?'; if (new RegExp('${HIDE}', 'i').test(name || '') && v.type !== 'undefined' && v.type !== 'boolean' && v.type !== 'function' && v.subtype !== 'null') return '(hidden)'; if (v.objectId && v.type !== 'function') return ask('Runtime.callFunctionOn', { objectId: v.objectId, functionDeclaration: SHOW, returnByValue: true, silent: true })?.result?.value ?? v.description ?? '?'; if (v.type === 'string') return JSON.stringify(v.value.length > 300 ? v.value.slice(0, 300) + '…' : v.value) + (v.value.length > 300 ? ' (' + v.value.length + ' characters)' : ''); if (v.type === 'undefined') return 'undefined'; if (v.type === 'function') return 'function'; return v.unserializableValue ?? String(v.value ?? v.description); };
 const varsOf = (c, at) => { const got = Object.create(null), code = near(at.file, at.line); let n = 0; for (const sc of c.scopeChain) { if (sc.type === 'global' || sc.type === 'with' || n > 16) continue; const own = ['local', 'block', 'catch', 'eval'].includes(sc.type); for (const p of ask('Runtime.getProperties', { objectId: sc.object.objectId, ownProperties: true })?.result || []) { if (n > 16) break; if (p.name in got || !p.value || p.value.type === 'function' || /^(?:arguments|__\\w+|exports|require|module|_?jsx\\w*)$/.test(p.name) || p.value.className === 'Module') continue; if (!own && !new RegExp('(?:^|[^\\\\w$.])' + p.name.replace(/\\$/g, '\\\\$&') + '(?![\\\\w$])').test(code)) continue; got[p.name] = text(p.value, p.name); n++; } }
   if (c.this && c.this.type === 'object' && c.this.subtype !== 'null' && /\\bthis\\b/.test(code) && !/^(?:global|Object \\[global\\])$/.test(c.this.description || '')) got.this = text(c.this); return got; };
-const framesOf = (p, max) => { const l = []; for (const c of p.callFrames) { const u = urls.get(c.location.scriptId), f = fileOf(u?.url || ''); if (!inside(f)) continue; const at = { file: f, line: lineOf(c.location.scriptId, c.location.lineNumber, c.location.columnNumber || 0) }; l.push({ fn: c.functionName, file: path.relative(root, f), line: at.line, vars: varsOf(c, at) }); if (l.length >= max) break; } return l; };
+const framesOf = (p, max) => { const l = []; for (const c of p.callFrames) { const u = urls.get(c.location.scriptId), f = fileOf(u?.url || ''); if (!inside(f)) continue; const at = { file: f, line: lineOf(c.location.scriptId, c.location.lineNumber, c.location.columnNumber || 0) }; l.push({ fn: c.functionName, file: relTo(f), line: at.line, vars: varsOf(c, at) }); if (l.length >= max) break; } return l; };
 const points = new Map();
 s.on('Debugger.scriptParsed', ({ params: p }) => { if (!p.url) return; urls.set(p.scriptId, { url: p.url, map: p.sourceMapURL, top: p.startLine || 0 }); if (!cfg.watch.length) return; const f = fileOf(p.url); if (!inside(f)) return; // วางจุดเองทีละไฟล์: โค้ดที่ถูกแปลงใช้แผนที่หรือการจับคู่บรรทัด
-  cfg.watch.forEach((w, i) => { if (path.relative(root, f) !== w.file) return; const m = mapOf(p.scriptId), q = m ? null : pairOf(p.scriptId), top = p.startLine || 0; let at = { lineNumber: w.line - 1 };
+  cfg.watch.forEach((w, i) => { if (relTo(f) !== w.file) return; const m = mapOf(p.scriptId), q = m ? null : pairOf(p.scriptId), top = p.startLine || 0; let at = { lineNumber: w.line - 1 };
     if (m) { at = null; for (const [y, row] of m.rows.entries()) { const g = (row || []).find(g => g[2] === w.line - 1); if (g) { at = { lineNumber: y, columnNumber: g[0] }; break; } } } else if (q) { const y = q.indexOf(w.line - 1); at = y < 0 ? null : { lineNumber: y + top }; }
     const r = at && ask('Debugger.setBreakpoint', { location: { scriptId: p.scriptId, ...at } }); if (r) points.set(r.breakpointId, i); }); });
 s.on('Debugger.paused', ({ params: p }) => { if (busy) return; busy = true; try {
@@ -920,7 +921,7 @@ def snap(t, e, tb, un):
         SEEN.add(id(e)); f = []; x = tb
         while x is not None:
             c = x.tb_frame
-            if inside(c.f_code.co_filename): f.append({'fn': '' if c.f_code.co_name == '<module>' else c.f_code.co_name, 'file': os.path.relpath(os.path.realpath(c.f_code.co_filename), os.path.realpath(CFG['root'])), 'line': x.tb_lineno, 'vars': var(c, x.tb_lineno)})
+            if inside(c.f_code.co_filename): f.append({'fn': '' if c.f_code.co_name == '<module>' else c.f_code.co_name, 'file': os.path.relpath(os.path.realpath(c.f_code.co_filename), os.path.realpath(CFG['root'])).replace(os.sep, '/'), 'line': x.tb_lineno, 'vars': var(c, x.tb_lineno)})
             x = x.tb_next
         if f: out({'k': 'x', 't': int(time.time() * 1000), 'msg': ('%s: %s' % (t.__name__, e))[:1500], 'un': un, 'f': f[::-1][:4]})
     except Exception: pass
@@ -928,6 +929,13 @@ def pytest_exception_interact(node, call, report):
     if CFG and call.excinfo: snap(call.excinfo.type, call.excinfo.value, call.excinfo.tb, True)
 if CFG and __name__ == 'sitecustomize':
     sys.modules['kyber_probe'] = sys.modules[__name__]
+    # the machine's own sitecustomize goes first: on Ubuntu it puts its own excepthook in place
+    here = os.path.dirname(os.path.abspath(__file__)); rest = [p for p in sys.path if os.path.abspath(p or '.') != here]
+    keep, sys.path = sys.path, rest; mine = sys.modules.pop('sitecustomize')
+    try: import sitecustomize
+    except Exception: pass
+    sys.modules.setdefault('sitecustomize', mine)
+    sys.path = keep
     was = sys.excepthook
     def hook(t, e, tb): snap(t, e, tb, True); was(t, e, tb)
     sys.excepthook = hook
@@ -972,11 +980,6 @@ if CFG and __name__ == 'sitecustomize':
             if f not in REAL: REAL[f] = W.get(os.path.realpath(f))
             return step if REAL[f] else None
         sys.settrace(enter); threading.settrace(enter)
-    here = os.path.dirname(os.path.abspath(__file__)); rest = [p for p in sys.path if os.path.abspath(p or '.') != here]
-    keep, sys.path = sys.path, rest; mine = sys.modules.pop('sitecustomize')
-    try: import sitecustomize
-    except ImportError: sys.modules['sitecustomize'] = mine
-    sys.path = keep
 `;
 
 // ---------- ฝั่งแอป ----------
@@ -986,7 +989,7 @@ function watchOf(list, relOf) {
   const out = []; for (const w of (Array.isArray(list) ? list : list ? [list] : []).slice(0, 8)) {
     let at = w?.at, show = w?.show, when = w?.when; if (typeof w === 'string') { const m = /^\s*(\S.*?:\d+)(?::\d+)?\s*(.*?)(?:\s+(?:if|when)\s+(.+))?$/.exec(w); if (!m) return { error: `watch must look like "src/cart.js:42 total, item.price", not "${w.slice(0, 80)}"` }; [, at, show, when] = m; }
     const m = /^(.*?):(\d+)$/.exec(String(at || '').trim()); if (!m) return { error: 'every watch needs a file and a line, for example "src/cart.js:42 total"' };
-    let parts = Array.isArray(show) ? show.map(String) : splitTop(String(show || '')); parts = parts.map(x => x.trim()).filter(Boolean).slice(0, 8); out.push({ file: path.normalize(relOf(m[1])), line: +m[2], show: parts, when: String(when || '').trim() });
+    let parts = Array.isArray(show) ? show.map(String) : splitTop(String(show || '')); parts = parts.map(x => x.trim()).filter(Boolean).slice(0, 8); out.push({ file: path.normalize(relOf(m[1])).split(path.sep).join('/'), line: +m[2], show: parts, when: String(when || '').trim() });
   } return out;
 }
 /** แยกด้วยลูกน้ำนอกวงเล็บและคำพูด */
