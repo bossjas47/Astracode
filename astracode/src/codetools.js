@@ -10,7 +10,7 @@ const fn = (name, description, properties, required = []) => ({ type: 'function'
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
 
 // สองตัวนี้ใช้ข้อความเดียวกันทุกที่ (หน้า Code, แอปคอม, Kyber Cloud, /v1/mcp, OpenDex) · ตัวทำงานอยู่ใน codekit.js
-export const CHANGE_TOOL = fn('change_all', 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', { action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: B('replace: from is a regular expression ($1 works in to)') }, ['action', 'from', 'to']);
+export const CHANGE_TOOL = fn('change_all', 'Change the whole project in one call. rename: a function, variable, class or .css-class everywhere it is used, following the imports; other things that only share the name are left alone and listed, so call it first instead of searching and editing by hand. move: a file or folder, and fix every import and link. replace: text in all files that fit glob. The answer lists what was changed and what is left.', { action: { type: 'string', enum: ['rename', 'move', 'replace'] }, from: S('Name, path or text now'), to: S('New name, path or text'), path: S('rename: the file that defines it, when several do'), glob: S('replace: only these files, e.g. "src/**/*.js"'), regex: B('replace: from is a regular expression ($1 works in to)') }, ['action', 'from', 'to']);
 
 export const TEST_TOOL = fn('run_tests', 'Run only the tests that belong to the files you changed, found through the imports. They run after this reply; the next message has the result and, when known, which tests were failing before your change.', { files: { type: 'array', items: { type: 'string' }, description: 'Other files whose tests to run' } });
 /** โปรเจกต์มีเทสต์: จึงเสนอ run_tests */
@@ -144,7 +144,7 @@ export function codeTool(ws, name, a = {}) {
     return { result: hits.slice(0, 500).join('\n') || '(no match)', emit: '', ok: true, label: 'หาไฟล์ ' + String(a.pattern).slice(0, 60) };
   }
   if (name === 'grep') {
-    const pat = String(a.pattern || ''), label = 'ค้นหา ' + pat.slice(0, 60);
+    const pat = String(a.pattern || '').replace(/\x08/g, '\\b'), label = 'ค้นหา ' + pat.slice(0, 60);
     if (!pat) return fail('pattern is empty', label);
     // ไม่มี timeout ให้ regex ใน Worker: รูปแบบเสี่ยง backtracking ซ้อนหรือยาวเกิน ค้นเป็นข้อความตรงๆ แทน (เหมือน GREP เดิม)
     const risky = pat.length > 200 || /\([^)]*[+*][^)]*\)[+*{]/.test(pat);
