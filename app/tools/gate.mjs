@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keys } from './keys.mjs';
 import { notices } from './notices.mjs';
 import { pages } from './pages.mjs';
 import { readable } from './readable.mjs';
@@ -128,6 +129,7 @@ for (const f of readdirSync(FLOWS).filter(f => f.endsWith('.yaml') && only.test(
 still(true);
 await notices({ note, call, out, only });
 if (only.test('readable')) await readable({ note, out }).catch(e => { sh('settings put system font_scale 1.0'); note('ไล่หน้าที่ตัวอักษร 200%', false, String(e.message).slice(0, 300)); });
+if (only.test('keys')) await keys({ note, out }).catch(e => { shot('keys-failed'); note('แผ่นที่มีช่องพิมพ์ตอนคีย์บอร์ดเปิด', false, String(e.message).slice(0, 300)); });
 if (only.test('pages')) await pages({ note, out }).catch(e => note('หน้าเว็บใน WebView', false, String(e.message).slice(0, 300)));
 const storm = busiest(seen()); note('แอปไม่ยิงคำขอรัว (เส้นทางเดียวกันไม่เกิน 10 ครั้งใน 10 วินาที)', storm.n <= 10, `มากสุด ${storm.n} ครั้ง · ${storm.path}`);
 const bad = seen().filter(r => r.status >= 500); note('เซิร์ฟเวอร์ทดสอบไม่มีข้อผิดพลาด 5xx', !bad.length, bad.slice(0, 3).map(r => r.method + ' ' + r.path + ' ' + r.status).join(', '));
