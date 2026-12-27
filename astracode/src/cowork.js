@@ -2,9 +2,9 @@
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
 // ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Plus ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
-import { err, json, limited, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
+import { err, json, limited, plainErr, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
-import { siteUrl, getSetting } from './billing.js';
+import { siteUrl, getSetting, sideErr } from './billing.js';
 import { linkIn, memMode, memoryFor, remember, sensitiveIn } from './memory.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
@@ -320,7 +320,7 @@ Rules: transcribe in the language actually spoken (Thai stays Thai); do not tran
       const raw = String(text).replace(/^```\w*\n?|```$/gm, ''), lines = [];
       for (const l of raw.split('\n')) { const x = l.trim().replace(/,$/, ''); if (!x.startsWith('{')) continue; try { const o = JSON.parse(x); if (String(o.x || '').trim()) lines.push({ t: Math.max(0, +o.t || 0), e: Math.max(+o.e || 0, (+o.t || 0) + 0.5), x: String(o.x).trim().slice(0, 300) }); } catch { /* ข้าม */ } }
       return out({ lines: lines.length ? lines : parseLines(text).map(l => ({ t: l.t, e: l.t + 2, x: l.x })) });
-    } catch (e) { if (cg) await cutAiRefund(env, k.id, cg.sec).catch(() => {}); return fail('ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200), 502, 'api_error'); }
+    } catch (e) { if (cg) await cutAiRefund(env, k.id, cg.sec).catch(() => {}); await sideErr(env, m.id, 'transcribe', e); return fail('ถอดเสียงไม่สำเร็จ: ' + plainErr(e), 502, 'api_error'); }
   }
   const t = await env.DB.prepare("SELECT * FROM cowork_tasks WHERE key_id=? AND user_id=?").bind(k.kid, k.id).first(); if (!t) return fail('ไม่พบงานของ key นี้', 404);
   if (path === '/v1/cowork/usage' && req.method === 'POST') { // เวลาเครื่องที่ใช้เรนเดอร์/ถอดไฟล์วิดีโอ → หักลิมิตตามต้นทุนจริง (แอป Desktop เรนเดอร์บนคอมลูกค้า ไม่ถูกหัก)

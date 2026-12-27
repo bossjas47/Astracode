@@ -3,9 +3,9 @@
 // แต่ละช่วงถอดทันทีในคำขอที่ส่งขึ้นมา · ช่วงที่ค้าง (ปิดหน้าไปก่อน / โมเดลล่ม) cron ทุกชั่วโมงถอดต่อ แล้วสรุปให้เมื่อครบ
 // คิดเงิน: หักลิมิตแพลนตามต้นทุนจริงของโมเดล (เหมือนแชต) · ลิมิตเต็ม = หยุดถอด ช่วงที่เหลือรอจนลิมิตคืน
 // ไฟล์เสียงเก็บใน R2 meet/<uid>/<id>/<n>.wav 30 วัน (cron ลบ) · ข้อความเก็บถาวรจนกว่าเจ้าของลบ
-import { err, json, limited, planOf, pickBucket, usageStatus } from './core.js';
+import { err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
 import { callModel, logUsage } from './ai.js';
-import { getSetting } from './billing.js';
+import { getSetting, sideErr } from './billing.js';
 
 export const MEET_SEG_MAX = 12e6, MEET_MAX_SEGS = 70, MEET_KEEP_AUDIO = 30 * 864e5, MEET_DAY_MAX = 30;
 export const MEET_TABLES = [
@@ -75,7 +75,8 @@ export async function transcribeSeg(env, u, meet, n) {
     return true;
   } catch (e) {
     const fin = seg.tries + 1 >= 4; // ลอง 4 ครั้ง (ตอนส่ง + cron) แล้วยอมแพ้ช่วงนี้
-    await setSeg(env, meet.id, n, fin ? 'error' : 'pending', null, 'ถอดเสียงไม่สำเร็จ: ' + String(e.message || e).slice(0, 200));
+    await sideErr(env, m.id, 'meeting', e);
+    await setSeg(env, meet.id, n, fin ? 'error' : 'pending', null, 'ถอดเสียงไม่สำเร็จ: ' + plainErr(e));
     return false;
   }
 }
@@ -86,7 +87,7 @@ export async function transcript(env, id) {
   const segs = (await env.DB.prepare('SELECT n, dur, status, lines, error FROM meeting_segs WHERE meeting_id=? ORDER BY n').bind(id).all()).results;
   let off = 0; const lines = [];
   for (const s of segs) { for (const l of JSON.parse(s.lines || '[]')) lines.push({ ...l, t: Math.round((off + Math.min(l.t, s.dur || l.t)) * 10) / 10, n: s.n, o: Math.min(l.t, s.dur || l.t) }); off += s.dur || 0; }
-  return { lines, segs: segs.map(s => ({ n: s.n, dur: s.dur, status: s.status, error: s.error })) };
+  return { lines, segs: segs.map(s => ({ n: s.n, dur: s.dur, status: s.status, error: s.error && s.error.replace(/^(ถอดเสียงไม่สำเร็จ: )([\s\S]*)$/, (_, a, b) => a + plainErr(b)) })) }; // แถวเก่าเก็บข้อความดิบไว้
 }
 const fmtT = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
 const named = (sp, s) => (sp && sp[s]) || s;
@@ -113,7 +114,7 @@ export async function summarize(env, u, meet) {
     await env.DB.prepare("UPDATE meetings SET status='done', summary=?, speakers=?, title=?, error=NULL, updated_at=? WHERE id=?").bind(JSON.stringify(sum), JSON.stringify(sp), title, Date.now(), meet.id).run();
     return true;
   } catch (e) {
-    await env.DB.prepare("UPDATE meetings SET status='processing', error=?, updated_at=? WHERE id=?").bind('สรุปไม่สำเร็จ จะลองใหม่อัตโนมัติ: ' + String(e.message || e).slice(0, 160), Date.now(), meet.id).run();
+    await env.DB.prepare("UPDATE meetings SET status='processing', error=?, updated_at=? WHERE id=?").bind('สรุปไม่สำเร็จ จะลองใหม่อัตโนมัติ: ' + plainErr(e), Date.now(), meet.id).run(); await sideErr(env, m.id, 'meeting', e);
     return false;
   }
 }

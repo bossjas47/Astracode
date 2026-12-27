@@ -121,6 +121,18 @@ export const userErr = (m, status = 400) => Object.assign(new Error(m), { user: 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', ...h } });
 export const err = (m, s = 400) => json({ error: m }, s);
+/** ข้อความ error ที่ลูกค้าเห็น: ข้อความดิบของผู้ให้บริการโมเดลมีชื่อผู้ให้บริการ ชื่อคีย์ หรือ JSON ติดมา จึงบอกเป็นประโยคว่าเกิดอะไรและทำอะไรต่อ
+ *  ข้อความไทยของเราเองผ่านตามเดิม · ตัวดิบลง events ให้หลังบ้านไล่ต่อ (คนเรียกจดเอง) */
+export const plainErr = e => {
+  const t = String(e?.message || e || '');
+  if (e?.user || (/^[\u0E00-\u0E7F]/.test(t) && !/^ผู้ให้บริการแจ้ง error/.test(t))) return t.slice(0, 300);
+  if (/moderation|safety|content[ _-]?policy|policy[ _-]?violation|copyright|trademark|blocked by|not allowed|responsible ai|content[ _-]?filter|sensitive/i.test(t)) return 'ติดตัวกรองเนื้อหาของผู้ให้บริการ ลองปรับข้อความหรือไฟล์แล้วส่งใหม่';
+  if (/\b402\b|insufficient|out of credit|balance is|exceeded your current quota/i.test(t)) return 'ระบบหยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ลองใหม่ในอีกสักพัก';
+  if (/\b(429|529)\b|rate.?limit|overloaded|temporarily unavailable/i.test(t)) return 'ตอนนี้มีคนใช้เยอะ ลองใหม่อีกครั้งในไม่กี่วินาที';
+  if (/\b(408|504|524)\b|time[d ]?.?out|abort/i.test(t)) return 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง';
+  if (/\b(400|413|422)\b/.test(t)) return 'คำขอนี้ใช้ไม่ได้ ลองปรับข้อความหรือไฟล์แล้วส่งใหม่';
+  return 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง';
+};
 export const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 export const rand = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 
