@@ -7,7 +7,7 @@ async function site() {
   const got = [], tools = [{ name: 'web_search', description: 'Search the web.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, line: '' }, { name: 'check_package', description: 'Check packages. More text.', inputSchema: { type: 'object', properties: { names: { type: 'array' } }, required: ['names'] }, line: 'does it exist' }, { name: 'check_security', description: 'Security check.', inputSchema: { type: 'object', properties: { folder: { type: 'string' } } }, line: 'leaked keys', needs: 'code' }];
   const s = http.createServer(async (q, r) => {
     const b = []; for await (const c of q) b.push(c); const body = Buffer.concat(b), json = o => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
-    if (q.url.startsWith('/tools/')) { const f = await fs.readFile(path.join(PUB, path.basename(q.url))).catch(() => null); r.writeHead(f ? 200 : 404); return r.end(f || ''); }
+    if (q.url.startsWith('/tools/')) { const f = await fs.readFile(path.join(PUB, path.basename(q.url))).catch(() => null); r.writeHead(f ? 200 : 404); return r.end(f ? String(f).replace(/\r\n/g, '\n') : ''); }
     if (q.url === '/up') { got.push({ up: body.length }); r.writeHead(200); return r.end('ok'); }
     const m = JSON.parse(body); got.push({ method: m.method, params: m.params, key: q.headers.authorization }); if (m.method === 'kyber/local') return json({ id: m.id, result: { tools } }); if (m.method === 'kyber/upload') return json({ id: m.id, result: { url: `http://127.0.0.1:${s.address().port}/up` } });
     json({ id: m.id, result: { content: [{ type: 'text', text: 'answer of ' + m.params?.name }] } });

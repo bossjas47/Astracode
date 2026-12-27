@@ -16,6 +16,7 @@ async function projectFiles(ws, { bin = false } = {}) {
   }));
   ws.kitFiles = now; for (const [rel] of todo) if (now.has(rel)) out.set(rel, now.get(rel).t); return out;
 }
+const PY = process.platform === 'win32' ? 'python' : 'python3'; // ตัวติดตั้งบน Windows ไม่มีชื่อ python3
 const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, ws.abs(p))).replace(/^\.$/, ''));
 
 async function codeMap(ws, a) { if (relOf(ws, a.path).startsWith('..')) return 'Error: path must be inside the working folder'; const r = kit.codeMap(await projectFiles(ws), { find: a.find, path: relOf(ws, a.path) }); return r.ok ? r.text : 'Error: ' + r.text; }
@@ -36,7 +37,7 @@ async function changeAll(ws, plan) {
 
 // ---------- เทสต์เฉพาะที่เกี่ยว ----------
 const clean = () => { const e = { ...process.env, CI: '1', NO_COLOR: '1' }; delete e.NODE_TEST_CONTEXT; delete e.FORCE_COLOR; return e; }; // NODE_TEST_CONTEXT ติดมา = node --test ข้ามทุกไฟล์แล้วบอกว่าผ่าน
-const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^node$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
+const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^(?:node|git)$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
 /** ไฟล์ที่งานนี้แก้ → Map(พาธ → เนื้อหาก่อนแก้ | null = ไฟล์ใหม่) · ไม่ได้แก้ผ่านเครื่องมือ = ใช้ที่ยังไม่ commit ใน git */
 async function changesOf(ws) {
   const m = new Map(); for (const h of ws.hist) { const rel = fwd(path.relative(ws.root, h.a)); if (!rel.startsWith('..') && !m.has(rel)) m.set(rel, h.buf); } if (m.size) return m;
@@ -52,7 +53,7 @@ function commandsFor(files, list, all) {
     else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
     if (!all && play.length) npx('playwright', 'test', ...play);
   }
-  const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push(['python3', ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
+  const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push([PY, ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
   const go = by(/_test\.go$/); if (go.length || (all && files.has('go.mod'))) { const d = all ? ['./...'] : [...new Set(go.map(p => './' + path.posix.dirname(p)))]; out.push(['go', ['test', ...d], `go test ${d.join(' ')}`]); }
   if (files.has('Cargo.toml') && (all || [...files.keys()].some(p => /\.rs$/.test(p) && list.includes(p)))) out.push(['cargo', ['test', '--quiet'], 'cargo test']); const php = by(/\.php$/), rb = by(/\.rb$/); if (php.length) out.push([path.join('vendor', 'bin', 'phpunit'), php, 'phpunit']); if (rb.length) out.push(['bundle', ['exec', 'rspec', ...rb], 'rspec']); return out;
 }
@@ -84,7 +85,7 @@ const opens = port => Promise.any(['127.0.0.1', '::1'].map(host => new Promise((
 /** คำสั่งเปิดเซิร์ฟเวอร์ของโปรเจกต์ · เดาไม่ได้ = '' */
 function startOf(files) {
   let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const s = pkg.scripts || {}; for (const k of ['start', 'dev', 'serve', 'server']) if (s[k] && !/^\s*(?:vite|webpack|parcel|react-scripts)\b/.test(s[k])) { if (k === 'start' && /\bnext start\b|\bnode\s+(?:dist|build)\//.test(s[k]) && s.dev) continue; return 'npm run ' + k; }
-  if (files.has('manage.py')) return 'python3 manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `python3 -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `python3 -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
+  if (files.has('manage.py')) return PY + ' manage.py runserver 127.0.0.1:$PORT --noreload'; const py = [...files].filter(([p]) => /\.py$/.test(p) && !kit.isTest(p)); for (const [p, t] of py) { const m = /^(\w+)\s*=\s*FastAPI\(/m.exec(t); if (m) return `${PY} -m uvicorn ${p.replace(/\.py$/, '').split('/').join('.')}:${m[1]} --host 127.0.0.1 --port $PORT`; } for (const [p, t] of py) if (/=\s*Flask\(/.test(t)) return `${PY} -m flask --app ${p} run --host 127.0.0.1 --port $PORT`;
   const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
 }
 function startServer(ws, cmd, port, env = {}) {
