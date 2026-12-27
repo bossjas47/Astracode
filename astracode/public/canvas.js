@@ -44,7 +44,7 @@ let cvPick = null;
 function cvDoc(box, live) {
   const f = chat.uf, old = f.shown !== f.ver, B = cvBlocks(f.data.md);
   const bar = `<div class="uf-bar">${old ? `<span class="muted">กำลังดู v${f.shown} (เก่า)</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ย้อนกลับไปใช้เวอร์ชันนี้</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · กดย่อหน้าเพื่อแก้ · เลือกข้อความเพื่อสั่ง AI</span>`}<span class="sp"></span>${old ? '' : `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} Markdown</button>`}<button type="button" class="btn out sm" data-cvx="docx">${ic('download', 'sm')} Word</button><button type="button" class="btn out sm" data-cvx="pdf">${ic('download', 'sm')} PDF</button></div>`;
-  box.innerHTML = bar + `<div class="cv-desk"><div class="cv-paper b${old ? ' ro' : ''}" id="cvp">${B.map((b, i) => `<div class="cvb" data-i="${i}">${md(b)}</div>`).join('') || (old ? '' : '<p class="muted">เอกสารว่าง กด "เพิ่มย่อหน้า" เพื่อเริ่มเขียน</p>')}${old ? '' : '<button type="button" class="cv-add" data-cvadd>+ เพิ่มย่อหน้า</button>'}</div></div>`;
+  box.innerHTML = bar + `<div class="cv-desk"><div class="cv-paper b${old ? ' ro' : ''}" id="cvp">${B.map((b, i) => `<div class="cvb" data-i="${i}" data-notr>${md(b)}</div>`).join('') || (old ? '' : '<p class="muted">เอกสารว่าง กด "เพิ่มย่อหน้า" เพื่อเริ่มเขียน</p>')}${old ? '' : '<button type="button" class="cv-add" data-cvadd>+ เพิ่มย่อหน้า</button>'}</div></div>`;
   renderRich(box);
 }
 const cvSaveMd = (mdNew, note) => { const f = chat.uf; if (mdNew === f.data.md) return; f.data.md = mdNew; chat.ufNote = note || null; ufSave(); };
