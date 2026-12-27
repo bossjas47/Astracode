@@ -173,7 +173,9 @@ test('a new chat and a long existing chat still save and window the history corr
   assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM messages WHERE role='user'").get().n, 14);
   const last = fm.hits.at(-1).body.messages.filter(x => x.role !== 'system');
   assert.equal(last.at(-1).content.includes('m14'), true);
-  assert.ok(last.length <= 20 && last.length >= 10, 'history is windowed: ' + last.length);
+  // แชตสั้นกว่าเกณฑ์สรุปต้องส่งครบทุกข้อความตามลำดับ (ถ้าหน้าต่างเลื่อน แคชหลุดทุกรอบ) · การสรุปของแชตยาวอยู่ใน tests/cache.test.mjs
+  assert.deepEqual(last.filter(x => x.role === 'user').map(x => /m\d+/.exec(x.content)[0]), Array.from({ length: 14 }, (_, i) => 'm' + (i + 1)));
+  assert.equal(last.length, 27);
   fm.close();
 });
 

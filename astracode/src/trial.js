@@ -19,7 +19,7 @@ export async function trialOffers(env, now = Date.now()) {
     const code = 'UP' + u.id + Math.random().toString(36).slice(2, 6).toUpperCase(), exp = u.plan_expires + 3 * DAY;
     if (!(await DB.prepare('INSERT OR IGNORE INTO trial_offers (user_id,code,trial_end,sent_before,created_at) VALUES (?,?,?,?,?)').bind(u.id, code, u.plan_expires, now, now).run()).meta?.changes) continue;
     await DB.prepare("INSERT INTO coupons (code,kind,value,max_uses,expires,note,active,created_at) VALUES (?,'percent',?,1,?,?,1,?)").bind(code, TRIAL_PCT, exp, TIER_TAG + u.email, now).run();
-    await sendPush(env, u.id, { title: `ทดลองใช้เหลือ 2 วัน · อัปเกรด${pctTxt()}`, body: `ใช้โค้ด ${code} ได้ถึง ${fmt(exp)}`, url: '/plans?coupon=' + code }).catch(() => {});
+    await sendPush(env, u.id, { title: 'ทดลองใช้เหลือ 2 วัน · ดูสรุปว่าใช้ไปเท่าไร', body: `แพลนที่พอดีกับที่คุณใช้จริง พร้อมโค้ด${pctTxt()}`, url: '/start?sum=1' }).catch(() => {});
     await mail(env, u.email, `Kyber: ทดลองใช้เหลือ 2 วัน · อัปเกรด${pctTxt()}`, mailBox('อัปเกรดก่อนหมดทดลอง', `แพลนทดลองจะหมด ${fmt(u.plan_expires)}<br>อัปเกรดเป็นแพลนรายเดือนด้วยโค้ด <b>${code}</b> ${pctTxt()} เดือนแรก (ใช้ได้ถึง ${fmt(exp)}) ที่ <a href="${siteUrl(env)}/plans?coupon=${code}">หน้าแพลน</a><br>แพลน Pro ขึ้นไปใช้ Claude Haiku 5.5 + ChatGPT Luna ฟรีไม่จำกัด`)).catch(() => {});
   }
   // หมดทดลองแล้ว ยังไม่ได้ซื้อ: เตือนอีกครั้ง (ครั้งเดียว) ถ้าโค้ดยังไม่ถูกใช้
@@ -42,13 +42,23 @@ export async function trialOffer(env, uid, now = Date.now()) {
 // แพลนถัดไปที่ควรแนะนำ (ป๊อปอัปตอนลิมิตใกล้เต็ม/เต็ม): แพลนรายเดือนที่ถูกที่สุดซึ่งลิมิตมากกว่าแพลนปัจจุบัน ไม่นับแพลนทีม
 // ข้อมูล 3 ธ.ค.: 82 ใน 86 คนที่แพลนหมดแล้วไม่ต่อเป็น Go (ซื้อได้ครั้งเดียว) และ 20 คนใช้ลิมิตครบ แต่หน้าลิมิตเต็มมีแค่ปุ่ม Upgrade เฉยๆ
 let plansCache = null;
-export async function nextPlan(env, plan, now = Date.now()) {
-  if (!plan || plan._team) return null;
+async function monthly(env, now) { // แพลนรายเดือนที่ขายอยู่กับโมเดลของแต่ละแพลน (จำ 1 นาที) · ไม่นับแพลนทีมและแพลนซื้อครั้งเดียว
   if (!plansCache || plansCache.db !== env.DB || plansCache.exp < now) {
-    const [rows, pm] = await Promise.all([env.DB.prepare('SELECT id,name,price,limit_week,count_req FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 AND COALESCE(per_seat,0)=0 AND COALESCE(seats,0)<=1 ORDER BY price').all(), env.DB.prepare('SELECT pm.plan_id p, pm.model_id m FROM plan_models pm JOIN models x ON x.id=pm.model_id AND x.active=1').all()]);
+    const [rows, pm] = await Promise.all([env.DB.prepare('SELECT id,name,price,limit_week,count_req,days FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 AND COALESCE(per_seat,0)=0 AND COALESCE(seats,0)<=1 ORDER BY price').all(), env.DB.prepare('SELECT pm.plan_id p, pm.model_id m FROM plan_models pm JOIN models x ON x.id=pm.model_id AND x.active=1').all()]);
     const ms = new Map(); for (const r of pm.results) { if (!ms.has(r.p)) ms.set(r.p, new Set()); ms.get(r.p).add(r.m); }
     plansCache = { db: env.DB, exp: now + 60e3, rows: rows.results, ms };
   }
+  return plansCache;
+}
+/** แพลนที่ถูกที่สุดซึ่งลิมิตพอกับที่ใช้จริง (need = หน่วยต่อ 30 วัน เผื่อ 10%) และมีโมเดลที่ใช้อยู่ครบ · use = จะใช้กี่ % ของแพลนนั้น · over = ใช้เกินแพลนใหญ่สุด */
+export async function fitPlan(env, { need, models = [] }, now = Date.now()) {
+  const { rows, ms } = await monthly(env, now), live = new Set([...ms.values()].flatMap(s => [...s])), want = models.filter(m => live.has(m)); // โมเดลที่ปิดขายแล้วไม่ต้องหา
+  const ok = rows.filter(p => !p.count_req && !(p.days > 0 && p.days < 28) && p.limit_week > 0 && want.every(m => ms.get(p.id)?.has(m))), p = ok.find(x => x.limit_week >= need * 1.1) || ok.at(-1);
+  return p ? { id: p.id, name: p.name, price: p.price, use: Math.round(need / p.limit_week * 100), ...(p.limit_week < need ? { over: true } : {}) } : null;
+}
+export async function nextPlan(env, plan, now = Date.now()) {
+  if (!plan || plan._team) return null;
+  await monthly(env, now);
   // ต้องมีโมเดลครบทุกตัวที่แพลนเดิมมี (เดิมแนะนำ Go → Lite ซึ่งไม่มี ChatGPT Sol ลูกค้าอัปแล้วใช้โมเดลเดิมไม่ได้)
   const mine = plansCache.ms.get(plan.id) || new Set(), covers = id => { const s = plansCache.ms.get(id) || new Set(); for (const m of mine) if (!s.has(m)) return false; return true; };
   const cur = +plan.limit_week || 0, n = plansCache.rows.find(p => p.id !== plan.id && !p.count_req === !plan.count_req && p.limit_week > cur && (p.price > (+plan.price || 0) || plan.once) && covers(p.id));

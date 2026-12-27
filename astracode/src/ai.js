@@ -11,7 +11,7 @@ import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artHint, artNudge, artPaid, artSkipped, artifactTool, pageIn } from './artifacts.js';
-import { ATT_BYTES, ATT_IMGS, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
+import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
@@ -25,7 +25,7 @@ import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './d
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
-import { compactSet, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -1996,7 +1996,7 @@ export async function runChat(env, J, send, st) {
   if (fin.pctWeek >= 80) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึง 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
   if (cid && (out || think) && u.auto_compact !== 0 && !J.bg && !late()) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) ถึงจำนวนที่ผู้ใช้ตั้งเอง (/autocompact) หรือแชตยาวเกินเกณฑ์ของระบบ
     const pctSet = await getSetting(env, 'compact_pct'), pctLim = pctSet === '' ? 75 : +pctSet, near = pctLim > 0 && ctxNow >= ctxMax(model) * pctLim / 100, full = near || ctxNow >= sumAt;
-    const did = await compact(env, u, cid, false, full, near ? 0 : J.compactAt || 0, !!J.compactAt).catch(e => { console.log('compact', e.message); return false; }); // ไม่ทำให้ผู้ใช้รอ: สตรีมปิดหลังงานนี้เสร็จ
+    const did = await compact(env, u, cid, false, full, near || !full && !J.compactAt ? 0 : sumAt, !!J.compactAt, sumRows(model, isClaudeEco(model))).catch(e => { console.log('compact', e.message); return false; }); // ไม่ทำให้ผู้ใช้รอ: สตรีมปิดหลังงานนี้เสร็จ
     if (did) await send({ compacted: true, why: full ? 'context ใกล้เต็ม' : 'แชตยาว' });
   }
 }
@@ -2039,15 +2039,16 @@ export async function autoModel(env, plan, u, { text, images, files, effort, reg
   return m.id;
 }
 export const COMPACT_CHARS = 200000, COMPACT_KEEP = 12; // เดิม 30K ตัวอักษร / 6 ข้อความ: ย่อเร็วเกินจนลูกค้าบอกว่า AI ขี้ลืม (ถามเรื่องต้นแชตแล้วจำไม่ได้) · ตอนนี้ย่อเมื่อยาว ~55K token และเก็บ 12 ข้อความล่าสุดเต็ม ๆ
-export async function compact(env, u, cid, force = false, byCtx = false, at = 0, own = false) { // byCtx = context ใกล้เต็ม: ไม่ต้องรอถึงเกณฑ์ตัวอักษร · own = ผู้ใช้ตั้งจำนวนเอง (at = จำนวน token นั้น) // force = ผู้ใช้กด "ย่อแชต" เอง (ไม่ต้องรอให้ยาวถึงเกณฑ์)
+export async function compact(env, u, cid, force = false, byCtx = false, at = 0, own = false, top = sumRows()) { // byCtx = context ใกล้เต็ม: ไม่ต้องรอถึงเกณฑ์ตัวอักษร · own = ผู้ใช้ตั้งจำนวนเอง (at = จำนวน token ที่ทำให้ย่อครั้งนี้) · top = สรุปเมื่อเกินกี่ข้อความ (sumRows) // force = ผู้ใช้กด "ย่อแชต" เอง (ไม่ต้องรอให้ยาวถึงเกณฑ์)
   const c = await env.DB.prepare('SELECT summary,summary_upto FROM chats WHERE id=?').bind(cid).first();
   const rows = (await env.DB.prepare('SELECT id,role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id').bind(cid, c?.summary_upto || 0).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/\u2063/g, '') }));
   let keepN = force ? 2 : byCtx ? 6 : COMPACT_KEEP; if (own && byCtx && rows.length <= keepN + 2) keepN = 2; // หน้าต่าง context ใกล้เต็ม: ต้องย่อแม้แชตยังสั้น (เก็บ 6 ข้อความล่าสุด)
-  // ข้อความที่กำลังจะหลุดหน้าต่างประวัติ (HISTORY ข้อความล่าสุด) ต้องถูกสรุปไว้ก่อนเสมอ · เดิมสรุปเมื่อยาวถึง COMPACT_CHARS เท่านั้น
-  // แชตที่เกิน 20 ข้อความแต่ยังสั้น ข้อความต้นแชต (หัวข้อที่คุย) จึงหายเงียบโดยไม่มีสรุป = AI ลืมว่าคุยเรื่องอะไร (ลูกค้าแจ้ง 3 ธ.ค. 2569)
-  const spill = rows.length > (own ? HISTORY_LONG : Math.min(HISTORY, HISTORY_CODE));
-  if (rows.length <= keepN + 2 || (!force && !byCtx && !spill && (own || rows.reduce((a, r) => a + r.content.length, 0) < COMPACT_CHARS))) return false;
-  const old = rows.slice(0, -keepN);
+  if (rows.length <= keepN + 2) return false;
+  // spill = ถึงจำนวนที่ต้องสรุปแล้ว: สรุปก่อนข้อความหลุดหน้าต่างประวัติ (HISTORY) เสมอ · เดิมสรุปเมื่อยาวถึง COMPACT_CHARS เท่านั้น
+  // แชตที่มีหลายข้อความแต่ยังสั้น ข้อความต้นแชต (หัวข้อที่คุย) จึงหายเงียบโดยไม่มีสรุป = AI ลืมว่าคุยเรื่องอะไร (ลูกค้าแจ้ง 3 ธ.ค. 2569)
+  const spill = rows.length > (own ? HISTORY_LONG : top), old = rows.slice(0, -keepN), len = a => a.reduce((n, r) => n + Math.min(r.content.length, FILE_OLD), 0);
+  // ยาวถึงเกณฑ์เพราะข้อความล่าสุดเอง (ไฟล์ยาวหลายข้อความติดกัน): สรุปแล้วไม่สั้นลง และเดิมสรุปใหม่ทุกข้อความ cache หลุดทั้งแชตทุกครั้ง
+  if (!force && !byCtx && !spill && (own || len(rows) < COMPACT_CHARS || len(old) < len(rows) * 0.3)) return false;
   if (at && !spill && old.reduce((a, r) => a + estTokens(r.content), 0) < at * 0.15) return false; // context สูงเพราะไฟล์ที่ AI เปิดอ่านในคำตอบนี้ ข้อความเก่ามีนิดเดียว: ย่อแล้วแทบไม่ลด และรอบหน้าไม่ได้ส่งไฟล์พวกนั้นอยู่แล้ว
   // แชตยาวมาก: ตัดต่อข้อความให้สั้นลงเท่า ๆ กันจนพอดี · เดิมเก็บแค่ท้าย 160,000 ตัวอักษร ต้นแชตกับบทสรุปเดิมจึงหาย
   let cut = 6000; const size = () => old.reduce((a, r) => a + Math.min(r.content.length, cut) + 12, c?.summary?.length || 0); while (cut > 300 && size() > 150000) cut = Math.floor(cut * 0.8);
