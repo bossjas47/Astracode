@@ -56,7 +56,7 @@ test('thai_law: the real text of a section, the right section first when searche
 });
 test('make_schedule: a tight month that has an answer is solved, never called impossible', async () => {
   const { run } = await setup(), p = i => ({ name: 'p' + i }), r = await run('make_schedule', { days: { start: '2027-01-01', count: 28 }, people: [{ ...p(0), off: ['Sun'] }, { ...p(1), off: ['2027-01-10', '2027-01-11', '2027-01-12'] }, { ...p(2), only: ['เช้า', 'บ่าย'] }, ...[3, 4, 5, 6, 7, 8].map(p)], shifts: [{ name: 'เช้า', start: '08:00', end: '16:00', need: 3 }, { name: 'บ่าย', start: '16:00', end: '24:00', need: 2 }, { name: 'ดึก', start: '00:00', end: '08:00', need: 2 }], rules: { min_rest_hours: 11, max_days_in_a_row: 5, not_after: [['บ่าย', 'เช้า'], ['ดึก', 'เช้า']] } });
-  assert.match(r.result, /^DONE/); assert.match(r.result, /Shifts each: 21–22/);
+  assert.match(r.result, /^DONE/); assert.match(r.result, /Shifts each: 21–22/); const each = r.result.match(/Shifts of each person: (.+)/)[1].split(' · '); assert.equal(each.length, 9); for (const x of each) { const [n, ...k] = x.match(/ \d+/g).map(Number); assert.equal(n, k.reduce((a, b) => a + b, 0)); } assert.match(each[2], /^p2 .*ดึก 0\)$/);
 });
 test('the formula calculator of the page is the same file as the server one', () => { const f = p => readFileSync(new URL(p, import.meta.url), 'utf8'); assert.ok(f('../src/sheetcalc.js') === f('../public/sheetcalc.js'), 'run: cp src/sheetcalc.js public/sheetcalc.js'); });
 test('exact solver: the same verdict as trying every case, on small random puzzles', async () => {
