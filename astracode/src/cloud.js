@@ -8,6 +8,7 @@ import { applyChanges } from './agent.js';
 import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
 import { b64 } from './projects.js';
+import { ATT_BYTES, FILES_MAX } from './attach.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, mergeUsage, keepUsage, trimEvents } from './cowork.js';
 
 const METER_MS = 5 * 60e3;
@@ -155,9 +156,17 @@ async function appendEvents(env, id, evs) {
   await env.DB.prepare('UPDATE cloud_jobs SET events=? WHERE id=?').bind(s, id).run();
 }
 
+// ไฟล์ข้อความที่แนบมากับคำสั่งของหน้า Code (รวมข้อความยาวที่วางแล้วกลายเป็นไฟล์): วางไว้ใน _attached/ ของเครื่องงานนี้ ไม่บันทึกเข้าโปรเจกต์
+const ATT_DIR = '_attached/';
+function attached(list) {
+  const l = Array.isArray(list) ? list : [], used = new Set(); if (l.length > FILES_MAX || l.some(f => typeof f?.name !== 'string' || typeof f?.text !== 'string')) return `ไฟล์แนบไม่ถูกต้อง (สูงสุด ${FILES_MAX} ไฟล์)`;
+  if (new TextEncoder().encode(l.map(f => f.text).join('')).length > ATT_BYTES) return 'ไฟล์รวมกันใหญ่เกิน 1.8MB ต่อข้อความ ลองแบ่งส่ง หรืออัปโหลดเข้าโปรเจกต์ใน Code';
+  return l.map(f => { const base = f.name.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/^[.-]+/, '').slice(-100) || 'file.txt'; let n = base, i = 1; while (used.has(n)) n = `${++i}-${base}`; used.add(n); return { path: ATT_DIR + n, content: f.text }; });
+}
+const attachedNote = l => l.length ? `\n\n[ไฟล์ที่ผู้ใช้แนบมากับคำสั่งนี้ อ่านให้ครบก่อนเริ่ม โฟลเดอร์นี้ไม่ถูกบันทึกเข้าโปรเจกต์ อย่าอ้างถึงในโค้ด]\n${l.map(f => `${f.path} (${f.content.length.toLocaleString('en-US')} ตัวอักษร)`).join('\n')}` : '';
 export async function finishJob(env, id, res) {
   const job = await env.DB.prepare('SELECT * FROM cloud_jobs WHERE id=?').bind(id).first(); if (!job || job.status !== 'running') return;
-  const changes = [...(res.changed || []).map(f => ({ path: f.path, content: f.content })), ...(res.deleted || []).map(p => ({ path: p, del: true }))];
+  const changes = [...(res.changed || []).map(f => ({ path: f.path, content: f.content })), ...(res.deleted || []).map(p => ({ path: p, del: true }))].filter(c => !String(c.path).startsWith(ATT_DIR)); // ไฟล์แนบของคำสั่งไม่เข้าโปรเจกต์
   const ap = changes.length ? await applyChanges(env, job.project_id, changes, true).catch(e => ({ applied: [], problems: [e.message] })) : { applied: [], problems: [] };
   const error = [res.error, ...(ap.problems || [])].filter(Boolean).join(' · ') || null;
   await env.DB.batch([
@@ -224,6 +233,7 @@ export async function cloudApi(req, env, u, path, M) {
     if (!env.AGENTBOX) return err('Agent บนคลาวด์ยังไม่เปิดใช้ในระบบ (รอเปิด Cloudflare Containers)', 503);
     const b = await req.json().catch(() => ({})), pid = +b.project_id, prompt = String(b.prompt || '').trim().slice(0, 20000);
     if (!prompt) return err('พิมพ์งานที่จะให้ Agent ทำ');
+    const att = attached(b.files); if (typeof att === 'string') return err(att, 413);
     const p = await projectFor(env, pid, u.id); if (!p) return err('ไม่พบโปรเจกต์', 404);
     if ((await DB.prepare("SELECT COUNT(*) n FROM cloud_jobs WHERE user_id=? AND status='running'").bind(u.id).first()).n) return err('มีงานบนคลาวด์ทำอยู่แล้ว รอให้เสร็จก่อน', 429);
     if ((await DB.prepare("SELECT COUNT(*) n FROM cloud_jobs WHERE status='running' AND created_at>?").bind(Date.now() - MAX_MS - 120e3).first()).n >= MAX_RUNNING) return err('เครื่องบนคลาวด์เต็ม ลองใหม่อีกสักครู่', 429);
@@ -231,13 +241,13 @@ export async function cloudApi(req, env, u, path, M) {
     if (!plan?.agent && !packOk && !(await import('./cowork.js')).cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);
     const m = await DB.prepare('SELECT * FROM models WHERE id=? AND active=1 AND public=1').bind(+b.model_id).first() || await DB.prepare("SELECT * FROM models WHERE active=1 AND public=1 AND name LIKE '%Sonnet%' ORDER BY id DESC LIMIT 1").first();
     if (!m) return err('ไม่พบโมเดล', 404);
-    const files = (await DB.prepare('SELECT path, content FROM project_files WHERE project_id=?').bind(pid).all()).results;
+    const files = [...(await DB.prepare('SELECT path, content FROM project_files WHERE project_id=?').bind(pid).all()).results, ...att];
     const key = 'sk-astra-' + rand(24), now = Date.now();
     const kid = (await DB.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at,expires_at) VALUES (?,?,?,?,?,?) RETURNING id').bind(u.id, 'Cloud Agent', await sha(key), key.slice(0, 14), now, now + MAX_MS + 10 * 60e3).first()).id;
     const id = (await DB.prepare("INSERT INTO cloud_jobs (user_id,project_id,key_id,status,prompt,model,events,created_at) VALUES (?,?,?,'running',?,?,'[]',?) RETURNING id").bind(u.id, pid, kid, prompt, m.name, now).first()).id;
     try {
       const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('job:' + id));
-      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, uid: u.id, run: { site: siteUrl(env), key, model: slug(m), prompt, files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), memory: b.memory !== false } }) });
+      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, uid: u.id, run: { site: siteUrl(env), key, model: slug(m), prompt: prompt + attachedNote(att), files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), memory: b.memory !== false } }) });
       if (!r.ok) throw new Error(await r.text());
     } catch (e) { await finishJob(env, id, { status: 'error', error: 'เปิดเครื่องบนคลาวด์ไม่สำเร็จ: ' + String(e.message).slice(0, 300), changed: [], deleted: [] }); return err('เปิดเครื่องบนคลาวด์ไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
     return json({ id });

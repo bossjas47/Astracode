@@ -1679,7 +1679,7 @@ window.I18N_WHOLE = {
 "รูปที่ได้ใหญ่เกินไป":"The picture that came back is too big",
 "รูปต้องเป็น jpeg/png/webp ไม่เกิน 1.5MB":"Pictures must be jpeg, png or webp, up to 1.5 MB",
 "ไฟล์เสียงต้องเป็น WAV ยาวไม่เกิน 5 นาที":"Audio must be WAV, up to 5 minutes",
-"ไฟล์แนบไม่ถูกต้อง (สูงสุด 5 ไฟล์)":"The attachments are not valid (up to 5 files)",
+"ไฟล์แนบไม่ถูกต้อง (สูงสุด # ไฟล์)":"The attachments are not valid (up to # files)",
 "ไฟล์รวมกันใหญ่เกิน 1.8MB ต่อข้อความ ลองแบ่งส่ง หรืออัปโหลดเข้าโปรเจกต์ใน Code":"The files are over 1.8 MB in one message. Send them in parts, or upload them to a project in Code.",
 "ข้อความรวมไฟล์ที่เปิดยาวเกินไป ปิดไฟล์ใหญ่ก่อนส่ง":"The message with the open files is too long. Close the big files before sending.",
 "ข้อความยาวเกิน 20,000 ตัวอักษร":"The message is over 20,000 characters",

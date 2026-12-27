@@ -443,6 +443,8 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 #doc{margin:0 8px 8px}
 .docChip{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:5px 5px 5px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px;line-height:1.4}
 .docChip small{display:block}
+.docChip .docName{display:block;max-width:100%;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.docChip .docName:hover{text-decoration:underline;text-underline-offset:3px}
 .docChip img{width:36px;height:36px;object-fit:cover;border-radius:7px}
 .minePics{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.minePics img{display:block;height:84px;max-width:180px;object-fit:cover;border-radius:10px}
 #doc .over{color:var(--accent);font-weight:600}
@@ -1116,9 +1118,11 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   // ---------- ช่องพิมพ์: ขยายตามข้อความ · ไฟล์ต้นฉบับอ่านในเบราว์เซอร์ ส่งเฉพาะข้อความ ----------
   let doc = null, docBusy = false;
   const box = () => $w('#compose textarea');
+  // วางข้อความยาว: แนบเป็นไฟล์ทันที เมื่อเกิน 20,000 ตัวอักษร หรือเกินที่ Dex ตัวนี้รับเป็นข้อความได้ · แนบได้ทีละไฟล์ จึงไม่ทับไฟล์ที่แนบอยู่
+  const pasteDoc = t => { const d = cur >= 0 ? dexOf(cur) : null; if (!d || docBusy || doc?.dex === d.id && doc.text || t.length > takes(d)[1]) return false; doc = { ...(doc?.dex === d.id && doc.pics && { pics: doc.pics }), name: pasteName(), text: t, dex: d.id, paste: true }; dockParts(); return true; };
   function docChip() {
     const d = cur >= 0 ? dexOf(cur) : null, [max, file] = takes(d), n = draft.trim().length;
-    return (docBusy ? `<span class="docChip" role="status">${icon('file')}${L4('กำลังอ่านไฟล์…', 'Reading the file…')}</span>` : doc && doc.dex === cur ? `<span class="docChip">${(doc.pics || []).map(u => `<img src="${u}" alt="${L4('รูปที่แนบ', 'Attached picture')}">`).join('') || icon('file')}<span class="grow">${doc.text ? `${esc(doc.name)}<small>${chars(doc.text.length)}</small>` : L4(`${doc.pics.length} รูป`, `${doc.pics.length} picture${doc.pics.length > 1 ? 's' : ''}`)}</span>${btn('undoc', 'x', '', '', L4('เอาไฟล์ออก', 'Remove the file'))}</span>` : '')
+    return (docBusy ? `<span class="docChip" role="status">${icon('file')}${L4('กำลังอ่านไฟล์…', 'Reading the file…')}</span>` : doc && doc.dex === cur ? `<span class="docChip">${(doc.pics || []).map(u => `<img src="${u}" alt="${L4('รูปที่แนบ', 'Attached picture')}">`).join('') || icon('file')}<span class="grow">${doc.text ? `<button type="button" class="docName" data-act="viewdoc" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${esc(doc.name)}</button><small>${chars(doc.text.length)}</small>` : L4(`${doc.pics.length} รูป`, `${doc.pics.length} picture${doc.pics.length > 1 ? 's' : ''}`)}</span>${btn('undoc', 'x', '', '', L4('เอาไฟล์ออก', 'Remove the file'))}</span>` : '')
       + (n > max * .85 ? `<small class="${n > max ? 'over' : ''}" role="status">${num(n)} / ${num(max)}</small>` : '') + (n > max && d && !doc && file >= n ? btn('asdoc', 'clip', L4('แนบเป็นไฟล์แทน', 'Attach it as a file instead'), 'pill') : '');
   }
   const tooLong = (d, n) => L4(`ข้อความยาว ${num(n)} ตัวอักษร ${d.name} รับได้ครั้งละ ${num(takes(d)[0])} แบ่งส่ง${takes(d)[1] ? 'หรือแนบเป็นไฟล์' : ''}`, `This message has ${num(n)} characters and ${d.name} takes ${num(takes(d)[0])} at a time. Send it in parts${takes(d)[1] ? ' or attach it as a file' : ''}.`);
@@ -2380,7 +2384,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (sending) { queued = { chosen, cur }; return; }
     let target = chosen ?? cur;
     if (target < 0) { const v = draft.trim(), m = v.match(/^@([^\s@]+(?:\s[^\s@]+)?)/); const d = m && order().find(d => v.toLowerCase().startsWith('@' + d.name.toLowerCase())); if (!d) return pick(); target = d.id; }
-    const d = dexOf(target); let text = draft.trim(); if (text.length > takes(d)[0]) return tell(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
+    const d = dexOf(target); let text = draft.trim() || (!isWriter(d) && has?.paste ? pasteAsk([has]) : ''); if (text.length > takes(d)[0]) return tell(tooLong(d, text.length), 'bad'); // ไม่ตัดข้อความเงียบ ๆ
     sending = true; queued = null; if (start) { start = false; cur = target; thread = { msgs: [], busy: false }; history.replaceState(null, '', '/dex?id=' + cur); render(); }
     const input = box(); if (input) input.readOnly = true;
     let undo = () => {};
@@ -2423,7 +2427,8 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'storyword': case 'storytxt': return wholeStory(a, b);
       case 'attach': $w('#docfile').click(); return;
       case 'undoc': doc = null; dockParts(); box()?.focus(); return;
-      case 'asdoc': doc = { name: L4('ข้อความที่วาง', 'Pasted text'), text: draft.trim(), dex: cur }; draft = ''; box().value = ''; dockParts(); box().focus(); return;
+      case 'viewdoc': if (doc?.text) fileSheet(doc.name, doc.text); return;
+      case 'asdoc': doc = { name: pasteName(), text: draft.trim(), dex: cur, paste: true }; draft = ''; box().value = ''; dockParts(); box().focus(); return;
       case 'next': { // ตอนถัดไป · ข้อความที่พิมพ์ค้างไว้ = สิ่งที่อยากให้เกิดในตอนนั้น
         const say = dlg().open ? '' : draft.trim();
         if (!dlg().open && doc?.dex === i) { if (!say) draft = L4('เขียนตอนถัดไป', 'Write the next chapter.'); return send(); }
@@ -2571,6 +2576,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       html('#mentions', suf == null || /\s\S*\s/.test(draft.slice(at)) ? '' : order().filter(d => d.id !== cur && d.name.toLowerCase().startsWith(suf)).map(d => btn('mention:' + d.id, '', mark(d.id) + esc(d.name), 'wide')).join(''));
     }
   });
+  longPaste(root, pasteDoc, t => t.matches('#compose textarea') && cur >= 0 ? Math.min(PASTE_MAX, takes(dexOf(cur))[0]) : 0);
   root.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'maker') { maker = +t.value; drawFiles(); }

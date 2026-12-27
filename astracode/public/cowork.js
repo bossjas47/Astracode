@@ -55,6 +55,7 @@ async function coworkView(id) {
   };
   const sc = $('#cwsched'); if (sc) sc.onclick = cwSchedule;
   const t = $('#cwt'); t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; };
+  longPaste(t, x => { if (CW.local || CW.pending.length >= FILES_MAX) return false; cwAttach([new File([x], pasteName(CW.pending.map(f => f.name)), { type: 'text/plain' })]); return true; }); // ข้อความยาวเกิน 20,000 ตัวอักษร = ไฟล์แนบ (เดิมเซิร์ฟเวอร์ตัดท้ายทิ้ง)
   const pre = !CW.id && qs().get('text'); if (pre) { t.value = pre.slice(0, 4000); setTimeout(() => t.oninput(), 0); history.replaceState(null, '', '/chat?mode=cowork'); } // ลิงก์จากหน้าอื่น (เช่น Kyber Cut) ใส่คำสั่งเริ่มต้นให้ ลูกค้ากดส่งเอง
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#cwform').requestSubmit(); } };
   $('#cwform').onsubmit = e => { e.preventDefault(); CW.busy ? cwStop() : cwSend(); };
@@ -196,7 +197,7 @@ function cwLive(hid) {
 }
 // ---------- ส่งงาน / ข้อความต่อ ----------
 async function cwSend() {
-  const t = $('#cwt'), text = swarmText($('#cwsw'), t.value); if (!text) return;
+  const t = $('#cwt'), text = swarmText($('#cwsw'), t.value.trim() || (!CW.local && CW.pending.length ? L4('ทำตามไฟล์ที่แนบ', 'Follow the attached file') : '')); if (!text) return;
   if (CW.local) return cwLocalSend(text);
   if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
   const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
