@@ -22,7 +22,7 @@ test('EasySlip: a real slip with the right amount, date and receiver is approved
 });
 
 test('EasySlip: wrong amount, wrong receiver, old date and duplicates are rejected without crediting', async () => {
-  const cases = [[slipData({ receiver: { account: { bank: { account: 'x-xxx-x9999-x' }, proxy: { account: '099-xxx-9999' } } } }), /ผู้รับ/], [slipData({ date: new Date(Date.now() - 16 * 60e3).toISOString() }), /วันที่/], [{ status: 400, message: 'duplicate_slip', data: { transRef: 'R1', amount: { amount: 200 } } }, /ถูกใช้/]];
+  const cases = [[slipData({ receiver: { account: { bank: { account: 'x-xxx-x9999-x' }, proxy: { account: '099-xxx-9999' } } } }), /ผู้รับ/], [slipData({ date: new Date(Date.now() - 8 * 864e5).toISOString() }), /7 วัน/], [{ status: 400, message: 'duplicate_slip', data: { transRef: 'R1', amount: { amount: 200 } } }, /ถูกใช้/]];
   for (const [reply, msg] of cases) {
     const { fm, topup, bal, pay } = await setup(reply); const r = await topup(200);
     assert.equal(r.status, 400); assert.match(r.d.error, msg); assert.equal(bal(), 0); assert.equal(pay().status, 'rejected'); fm.close();
@@ -53,7 +53,7 @@ test('receiverMatches compares only the visible digits of masked account numbers
   assert.equal(receiverMatches(slip('x'), ''), true);
 });
 
-test('EasySlip: slip must be within 15 minutes; a slip that was already scanned (even if rejected) can never be used again', async () => {
+test('EasySlip: a slip that was already scanned (even if rejected) can never be used again', async () => {
   const again = slipData({ transRef: 'ONCE1' }); // สลิปใบเดิมที่เคยถูกสแกนและปฏิเสธไปแล้ว ภาพคนละไฟล์
   const b = await setup(() => again);
   b.t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,slip_ref,status,kind,period,created_at) VALUES (?,?,?,?,?,?,?,?,?)").run(b.admin.id, 0, 200, 'slip/old', 'ONCE1', 'rejected', 'topup', 'month', Date.now());
@@ -73,11 +73,11 @@ test('EasySlip: receiver name must match; first name alone is accepted as the fa
   assert.equal(receiverNameMatches({ receiver: { account: { name: { en: 'X' } } } }, ['ณัฐภูมินทร์']), null);
 });
 
-test('top-up is credited by the amount on the slip; a plan needs the exact amount; below the minimum is rejected', async () => {
+test('top-up is credited by the amount on the slip; a plan needs the exact amount; below one baht is rejected', async () => {
   const a = await setup(() => slipData({ amount: { amount: 150 } })); // กรอก 200 แต่สลิป 150
   const r = await a.topup(200); assert.equal(r.d.approved, true); assert.equal(a.bal(), 150); assert.equal(a.pay().status, 'approved');
   assert.equal(a.t.DB.raw.prepare('SELECT amount FROM payments ORDER BY id DESC').get().amount, 150); a.fm.close();
-  const low = await setup(() => slipData({ amount: { amount: 5 } }), { topup_min: '20' }); const lr = await low.topup(200);
+  const low = await setup(() => slipData({ amount: { amount: 0.5 } }), { topup_min: '20' }); const lr = await low.topup(200);
   assert.equal(lr.status, 400); assert.match(lr.d.error, /ขั้นต่ำ/); assert.equal(low.bal(), 0); low.fm.close();
   const plan = await setup(() => slipData({ amount: { amount: 150 } })); // แพลน 349 แต่โอน 150 → ปฏิเสธ
   const pl = plan.t.DB.raw.prepare("INSERT INTO plans (name,price,limit_4h,limit_week,seats,shared_pool,active,sort) VALUES ('P',349,1,5,1,0,1,1) RETURNING id").get();
@@ -204,7 +204,7 @@ test('slip recheck: a slip the bank has not released yet ("pending, try again") 
   const { recheckSlips } = await import('../src/billing.js');
   const r = await topup(200); assert.equal(r.status, 200); assert.ok(!r.d.approved); assert.equal(pay().status, 'pending');
   assert.equal(await recheckSlips(t.env), 0, 'bank still not ready: nothing changes'); assert.equal(pay().status, 'pending'); assert.equal(bal(), 0);
-  // 40 นาทีต่อมา ธนาคารพร้อม: วันที่ในสลิปเก่ากว่า 15 นาทีเมื่อเทียบกับตอนนี้ แต่ยังใหม่เมื่อเทียบกับตอนส่ง → ต้องผ่าน
+  // 40 นาทีต่อมา ธนาคารพร้อม: วันที่ในสลิปนับอายุจากตอนส่ง ไม่ใช่ตอนตรวจซ้ำ → ต้องผ่าน
   t.DB.raw.prepare('UPDATE payments SET created_at=created_at-?').run(40 * 60e3);
   reply = slipData({ amount: { amount: 250 }, date: new Date(Date.now() - 42 * 60e3).toISOString() });
   assert.equal(await recheckSlips(t.env), 1); assert.equal(pay().status, 'approved'); assert.equal(bal(), 250, 'top-up uses the amount on the slip');
@@ -244,4 +244,31 @@ test('slip receiver shown as a masked e-wallet ID: auto-approved only when the v
   assert.equal(code('004xx-xxx-xxx-4321', 'นาย สมศักดิ์ ใจดี'), '200401', 'name not allowed');
   assert.equal(receiverMaskMatches(slip('XXXXXXXXXXXX321'), ['004xxxxxxxx4321']), false, 'fewer than 4 matching digits');
   assert.equal(receiverMaskMatches(slip('004xx-xxx-xxx-4321'), ['0812345678']), false, 'only masked entries count here');
+});
+
+test('a real slip that is sent a little late is approved; hours late, or paid before the account existed, waits for an admin with the reason; a wrong receiver is still refused', async () => {
+  const ago = min => ({ date: new Date(Date.now() - min * 60e3).toISOString() });
+  const run = async (o, signedUp = 30) => { const x = await setup(() => slipData(o)); x.t.DB.raw.prepare('UPDATE users SET created_at=? WHERE id=?').run(Date.now() - signedUp * 864e5, x.u.id); const r = await x.topup(200); x.fm.close(); return { ...x, r, p: x.pay() }; };
+  const late = await run(ago(22)); assert.equal(late.r.d.approved, true, JSON.stringify(late.r.d)); assert.equal(late.bal(), 200);
+  const hours = await run(ago(180)); assert.equal(hours.r.status, 200); assert.ok(!hours.r.d.approved); assert.equal(hours.bal(), 0); assert.equal(hours.p.status, 'pending');
+  assert.equal(JSON.parse(hours.p.slip_check)._code, 'slip_late');
+  assert.equal(hours.t.DB.raw.prepare("SELECT value FROM settings WHERE key='slip_fail_streak'").get()?.value, '0', 'the checker itself works');
+  const early = await run(ago(22), 0); assert.equal(early.p.status, 'pending'); assert.equal(JSON.parse(early.p.slip_check)._code, 'before_signup'); assert.equal(early.bal(), 0);
+  const fresh = await run(ago(2), 0); assert.equal(fresh.r.d.approved, true, 'within 15 minutes nothing changes for a new account');
+  const other = await run({ ...ago(180), receiver: { account: { bank: { account: 'x-xxx-x9999-x' }, proxy: { account: '099-xxx-9999' } } } }); assert.equal(other.r.status, 400); assert.equal(other.p.status, 'rejected');
+});
+
+test('a top-up below the minimum is credited with what arrived, without the first-top-up or invite bonus; the next normal one still gets both', async () => {
+  let baht = 20; const { t, fm, topup, bal, pay, u, admin } = await setup(() => slipData({ amount: { amount: baht } }), { topup_min: '25', first_topup_pct: '10', first_topup_max: '50', referral_bonus: '25' });
+  t.DB.raw.prepare('UPDATE users SET referred_by=? WHERE id=?').run(admin.id, u.id);
+  const a = await topup(20); assert.equal(a.d.approved, true, JSON.stringify(a.d)); assert.equal(pay().status, 'approved'); assert.equal(bal(), 20, 'only the money that arrived');
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM wallet_tx WHERE kind IN ('first_bonus','referral')").get().n, 0);
+  baht = 15; const b = await topup(100); assert.equal(b.d.approved, true); assert.equal(bal(), 35, 'typed 100, sent 15');
+  baht = 100; await topup(100); assert.equal(bal(), 35 + 100 + 10 + 25); fm.close();
+});
+
+test('a slip refused because its bank reference was used before keeps that reason for the admin page', async () => {
+  const b = await setup(() => slipData({ transRef: 'USED1' }));
+  b.t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,slip_ref,status,kind,period,created_at) VALUES (?,?,?,?,?,?,?,?,?)").run(b.admin.id, 0, 200, 'slip/old2', 'USED1', 'rejected', 'topup', 'month', Date.now());
+  await b.topup(200); assert.equal(JSON.parse(b.pay().slip_check)._code, '200501'); b.fm.close();
 });

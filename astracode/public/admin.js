@@ -37,13 +37,15 @@ const PRESETS = {
 };
 // ผลตรวจสลิปจาก API (Slip2Go ส่ง code มา, byshop ดูจากยอด)
 const SLIP_CODE = { 200000: ['ok', 'พบสลิป'], 200200: ['ok', '✓ ผ่านทุกเงื่อนไข'], 200401: ['bad', '✕ บัญชีผู้รับไม่ตรง'], 200402: ['bad', '✕ ยอดไม่ตรง'], 200403: ['bad', '✕ วันที่ไม่ตรง'], 200404: ['warn', 'ไม่พบสลิปในธนาคาร (อาจรอสักครู่)'], 200500: ['bad', '✕ สลิปปลอม'], 200501: ['bad', '✕ สลิปซ้ำ'], 200502: ['warn', 'ธนาคารขัดข้อง'], 401005: ['warn', 'โทเคน Slip2Go หมด'], 401004: ['warn', 'แพ็กเกจ Slip2Go หมดอายุ'], 401007: ['warn', 'IP ไม่ได้รับอนุญาต (ตั้ง IP Whitelist เป็น *)'] };
+// เหตุผลที่ระบบไม่อนุมัติเองทั้งที่อ่านสลิปได้ (_code จาก judgeSlip / pay0)
+const SLIP_WHY = { 200401: 'ไม่ผ่านเพราะบัญชีผู้รับไม่ตรงกับร้าน', 200403: 'ไม่ผ่านเพราะส่งสลิปช้าเกินกำหนด (หรือวันที่ในสลิปผิด)', 200404: 'ไม่ผ่านเพราะยอดต่ำกว่าขั้นต่ำ', 200501: 'ไม่ผ่านเพราะสลิปนี้เคยใช้แล้ว', slip_late: 'ผู้รับถูกต้อง แต่โอนมาเกิน 2 ชั่วโมง ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', before_signup: 'ผู้รับถูกต้อง แต่โอนก่อนสมัครบัญชีนี้ เช็คว่าเป็นสลิปของลูกค้าคนนี้', receiver_unverified: 'สลิปไม่แสดงเลขผู้รับให้เทียบ', date_missing: 'สลิปไม่มีวันที่', over_limit: 'ยอดเกิน ฿50,000' };
 function slipResult(p) {
   if (['wallet', 'coupon'].includes(p.slip_key)) return `<span class="muted">${p.slip_key === 'wallet' ? 'จ่ายด้วย Wallet' : 'คูปอง'}</span>`;
   let d = null; try { d = JSON.parse(p.slip_check); } catch { }
-  const c = d && SLIP_CODE[d.code];
+  const c = d && SLIP_CODE[d.code], why = d && SLIP_WHY[d._code] ? `<div class="warn" style="font-size:13px;margin-top:4px">${SLIP_WHY[d._code]}</div>` : '';
   if (c) return `<span class="${c[0]}">${c[1]}</span>${p.slip_amount != null ? ` <span class="muted">฿${baht(p.slip_amount)}</span>` : ''}`;
   if (p.slip_amount == null) return '<span class="muted">ไม่มีผล</span>';
-  return p.slip_amount === p.amount ? `<span class="ok">✓ ยอดตรง ฿${baht(p.slip_amount)}</span>` : `<span class="bad">✕ ยอดไม่ตรง ฿${baht(p.slip_amount)}</span>`;
+  return p.slip_amount === p.amount ? `<span class="ok">✓ ยอดตรง ฿${baht(p.slip_amount)}</span>${why}` : `<span class="bad">✕ ยอดไม่ตรง ฿${baht(p.slip_amount)}</span>${why}`;
 }
 const STATUS = { pending: '<span class="pill warn">● รออนุมัติ</span>', approved: '<span class="pill ok">✓ อนุมัติแล้ว</span>', rejected: '<span class="pill bad">✕ ปฏิเสธ</span>', refunded: '<span class="pill">คืนเงินแล้ว</span>' };
 // หลังหมดโปร: ลิมิตกลับเป็นปกติ (ต้นทุนลูกค้าแพลนถูกตัดที่ลิมิตเดิม) และราคาโมเดลกลับเป็นราคาเต็ม (เงินที่ตัดจาก Wallet สูงขึ้น)
@@ -890,7 +892,7 @@ const ADMIN = {
       <div data-sp="easyslip checkslip">
         <label>เลขพร้อมเพย์/บัญชีผู้รับที่ต้องตรงกับสลิป (เว้นว่าง = ใช้ PromptPay ด้านบน · หลายเลขคั่นด้วยจุลภาค · e-wallet ID ที่ไม่รู้เลขเต็มใส่ x แทนหลักที่สลิปปิด เช่น 004xxxxxxxx1234)</label><input name="easyslip_receiver" value="${esc(s.easyslip_receiver)}" placeholder="0812345678">
         <label>ชื่อผู้รับที่อนุญาต (คั่นด้วยจุลภาค · ตรงชื่อใดชื่อหนึ่งก็ผ่าน · ใส่ชื่อต้นอย่างเดียวไว้สำรองได้ เพราะสลิปมักตัดนามสกุลเหลือตัวอักษรแรก)</label><input name="easyslip_receiver_names" value="${esc(s.easyslip_receiver_names)}" placeholder="ณัฐภูมินทร์ จูบ้ง, ณัฐภูมินทร์">
-        <p class="muted">ระบบส่งสลิปให้ EasySlip/CheckSlip ตรวจ: สลิปซ้ำ, ยอดต้องตรงเป๊ะ, โอนไม่เกิน 15 นาที สลิปที่เคยสแกนแล้วใช้ซ้ำไม่ได้ และผู้รับต้องตรงชื่อที่อนุญาต (เลขบัญชีในสลิปถูกปิดบังบางหลัก ระบบเทียบเฉพาะหลักที่เห็นและต้องไม่ขัดแย้ง) · ตรวจไม่ได้หรือไม่พบสลิป = รอแอดมินตรวจเอง ไม่ปฏิเสธเอง</p>
+        <p class="muted">ระบบส่งสลิปให้ EasySlip/CheckSlip ตรวจ: สลิปซ้ำ, ยอดต้องตรงเป๊ะ, โอนไม่เกิน 2 ชั่วโมง (เกินนั้นแต่ไม่เกิน 7 วัน = รอแอดมินกด) สลิปที่เคยสแกนแล้วใช้ซ้ำไม่ได้ และผู้รับต้องตรงชื่อที่อนุญาต (เลขบัญชีในสลิปถูกปิดบังบางหลัก ระบบเทียบเฉพาะหลักที่เห็นและต้องไม่ขัดแย้ง) · ตรวจไม่ได้หรือไม่พบสลิป = รอแอดมินตรวจเอง ไม่ปฏิเสธเอง</p>
       </div>
       <div data-sp="easyslip">
         <div class="row" style="margin-top:8px"><button type="button" class="btn out sm" id="est">Test connection</button><span id="esr" class="muted"></span></div>
