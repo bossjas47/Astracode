@@ -162,7 +162,7 @@ export async function fileTool(env, u, cid, name, a) {
 export async function createAccountFile(env, u, cid, fname, content) {
   const kind = kindOf(fname), data = kind === 'sheet' ? parseSheetContent(content) : { md: String(content) };
   const { id, ver } = await saveNew(env, u, cid, fname, kind, data);
-  return { result: `File saved in the user's account: file_id=${id} "${fname}". It opens beside the chat and the user can download it as a real ${kind === 'sheet' ? 'Excel file with working formulas' : /\.pptx$/i.test(fname) ? 'PowerPoint .pptx' : /\.pdf$/i.test(fname) ? 'PDF' : 'Word .docx'}. To change it later, call edit_account_file with file_id=${id} instead of creating a new file.`, emit: ufMarker(id, ver, fname), ok: true, label: 'สร้างไฟล์ ' + fname };
+  return { id, result: `File saved in the user's account: file_id=${id} "${fname}". It opens beside the chat and the user can download it as a real ${kind === 'sheet' ? 'Excel file with working formulas' : /\.pptx$/i.test(fname) ? 'PowerPoint .pptx' : /\.pdf$/i.test(fname) ? 'PDF' : 'Word .docx'}. To change it later, call edit_account_file with file_id=${id} instead of creating a new file.`, emit: ufMarker(id, ver, fname), ok: true, label: 'สร้างไฟล์ ' + fname };
 }
 
 // ---------- API ของเจ้าของ ----------
