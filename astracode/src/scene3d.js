@@ -6,13 +6,13 @@
 
 /** ใส่ก่อนสคริปต์ของหน้า · จำฉาก กล้อง ตัววาด และบรรทัดที่สร้างแต่ละชิ้น · o.soft = ไม่มี WebGL ให้ใช้ตัวแทน (three.js ทำงานครบ แค่ไม่ได้วาด) · o.clock = คุมเวลาเองได้ */
 export function pageHook(o) {
-  const W = window; if (W.__ky3) return W.__ky3; const K = W.__ky3 = { scenes: new Set(), rends: [], made: new WeakMap(), seen: new Map(), tally: { calls: 0, tris: 0, passes: 0 }, soft: false };
+  const W = window; if (W.__ky3) return W.__ky3; const K = W.__ky3 = { scenes: new Set(), rends: [], made: new WeakMap(), seen: new Map(), env: new Set() /* ฉากที่วาดไว้ทำแสงสะท้อนอย่างเดียว เช่น RoomEnvironment: ผู้ใช้ไม่เห็น */, tally: { calls: 0, tris: 0, passes: 0 }, soft: false };
   // ชิ้นส่วนทุกชิ้นของ three.js เรียก Object.defineProperties หนึ่งครั้งตอนเกิด: จดบรรทัดของโค้ดที่สั่งสร้างไว้ตรงนั้น
   const dp = Object.defineProperties;
   Object.defineProperties = function (t, p) { if (p && p.modelViewMatrix && p.normalMatrix) { const E = Error, n = E.stackTraceLimit; E.stackTraceLimit = 14; K.made.set(t, new E().stack || ''); E.stackTraceLimit = n; } return dp(t, p); };
   const watch = r => {
     if (K.rends.includes(r)) return; K.rends.push(r); let real = r.render;
-    const mine = function (s, c) { const out = real.apply(this, arguments); K.last = performance.now(); if (K.first && K.t0 == null) K.first(); try { const i = r.info && r.info.render; if (i) { K.tally.calls += i.calls; K.tally.tris += i.triangles; K.tally.passes++; } if (s && s.isScene && c && c.isCamera) K.seen.set(s, { c, r, n: (K.seen.get(s)?.n || 0) + 1 }); } catch { /* นับไม่ได้ก็ไม่กระทบหน้า */ } return out; };
+    const mine = function (s, c) { const out = real.apply(this, arguments); K.last = performance.now(); if (K.first && K.t0 == null) K.first(); try { const i = r.info && r.info.render; if (i) { K.tally.calls += i.calls; K.tally.tris += i.triangles; K.tally.passes++; } if (s && s.isScene && c && c.isCamera) { const t = r.getRenderTarget && r.getRenderTarget(), x = t && t.texture; if (t && (t.isWebGLCubeRenderTarget || x && (x.isPMREMTexture || x.mapping === 306))) K.env.add(s); else K.seen.set(s, { c, r, n: (K.seen.get(s)?.n || 0) + 1 }); } } catch { /* นับไม่ได้ก็ไม่กระทบหน้า */ } return out; };
     Object.defineProperty(r, 'render', { configurable: true, enumerable: true, get: () => (typeof real === 'function' ? mine : real), set: v => { real = v; } });
   };
   const bus = W.__THREE_DEVTOOLS__ || (W.__THREE_DEVTOOLS__ = new EventTarget());
@@ -69,7 +69,7 @@ export function pageKit() {
 
   // ---------- ชิ้นส่วน ----------
   const { frames, shown, base, hexOf, auto } = K.part;
-  const main = () => { const size = s => { let n = 0; s.traverse(o => { if (o.isMesh || o.isPoints) n++; }); return n; }, l = [...(K.seen.size ? K.seen.keys() : K.scenes)].map(s => ({ s, n: size(s), v: K.seen.get(s) })).sort((a, b) => b.n - a.n)[0]; return l && l.n ? { scene: l.s, cam: l.v?.c || null, rend: l.v?.r || K.rends[0] || null } : null; };
+  const main = () => { const size = s => { let n = 0; s.traverse(o => { if (o.isMesh || o.isPoints) n++; }); return n; }, l = [...(K.seen.size ? K.seen.keys() : [...K.scenes].filter(s => !K.env.has(s)))].map(s => ({ s, n: size(s), v: K.seen.get(s) })).sort((a, b) => b.n - a.n)[0]; return l && l.n ? { scene: l.s, cam: l.v?.c || null, rend: l.v?.r || K.rends[0] || null } : null; };
   const place = (v, e, out) => { for (let i = 0; i < v.length; i += 3) { const x = v[i], y = v[i + 1], z = v[i + 2]; out[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; } return out; };
   const box = p => { const mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30], w = p.w; let bad = false; for (let i = 0; i < w.length; i += 3) for (let k = 0; k < 3; k++) { const x = w[i + k]; if (!(x > -1e29 && x < 1e29)) { bad = true; continue; } if (x < mn[k]) mn[k] = x; if (x > mx[k]) mx[k] = x; } p.nan = bad; p.mn = mn; p.mx = mx; p.c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2]; p.d = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]]; p.size = hypot(...p.d); return p; };
   /** ผิวของชิ้นในฉากตอนนี้ · โครงกระดูกและ morph คิดให้ด้วย */
@@ -233,6 +233,12 @@ export function pageCheck() {
     for (const p of P) if (p.side === 1 && p.size > .4 * wide[0] || SKY.test(all(p)) && p.size > .3 * wide[0] || p.size > 2.5 * rest(p) && [0, 1, 2].every(k => eye[k] > p.mn[k] && eye[k] < p.mx[k]) && p.d[1] > .3 * p.d[0]) p.role = 'sky';
     const B = P.filter(p => !p.role), w = B.reduce((m, p) => max(m, p.d[0], p.d[2]), 0), mid = [...B].map(p => p.c[1]).sort((a, b) => a - b)[floor(B.length * .6)] ?? 0;
     for (const p of B) { const a = p.d[0] * p.d[2]; const g = GROUND.test(p.own || p.names[0] || ''), long = max(p.d[0], p.d[2]), thin = min(p.d[0], p.d[2]); if (p.inst < 0 && (thin > .1 * w && (g && p.d[1] < .5 * long || a > .16 * w * w && p.d[1] < .16 * long && p.mn[1] <= mid && B.length > 1) || g && long > .5 * w && thin > .015 * w && p.d[1] < .3 * thin /* ถนนยาวแคบของเกมวิ่ง */)) p.role = 'ground'; }
+    { // ผืนเงาหรือพื้นกว้างเป็นร้อยหน่วยใต้ฉาก: วัดใหม่โดยไม่นับผืนนั้น · พื้นห้องหรือโต๊ะที่ของตั้งอยู่ข้างบนและไม่มีอะไรรองข้างใต้คือพื้นด้วย
+      const L = B.filter(p => !p.role).sort((a, b) => a.mn[1] - b.mn[1]), w2 = L.reduce((m, p) => max(m, p.d[0], p.d[2]), 0); if (w2 && w2 < .4 * w) for (const p of L) {
+        const long = max(p.d[0], p.d[2]), thin = min(p.d[0], p.d[2]), g = GROUND.test(p.own || p.names[0] || ''); if (p.inst >= 0 || thin < .1 * w2 || !(g && p.d[1] < .1 * long || p.d[0] * p.d[2] > .4 * w2 * w2 && p.d[1] < .06 * long)) continue;
+        const over = q => q !== p && !q.role && q.c[0] > p.mn[0] && q.c[0] < p.mx[0] && q.c[2] > p.mn[2] && q.c[2] < p.mx[2]; if (!L.some(q => over(q) && q.mn[1] < p.mn[1] - .003 * long) && L.some(q => over(q) && abs(q.mn[1] - p.mx[1]) < .02 * long)) p.role = 'ground';
+      }
+    }
     // แผ่นบางที่วางบนพื้น (ถนน เส้นจราจร เงา) นับเป็นพื้นด้วย
     const G0 = B.filter(p => p.role); let top = G0.length ? max(...G0.map(g => g.mx[1])) : 0; if (G0.length) for (const p of [...B].sort((a, b) => b.size - a.size)) if (!p.role && p.d[1] <= .03 * max(p.d[0], p.d[2]) && p.mn[1] <= top + .02 * max(p.d[0], p.d[2]) + .004 * w && p.d[1] <= .01 * w) { const r = max(p.d[0], p.d[2]), by = .02 * r + min(.002 * w, .08 * r); /* วัดกับพื้นทุกชั้น: เงาใต้ตัวละครอยู่บนถนน ไม่ใช่บนทรายใต้ถนน */ if (G0.slice(0, 12).some(g => { const u = Q.hits(g, [p.c[0], top + 1, p.c[2]], [0, -1, 0], true); return u && abs(top + 1 - u.t - p.mn[1]) <= by; })) { p.role = 'ground'; G0.push(p); top = max(top, p.mx[1]); } } // เผื่อตามขนาดชิ้นด้วย: ฉากกว้างหลายร้อยหน่วย ซี่กระจังหน้ารถที่สูงครึ่งเมตรเคยถูกนับเป็นพื้น
     C.ground = B.filter(p => p.role === 'ground'); C.body = B.filter(p => !p.role); C.sky = P.filter(p => p.role === 'sky');

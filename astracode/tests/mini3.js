@@ -39,6 +39,8 @@ export class InstancedMesh extends Mesh { isInstancedMesh = true; instanceColor 
 export class WebGLRenderer {
   constructor({ canvas } = {}) { this.domElement = canvas || document.createElement('canvas'); this.info = { render: { calls: 0, triangles: 0 } }; tell(this); }
   setSize(w, h) { this.domElement.width = w; this.domElement.height = h; }
+  setRenderTarget(t) { this.target = t || null; }
+  getRenderTarget() { return this.target || null; }
   render(scene, cam) {
     scene.updateMatrixWorld(); cam.updateMatrixWorld(); const c = this.domElement, g = c.getContext('2d'), VP = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse), l = []; g.fillStyle = '#bfe3ff'; g.fillRect(0, 0, c.width, c.height);
     scene.traverse(o => { if (o.isMesh) l.push(o); }); for (const o of l) { const M = VP.clone().multiply(o.matrixWorld), a = o.geometry.attributes.position.array, P = []; for (let i = 0; i < a.length; i += 3) { const v = new Vector3(a[i], a[i + 1], a[i + 2]).applyMatrix4(M); P.push([(v.x + 1) / 2 * c.width, (1 - v.y) / 2 * c.height]); } g.fillStyle = '#' + o.material.color.getHexString(); for (let i = 0; i < P.length; i += 3) { g.beginPath(); for (const [x, y] of P.slice(i, i + 3)) g.lineTo(x, y); g.fill(); } }

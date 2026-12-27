@@ -37,6 +37,7 @@ import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
+import { fileShim } from './pagefiles.js';
 import { toolArgs } from './toolargs.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
 import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, seenInMessage, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
@@ -885,7 +886,8 @@ export function bundleProject(files, page = null) { // page = หน้า .html
     .replace(/<script\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (m, a, src, b) => { const f = resolve(src); if (!f) return m; const tag = `<script${(a + b).replace(/\s+defer\b(=["']?[^"'\s>]*["']?)?/gi, '')}>\n${files.get(f).replace(/<\/script/gi, '<\\/script')}\n</script>`; if (/\bdefer\b/i.test(a + b) && !/type\s*=\s*["']module/i.test(a + b)) { deferred.push(tag); return ''; } return tag; }) // defer ใช้กับสคริปต์ฝังไม่ได้ → ย้ายไปท้าย body (ลำดับเดิม)
     .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const f = resolve(ref); return f && isImg(f) && data(f) ? `url(${q}${data(f)}${q})` : m; });
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + STORAGE_SHIM) : STORAGE_SHIM + html;
+  const add = STORAGE_SHIM + fileShim(files, dir, 'https://page.kyber.test/'); // หน้านี้เปิดจากข้อความ HTML ไม่มีที่อยู่: ให้ที่อยู่สมมติไว้ เส้นทางไฟล์แบบสั้นจึงอ่านได้
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + add) : add + html;
 }
 // อ่านลิงก์ในข้อความล่าสุด (สูงสุด 2 ลิงก์): ดึงหน้าเว็บแล้วตัดเหลือข้อความ ให้ AI สรุป/ตอบจากเนื้อหาจริง
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local
@@ -1576,7 +1578,7 @@ export async function runChat(env, J, send, st) {
     return '[Automatic check] Before the user runs it, re-read the code you just wrote for real bugs only: undefined names, missing imports, wrong signatures, unclosed blocks, placeholders left in. If you find any, list them in one line each, then give the complete corrected code. If there are none, reply with exactly: ✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา';
   };
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
-  const H = { read: new Set(), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
+  const H = { read: new Set(ws?.read.keys()), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ไฟล์ที่แนบมาครบในข้อความนับว่าอ่านแล้ว · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   const live = (J.bg || J.bgTurn && J.perm === 'auto') && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code และคำตอบต่อจากผลงาน: ผู้ใช้อาจปิดหน้าไปแล้ว จึงเขียนลงโปรเจกต์เองทุกรอบ ไม่รอหน้าเว็บกดใช้
   let bgCap = BG_ROUNDS, lastPart = '', glue = false; // lastPart = ข้อความของรอบสุดท้าย (= ผลที่ส่งต่อของงานเบื้องหลัง) · glue = รอบถัดไปเขียนต่อจากที่ถูกตัด
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด

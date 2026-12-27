@@ -119,3 +119,14 @@ test('a tool call the model types as plain text is carried out instead of ending
   const pid = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'P' } })).data.id, ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: mod.id, text: 'make a.js', project_id: pid, search: false } })); m.close?.();
   const full = ev.reduce((s, e) => e.cut ? s.slice(0, -e.cut) : s + (e.t || ''), ''); assert.doesNotMatch(full, /todos/); assert.match(full, /path=a\.js/); assert.ok(ev.some(e => e.todo?.length)); assert.ok(ev.at(-1).done || ev.some(e => e.done));
 });
+
+test('a page made into one HTML file answers the project files its code loads itself, the same code on the site and on the server', async () => {
+  const { fileShim } = await import('../src/pagefiles.js'), { readFileSync } = await import('node:fs'), cut = f => /\/\* pagefiles \*\/[\s\S]*?\/\* \/pagefiles \*\//.exec(readFileSync(new URL(f, import.meta.url), 'utf8'))[0];
+  assert.equal(cut('../public/code.js'), cut('../src/pagefiles.js'), 'public/code.js holds a copy of src/pagefiles.js: change both');
+  const png = 'data:image/png;base64,iVBORw0KGgo=', glb = 'data:model/gltf-binary;base64,Z2xURg==', made = (files, ...a) => { const h = fileShim(Object.entries(files), ...a); return h ? Object.keys(JSON.parse(/\)\((\{[\s\S]*\}),"[^"]*"\);document/.exec(h)[1])) : []; };
+  assert.deepEqual(made({ 'index.html': '<img src="a.png"><script type="module" src="app.js"></script>', 'app.js': "load('m/cam.glb')", 'style.css': '', 'a.png': png, 'README.md': 'cam.glb' }), [], 'nothing to load');
+  assert.deepEqual(made({ 'index.html': '<script src="app.js"></script>', 'app.js': 'for (const n of N) fetch(`data/${n}.json`)', 'm/cam.glb': glb, 'data/one.json': '{}', 'notes.txt': 'x', 'a.png': png, '.env': 'K=1', '.kyber/x.json': '{}' }), ['m/cam.glb', 'data/one.json'], 'names put together in code count, hidden files never');
+  assert.ok(!fileShim([['app.js', "fetch('x.json')"], ['x.json', '"</script><b>"']]).slice(0, -9).includes('</script><b>'), 'text of a file cannot end the script');
+  const html = (await import('../src/ai.js')).bundleProject(new Map([['index.html', '<html><head></head><body><script src="a.js"></script></body></html>'], ['a.js', "fetch('x.json')"], ['x.json', '{"n":1}']])); assert.match(html, /<base href="https:\/\/page\.kyber\.test\/">/); assert.ok(html.includes('{\\"n\\":1}'));
+  assert.ok(!(await import('../src/ai.js')).bundleProject(new Map([['index.html', '<html><head></head><body>x</body></html>']])).includes('<base'), 'a page without such files stays as it was');
+});

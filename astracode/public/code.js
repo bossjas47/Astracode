@@ -738,6 +738,28 @@ function srcAt(o, built, hasF, get) {
 const is3D = t => /\bTHREE\.|["'\/@]three["'\/@.]/.test(t); let k3Js = null;
 const k3Load = () => window.KSCENE ? Promise.resolve() : (k3Js ||= loadJs('/scene3d.js').catch(() => { k3Js = null; })), k3Tag = () => window.KSCENE ? `<script>${KSCENE.TAP3D}<\/script>` : '';
 const ide3D = () => [...IDE.files].some(([p, t]) => /\.(?:html?|m?js)$/i.test(p) && is3D(content(p) ?? t));
+// ไฟล์ที่โค้ดในหน้าโหลดเอง (.glb .json เสียง วิดีโอ รูปที่สคริปต์สร้าง) · ตัวเดียวกับ src/pagefiles.js ทุกตัวอักษร แก้ที่นั่นแล้วคัดลอกมา
+/* pagefiles */
+function fileShim(files, dir = '', base = '') {
+  const bin = t => /^data:[\w.+/-]*;base64,/.test(t), all = [...files].map(([p, t]) => [p, String(t ?? '')]), js = all.map(([p, t]) => bin(t) ? '' : /\.(?:m?js|json|gltf)$/i.test(p) ? t : /\.html?$/i.test(p) ? (t.match(/<script\b[\s\S]*?<\/script>/gi) || []).join('\n') : '').join('\n'), code = js + all.map(([p, t]) => /\.html?$/i.test(p) ? t : '').join('\n');
+  const named = (p, t) => { const n = p.split('/').pop(), ext = n.split('.').pop().replace(/\W/g, ''); return t.includes(n) || new RegExp(`(?:\\}|['"\`])\\.${ext}\\b`, 'i').test(t); }; // ชื่อไฟล์ตรง ๆ หรือชื่อที่ต่อขึ้นมาเอง เช่น `m/${name}.png`
+  const MIME = { json: 'application/json', gltf: 'model/gltf+json', svg: 'image/svg+xml', csv: 'text/csv', xml: 'text/xml', html: 'text/html', htm: 'text/html' }, F = {}; let room = 14e6;
+  for (const [p, t] of all) { const ext = p.split('.').pop().toLowerCase(); if (/(?:^|\/)\.|(?:^|\/)node_modules\//.test(p) || /^(?:m?js|css|scss|jsx|tsx?|vue|svelte|md|py|lock)$/.test(ext) || (t.startsWith('data:image/') ? !named(p, js) : !bin(t) && !named(p, code)) || (room -= t.length) < 0) continue; F[p] = bin(t) ? t : [MIME[ext] || 'text/plain', t]; }
+  if (!Object.keys(F).length) return '';
+  const run = (F, D) => {
+    const at = u => { try { const b = new URL('.', document.baseURI).href, h = new URL(u, document.baseURI).href.split(/[?#]/)[0]; if (!h.startsWith(b)) return 0; const p = decodeURIComponent(h.slice(b.length)), k = [D + p, p].find(x => Object.prototype.hasOwnProperty.call(F, x)); return k ? F[k] : 0; } catch { return 0; } };
+    const url = v => typeof v === 'string' ? v : 'data:' + v[0] + ';charset=utf-8,' + encodeURIComponent(v[1]), sw = u => { const v = at(u); return v ? url(v) : u; };
+    const res = v => { let b, m; if (typeof v === 'string') { const i = v.indexOf(','), s = atob(v.slice(i + 1)); m = v.slice(5, i).split(';')[0]; b = new Uint8Array(s.length); for (let n = 0; n < s.length; n++) b[n] = s.charCodeAt(n); } else { m = v[0]; b = new TextEncoder().encode(v[1]); } return new Response(b, { headers: { 'content-type': m, 'content-length': String(b.length) } }); };
+    const f0 = window.fetch; window.fetch = function (q, i) { const v = /^get$/i.test((i && i.method) || (q && q.method) || 'get') && at(q instanceof Request ? q.url : String(q)); return v ? Promise.resolve(res(v)) : f0.apply(this, arguments); };
+    const X = XMLHttpRequest.prototype, o0 = X.open; X.open = function (m, u, ...r) { return o0.call(this, m, /^get$/i.test(m) ? sw(u) : u, ...r); };
+    for (const [C, a] of [[HTMLImageElement, 'src'], [HTMLMediaElement, 'src'], [HTMLSourceElement, 'src'], [HTMLVideoElement, 'poster']]) { const d = Object.getOwnPropertyDescriptor(C.prototype, a); if (d && d.set) Object.defineProperty(C.prototype, a, { ...d, set(u) { d.set.call(this, sw(u)); } }); }
+    const A = window.Audio; window.Audio = function (u) { const a = new A(); if (u !== undefined) { a.preload = 'auto'; a.src = u; } return a; }; window.Audio.prototype = A.prototype;
+    const T = /^(?:img|audio|video|source|track|embed)$/i, fix = e => { if (T.test(e.tagName)) for (const a of ['src', 'poster']) { const s = e.getAttribute(a), v = s && !/^(?:data|blob):/.test(s) && at(s); if (v) { e.setAttribute(a, url(v)); if (/^source$/i.test(e.tagName) && e.parentNode && e.parentNode.load) e.parentNode.load(); } } };
+    new MutationObserver(L => { for (const m of L) if (m.type === 'attributes') fix(m.target); else for (const n of m.addedNodes) if (n.nodeType === 1) { fix(n); n.querySelectorAll('img,audio,video,source,track,embed').forEach(fix); } }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'poster'] });
+  };
+  return `${base && `<base href="${base}">`}<script>{const __name=f=>f;(${run})(${JSON.stringify(F).replace(/</g, '\\u003c')},${JSON.stringify(dir)});document.currentScript.remove()}<\/script>`;
+}
+/* /pagefiles */
 function buildHtml(htmlPath, jsPath, forExport = false) {
   const entryIsMod = jsPath && /\bmjs$|\bexport\s|\bimport\s/m.test(content(jsPath));
   let html = htmlPath ? content(htmlPath) : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script${entryIsMod ? ' type="module"' : ''} src="${jsPath}"></script></body></html>`;
@@ -751,14 +773,14 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     for (const ext of ['.js', '.mjs']) if (has(p + ext)) return p + ext;
     return p;
   };
-  const rewriteMod = (code, baseDir) => code
+  const rewriteMod = (code, baseDir, self) => (self ? code.replace(/\bimport\.meta\.url\b/g, () => `new URL(${JSON.stringify(self)},document.baseURI).href`) : code)
     .replace(/(\b(?:import|export)\b[\s\S]*?\bfrom\s*['"])([^'"]+)(['"])/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; })
     .replace(/(\bimport\s*['"])([^'"]+)(['"])/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; })
     .replace(/(\bimport\s*\(\s*['"])([^'"]+)(['"]\s*\))/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; });
   const toB64 = str => { const u = new TextEncoder().encode(str); let b = ''; for (const x of u) b += String.fromCharCode(x); return btoa(b); };
   const imports = {};
   for (const fp of IDE.files.keys()) {
-    if (/\.m?js$/i.test(fp)) imports['@proj/' + fp] = 'data:text/javascript;base64,' + toB64(rewriteMod(content(fp), dirOf(fp)) + from(fp, 1));
+    if (/\.m?js$/i.test(fp)) imports['@proj/' + fp] = 'data:text/javascript;base64,' + toB64(rewriteMod(content(fp), dirOf(fp), fp) + from(fp, 1));
   }
   const importMap = Object.keys(imports).length ? `<script type="importmap">${JSON.stringify({ imports })}<\/script>` : '';
   const deferred = [], kd = !forExport && !!htmlPath && window.KDK; if (kd) html = kd.mark(html); // เลขกำกับแท็ก: จุดที่วงบนหน้าตัวอย่างย้อนกลับมาหาบรรทัดในไฟล์ได้
@@ -769,7 +791,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
       const fp = resolveFrom(dir, src);
       if (!fp || !has(fp)) return m;
       const isMod = /\btype\s*=\s*["']module["']/i.test(a + b);
-      const body = isMod ? rewriteMod(content(fp), dirOf(fp)) : content(fp);
+      const body = isMod ? rewriteMod(content(fp), dirOf(fp), fp) : content(fp);
       const tag = `<script${(a + b).replace(/\s+defer\b(=["']?[^"'\s>]*["']?)?/gi, '')}>\n${body.replace(/<\/script/gi, '<\\/script')}${from(fp)}\n</script>`;
       if (!isMod && /\bdefer\b/i.test(a + b)) { deferred.push(tag); return ''; } // defer ใช้กับสคริปต์ฝังไม่ได้ → ย้ายไปท้าย body (ลำดับเดิม)
       return tag;
@@ -777,7 +799,7 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     .replace(/<script\b([^>]*\btype\s*=\s*["']module["'][^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, body) => /src=/.test(attrs) ? m : `<script${attrs}>${rewriteMod(body, dir).replace(/<\/script/gi, '<\\/script')}</script>`);
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
   html = html.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const fp = resolveFrom(dir, ref); return fp && isDataBin(IDE.files.get(fp)) ? `url(${q}${IDE.files.get(fp)}${q})` : m; }); // รูป / ฟอนต์ใน CSS
-  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() + (ide3D() ? k3Tag() : '') : '') + REL) + importMap;
+  const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() + (ide3D() ? k3Tag() : '') : '')) + fileShim([...IDE.files.keys()].map(p => [p, content(p)]), dir) + (forExport ? '' : REL) + importMap;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + headAdd) : headAdd + html;
 }
 // สิ่งที่ปุ่ม Run รันได้จากไฟล์ที่เปิดอยู่: [ไฟล์ html] หรือ [null, ไฟล์ js] · null = โปรเจกต์นี้ยังไม่มีอะไรให้รันบนหน้าเว็บ
