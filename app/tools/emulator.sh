@@ -21,9 +21,26 @@ hw.keyboard=yes
 disk.dataPartition.size=6G
 INI
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-nohup emulator -avd kyber -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "${@:3}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
-ready() { timeout 240 adb wait-for-device && timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
-ready || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+LOG=$RUNNER_TEMP/emulator.log
+if [ "${GPU:-}" = host ]; then # ใช้ OpenGL แบบซอฟต์แวร์ของ Linux (Mesa) แทนตัวที่มากับ emulator ซึ่งล้มเมื่อวาดหน้าเว็บของเรา
+  sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libgles2 libglx-mesa0 > /dev/null
+  nohup Xvfb :99 -screen 0 1280x1800x24 +extension GLX > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+  export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1; sleep 2
+fi
+start() { nohup emulator -avd kyber -no-window -gpu "${GPU:-swiftshader_indirect}" -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none "$@" >> "$LOG" 2>&1 & PID=$!; }
+ready() { timeout "$1" bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
+up=
+if [ "$API" -ge 26 ]; then start -feature -Vulkan "${@:3}"; ready 300 && up=1
+else # ระบบเก่าบูตกับแกน CPU และ RAM ของเครื่องปัจจุบันไม่ขึ้นเสมอไป: ลองทีละแบบ และเก็บเหตุผลไว้ใน log
+  for TRY in "2 2048" "1 1536" "4 4096"; do
+    read -r CORES RAM <<<"$TRY"; echo "== ลอง $CORES แกน RAM $RAM" | tee -a "$LOG"
+    start -cores "$CORES" -memory "$RAM" -wipe-data "${@:3}"
+    if ready 330; then up=1; break; fi
+    { echo "-- ยังไม่ขึ้น: $(adb devices | tail -n +2 | tr '\n' ' ') boot=$(timeout 5 adb shell getprop init.svc.bootanim 2>&1 | tr -d '\r')"; timeout 20 adb logcat -d 2>/dev/null | grep -E ' [EF] |boot|Boot|FATAL' | tail -60; } | tee -a "$LOG"
+    kill "$PID" 2>/dev/null || true; sleep 5; kill -9 "$PID" 2>/dev/null || true; adb kill-server || true
+  done
+fi
+[ -n "$up" ] || { tail -30 "$LOG"; exit 1; }
 adb shell svc power stayon true
 adb shell input keyevent 82
 adb shell settings put secure immersive_mode_confirmations confirmed

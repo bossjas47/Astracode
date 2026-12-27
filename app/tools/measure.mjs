@@ -14,7 +14,7 @@ const sh = cmd => adb('shell', cmd), sleep = ms => new Promise(r => setTimeout(r
 const shot = name => writeFileSync(join(out, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 
 const lab = () => adb('logcat', '-d', '-v', 'raw', '-s', 'ReactNativeJS').split('\n').filter(l => l.includes('KYBER_LAB ')).map(l => JSON.parse(l.slice(l.indexOf('{'), l.lastIndexOf('}') + 1)));
-async function until(at, ms) { for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) { const e = lab().find(x => x.at === at); if (e) return e; } throw new Error(`รอ ${at} เกิน ${ms / 1000} วินาที\n` + adb('logcat', '-d', '-t', '150')); }
+async function until(at, ms) { for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) { const e = lab().find(x => x.at === at); if (e) return e; } writeFileSync(join(out, 'stuck.txt'), adb('logcat', '-d', '-b', 'main,system,crash,events', '-t', '6000')); shot('stuck'); throw new Error(`รอ ${at} เกิน ${ms / 1000} วินาที (log เต็มอยู่ใน stuck.txt)\n` + adb('logcat', '-d', '-b', 'crash,events', '-t', '4000').split('\n').filter(l => /am_(crash|kill|proc_died|proc_start|anr)|wm_finish|FATAL|signal|backtrace|#\d\d /.test(l)).slice(-60).join('\n')); }
 
 function frames(pkg = PKG) {
   const t = sh('dumpsys gfxinfo ' + pkg), n = re => Number((t.match(re) || [])[1] ?? NaN);
@@ -28,8 +28,9 @@ const K = Number(sh('wm size').match(/(\d+)x\d+/)[1]) / 720, swipe = (from, to, 
 const swipes = n => sh(`for i in $(seq ${n}); do ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(1250, 600, 140)}; sleep 0.7; done`);
 
 async function open(mode, auto) {
-  sh('am force-stop ' + PKG); adb('logcat', '-c');
+  sh('am force-stop ' + PKG); await sleep(1500); adb('logcat', '-c'); // สั่งเปิดทันทีที่ปิด Android เคยไม่เริ่มแอปให้เลย
   const t = sh(`am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=${mode.split('-')[0]}&calm=${mode === 'split' ? 1 : 0}&cps=${CPS}&auto=${auto}" ${PKG}`);
+  if (!/TotalTime/.test(t)) throw new Error('Android ไม่ได้เริ่มแอป: ' + t);
   await until('ready', 40e3);
   return Number((t.match(/TotalTime: (\d+)/) || [])[1]);
 }

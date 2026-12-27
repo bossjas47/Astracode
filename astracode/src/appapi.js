@@ -134,40 +134,64 @@ const FILE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g; // ไ�
 const msgOut = m => {
   const files = []; let sources = []; try { sources = JSON.parse(m.sources || '[]') || []; } catch { /* ข้อมูลเก่าเสีย: ไม่มีแหล่งอ้างอิง */ }
   const content = m.role === 'user' ? String(m.content).replace(FILE, (_, name, text) => { files.push({ name, chars: text.length }); return ''; }) : m.content;
-  return { id: m.id, role: m.role, content, thinking: m.thinking || null, sources, model: m.model, tin: m.tin, tout: m.tout, starred: !!m.starred, vote: m.vote || 0, created_at: m.created_at, ...(files.length ? { files } : {}) };
+  return { id: m.id, role: m.role, content, thinking: m.thinking || null, sources, model: m.model, tin: m.tin, tout: m.tout, starred: !!m.starred, vote: m.vote || 0, created_at: m.created_at, ...(m.work ? { work: m.work } : {}), ...(files.length ? { files } : {}) };
 };
 async function chat(env, u, id, q) { // หน้าล่าสุดก่อน เลื่อนขึ้นค่อยขอหน้าเก่าด้วย before · ในหนึ่งหน้าเรียงเก่าไปใหม่
   const limit = num(q.get('limit'), 30, 100), before = num(q.get('before'), 9e15, 9e15);
-  const c = await env.DB.prepare(`SELECT ${chatCols} FROM chats c WHERE c.id=?2 AND ${MINE} AND c.deleted_at IS NULL`).bind(u.id, id).first();
+  const c = await env.DB.prepare(`SELECT ${chatCols},c.summary_upto FROM chats c WHERE c.id=?2 AND ${MINE} AND c.deleted_at IS NULL`).bind(u.id, id).first();
   if (!c) return fail('not_found', 'ไม่พบแชต', 404);
   await ensureFb(env);
-  const rows = (await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.created_at,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?1) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?2 AND m.id<?3 ORDER BY m.id DESC LIMIT ?4').bind(u.id, id, before, limit + 1).all()).results;
-  return json({ chat: chatOut(c), items: rows.slice(0, limit).reverse().map(msgOut), more: rows.length > limit });
+  const rows = (await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.created_at,m.work,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?1) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?2 AND m.id<?3 ORDER BY m.id DESC LIMIT ?4').bind(u.id, id, before, limit + 1).all()).results;
+  return json({ chat: { ...chatOut(c), sum: c.summary_upto || 0 }, items: rows.slice(0, limit).reverse().map(msgOut), more: rows.length > limit });
 }
 
 // ---------- กล่องรวม: ทุกอย่างที่รอผู้ใช้ตัดสิน ----------
 // รูปแบบเดียวกันทุกแหล่ง: ใครขอ (from) จะทำอะไร (action) กับอะไร (args / detail) และปุ่มแต่ละปุ่มต้องส่งอะไรไปที่ไหน (allow / deny) · allow ไม่มี = ต้องเปิดหน้านั้นดูก่อน
 // แอปคอมตัดคำสั่งที่ 1,500 ตัวและรายละเอียดที่ 3,000 ตัวโดยไม่บอก (desktop/main.js: approve, askUser) ยาวเท่าเพดานพอดี = อาจมีส่วนที่มองไม่เห็น: กดอนุญาตจากแอปไม่ได้ ต้องไปดูที่คอม
-const unseen = ({ cut, detail }) => !!cut || String(detail || '').length >= 3000 || /^รันคำสั่ง \(ใน [^\n]*\):\n\n[\s\S]{1500}$/.test(detail || '');
+// คำสั่งตัดที่ 1,500 ตัว · ส่วนต่างของไฟล์ตัดที่ 40 บรรทัด
+const unseen = ({ cut, detail }) => { const all = String(detail || ''), d = all.replace(/^โฟลเดอร์งาน: [^\n]*\n\n/, ''), at = d.indexOf('\n\n'), run = d.startsWith('รันคำสั่ง (ใน '); return !!cut || all.length >= 3000 || (at > 0 && (run ? d.length - at - 2 >= 1500 : d.slice(at + 2).split('\n').length >= 40)); };
 const ASK_LIVE = 60e3; // แอปคอมส่งคำถามซ้ำทุก 3 วินาทีระหว่างรอ: เงียบเกินนี้ = คอมปิดหรือหลุดไปแล้ว ตอบไปก็ไม่ถึง
 async function inbox(env, u) {
   const now = Date.now(), none = () => ({ results: [] });
   const [tools, asks, dex] = await Promise.all([
-    env.DB.prepare("SELECT a.id,a.chat_id,a.server,a.tool,a.args_json,a.created_at,c.title FROM tool_approvals a LEFT JOIN chats c ON c.id=a.chat_id AND c.user_id=a.user_id AND c.deleted_at IS NULL WHERE a.user_id=? AND a.status='pending' AND a.created_at>? AND (a.chat_id IS NULL OR c.id IS NOT NULL) ORDER BY a.id DESC LIMIT 50").bind(u.id, now - DAY).all().catch(none),
+    env.DB.prepare("SELECT a.id,a.chat_id,a.server_id,a.server,a.tool,a.args_json,a.created_at,c.title FROM tool_approvals a LEFT JOIN chats c ON c.id=a.chat_id AND c.user_id=a.user_id AND c.deleted_at IS NULL WHERE a.user_id=? AND a.status='pending' AND a.created_at>? AND (a.chat_id IS NULL OR c.id IS NOT NULL) ORDER BY a.id DESC LIMIT 50").bind(u.id, now - DAY).all().catch(none),
     env.DB.prepare('SELECT r.chat_id,r.ask,r.updated_at,c.title FROM agent_remote r JOIN chats c ON c.id=r.chat_id AND c.user_id=r.user_id AND c.deleted_at IS NULL WHERE r.user_id=? AND r.ask IS NOT NULL AND r.updated_at>? ORDER BY r.updated_at DESC LIMIT 20').bind(u.id, now - ASK_LIVE).all().catch(none), // ตารางสร้างเมื่อใช้ครั้งแรก: ยังไม่มี = ว่าง
     import('./dex.js').then(D => D.waitingOf(env, u)).catch(e => { console.log('inbox dex', e.message); return { approvals: [], jobs: [] }; }),
   ]);
   const parse = t => { try { return JSON.parse(t) || {}; } catch { return {}; } }, ofDex = new Set(dex.approvals.map(a => a.approval_id)); // คำขอของ Dex อยู่ทั้งสองที่: แสดงเป็นการ์ดของ Dex ใบเดียว
+  // ro = ผู้ทำเครื่องมือประกาศเองว่าอ่านอย่างเดียว (MCP readOnlyHint) · ไม่เดาจากชื่อ: find_and_replace ก็แก้ของได้
+  const ids = [...new Set(tools.results.map(a => a.server_id).filter(Boolean))], lists = ids.length ? new Map((await env.DB.prepare(`SELECT id,tools_json FROM mcp_servers WHERE user_id=? AND id IN (${ids.map(() => '?')})`).bind(u.id, ...ids).all().catch(none)).results.map(r => [r.id, parse(r.tools_json)])) : new Map();
+  const reads = a => { const l = lists.get(a.server_id); return Array.isArray(l) && l.find(t => t.name === a.tool)?.ro === true; };
   const items = [
-    ...tools.results.filter(a => !ofDex.has(a.id)).map(a => ({ id: 'tool:' + a.id, kind: 'tool', from: a.title || 'Chat', app: a.server, action: a.tool, args: parse(a.args_json), chat_id: a.chat_id, url: a.chat_id ? '/chat?id=' + a.chat_id : '/chat', at: a.created_at, expires: a.created_at + DAY,
+    ...tools.results.filter(a => !ofDex.has(a.id)).map(a => ({ id: 'tool:' + a.id, kind: 'tool', ...(reads(a) ? { ro: true } : {}), from: a.title || 'Chat', app: a.server, action: a.tool, args: parse(a.args_json), chat_id: a.chat_id, url: a.chat_id ? '/chat?id=' + a.chat_id : '/chat', at: a.created_at, expires: a.created_at + DAY,
       allow: { path: '/api/connectors/approve/' + a.id, body: { decision: 'once' } }, deny: { path: '/api/connectors/approve/' + a.id, body: { decision: 'deny' } } })),
     ...asks.results.map(r => ({ r, ask: parse(r.ask) })).filter(x => x.ask.id).map(({ r, ask }) => ({ id: `computer:${r.chat_id}:${ask.id}`, kind: 'computer', from: r.title, app: 'Kyber Desktop', action: String(ask.title || ''), detail: String(ask.detail || ''), chat_id: r.chat_id, url: '/chat?id=' + r.chat_id, at: r.updated_at, expires: null,
       ...(unseen(ask) ? { cut: true } : { allow: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'yes' } } }), deny: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'no' } } })),
-    ...dex.approvals.map(a => ({ id: 'dex:' + a.id, kind: a.publish ? 'publish' : 'dex', from: a.dex, app: a.server, action: a.tool, title: a.title, detail: a.body || '', args: a.args || {}, chat_id: null, url: '/dex?item=' + a.id, at: a.at, expires: a.publish || a.remember ? null : a.at + DAY,
+    ...dex.approvals.map(a => ({ id: 'dex:' + a.id, kind: a.publish ? 'publish' : 'dex', from: a.dex, app: a.server, action: a.tool, title: a.title, detail: a.body || '', args: a.args || {}, ...(a.remember ? { remember: true } : {}), chat_id: null, url: '/dex?item=' + a.id, at: a.at, expires: a.publish || a.remember ? null : a.at + DAY,
       allow: { path: '/api/dex/item/' + a.id, body: { action: 'approve' } }, deny: { path: '/api/dex/item/' + a.id, body: { action: 'discard' } } })),
     ...dex.jobs.map(j => ({ id: 'plan:' + j.id, kind: j.status === 'planned' ? 'plan' : 'cap', from: j.dex, app: 'OpenDex', action: j.title, chat_id: null, url: `/dex?id=${j.thread}`, at: j.created_at, expires: null, deny: { path: '/api/dex/job/' + j.id, body: { action: 'stop' } } })), // แผนและงบ: ต้องเปิดดูขั้นตอนกับค่าใช้จ่ายก่อนเริ่ม
   ].sort((a, b) => b.at - a.at);
   return json({ count: items.length, items }, 200, NO_STORE);
+}
+
+// ---------- สถิติการใช้แอป: ยอดรวมต่อวัน ไม่มีรหัสผู้ใช้ ไม่มีเนื้อหา ----------
+// แอปนับในเครื่องแล้วส่งวันละครั้ง ปิดได้ในแอป (ฉัน › เครื่องนี้) · ใช้ดูว่ารุ่นไหนล้มบ่อย: crash / open
+const STATS = 'CREATE TABLE IF NOT EXISTS app_stats (day TEXT NOT NULL, ver TEXT NOT NULL, os TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, ver, os, k))', COUNTS = ['open', 'send', 'notice', 'crash'];
+async function stats(req, env, u) {
+  if (!u.viaApp) return fail('forbidden', 'ใช้ได้จากแอป Kyber เท่านั้น', 403);
+  const b = await req.json().catch(() => null) || {}, ver = String(b.ver || ''), os = String(b.os || ''), list = COUNTS.map(k => [k, Math.min(1000, Math.floor(+b[k] || 0))]).filter(([, n]) => n > 0);
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3} \(\d{1,9}\)$/.test(ver) || !/^(android|ios) \d{1,2}$/.test(os)) return fail('bad_request', 'ข้อมูลไม่ถูกต้อง', 400);
+  if (!list.length || await limited(env, 'appstat:' + u.id, 6, DAY)) return json({ ok: true }, 200, NO_STORE);
+  await schemaOnce(env, 'appstats', STATS, () => env.DB.prepare(STATS).run());
+  const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  await env.DB.batch(list.map(([k, n]) => env.DB.prepare('INSERT INTO app_stats (day,ver,os,k,n) VALUES (?,?,?,?,?) ON CONFLICT(day,ver,os,k) DO UPDATE SET n=n+excluded.n').bind(day, ver, os, k, n)));
+  return json({ ok: true }, 200, NO_STORE);
+}
+
+/** เลข build ล่าสุดของแอปรุ่นทดลอง (app.yml อัป dl/beta.txt คู่กับ dl/Kyber-beta.apk) · null = ยังไม่มีรุ่นทดลอง */
+async function beta(env) {
+  const o = env.SLIPS && await env.SLIPS.get('dl/beta.txt').catch(() => null);
+  return json({ build: o ? +(await o.text()).trim() || null : null }, 200, NO_STORE);
 }
 
 export async function appApi(req, env, u, path, M, url) {
@@ -178,5 +202,7 @@ export async function appApi(req, env, u, path, M, url) {
   if (path === '/api/app/chats' && M === 'GET') return chats(env, u, url.searchParams);
   if ((r = path.match(/^\/api\/app\/chats\/(\d{1,15})$/)) && M === 'GET') return chat(env, u, +r[1], url.searchParams);
   if (path === '/api/app/inbox' && M === 'GET') return inbox(env, u);
+  if (path === '/api/app/stats' && M === 'POST') return stats(req, env, u);
+  if (path === '/api/app/beta' && M === 'GET') return beta(env);
   return null;
 }

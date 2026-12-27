@@ -16,3 +16,4 @@ google-services.json
 *.apk
 *.aab
 *.tsbuildinfo
+.web/

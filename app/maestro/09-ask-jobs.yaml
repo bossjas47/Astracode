@@ -1,0 +1,40 @@
+# ตอบคำถามก่อนเริ่มงาน อนุญาตคำขอในหน้างานแล้ว AI ทำต่อในแชตเดิม และดูความจำ
+appId: dev.hypatir.kyber
+name: 09-ask-jobs
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: composer }
+- inputText: "ask me first"
+- tapOn: { id: send }
+- extendedWaitUntil: { visible: { id: ask-send }, timeout: 40000 }
+- tapOn: "หลายหน้า.*"
+- takeScreenshot: 09-ask
+- tapOn: { id: ask-send }
+- extendedWaitUntil: { visible: { id: act-copy }, timeout: 60000 }
+- runScript: { file: check.js, env: { WANT: four } }
+- tapOn: { id: waiting }
+- extendedWaitUntil: { visible: { id: allow }, timeout: 20000 }
+- takeScreenshot: 09-jobs
+- tapOn: { id: allow }
+- extendedWaitUntil: { notVisible: { id: allow }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: remember }, timeout: 20000 }
+- takeScreenshot: 09-remember
+- tapOn: { id: remember }
+- extendedWaitUntil: { notVisible: { id: remember }, timeout: 20000 }
+- tapOn: { id: back }
+- tapOn: { id: menu }
+- tapOn: { text: "ราคาเสื้อยืดงานรุ่น", index: 0 }
+- extendedWaitUntil: { visible: "[\\s\\S]*เริ่มจากเขียนหัวข้อให้ชัด[\\s\\S]*", timeout: 40000 }
+- takeScreenshot: 09-goes-on
+- runScript: { file: check.js, env: { WANT: allowed } }
+- tapOn: { id: menu }
+- tapOn: { id: nav-me }
+- extendedWaitUntil: { visible: { id: topup }, timeout: 20000 }
+- takeScreenshot: 09-you
+- scrollUntilVisible: { element: { id: memory } }
+- tapOn: { id: memory }
+- extendedWaitUntil: { visible: "ทำร้านเสื้อยืดสั่งทำ.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "ร้านส่งของทุกวันจันทร์.*", timeout: 20000 }
+- takeScreenshot: 09-memory
+- tapOn: { id: sheet-close }
