@@ -37,8 +37,8 @@ export default function Me() {
       <Txt kind="label" tone="body">{me?.email ?? ''}</Txt>
       {me && <View style={{ marginTop: 12, gap: 10 }}>
         <Meters usage={usageNow(me, sub)!} />
-        <MoreLimits me={me} open={openLimitDetails} />
         <View style={[s.money, { backgroundColor: c.fill }]}><View style={{ flex: 1 }}><Txt kind="small" tone="muted">Wallet</Txt><Txt kind="title">{baht(me.balance)}</Txt></View><Button main title={L('Top up', 'เติมเงิน')} onPress={() => openWeb('/plans?topup=1', L('Top up', 'เติมเงิน'))} testID="topup" /></View>
+        <MoreLimits me={me} open={openLimitDetails} />
         <Row icon="layers" title={me.plan.name} note={me.plan.expires ? L(`Until ${day(me.plan.expires)}`, `ถึง ${day(me.plan.expires)}`) : L('See what the plans include', 'ดูว่าแต่ละแพลนมีอะไร')} onPress={() => openWeb('/plans', L('Plans', 'แพลน'))} testID="plan" />
         {flag(L('Keep going when the limit is used up', 'ใช้ต่อเมื่อลิมิตเต็ม'), L('The rest is paid from your Wallet.', 'ส่วนที่เกินตัดจาก Wallet'), !!me.wallet_overflow, v => { kyber.patchMe({ wallet_overflow: v }); kyber.api('/api/me', { method: 'PUT', body: { wallet_overflow: v } }).catch(e => { kyber.patchMe({ wallet_overflow: !v }); bad(e); }); })}
       </View>}
