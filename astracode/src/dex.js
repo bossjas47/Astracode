@@ -201,7 +201,7 @@ export function enErr(e) {
   const slow = t.match(/โมเดลไม่ตอบภายใน (\d+) วินาที/), up = t.match(/^(?:ผู้ให้บริการคนเยอะ.*?· )?(?:เห็นเฉพาะ)?แอดมิน: (?:upstream (\d{3}): ?)?([\s\S]*)$/);
   return slow ? `The model did not answer within ${slow[1]} seconds. Try again.` : up ? up[1] ? UP_ERR(up[1], up[2]) : up[2] : t;
 }
-const MARKS = /\[\[(?:approve|art|dexact|dexinput|dl|file|mem|py|pyfile|uf|vid|zipref):[^\]\n]*\]\]/g; // เครื่องหมายของระบบเท่านั้น: วงเล็บคู่ในโค้ด เมทริกซ์ และลิงก์วิกิเป็นเนื้อหา
+const MARKS = /\[\[(?:approve|art|dexact|dexinput|dl|file|gf|qz|mem|py|pyfile|uf|vid|zipref):[^\]\n]*\]\]/g; // เครื่องหมายของระบบเท่านั้น: วงเล็บคู่ในโค้ด เมทริกซ์ และลิงก์วิกิเป็นเนื้อหา
 export function parseReply(text) {
   const t = String(text || ''), m = t.match(/```[ \t]*dex\b\s*([\s\S]*?)(?:```|$)/i); // หัวบล็อกมีช่องว่าง ตัวใหญ่ หรือลืมปิด: ยังอ่านได้ เพราะ workText ตัดออกจากข้อความแล้ว
   let raw = null; try { raw = JSON.parse(m?.[1] || 'null'); } catch { /* บล็อกเสีย = ไม่มีอะไร */ }

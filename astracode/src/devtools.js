@@ -9,6 +9,8 @@ import { findFix } from './findfix.js';
 import { shrinkModel } from './glbtool.js';
 import { findModel } from './lib3d.js';
 import { matchPicture } from './matchpic.js';
+import { OFFICE_RUN } from './office.js';
+import { OFFICE_NEEDS, OFFICE_TOOLS } from './officetools.js';
 import { comparePages, pageSpeed } from './pagecheck.js';
 import { versionDocs } from './pkgdocs.js';
 import { printFile } from './print3d.js';
@@ -39,8 +41,9 @@ const DEFS = {
   check_sources: def('check_sources', 'Open every link you cite and check that the numbers in each sentence are really on that page. Use it before sending an answer or report with figures.', { text: S('The text with its links, as you would send it') }, ['text']),
   ...THREE_TOOLS,
   site_style: def('site_style', 'Measure the look of a site the user likes: colours by role, fonts (and a free one when it needs a licence), text sizes, spacing, corners, shadows and buttons, as CSS variables to start their own page from, plus pictures. Use it before you design when the user names or links a site as the style to follow.', { url: S('The page to take the style from') }, ['url']),
+  ...OFFICE_TOOLS,
 };
-const NEEDS = { use_page: 'BROWSER', match_picture: 'BROWSER', compare_pages: 'BROWSER', page_speed: 'BROWSER', site_style: 'BROWSER', check_scene: 'BROWSER', find_model: 'SLIPS', shrink_model: 'SLIPS', print_file: 'SLIPS', try_sql: 'SCRATCH', try_api: 'LOADER' };
+const NEEDS = { use_page: 'BROWSER', match_picture: 'BROWSER', compare_pages: 'BROWSER', page_speed: 'BROWSER', site_style: 'BROWSER', check_scene: 'BROWSER', find_model: 'SLIPS', shrink_model: 'SLIPS', print_file: 'SLIPS', try_sql: 'SCRATCH', try_api: 'LOADER', ...OFFICE_NEEDS };
 const mapTool = async (a, { files }) => { const no = r => ({ ok: false, result: r, label: 'code map' }); if (!files?.size) return no('Error: there are no project files here yet.'); const r = codeMap(files, { find: a.find, path: a.path }); return { ok: r.ok, result: r.ok ? r.text.slice(0, 24000) + (r.text.length > 24000 ? '\n…(cut: narrow it with path)' : '') : 'Error: ' + r.text, n: r.n, label: 'code map', q: String(a.find || a.path || '').slice(0, 80) }; };
 /** use_page ฉบับเปิดได้เฉพาะหน้าที่เพิ่งทำ (OpenDex ให้มาเอง ไม่ต้องติ๊ก use_page ใน Studio): ไม่มีช่อง url จึงไปเว็บอื่นไม่ได้ */
 export const TRY_PAGE = (({ url: _, ...rest }) => def('try_page', 'Try the page you wrote in this reply like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Nothing is sent to the outside. Use it once the page has buttons, forms or menus that must work.', rest, ['steps']))(DEFS.use_page.function.parameters.properties);
@@ -50,10 +53,10 @@ export const canRun = (env, n) => !NEEDS[n] || !!env[NEEDS[n]];
 /** นิยามเครื่องมือที่ใช้ได้ตอนนี้ · want = ชื่อที่ต้องการ (ไม่ใส่ = ทั้งหมด) · ที่ต้องใช้เบราว์เซอร์จะหายไปเมื่อไม่มี */
 export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && canRun(env, n)).map(n => DEFS[n]);
 
-const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile };
+const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile};
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 export async function runDevTool(name, args, ctx) {
-  if (!RUN[name]) return { ok: false, result: 'Error: this tool is not available here.', label: name };
-  try { return await RUN[name](args && typeof args === 'object' ? args : {}, ctx); }
+  const run = RUN[name] || OFFICE_RUN[name]; if (!run) return { ok: false, result: 'Error: this tool is not available here.', label: name };
+  try { return await run(args && typeof args === 'object' ? args : {}, ctx); }
   catch (e) { console.log('devtool', name, String(e?.message || e).slice(0, 200)); return { ok: false, result: 'Error: the tool failed just now. Go on without it.', label: name }; }
 }

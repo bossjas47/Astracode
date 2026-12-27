@@ -7,6 +7,7 @@ import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
 import { canRun, devTools, runDevTool } from './devtools.js';
+import { OFFICE_NAMES } from './officetools.js'; // งานเอกสารใช้ไฟล์และข้อมูลที่อยู่ในแชต จึงไม่อยู่ในชุดของโปรแกรมเขียนโค้ด
 import { THREE_TOOLS } from './workkit.js';
 import { upBefore, upHow, upLink, upOf } from './upfiles.js';
 import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';
@@ -91,7 +92,7 @@ const TOOLS = () => tools ||= [
     inputSchema: { type: 'object', properties: { url: { type: 'string' }, start: { type: 'integer', description: 'Character to continue from (default 0)' } }, required: ['url'] } },
   { name: 'check_package', title: 'Check packages', description: pkgTool.function.description, inputSchema: pkgTool.function.parameters },
   { name: 'see_page', title: 'See a web page', description: seeTool.function.description, inputSchema: seeTool.function.parameters },
-  ...devTools({ BROWSER: 1, SCRATCH: 1, LOADER: 1 }).filter(t => !IN_3D.includes(t.function.name)).map(({ function: f }) => ({ name: f.name, title: TITLE[f.name], description: LOCAL[f.name] || f.description, inputSchema: MORE[f.name] ? { ...f.parameters, properties: { ...f.parameters.properties, ...MORE[f.name] } } : f.parameters })),
+  ...devTools({ BROWSER: 1, SCRATCH: 1, LOADER: 1 }).filter(t => !IN_3D.includes(t.function.name) && !OFFICE_NAMES.includes(t.function.name)).map(({ function: f }) => ({ name: f.name, title: TITLE[f.name], description: LOCAL[f.name] || f.description, inputSchema: MORE[f.name] ? { ...f.parameters, properties: { ...f.parameters.properties, ...MORE[f.name] } } : f.parameters })),
   { name: 'tools_3d', title: 'Tools for 3D work', description: `For three.js scenes, .glb models and 3D printing. Leave args out to get the full instructions of a tool.\n${IN_3D.map(n => `- ${n}: ${[LINE[n]].flat().at(-1)}`).join('\n')}`, inputSchema: { type: 'object', properties: { tool: { type: 'string', enum: IN_3D }, args: { type: 'object' } }, required: ['tool'] } },
 ].map(t => ({ ...t, annotations: { title: t.title, readOnlyHint: t.name !== 'use_page', destructiveHint: false, idempotentHint: t.name !== 'use_page', openWorldHint: !NO_OPEN.has(t.name) } }));
 /** ask_advisor: มีเฉพาะเมื่อลูกค้าต่อด้วย ?advisor=1 (หรือ ?advisor=ชื่อโมเดล) เพราะคิดเงินตามโมเดลที่ถาม */

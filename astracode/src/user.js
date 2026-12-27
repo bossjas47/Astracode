@@ -12,6 +12,8 @@ import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
 import { ensureMine } from './mytools.js';
 import { memoryApi } from './memory.js';
+import { DECK_MAX, ORIG_MAX, ensureWork, keepOrig } from './office.js';
+import { quizApi } from './quiz.js';
 import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
 export const ZIPREF_MAX = 25e6, ZIPREF_TEXT_MAX = 20e6;
@@ -50,6 +52,14 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await env.SLIPS.put(`zip/${u.id}/${id}.zip`, await zip.arrayBuffer(), { httpMetadata: { contentType: 'application/zip' } });
     await env.SLIPS.put(`zip/${u.id}/${id}.json`, raw, { httpMetadata: { contentType: 'application/json' } });
     return json({ id });
+  }
+  if (path.startsWith('/api/quiz/')) return quizApi(req, env, u, path);
+  // ต้นฉบับของแบบฟอร์ม PDF/Word และสไลด์ที่แนบในแชต: เก็บ 30 วันให้เครื่องมือกรอกและตรวจไฟล์จริงได้ (office.js)
+  if (path === '/api/orig' && M === 'POST') {
+    if (!env.SLIPS) return err('ยังไม่ได้ตั้งที่เก็บไฟล์ (R2)', 501);
+    if (await limited(env, 'orig:' + u.id, 60, 3600e3)) return err('แนบไฟล์บ่อยเกินไป รอสักครู่', 429);
+    const f = (await req.formData()).get('file'); if (!(f instanceof File) || !f.size || f.size > (/\.pptx$/i.test(f.name) ? DECK_MAX : ORIG_MAX)) return err('ไฟล์ต้นฉบับต้องไม่เกิน 6MB (สไลด์ 12MB)', 413);
+    const id = await keepOrig(env, u.id, await f.arrayBuffer()); return id ? json({ id }) : err('ไฟล์นี้ไม่ใช่ PDF, Word หรือ PowerPoint');
   }
   if ((r = path.match(/^\/api\/zipref\/([0-9a-f]{16})(\/raw)?$/)) && M === 'GET') { // ของตัวเองเท่านั้น (คีย์มี user id)
     const o = env.SLIPS && await env.SLIPS.get(`zip/${u.id}/${r[1]}.${r[2] ? 'zip' : 'json'}`);
@@ -346,7 +356,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const q = (sql, ...a) => DB.prepare(sql).bind(...a).all().then(x => x.results);
     const data = { exported_at: new Date().toISOString(), account: { email: u.email, created_at: u.created_at, plan_id: u.plan_id, plan_expires: u.plan_expires, balance: u.balance, instructions: u.instructions },
       memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), tools: await ensureMine(env).then(() => q('SELECT t.name,t.status,v.ver,v.title,v.about,v.code,v.created_at FROM user_tools t JOIN user_tool_vers v ON v.tool_id=t.id WHERE t.user_id=? ORDER BY t.id, v.ver', u.id)),
-      tool_data: await q('SELECT t.name,d.key,d.value,d.updated_at FROM user_tools t JOIN user_tool_data d ON d.tool_id=t.id WHERE t.user_id=?', u.id), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
+      tool_data: await q('SELECT t.name,d.key,d.value,d.updated_at FROM user_tools t JOIN user_tool_data d ON d.tool_id=t.id WHERE t.user_id=?', u.id), work_data: await ensureWork(env).then(() => q('SELECT kind,key,data,updated_at FROM work_data WHERE user_id=?', u.id)), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
@@ -356,10 +366,10 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
+    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
-      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
+      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM work_data WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
       `DELETE FROM ticket_msgs WHERE ticket_id IN (SELECT id FROM tickets WHERE user_id=?1)`, 'DELETE FROM tickets WHERE user_id=?1', 'DELETE FROM tokens WHERE user_id=?1',
       "UPDATE users SET email='deleted-'||id||'@deleted.local', pass_hash='x', banned=1, gh_token=NULL, totp_secret=NULL, google_id=NULL, line_id=NULL, fb_uid=NULL, instructions='' WHERE id=?1", // เก็บแถวผู้ใช้ไว้เพราะประวัติการเงินต้องเก็บตามกฎหมาย
     ].map(q => DB.prepare(q).bind(u.id)));
