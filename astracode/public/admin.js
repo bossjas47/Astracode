@@ -1220,8 +1220,8 @@ ADMIN.abuse = async (box, reload) => {
 };
 
 ADMIN.churn = async box => {
-  const [rows, wb, fw] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null), api('/admin/first-week').catch(() => null)]);
-  box.innerHTML = `${fw?.goals ? firstWeekCard(fw) : ''}${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
+  const [rows, wb, fw, tr] = await Promise.all([api('/admin/churn'), api('/admin/winback').catch(() => null), api('/admin/first-week').catch(() => null), api('/admin/try').catch(() => null)]);
+  box.innerHTML = `${tr?.jobs ? tryCard(tr) : ''}${fw?.goals ? firstWeekCard(fw) : ''}${wb?.segments ? winbackCard(wb) : ''}<p class="muted hint">ผู้ใช้ที่แพลนหมดอายุใน 60 วันที่ผ่านมาแล้วไม่ต่อ · ใช้น้อยก่อนหมด = ไม่เห็นคุณค่า · ใช้เยอะแล้วหาย = อาจติดราคาหรือลิมิต</p>
     ${rows.length ? `<div class="tw"><table class="tbl"><tr><th>ผู้ใช้</th><th>แพลน</th><th>หมดเมื่อ</th><th>จ่ายรวม</th><th>ข้อความ 30 วันก่อนหมด</th><th>ใช้ล่าสุด</th><th>โมเดลสุดท้าย</th></tr>${rows.map(r => `<tr class="click" data-user="${r.id}"><td>${esc(r.email)}</td><td>${esc(r.plan)}${r.plan_period === 'year' ? ' (ปี)' : ''}</td><td>${when(r.plan_expires)}</td><td>฿${baht(r.paid)}</td><td>${r.msgs_last30}</td><td>${r.last_use ? when(r.last_use) : 'ไม่เคยใช้'}</td><td>${esc(r.last_model || '-')}</td></tr>`).join('')}</table></div>` : '<p class="empty-s">ยังไม่มีคนเลิกใช้ใน 60 วัน</p>'}`;
   box.querySelectorAll('[data-user]').forEach(tr => tr.onclick = () => userDrawer(+tr.dataset.user));
   const f = box.querySelector('#wbf'); if (!f) return;
@@ -1233,6 +1233,11 @@ ADMIN.churn = async box => {
     try { const r = await api('/admin/winback', { method: 'POST', body: { ...body(), dry_run: false, confirm: 'SEND' } }); toast(`ส่งแล้ว ${r.sent}/${r.total} คน · ข้าม ${r.skipped} (ได้รับไปแล้วใน 60 วัน)`, 'ok'); } catch (x) { toast(x.message, 'bad'); }
   };
 };
+// หน้า /try: งานจริงที่บันทึกไว้ให้ดูก่อนจ่าย (src/try.js) นับเป็นครั้ง ไม่รู้ว่าเป็นใคร
+function tryCard(t) {
+  const N = { fair: 'ส่งรูปมา ได้หน้าเว็บ', wage: 'ถามเรื่องที่ต้องมีแหล่งอ้างอิง', shop: 'ทีม AI สร้างร้านหนังสือ', bangkok: 'โมเดลกรุงเทพ 3 มิติ' }, sum = k => t.jobs.reduce((a, j) => a + j[k], 0);
+  return `<section class="card"><h3>คนที่ดูงานจริงก่อนจ่าย (${t.days} วัน)</h3>${sum('open') ? `<div class="tw"><table class="tbl"><tr><th>งาน</th><th>เปิดดู</th><th>ดูจนจบ</th><th>กดไปต่อ</th></tr>${t.jobs.map(j => `<tr><td>${N[j.job] || esc(j.job)}</td><td>${j.open}</td><td>${j.end}</td><td>${j.go}</td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีคนเปิดดู</p>'}</section>`;
+}
 // สัปดาห์แรกของคนที่เพิ่งจ่ายเงิน และเหตุผลที่ไม่ต่อ (src/firstweek.js)
 function firstWeekCard(f) {
   const G = { tool: 'ต่อโปรแกรมเขียนโค้ด', web: 'สร้างเว็บหรือโปรแกรม', chat: 'ถามงาน เขียน แปล', team: 'ทีม AI (OpenDex)' }, W = { price: 'ราคาสูงไป', limit: 'ลิมิตหมดเร็ว', unused: 'แทบไม่ได้ใช้', setup: 'ต่อไม่ได้หรือใช้ยาก', quality: 'คำตอบไม่ตรง', once: 'มีงานแค่ช่วงนั้น', other: 'เรื่องอื่น', skip: 'ปิดไม่ตอบ' };

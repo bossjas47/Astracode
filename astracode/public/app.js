@@ -460,7 +460,7 @@ const sideQuick = (onChat = false) => {
 // แถบข้างเดียวกับหน้าแชตทุกหน้า: จอกว้างแสดงค้างไว้ · มือถือเป็นลิ้นชักจากปุ่มเมนู
 // ล็อกอินแล้ว = สลับ Chat / Code, แชตใหม่, แชตล่าสุด, แถวผู้ใช้ (เมนูบัญชี + ตั้งค่า) · ยังไม่ล็อกอิน = ลิงก์หน้าสาธารณะ + เข้าสู่ระบบ
 // หน้าสาธารณะชุด Kyber 4.0: คนที่ยังไม่ล็อกอินได้แถบประกาศ + แถบเมนูลอย (k5Top) · คนล็อกอินแล้วยังได้เมนูข้างแบบแชตเหมือนเดิม · ต้องตรงกับรายชื่อ data-page ใน style.css
-const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'coding', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans'];
+const K4_PAGES = ['home', 'pricing', 'login', 'developers', 'coding', 'blog', 'status', 'terms', 'security', 'support', 'gallery', 'notfound', 'share', 'plans', 'try'];
 const nav = () => {
   if (UI1) return me ? V1.nav() : V1.head({ here: location.pathname });
   if (!me && K4_PAGES.includes(document.body.dataset.page)) { let pr = ''; try { pr = localStorage.getItem('k5p') || ''; } catch { /* ไม่มีที่เก็บ */ } return k5Top(pr, false, location.pathname); }
@@ -736,7 +736,7 @@ function k4Head({ here = '', home = false } = {}) {
       <button type="button" class="k-icon-btn k-switch" id="k4NavToggle" aria-controls="k4Nav" aria-expanded="false" aria-label="Open navigation">${k4i('menu', 'icon menu')}${k4i('close', 'icon close')}</button></div></div></header>`;
 }
 const k4Foot = () => `<footer class="k-wrap k4-foot"><div class="footer-top"><a class="brand" href="/" aria-label="Kyber home">${k4i('mark', 'k-logo mark')}Kyber</a>
-  <nav aria-label="Footer">${[['/#features', 'ทำอะไรได้บ้าง', 'Features'], ...(k4NoDl() ? [] : [['/#download', 'แอปบนคอม', 'Download']]), ['/plans', 'แพลน', 'Plans'], ['/pricing', 'ราคาโมเดล', 'API pricing'], ['/coding', 'ใช้เขียนโค้ด', 'Coding tools'], ['/developers', 'คู่มือ API', 'API docs'], ['/blog', 'บล็อก', 'Blog'], ['/status', 'สถานะระบบ', 'Status'], ['/support', 'ติดต่อ', 'Contact'], ['/security', 'ความปลอดภัย', 'Security'], ['/terms', 'ข้อกำหนด', 'Terms'], ...(me ? [] : [['/login', 'เข้าสู่ระบบ', 'Log in']])].map(([h, th, en]) => `<a href="${h}">${L4(th, en)}</a>`).join('')}</nav></div>
+  <nav aria-label="Footer">${[['/#features', 'ทำอะไรได้บ้าง', 'Features'], ...(k4NoDl() ? [] : [['/#download', 'แอปบนคอม', 'Download']]), ['/try', 'ดูงานจริง', 'Real jobs'], ['/plans', 'แพลน', 'Plans'], ['/pricing', 'ราคาโมเดล', 'API pricing'], ['/coding', 'ใช้เขียนโค้ด', 'Coding tools'], ['/developers', 'คู่มือ API', 'API docs'], ['/blog', 'บล็อก', 'Blog'], ['/status', 'สถานะระบบ', 'Status'], ['/support', 'ติดต่อ', 'Contact'], ['/security', 'ความปลอดภัย', 'Security'], ['/terms', 'ข้อกำหนด', 'Terms'], ...(me ? [] : [['/login', 'เข้าสู่ระบบ', 'Log in']])].map(([h, th, en]) => `<a href="${h}">${L4(th, en)}</a>`).join('')}</nav></div>
   <div class="footer-bottom"><span>© ${new Date().getFullYear()} Hypatia · Kyber ${L4('(เดิมคือ AstraCode)', '(formerly AstraCode)')}</span><span class="k4-flang">${langSeg()}</span><a class="k4-st" href="/status" id="k4St" hidden><i class="status-dot"></i><span></span></a></div></footer>`;
 // ปิดท้ายหน้า: ภาพชายฝั่ง + ปุ่มเริ่มใช้ · home = ปุ่มเลื่อนไปฟอร์มสมัครในหน้า
 const k4Closing = home => `<section class="closing k-wrap reveal" aria-labelledby="k4CloseH"${home ? ' id="start"' : ''}>${k4Art('horizon')}<div>
