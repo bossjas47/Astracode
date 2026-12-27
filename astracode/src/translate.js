@@ -1,6 +1,7 @@
 // แปลทั้งไฟล์คงรูปแบบ: เบราว์เซอร์แตกไฟล์ Word/PowerPoint/Excel เป็นย่อหน้า ส่งมาแปลเป็นชุด แล้วใส่คำแปลกลับในไฟล์เดิม (หน้าตาเหมือนเดิม)
 // เซิร์ฟเวอร์: แปลชุดข้อความ (สูงสุด 80 ชิ้น / 15,000 ตัวอักษรต่อครั้ง) ตอบเป็น JSON array ยาวเท่าเดิม · คลังคำศัพท์ของผู้ใช้ · หักลิมิตแพลน
-import { err, json, limited, planOf, allowedModels, pickBucket, usageStatus } from './core.js';
+import { err, json, limited, planOf, allowedModels, pickBucket, plainErr, usageStatus } from './core.js';
+import { sideErr } from './billing.js';
 import { callModel, logUsage } from './ai.js';
 
 export const TR_ITEMS = 80, TR_CHARS = 15000;
@@ -41,7 +42,7 @@ export async function translateApi(req, env, u, path, M) {
 Keep meaning, tone and formatting markers (numbers, codes, URLs, emails, placeholders like {name}, line breaks) exactly. Keep proper nouns and brand names unless a glossary entry says otherwise. If a string is already in ${to}, is only numbers/symbols, or must not be translated, return it unchanged. Never add explanations.${b.context ? `\nDocument context: ${String(b.context).slice(0, 300)}` : ''}${gloss ? `\nGlossary (source = required translation), always use these:\n${gloss}` : ''}`;
   let out = '', usage = null;
   const run = async () => { out = ''; for await (const e of callModel(env, model, [{ role: 'user', content: JSON.stringify(texts) }], { effort: null, system: sys, maxTokens: Math.min(16000, 2000 + texts.join('').length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } };
-  try { await run(); } catch (e) { return err('แปลไม่สำเร็จ: ' + String(e.message || e).slice(0, 120), 502); }
+  try { await run(); } catch (e) { await sideErr(env, model.id, 'translate', e); return err('แปลไม่สำเร็จ: ' + plainErr(e), 502); }
   if (usage) await logUsage(env, u.id, model, usage, { plan, src: 'translate' });
   let res = parseArr(out, texts.length);
   if (!res) { usage = null; try { await run(); } catch { /* ลองครั้งเดียว */ } if (usage) await logUsage(env, u.id, model, usage, { plan, src: 'translate' }); res = parseArr(out, texts.length); }

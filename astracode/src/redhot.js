@@ -2,9 +2,9 @@
 // ลูกค้าต้องกดยอมรับความเสี่ยงเองครั้งเดียว (users.adult_ok) · ราคาคิดจากสูตรของ maxplus อัตโนมัติ:
 //   ต้นทุน = unitPrice × (วินาที ถ้าคิดต่อวินาที) × ตัวคูณความละเอียด → ราคาขาย = ต้นทุน × (1 + markup%) ปัดขึ้นเป็นบาท
 // สูตรดึงจากหน้า studio ของ maxplus วันละครั้ง (syncRedHot) · ดึงไม่ได้ = ใช้ชุดล่าสุด/ชุดตั้งต้นด้านล่าง
-import { getSettings } from './billing.js';
+import { getSettings, sideErr } from './billing.js';
 import { notifyLater } from './supply.js';
-import { json, limited } from './core.js';
+import { json, limited, plainErr } from './core.js';
 import { VIDEO_BASE, ensureVideos, videoConf } from './video.js';
 
 // ชุดตั้งต้น (จาก maxplus 4 ธ.ค. 2026) · m = ตัวคูณตามความละเอียด · d = ช่วงวินาที
@@ -112,8 +112,8 @@ export async function createAdult(env, u, a, { chat_id = null, userText = '' } =
     const d = JSON.parse((await r.text()).trim()); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();
   } catch (e) {
-    const { refundVideo } = await import('./video.js'); await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + e.message);
-    throw Object.assign(new Error('เริ่มสร้างไม่สำเร็จ (คืนเงินแล้ว): ' + e.message), { status: 502 });
+    await sideErr(env, null, 'adult media', e); const { refundVideo } = await import('./video.js'); await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + plainErr(e));
+    throw Object.assign(new Error('เริ่มสร้างไม่สำเร็จ (คืนเงินแล้ว): ' + plainErr(e)), { status: 502 });
   }
   return { id: v.id, ...q, aspect, balance: took.balance };
 }

@@ -1,8 +1,8 @@
 // ---------- สร้างวิดีโอ (Seedance ผ่าน maxplus /v1/videos) ----------
 // ลูกค้าจ่ายจาก Wallet ต่อคลิป (ตั้งราคาในหลังบ้าน) · สร้างไม่สำเร็จ = คืนเงินอัตโนมัติ · ไฟล์ mp4 เก็บใน R2 (SLIPS) video/<user>/<id>.mp4
 // ต้นทุน ~฿37.5 ต่อคลิป 5 วินาที 1080p · key = Secret ตามชื่อในตั้งค่า video_key_name (ค่าเริ่มต้น VIDEO_KEY)
-import { err, json, limited } from './core.js';
-import { dayCapHit, getSettings } from './billing.js';
+import { err, json, limited, plainErr } from './core.js';
+import { dayCapHit, getSettings, sideErr } from './billing.js';
 import { V1_CORS, monthKey } from './api.js';
 
 export const VIDEO_BASE = 'https://api.maxplus-ai.cc', VIDEO_COST = 37.5;
@@ -35,7 +35,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
     if (!r.ok) throw new Error(await upErr(r));
     const d = await r.json(); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();
-  } catch (e) { await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + e.message); throw Object.assign(new Error('เริ่มสร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว): ' + e.message), { status: 502 }); }
+  } catch (e) { await sideErr(env, null, 'video', e); await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + plainErr(e)); throw Object.assign(new Error('เริ่มสร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว): ' + plainErr(e)), { status: 502 }); }
   return { id: v.id, price: c.price, balance: took.balance, duration };
 }
 // เรียกจากลูปเครื่องมือของแชต/Code
@@ -68,7 +68,7 @@ export async function checkVideo(env, v, c) {
   if (Date.now() - v.created_at > 60 * 60e3) { await refundVideo(env, v, 'ใช้เวลานานเกิน 1 ชั่วโมง'); return { ...v, status: 'failed' }; }
   const r = await up(c, (v.kind === 'image' ? '/v1/images/' : '/v1/videos/') + encodeURIComponent(v.upstream_id)).catch(() => null); if (!r?.ok) return v;
   const d = await r.json().catch(() => ({})), oUrl = d.output?.url || d.data?.[0]?.url || d.video?.url || d.url; // รูป (Red Hot) ส่งผลใน data[0].url
-  if (d.status === 'failed') { await refundVideo(env, v, d.error?.message || 'ผู้ให้บริการสร้างไม่สำเร็จ'); return { ...v, status: 'failed' }; }
+  if (d.status === 'failed') { const why = d.error?.message; if (why) await sideErr(env, null, 'video', why); await refundVideo(env, v, plainErr(why || 'ผู้ให้บริการสร้างไม่สำเร็จ')); return { ...v, status: 'failed' }; }
   if (['completed', 'succeeded'].includes(d.status) && !oUrl) return v; // เสร็จแต่ยังไม่มีลิงก์: รอรอบหน้า
   if (d.status === 'completed' || d.status === 'succeeded' || (oUrl && !['queued', 'processing', 'pending', 'running', 'in_progress'].includes(d.status))) {
     const outUrl = oUrl.startsWith('/') ? VIDEO_BASE + oUrl : oUrl;

@@ -2,13 +2,13 @@
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
 import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
-import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
+import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
 import { htmlErrors, htmlShot } from './browser.js';
-import { event, getSetting, getSettings, mail, mailBox, siteUrl } from './billing.js';
+import { event, getSetting, getSettings, mail, mailBox, sideErr, siteUrl } from './billing.js';
 import { notifyLater } from './supply.js';
 import { FILE_LIMIT, FILES_PER_PROJECT, PATH_RE, PROJECT_LIMIT, snapshot } from './projects.js';
 import { changesOf, codeWarning, problemOf } from './edits.js';
@@ -45,7 +45,7 @@ async function makeImages(env, u, plan, pid, list) {
       const now = Date.now(); await touchWindows(env, u.id, now, plan);
       await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,0,0,0,0,?,?,?,'image')").bind(u.id, plan?.count_req ? reqUnits(plan, +s.image_cost || 0) : Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now).run();
       text += `\n\nสร้างแล้ว: ${it.path} (~${Math.round(data.length / 1365)}KB) ใช้ใน HTML ด้วย <img src="${it.path}"> หรือใน CSS ด้วย url(${it.path})`;
-    } catch (x) { text += `\n\nสร้าง ${it.path} ไม่สำเร็จ: ${String(x.message).slice(0, 120)} (ใช้ CSS หรือ SVG แทนได้)`; }
+    } catch (x) { text += `\n\nสร้าง ${it.path} ไม่สำเร็จ: ${plainErr(x)} (ใช้ CSS หรือ SVG แทนได้)`; }
   }
   return text + '\n\nใส่รูปลงในโค้ดตามที่ต้องการ';
 }
@@ -148,7 +148,7 @@ async function runLead(env, J, u, plan, m) {
     if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(J.id).first())?.status === 'stopping') return { status: 'stopped', note: 'หยุดก่อนแบ่งงาน' };
     let part = '', usage = null; await setJob(env, J.id, { doing: round === 1 ? 'หัวหน้ากำลังอ่านโปรเจกต์' : 'หัวหน้ากำลังวางแผน' });
     try { for await (const e of callModel(env, m, fitContext(LEAD_NOTE, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system: SYSTEM_CODE + '\n\n' + LEAD_NOTE, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
-    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + String(x.message).slice(0, 80); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(LEAD_NOTE), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
+    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(LEAD_NOTE), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
     if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: J.id }); }
     await setJob(env, J.id, { rounds: round, doing: 'กำลังแบ่งงานให้ลูกทีม' });
     tasks = parsePlan(part); if (tasks) break;
@@ -200,7 +200,7 @@ async function runResearch(env, J, u, plan, m) {
     const notes = await Promise.all(topics.map(async (t, i) => { // ลูกทีมสรุปทุกหัวข้อพร้อมกัน
       const src = per[i].map(n => `[${n}] ${sources[n - 1].title} (${sources[n - 1].url})\n${String(sources[n - 1].content || '').slice(0, 2500)}`).join('\n\n');
       try { return src ? await ask(env, u, plan, wm, J.id, RESEARCH_NOTES, `คำถามหลัก: ${J.prompt}\nหัวข้อย่อย: ${t.title}\n\n[ผลค้นเว็บ]\n${src}`, 1200) : '(ไม่พบผลค้นหา)'; }
-      catch (x) { await new Promise(r => setTimeout(r, 4000)); try { return await ask(env, u, plan, wm, J.id, RESEARCH_NOTES, `หัวข้อย่อย: ${t.title}\n\n[ผลค้นเว็บ]\n${src}`, 1200); } catch { return `(สรุปหัวข้อนี้ไม่สำเร็จ: ${String(x.message).slice(0, 80)})`; } }
+      catch (x) { await new Promise(r => setTimeout(r, 4000)); try { return await ask(env, u, plan, wm, J.id, RESEARCH_NOTES, `หัวข้อย่อย: ${t.title}\n\n[ผลค้นเว็บ]\n${src}`, 1200); } catch { return `(สรุปหัวข้อนี้ไม่สำเร็จ: ${plainErr(x)})`; } }
     }));
     log.push(`ค้นได้ ${sources.length} แหล่ง · ${wm.name} สรุป ${topics.length} หัวข้อ`); await setJob(env, J.id, { rounds: 2, log: log.join('\n') });
     if (await stop()) { status = 'stopped'; throw new Error('หยุดแล้ว'); }
@@ -211,7 +211,7 @@ async function runResearch(env, J, u, plan, m) {
       const r = await checkCites(report, sources, opener(readLinks, { env, uid: u.id, src: 'agent' }), { have: new Map(sources.map(x => [x.url, `${x.title}\n${x.content || ''}`])), max: 24 }), f = r.wrong.length && !await stop() ? await fixCites(report, sources, r, (sys, q) => ask(env, u, plan, m, J.id, sys, q, 3000, J.effort)) : { text: report, fixed: 0, left: [], dead: r.dead };
       report = f.text + citeNote(f, /[\u0e00-\u0e7f]/.test(J.prompt)); log.push(`เปิดแหล่งที่อ้าง ${r.urls.length} หน้า เช็กตัวเลข ${r.nums} ตัว${r.wrong.length ? ` · ไม่ตรง ${r.wrong.length} จุด แก้แล้ว ${f.fixed}` : ' · ตรงทั้งหมด'}`);
     } catch (x) { console.log('cite', String(x.message).slice(0, 120)); }
-  } catch (x) { if (status === 'done') status = 'failed'; log.push(String(x.message).slice(0, 200)); }
+  } catch (x) { if (status === 'done') status = 'failed'; console.log('research', x.message); log.push(plainErr(x)); }
   const body = (report || `ทำรายงานไม่สำเร็จ: ${log.at(-1)}`) + (sources.length ? `\n\n**แหล่งที่มา**\n${sources.map((x, i) => `[${i + 1}] [${x.title.replace(/[[\]]/g, '')}](${x.url})`).join('\n')}` : '');
   const chat = await DB.prepare('INSERT INTO chats (user_id,title,created_at) VALUES (?,?,?) RETURNING id').bind(J.user_id, ('🔎 ' + J.prompt).slice(0, 40), Date.now()).first();
   await DB.batch([DB.prepare('INSERT INTO messages (chat_id,role,content,model_id,created_at) VALUES (?,?,?,?,?)').bind(chat.id, 'user', J.prompt, J.model_id, Date.now()),
@@ -281,7 +281,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       let part = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 150e3);
       let lastDo = 0; const fileOf = async f => (fcache[f] ??= (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, f).first())?.content || '');
       try { for await (const e of callModel(env, m, msgs, { effort: J.effort || null, system, userId: u.id, signal: ac.signal, images: shot && round === 1 ? [shot] : [] })) { if (e.t) { part += e.t; if (Date.now() - lastDo > 2500) { lastDo = Date.now(); const d = doingNow(part); setJob(env, jobId, { doing: d.file && d.search ? doingLine(d, await fileOf(d.file)) : d.text }).catch(() => {}); } } if (e.usage) usage = e.usage; } }
-      catch (x) { clearTimeout(timer); log.push(`รอบ ${round}: โมเดลตอบไม่ได้ (${String(x.message).slice(0, 80)})`); await event(env, 'error', m.id, 'agent: ' + String(x.message).slice(0, 280)).catch(() => {}); if (lead && !part) await new Promise(r => setTimeout(r, 4000 * round)); /* ทีมยิงพร้อมกันหลายตัว: รอแล้วลองใหม่ (มักโดน rate limit) */ if (round >= 2 && !part) { status = 'failed'; usageNote = 'โมเดลตอบไม่ได้ตอนนี้'; break; } if (!part) continue; }
+      catch (x) { clearTimeout(timer); log.push(`รอบ ${round}: โมเดลตอบไม่ได้ (${plainErr(x)})`); await event(env, 'error', m.id, 'agent: ' + String(x.message).slice(0, 280)).catch(() => {}); if (lead && !part) await new Promise(r => setTimeout(r, 4000 * round)); /* ทีมยิงพร้อมกันหลายตัว: รอแล้วลองใหม่ (มักโดน rate limit) */ if (round >= 2 && !part) { status = 'failed'; usageNote = 'โมเดลตอบไม่ได้ตอนนี้'; break; } if (!part) continue; }
       clearTimeout(timer);
       if (!usage && part) usage = { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }; // รอบที่ถูกตัดที่ 150 วิ: ผู้ให้บริการคิดเงินแล้วแต่ไม่ส่ง usage และงานส่วนที่ได้ยังถูกนำไปใช้ → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)
       if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: jobId }); cumIn += usage.fresh + usage.read + usage.write; }
@@ -323,7 +323,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: [tool, imgRes, res.problems.length ? `[ผลการเขียนไฟล์]\nมีบางไฟล์เขียนไม่ได้ แก้แล้วส่งใหม่ (ส่วนที่เหลือถูกเขียนแล้ว):\n- ${res.problems.join('\n- ')}` : '', res.warnings?.length ? `[ตัวตรวจวงเล็บอัตโนมัติ] ไฟล์ที่เขียนไปน่าจะมี syntax ผิด (ตรวจแบบเดา อาจเตือนผิดได้ ให้ READ ไฟล์ตรวจแล้วแก้ถ้าผิดจริง):\n- ${res.warnings.join('\n- ')}` : '', res.applied.length ? `[เขียนแล้ว] ${res.applied.join(', ')}\nตรวจทานงานด้วย READ ถ้าจำเป็น แล้วสรุปผล (ไม่ต้องส่งไฟล์ซ้ำ)` : '', loop || ''].filter(Boolean).join('\n\n') }];
     }
     if (status === 'done' && !final) { final = 'ครบ ' + AGENT_MAX_ROUNDS + ' รอบแล้ว Agent หยุดไว้ก่อน (งานอาจยังไม่ครบ ตรวจไฟล์และสั่งต่อได้)'; }
-  } catch (x) { console.log('agent', x.stack); status = 'failed'; usageNote = 'เกิดข้อผิดพลาด: ' + String(x.message).slice(0, 120); }
+  } catch (x) { console.log('agent', x.stack); status = 'failed'; usageNote = 'เกิดข้อผิดพลาด: ' + plainErr(x); }
   await finish();
 }
 

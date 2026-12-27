@@ -90,6 +90,8 @@ export async function notify(env, text) {
   await env.DB.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('notify',?,?)").bind(`${via} · ${text.replace(/@[\w.-]+/g, '@…').slice(0, 300)}`, Date.now()).run().catch(() => {});
   return got;
 }
+/** งานข้างเคียงที่โมเดลล้ม (แปล ถอดเสียง Canvas วิดีโอ): ลูกค้าเห็นประโยคจาก plainErr ส่วนตัวดิบลง events ที่นี่ให้หลังบ้านไล่ต่อ · หมดเวลาที่เราตั้งเองไม่ใช่โมเดลล่ม จึงไม่นับ */
+export const sideErr = (env, id, where, e) => { const t = String(e?.message || e || ''); return /time[d ]?.?out|abort/i.test(t) ? console.log(where, t.slice(0, 200)) : event(env, 'error', id, `${where}: ${t.slice(0, 280)}`).catch(() => {}); };
 export async function event(env, kind, model_id, detail) {
   await env.DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind(kind, model_id ?? null, detail ?? null, Date.now()).run();
   if (kind === 'error') { // แจ้งแอดมินครั้งแรกของแต่ละโมเดลในรอบ 30 นาที · ปัญหาฝั่งต้นทาง (เงินหมด/คีย์/ช่องทางปิด) แจ้งซ้ำทุก 6 ชม. จนกว่าจะแก้ (เดิมล่มยาวแจ้งครั้งเดียว)

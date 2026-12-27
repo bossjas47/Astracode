@@ -193,12 +193,12 @@ Use "cards":[] when nothing new needs the user. Report only what you verified in
 
 // ข้อความ error ของแชตเป็นไทย แต่หน้า Dex เป็นอังกฤษ: แปลข้อความที่พบบ่อย
 const EN_ERR = [[/^ตอนนี้มีคนใช้โมเดลนี้เยอะ/, 'This model is busy right now. Try again in a few seconds or pick another model.'], [/^โมเดลตอบไม่ได้ตอนนี้/, 'The model could not answer right now. Try again.'], [/^ผู้ให้บริการไม่สร้างรูปนี้ให้/, 'The provider would not make this image (often a famous character, brand or person). Describe your own style without naming them.'], [/^ผู้ให้บริการไม่ตอบคำขอนี้/, 'The provider declined this request because of its content filter. Rephrase it or pick another model.'], [/ใช้ไม่ได้ชั่วคราว \(ระบบผู้ให้บริการขัดข้อง\)/, 'This model is temporarily unavailable at the provider. Pick another model.'], [/^โมเดลส่งคำตอบว่าง/, 'The model sent an empty reply, often because of the provider filter. Rephrase it or pick another model.'], [/^AI หยุดพักชั่วคราว/, 'The AI is paused for now. The problem is on our side. Try again later.'], [/ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา/, 'This model cannot answer this request for now. The problem is on our side. Try a smaller model, or try again later.']];
-// ข้อความดิบจากผู้ให้บริการ (บัญชีแอดมินเห็นแบบนี้ เช่น "แอดมิน: upstream 524: {}"): บอกเป็นประโยค คงรหัสไว้ให้ไล่ต่อได้
+// ข้อความดิบจากผู้ให้บริการ (บัญชีแอดมินเห็นแบบนี้ เช่น "เห็นเฉพาะแอดมิน: upstream 524: {}"): บอกเป็นประโยค คงรหัสไว้ให้ไล่ต่อได้
 const UP_ERR = (code, rest) => /^(408|504|524)$/.test(code) ? `The provider took too long to answer (${code}). Try again.` : /^(429|529)$/.test(code) ? `This model is busy right now (${code}). Try again in a few seconds or pick another model.` : code === '402' ? 'The provider account is out of credit (402). Pick another model.'
   : code[0] === '5' ? `The provider had a problem (${code}). Try again.` : `The provider refused the request (${code})${/[a-z]{3}/i.test(rest) ? ': ' + rest.trim() : '.'}`;
 export function enErr(e) {
   const t = String(e || ''), hit = EN_ERR.find(([re]) => re.test(t)); if (hit) return hit[1];
-  const slow = t.match(/โมเดลไม่ตอบภายใน (\d+) วินาที/), up = t.match(/^(?:ผู้ให้บริการคนเยอะ.*?· )?แอดมิน: (?:upstream (\d{3}): ?)?([\s\S]*)$/);
+  const slow = t.match(/โมเดลไม่ตอบภายใน (\d+) วินาที/), up = t.match(/^(?:ผู้ให้บริการคนเยอะ.*?· )?(?:เห็นเฉพาะ)?แอดมิน: (?:upstream (\d{3}): ?)?([\s\S]*)$/);
   return slow ? `The model did not answer within ${slow[1]} seconds. Try again.` : up ? up[1] ? UP_ERR(up[1], up[2]) : up[2] : t;
 }
 const MARKS = /\[\[(?:approve|art|dexact|dexinput|dl|file|mem|py|pyfile|uf|vid|zipref):[^\]\n]*\]\]/g; // เครื่องหมายของระบบเท่านั้น: วงเล็บคู่ในโค้ด เมทริกซ์ และลิงก์วิกิเป็นเนื้อหา
