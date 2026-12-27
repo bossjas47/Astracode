@@ -1700,6 +1700,13 @@ let _mst = null, _mstP = null; // คุณภาพจริงต่อโม�
 // ตระกูล Uncen: กำลังปรับคุณภาพ · Harness (Agent/Code) + โมเดลที่ไม่เหมาะกับงานหลายขั้นตอน: เตือนว่าอาจพลาด
 const isUncen = m => /uncen/i.test(m?.name || '');
 const noAgent = m => /(^|,)\s*noagent\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด noagent = ซ่อนจากโหมด Agent (เช่น GLM 5.4 ตอบยาวรวดเดียวแทนเรียกเครื่องมือ)
+// โปรของโมเดล (จาก /api/me และ /api/pricing): จ่ายด้วยลิมิต = ใช้ลิมิตน้อยลง · จ่ายด้วย Wallet = ราคาลด · หมดเวลาแล้วหายเอง
+const offerNow = m => { const o = m?.offer; return !o || (o.until && o.until <= Date.now()) || !(m.wallet ? o.off : o.less) ? null : o; };
+const offerDay = o => o.until ? new Date(o.until).toLocaleDateString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short' }) : '';
+const offerTag = m => { const o = offerNow(m); return !o ? '' : m.wallet ? L4(`ลด ${o.off}%`, `${o.off}% off`) : L4(`ลิมิต −${o.less}%`, `Limit −${o.less}%`); };
+const offerLine = m => { const o = offerNow(m), d = o && offerDay(o); return !o ? '' : (m.wallet ? L4(`ราคาลด ${o.off}%`, `${o.off}% off the price`) : L4(`ใช้ลิมิตน้อยลง ${o.less}%`, `Uses ${o.less}% less of your limit`)) + (d ? L4(` ถึง ${d}`, ` until ${d}`) : ''); };
+const mulOf = m => { const o = !m.wallet && offerNow(m); return Math.round((+m.multiplier || 0) * (o ? 1 - o.less / 100 : 1) * 100) / 100; };
+const mulHTML = m => { const x = mulOf(m); return x === +m.multiplier ? `×${m.multiplier}` : `<s>×${m.multiplier}</s> ×${x}`; };
 const isPricey = m => /(^|,)\s*pricey\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pricey = ป้าย "แพงพิเศษ" (ต้นทุนผู้ให้บริการสูงผิดปกติ)
 const harnessWeak = (m, flagged = []) => /uncen|flash|lite|nano|mini\b/i.test(m?.name || '') || flagged.some(x => x.model === m?.name?.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, ''));
 // ตัวแนะนำแทนโมเดลที่ไม่เสถียร: ระดับเดียวกัน (Uncen แนะนำ Uncen, DeepSeek แนะนำ DeepSeek) ค่ายเดียวกันก่อน และงาน Agent ไม่แนะนำตัวที่ไม่เก่ง Agent
@@ -1734,15 +1741,15 @@ function modelSheet(which) {
   if (UI1) { const b = $({ '#model': '#mdl', '#nmodel': '#nmdl', '#cmodel': '#cmdl' }[which]); return V1.picker(which, b?.offsetParent ? b : document.activeElement, { from: b?.closest('.v-pickc'), cover: !!b?.offsetParent, align: 'center' }); }
   const cur = $(which).value, auto = $(which).querySelector('option[value="auto"]');
   const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เครดิต ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
-  const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">×${m.multiplier}</span>`; };
-  const tags = m => (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) && site?.uncen_notice === '1' ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
+  const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">${mulHTML(m)}</span>`; };
+  const tags = m => (offerNow(m) ? `<span class="np-off">${esc(offerTag(m))}</span>` : '') + (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) && site?.uncen_notice === '1' ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
   const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
   const row = m => `<button type="button" class="np-row${String(m.id) === cur ? ' on' : ''}${m.locked ? ' lock' : ''}" data-v="${m.id}" data-q="${esc((m.name + ' ' + (m.note || '')).toLowerCase())}">${vendorLogo(m.name)}<span class="np-t"><b>${esc(m.name)}${tags(m)}</b><small><i class="np-dot" data-dot="${m.id}"></i>${line(m)}</small></span>${right(m)}${String(m.id) === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`;
   const ms = pickOrder(me.models, cur).filter(m => !(which === '#model' && typeof agentOn === 'function' && agentOn() && noAgent(m))), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
   const views = {
     rec: () => [...PICK_GROUPS, ['other', 'อื่น ๆ']].map(([k, l]) => { const g = ms.filter(m => groupOf(m) === k); return g.length ? `<div class="np-sec">${l}</div>${g.map(row).join('')}` : ''; }).join(''),
     all: () => ms.map(row).join(''),
-    price: () => `<div class="np-sec">ถูกไปแพง · นับจากตัวคูณลิมิตต่อ token</div>${[...ms].sort((x, y) => (free(x) ? 0 : x.multiplier) - (free(y) ? 0 : y.multiplier)).map(row).join('')}`, // ลูกค้าขอ: เรียงตามราคาต่อ token
+    price: () => `<div class="np-sec">ถูกไปแพง · นับจากตัวคูณลิมิตต่อ token</div>${[...ms].sort((x, y) => (free(x) ? 0 : mulOf(x)) - (free(y) ? 0 : mulOf(y))).map(row).join('')}`, // ลูกค้าขอ: เรียงตามราคาต่อ token
     vendor: () => [...new Map(ms.map(m => [vendorOf(m.name), 1])).keys()].map(v => `<div class="np-sec">${esc(v)}</div>${ms.filter(m => vendorOf(m.name) === v).map(row).join('')}`).join(''),
   };
   let view = 'rec'; try { view = localStorage.getItem('pickView') || 'rec'; } catch { /* */ } if (!views[view]) view = 'rec';
@@ -2173,6 +2180,14 @@ function promoStrip() { // โปรเติม Wallet แถม %: แถบ�
   b.querySelector('button').onclick = () => { try { localStorage.setItem('tpromo', String(tp.end)); } catch { /* ไม่มีที่เก็บ */ } clearInterval(iv); b.remove(); };
   annAdd(b);
 }
+function offerStrip() { // โปรของโมเดล (เช่น ใช้ลิมิตน้อยลง 50%): บอกในหน้าแชตครั้งเดียวต่อโปร · มีแถบอื่นอยู่แล้ว = ไม่ซ้อน ในหน้าเลือกโมเดลยังมีป้าย
+  if (!me || !['chat', 'cowork', 'account'].includes(pageName()) || app.querySelector(':scope > .ann-dock .ann')) return; const l = me.models.filter(m => !m.wallet && !m.locked && offerNow(m)); if (!l.length) return;
+  const top = Math.max(...l.map(m => m.offer.less)), same = l.filter(m => m.offer.less === top && m.offer.until === l.find(x => x.offer.less === top).offer.until), key = `${same.map(m => m.id)}:${top}:${same[0].offer.until}`; try { if (localStorage.getItem('offerX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
+  const names = same.slice(0, 3).map(m => m.name.replace(/^Claude /, '')), b = document.createElement('div'), done = () => { try { localStorage.setItem('offerX', key); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; b.className = 'ann promo offer';
+  b.innerHTML = `<span>${ic('sparkles', 'sm')} <b>${esc(names.length > 1 ? names.slice(0, -1).join(', ') + L4(' และ ', ' and ') + names.at(-1) : names[0])}</b> ${names.length > 1 ? offerLine(same[0]).replace(/^Uses /, 'use ') : offerLine(same[0]).replace(/^Uses /, 'uses ')}</span><button type="button" class="ann-go">${L4('ลองใช้', 'Try it')}</button><button type="button" aria-label="${L4('ปิด', 'Close')}">${ic('x')}</button>`;
+  const [go1, x] = b.querySelectorAll('button'); x.onclick = done; go1.onclick = () => { done(); const s = $('#model'); if (s && [...s.options].some(o => +o.value === same[0].id)) { s.value = same[0].id; s.dispatchEvent(new Event('change')); modelSheet('#model'); } else { try { localStorage.setItem('model', same[0].id); } catch { /* ไม่มีที่เก็บ */ } go('/chat'); } };
+  annAdd(b);
+}
 function trialStrip() { // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรด (จาก /api/me)
   const o = me?.trial_offer, today = new Date().toDateString(); if (!o || pageName() === 'plans') return;
   try { if (localStorage.getItem('trialX') === today) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
@@ -2240,7 +2255,7 @@ function whatsNew() {
   show(0); dlg.showModal(); q('[data-wn-next]').focus();
 }
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
-  trialStrip(); renewStrip(); promoStrip(); popupNote(); whatsNew(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+  trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;
