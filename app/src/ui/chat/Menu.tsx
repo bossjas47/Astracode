@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../Icon';
 import { kyber, useChats, useInbox, useKyber } from '../kyber';
 import { bad, useLoad } from '../load';
 import { openNotices } from '../Notices';
+import { Area, OneLine } from '../Inputs';
 import { confirm, openSheet, show, toast } from '../overlay';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
@@ -65,7 +66,7 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
           <Glass open radius={26} style={{ flex: 1 }}>
             <View style={{ flex: 1, padding: 8 }}>
               <View style={s.head}>
-                {searching ? <TextInput autoFocus value={q} onChangeText={set} placeholder={L('Search chats', 'ค้นหาแชต')} placeholderTextColor={c.muted} accessibilityLabel={L('Search chats', 'ค้นหาแชต')} testID="chat-search" style={[s.search, { color: c.ink, backgroundColor: c.fill }]} /> : <Txt kind="head" style={{ flex: 1, paddingLeft: 10 }}>Kyber</Txt>}
+                {searching ? <OneLine autoFocus value={q} onChangeText={set} placeholder={L('Search chats', 'ค้นหาแชต')} accessibilityLabel={L('Search chats', 'ค้นหาแชต')} testID="chat-search" style={s.search} /> : <Txt kind="head" style={{ flex: 1, paddingLeft: 10 }}>Kyber</Txt>}
                 {!searching && <IconButton name="bell" badge={kyber.news} label={kyber.news ? L('Notices, something new', 'การแจ้งเตือน มีเรื่องใหม่') : L('Notices', 'การแจ้งเตือน')} onPress={() => go(openNotices)} testID="bell" />}
                 <IconButton name={searching ? 'x' : 'search'} label={searching ? L('Close search', 'ปิดการค้นหา') : L('Search chats', 'ค้นหาแชต')} onPress={() => { search(!searching); set(''); }} testID="menu-search" />
                 {!searching && <IconButton name="x" label={L('Close the menu', 'ปิดเมนู')} onPress={close} />}
@@ -98,12 +99,12 @@ export function chatSheet(h: ChatRow): void {
 type Full = { id: number; instructions: string | null; share_token: string | null; team_shared: number };
 /** คำสั่งเฉพาะแชต ย่อข้อความเก่า ปิดลิงก์แชร์ และให้ทีมอ่าน */
 function Extra({ h, close }: { h: ChatRow; close: () => void }) {
-  const { c } = useTheme(), [now, setNow] = useState<Full | null>(null), [t, set] = useState(''), shared = kyber.snapshot().folders.find(f => f.id === h.folder_id)?.shared, put = (body: object, done: string) => { close(); kyber.api('/api/chats/' + h.id, { method: 'PUT', body }).then(() => toast(done), bad); };
+  const [now, setNow] = useState<Full | null>(null), [t, set] = useState(''), shared = kyber.snapshot().folders.find(f => f.id === h.folder_id)?.shared, put = (body: object, done: string) => { close(); kyber.api('/api/chats/' + h.id, { method: 'PUT', body }).then(() => toast(done), bad); };
   useEffect(() => { kyber.api<Full[]>('/api/chats').then(l => { const x = l.find(x => x.id === h.id); if (x) { setNow(x); set(x.instructions ?? ''); } else setNow({ id: h.id, instructions: null, share_token: null, team_shared: 0 }); }, e => { bad(e); close(); }); }, []);
   if (!now) return <Txt tone="muted">{L('Loading…', 'กำลังโหลด…')}</Txt>;
   return <View style={{ gap: 12 }}>
     <Txt kind="small" tone="muted">{L('The AI follows these instructions in this chat only.', 'AI ทำตามคำสั่งนี้เฉพาะในแชตนี้')}</Txt>
-    <TextInput value={t} onChangeText={set} multiline maxLength={2000} placeholder={L('e.g. Answer in short points', 'เช่น ตอบสั้น ๆ เป็นข้อ ๆ')} placeholderTextColor={c.muted} accessibilityLabel={L('Instructions for this chat', 'คำสั่งเฉพาะแชตนี้')} testID="chat-rules" style={[s.search, { color: c.ink, backgroundColor: c.fill, minHeight: 110, borderRadius: 18, paddingVertical: 12, textAlignVertical: 'top', flex: 0 }]} />
+    <Area value={t} onChangeText={set} maxLength={2000} placeholder={L('e.g. Answer in short points', 'เช่น ตอบสั้น ๆ เป็นข้อ ๆ')} accessibilityLabel={L('Instructions for this chat', 'คำสั่งเฉพาะแชตนี้')} testID="chat-rules" />
     <Button main title={L('Save', 'บันทึก')} disabled={t === (now.instructions ?? '')} onPress={() => put({ instructions: t }, L('Saved', 'บันทึกแล้ว'))} testID="chat-rules-save" />
     <Row icon="layers" title={L('Sum up older messages', 'ย่อข้อความเก่า')} note={L('The AI reads a summary instead of the whole chat. Nothing is deleted.', 'AI อ่านสรุปแทนทั้งแชต ข้อความเดิมยังอยู่')} onPress={() => { close(); kyber.api<{ ok: boolean }>(`/api/chats/${h.id}/compact`, { method: 'POST' }).then(r => { const conv = kyber.snapshot().conv; if (r.ok && conv?.snapshot().id === h.id) void conv.reload(); return r; }).then(r => toast(r.ok ? L('Older messages are summed up.', 'ย่อแชตแล้ว') : L('This chat is still short enough.', 'แชตนี้ยังสั้นอยู่ ไม่ต้องย่อ')), bad); }} />
     {now.share_token ? <Row icon="x" title={L('Turn off the shared link', 'ปิดลิงก์แชร์')} onPress={() => { close(); kyber.api(`/api/chats/${h.id}/share`, { method: 'DELETE' }).then(() => toast(L('The link no longer works.', 'ลิงก์ใช้ไม่ได้แล้ว')), bad); }} /> : null}
@@ -112,7 +113,7 @@ function Extra({ h, close }: { h: ChatRow; close: () => void }) {
 }
 function Rename({ h, close }: { h: ChatRow; close: () => void }) {
   const { c } = useTheme(), [t, set] = useState(h.title), save = () => { if (t.trim()) kyber.list?.rename(h.id, t.trim().slice(0, 80)).catch(bad); close(); };
-  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} maxLength={80} onSubmitEditing={save} accessibilityLabel={L('Name of the chat', 'ชื่อแชต')} testID="rename-input" style={[s.search, { color: c.ink, backgroundColor: c.fill, minHeight: 50, flex: 0 }]} /><Press label={L('Save', 'บันทึก')} onPress={save} testID="rename-save" style={{ minHeight: 48, borderRadius: 24, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}><Txt kind="label" tone="onInk">{L('Save', 'บันทึก')}</Txt></Press></View>;
+  return <View style={{ gap: 12 }}><OneLine autoFocus value={t} onChangeText={set} maxLength={80} onSubmitEditing={save} accessibilityLabel={L('Name of the chat', 'ชื่อแชต')} testID="rename-input" style={[s.search, { minHeight: 50, flex: 0 }]} /><Press label={L('Save', 'บันทึก')} onPress={save} testID="rename-save" style={{ minHeight: 48, borderRadius: 24, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}><Txt kind="label" tone="onInk">{L('Save', 'บันทึก')}</Txt></Press></View>;
 }
 /** ลิงก์แชร์: บอกก่อนว่าใครเห็นอะไร แล้วเปิดแผ่นแชร์ของเครื่อง */
 export async function shareChat(id: number): Promise<void> {

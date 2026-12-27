@@ -42,6 +42,20 @@ function TaskTile({ id, title }: { id: number; title: string }) {
   const t = useTasks().find(x => x.id === id), st = t?.status ?? 'queued';
   return <Tile icon={taskIcon(st)} busy={st === 'running'} title={title} note={taskWord(st) + (t && doing(t) && st === 'running' ? ' · ' + doing(t) : '')} onPress={() => openTasks(id)} testID={'task-' + id} />;
 }
+type Media = { kind: 'video' | 'image' | 'model'; status: string; error?: string | null; tris?: number; kb?: number; charged?: number };
+/** วิดีโอ รูป หรือโมเดล 3 มิติที่ AI สั่งสร้าง: ถามเซิร์ฟเวอร์ทุก 8 วินาทีจนเสร็จ (เหมือนเว็บ) แล้วเปิดดูหรือบันทึกในหน้าเว็บ */
+function MediaTile({ id, web }: { id: number; web: string }) {
+  const [v, set] = useState<Media | null>(null), over = v?.status === 'done' || v?.status === 'failed';
+  useEffect(() => {
+    if (over) return; let live = true, t: ReturnType<typeof setTimeout>;
+    const ask = (): void => { void kyber.api<Media>('/api/videos/' + id).then(r => { if (live) set(r); }, () => {}).then(() => { if (live) t = setTimeout(ask, 8000); }); };
+    ask(); return () => { live = false; clearTimeout(t); };
+  }, [id, over]);
+  const k = v?.kind ?? 'video', title = k === 'model' ? L('3D model', 'โมเดล 3 มิติ') : k === 'image' ? L('Picture', 'รูป') : L('Video', 'วิดีโอ');
+  const ready = k === 'model' ? [v?.tris && `${v.tris.toLocaleString('en-US')} ${L('triangles', 'สามเหลี่ยม')}`, v?.kb && `${v.kb.toLocaleString('en-US')} KB`, v?.charged != null && baht(v.charged), L('open to download the .glb file', 'เปิดเพื่อดาวน์โหลดไฟล์ .glb')].filter(Boolean).join(' · ') : L('Open to watch', 'เปิดเพื่อดู');
+  const note = !v || v.status === 'done' ? ready : v.status === 'failed' ? L('It could not be made. The money was given back.', 'สร้างไม่สำเร็จ คืนเงินแล้ว') : k === 'model' ? L('Being made, about 1 to 3 minutes', 'กำลังสร้าง ประมาณ 1–3 นาที') : k === 'image' ? L('Being made, under a minute', 'กำลังสร้าง ไม่ถึงนาที') : L('Being made, about 1 to 5 minutes', 'กำลังสร้าง ประมาณ 1–5 นาที');
+  return <Tile icon={v?.status === 'failed' ? 'alert' : k === 'model' ? 'cube' : k === 'image' ? 'image' : 'play'} busy={!!v && !over} title={title} note={note} onPress={() => openWeb(web, title)} testID={'media-' + id} />;
+}
 /** แถวเหนือช่องพิมพ์: มีงานเบื้องหลังทำอยู่กี่งาน */
 export function TasksLine({ tasks }: { tasks: Task[] }) {
   const { c } = useTheme(), live = tasks.filter(t => t.status === 'queued' || t.status === 'running'), run = live.find(t => t.status === 'running');
@@ -114,7 +128,7 @@ export const Cards = memo(function Cards({ m, cards }: { m: Message; cards: Card
     if (x.kind === 'file') return <Tile key={i} icon={/xls|csv/.test(ext(x.title)) ? 'layers' : 'filetext'} title={x.title} note={`${KIND[ext(x.title)] ?? L('File', 'ไฟล์')} · v${x.v} · ${L('open, edit or download', 'เปิดดู แก้ หรือดาวน์โหลด')}`} onPress={() => openWeb(web, x.title)} />;
     if (x.kind === 'download') return <Tile key={i} icon="download" title={x.title} note={L('Open it to save the file', 'เปิดเพื่อบันทึกไฟล์')} onPress={() => openWeb(web, x.title)} />;
     if (x.kind === 'python') return <Tile key={i} icon="terminal" title="Python" note={L('Runs on the web page. Open it to see the result', 'รันในหน้าเว็บ เปิดเพื่อดูผล')} onPress={() => openWeb(web, 'Python')} />;
-    if (x.kind === 'video') return <Tile key={i} icon="play" title={L('Video', 'วิดีโอ')} note={L('Open to watch', 'เปิดเพื่อดู')} onPress={() => openWeb(web, L('Video', 'วิดีโอ'))} />;
+    if (x.kind === 'video') return <MediaTile key={i} id={x.id} web={web} />;
     return <Tile key={i} icon="shield" title={L('Terms to accept first', 'เงื่อนไขที่ต้องยอมรับก่อน')} note={L('Read and answer on the web page', 'อ่านและตอบในหน้าเว็บ')} onPress={() => openWeb(web, 'Kyber')} />;
   })}</View>;
 });

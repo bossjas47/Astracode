@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, Switch, View } from 'react-native';
 import Constants from 'expo-constants';
 import { baht, day, L, lang, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '@/ui/bits';
@@ -12,6 +12,7 @@ import { kyber, useKyber } from '@/ui/kyber';
 import { bad, useLoad } from '@/ui/load';
 import { canLock, lockedOut } from '@/ui/lock';
 import { openMemory } from '@/ui/Memory';
+import { OneLine } from '@/ui/Inputs';
 import { confirm, openSheet, toast } from '@/ui/overlay';
 import { Page } from '@/ui/Page';
 import { prefs, type Prefs } from '@/ui/prefs';
@@ -85,8 +86,8 @@ function Devices() {
 }
 /** ลบบัญชีจริง: ต้องพิมพ์อีเมลของตัวเอง */
 function Delete({ close }: { close: () => void }) {
-  const { me } = useKyber(), { c } = useTheme(), [t, set] = useState(''), [busy, wait] = useState(false), ok = !!me && t.trim().toLowerCase() === me.email.toLowerCase();
+  const { me } = useKyber(), [t, set] = useState(''), [busy, wait] = useState(false), ok = !!me && t.trim().toLowerCase() === me.email.toLowerCase();
   const go = () => { wait(true); kyber.api('/api/me/delete', { method: 'POST', body: { confirm: t.trim() } }).then(() => { close(); void session.logout(); }, e => { wait(false); if ((e as { code?: string }).code === 'use_browser') openWeb('/account', L('Account', 'บัญชี')); bad(e); }); };
-  return <View style={{ gap: 12 }}><Txt tone="body">{L('Your chats, files, sites and what is left in your Wallet are deleted. This cannot be undone.', 'แชต ไฟล์ เว็บ และเงินที่เหลือใน Wallet จะถูกลบ ย้อนกลับไม่ได้')}</Txt><Txt kind="small" tone="muted">{L('Type your email to confirm.', 'พิมพ์อีเมลของคุณเพื่อยืนยัน')}</Txt><TextInput value={t} onChangeText={set} autoCapitalize="none" autoComplete="off" keyboardType="email-address" accessibilityLabel={L('Your email', 'อีเมลของคุณ')} style={[s.input, { color: c.ink, backgroundColor: c.fill }]} /><Button danger title={L('Delete my account', 'ลบบัญชีของฉัน')} disabled={!ok} busy={busy} onPress={go} /></View>;
+  return <View style={{ gap: 12 }}><Txt tone="body">{L('Your chats, files, sites and what is left in your Wallet are deleted. This cannot be undone.', 'แชต ไฟล์ เว็บ และเงินที่เหลือใน Wallet จะถูกลบ ย้อนกลับไม่ได้')}</Txt><Txt kind="small" tone="muted">{L('Type your email to confirm.', 'พิมพ์อีเมลของคุณเพื่อยืนยัน')}</Txt><OneLine value={t} onChangeText={set} autoCapitalize="none" autoComplete="off" keyboardType="email-address" accessibilityLabel={L('Your email', 'อีเมลของคุณ')} /><Button danger title={L('Delete my account', 'ลบบัญชีของฉัน')} disabled={!ok} busy={busy} onPress={go} /></View>;
 }
-const s = StyleSheet.create({ head: { marginTop: 28, marginBottom: 6 }, sub: { marginTop: 10, marginBottom: 6 }, flag: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 8 }, seg: { flexDirection: 'row', borderRadius: 24, padding: 3 }, segOne: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }, money: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, padding: 14 }, input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 16, fontFamily: 'KyberSans-Regular', fontSize: 16 } });
+const s = StyleSheet.create({ head: { marginTop: 28, marginBottom: 6 }, sub: { marginTop: 10, marginBottom: 6 }, flag: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 8 }, seg: { flexDirection: 'row', borderRadius: 24, padding: 3 }, segOne: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }, money: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, padding: 14 } });

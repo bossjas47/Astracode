@@ -53,8 +53,8 @@ export function Sheet({ title, close, closing, children, tall = false, back, scr
   return (
     <View style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.veil }, veil]}><Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel={L('Close', 'ปิด')} accessibilityRole="button" /></Animated.View>
-      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={s.bottom}>
-        <Animated.View style={[s.sheet, { backgroundColor: c.solid, maxHeight: max, ...(tall ? { height: max } : {}) }, soft(c.shadow), panel]}>
+      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[s.bottom, { paddingTop: inset.top + 24 }]}>
+        <Animated.View style={[s.sheet, { backgroundColor: c.solid, ...(tall ? { height: max } : {}) }, soft(c.shadow), panel]}>
           <GestureDetector gesture={pan}>
             <View style={s.top}>
               <View style={[s.grip, { backgroundColor: c.fill2 }]} />
@@ -89,7 +89,7 @@ function Confirm({ title, text, ok, danger, closing, end }: { title: string; tex
 }
 export const isWeb = Platform.OS === 'web';
 const s = StyleSheet.create({
-  bottom: { flex: 1, justifyContent: 'flex-end' }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden', width: '100%', maxWidth: 640, alignSelf: 'center' },
+  bottom: { flex: 1, justifyContent: 'flex-end' }, sheet: { flexShrink: 1, /* คีย์บอร์ดขึ้น: แผ่นเตี้ยลงเท่าที่ที่เหลือ ความสูงตายตัวจะถูกดันทะลุขอบบน */ borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden', width: '100%', maxWidth: 640, alignSelf: 'center' },
   top: { paddingTop: 8 }, grip: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center' }, head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 8, minHeight: 52 }, pair: { flexDirection: 'row', gap: 10 },
   toastBox: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, toast: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, maxWidth: 460 },
 });

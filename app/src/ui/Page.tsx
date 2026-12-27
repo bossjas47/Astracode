@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, View, type RefreshControlProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { L } from '@/i18n';
-import { Glass, IconButton, Txt } from './bits';
+import { Glass, IconButton, TopFade, Txt } from './bits';
 import { useTheme } from './theme';
 
 export const back = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
@@ -16,6 +16,7 @@ export function Page({ title, children, refresh }: { title: string; children: Re
         <Txt kind="title" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 42, marginBottom: 8 }}>{title}</Txt>
         {children}
       </ScrollView>
+      <TopFade h={inset.top + 58} />
       <View style={{ position: 'absolute', top: inset.top + 6, left: 8 + inset.left, transform: [{ rotate: '180deg' }] }}><Glass radius={24}><IconButton name="right" label={L('Back', 'กลับ')} onPress={back} testID="back" style={{ width: 46, height: 46 }} /></Glass></View>
     </View>
   );

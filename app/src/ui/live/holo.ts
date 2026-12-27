@@ -9,10 +9,17 @@ const NAMES: Record<string, string> = { auto: 'Auto', openai: 'OpenAI', claude: 
 export const makerName = (name: string): string => NAMES[makerKey(name)] ?? (name.trim().split(/\s+/)[0] || 'Kyber');
 /** ชื่อรุ่นโดยไม่ซ้ำชื่อค่าย (ตรงกับ short ของเว็บ) */
 export const shortName = (name: string): string => { const w = name.trim().split(/\s+/); return w.length > 1 && !/^(auto|อัตโนมัติ)$/i.test(w[0]!) && w.slice(1).join(' ').length > 1 && /\p{L}/u.test(w.slice(1).join(' ')) ? w.slice(1).join(' ') : name; };
-/** กลุ่มในหน้าเลือกโมเดล: Uncen ทุกค่ายอยู่ด้วยกัน ไม่ปนกับรุ่นปกติของค่าย */
-export const groupKey = (m: { id: number; name: string }): string => m.id && /uncen/i.test(m.name) ? 'uncen' : makerKey(m.name);
-/** แถวค่ายมีได้ 6 ช่อง · ช่องที่ 6 = กลุ่มนอก 5 ช่องแรกที่ใช้ล่าสุด (saved) จะได้กลับไปหาได้หลังสลับค่าย · all = กลุ่มทั้งหมดตามลำดับ now = กลุ่มที่เลือกอยู่ */
-export const slotsOf = (all: readonly string[], now: string, saved?: string | null): string[] => { const a = all.slice(0, 6), x = a.includes(now) ? saved : now; if (x && !a.includes(x) && (x === now || (all.includes(x) && now !== a[5]))) a[a.length > 5 ? 5 : a.length] = x; return a; };
+/** กลุ่มในหน้าเลือกโมเดล: DeepSeek Uncen อยู่กับ DeepSeek · Uncen ของค่ายอื่นอยู่ด้วยกันในช่อง Uncen */
+export const groupKey = (m: { id: number; name: string }): string => { const v = makerKey(m.name); return m.id && v !== 'deepseek' && /uncen/i.test(m.name) ? 'uncen' : v; };
+/** แถวค่าย n ช่อง · Uncen มีที่เสมอ · กลุ่มที่เกินมา ถ้าใช้ล่าสุด (saved) ได้ช่องสุดท้ายที่ไม่ใช่ Uncen จะได้กลับไปหาได้หลังสลับค่าย · all = กลุ่มทั้งหมดตามลำดับ now = กลุ่มที่เลือกอยู่ */
+export const slotsOf = (all: readonly string[], now: string, saved: string | null | undefined, n: number): string[] => {
+  const a = all.slice(0, n); if (all.includes('uncen') && !a.includes('uncen')) a[n - 1] = 'uncen';
+  const x = a.includes(now) ? saved : now, end = a.at(-1) === 'uncen' ? a.length - 2 : a.length - 1;
+  if (x && !a.includes(x) && (x === now || all.includes(x))) { if (a.length < n) a.push(x); else if (a[end] !== now) a[end] = x; }
+  return a;
+};
+/** แถวกว้างเท่านี้ใส่ได้กี่ค่าย: ช่องละ 44dp ขึ้นไป */
+export const placesOf = (width: number): number => Math.min(8, Math.max(5, Math.floor((width || 328) / 44)));
 
 type Cell = { u: number; v: number; c: number; e: number; h: number };
 type Figure = { n: number; pet: boolean; cells: Cell[] };

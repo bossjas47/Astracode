@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Speech from 'expo-speech';
 import { memo, useState } from 'react';
-import { Share, StyleSheet, TextInput, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import type { Message, Conversation } from '@/core/chat';
 import { plainOf, saidOf } from '@/core/marks';
 import type { ListRow } from '@/core/rows';
@@ -9,6 +9,7 @@ import type { Step } from '@/core/steps';
 import { baht, L, lang } from '@/i18n';
 import { Button, IconButton, Press, Row, Strip, Txt } from '../bits';
 import { Icon } from '../Icon';
+import { Area } from '../Inputs';
 import { kyber } from '../kyber';
 import { bad } from '../load';
 import { Markdown } from '../Markdown';
@@ -94,22 +95,22 @@ function more(m: Message, conv: Conversation): void {
 }
 /** บันทึกความจำจากคำตอบ: แก้ให้เหลือเรื่องที่อยากให้จำก่อนบันทึก */
 function Remember({ text, close }: { text: string; close: () => void }) {
-  const { c } = useTheme(), [t, set] = useState(text.replace(/\s+/g, ' ').slice(0, 300));
-  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={300} accessibilityLabel={L('What to remember', 'เรื่องที่ให้จำ')} testID="remember-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Txt kind="small" tone="muted">{L('Used in every chat. You can change or delete it under Memory.', 'ใช้ในทุกแชต แก้หรือลบได้ที่หน้าความจำ')}</Txt><Button main title={L('Remember', 'จำไว้')} disabled={!t.trim()} testID="remember-go" onPress={() => { close(); kyber.api('/api/memories', { body: { text: t.trim() } }).then(() => toast(L('Remembered', 'จำแล้ว')), bad); }} /></View>;
+  const [t, set] = useState(text.replace(/\s+/g, ' ').slice(0, 300));
+  return <View style={{ gap: 12 }}><Area autoFocus value={t} onChangeText={set} maxLength={300} accessibilityLabel={L('What to remember', 'เรื่องที่ให้จำ')} testID="remember-text" /><Txt kind="small" tone="muted">{L('Used in every chat. You can change or delete it under Memory.', 'ใช้ในทุกแชต แก้หรือลบได้ที่หน้าความจำ')}</Txt><Button main title={L('Remember', 'จำไว้')} disabled={!t.trim()} testID="remember-go" onPress={() => { close(); kyber.api('/api/memories', { body: { text: t.trim() } }).then(() => toast(L('Remembered', 'จำแล้ว')), bad); }} /></View>;
 }
 function Report({ send }: { send: (t: string) => void }) {
-  const { c } = useTheme(), [t, set] = useState('');
-  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={300} placeholder={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} placeholderTextColor={c.muted} accessibilityLabel={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} testID="report-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Button main title={L('Send report', 'ส่งรายงาน')} onPress={() => send(t.trim())} testID="report-send" /></View>;
+  const [t, set] = useState('');
+  return <View style={{ gap: 12 }}><Area autoFocus value={t} onChangeText={set} maxLength={300} placeholder={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} accessibilityLabel={L('What is wrong with it?', 'คำตอบนี้มีปัญหาอะไร')} testID="report-text" /><Button main title={L('Send report', 'ส่งรายงาน')} onPress={() => send(t.trim())} testID="report-send" /></View>;
 }
 /** แก้ข้อความเดิมแล้วถามใหม่จากตรงนั้น */
 export const editSheet = (m: Message, conv: Conversation) => openSheet(L('Edit and ask again', 'แก้แล้วถามใหม่'), close => <Edit m={m} conv={conv} close={close} />);
 function Edit({ m, conv, close }: { m: Message; conv: Conversation; close: () => void }) {
-  const { c } = useTheme(), was = saidOf(m.content, m.files).text, [t, set] = useState(was), later = conv.snapshot().messages.findIndex(x => x.key === m.key) < conv.snapshot().messages.length - 2;
-  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={20000} accessibilityLabel={L('Your message', 'ข้อความของคุณ')} testID="edit-text" style={[s.area, { color: c.ink, backgroundColor: c.fill, maxHeight: 280 }]} />{later && <Txt kind="small" tone="muted">{L('Everything after this message is replaced by the new answer.', 'ทุกอย่างหลังข้อความนี้จะถูกแทนด้วยคำตอบใหม่')}</Txt>}<Button main title={L('Ask again', 'ถามใหม่')} disabled={!t.trim() || t.trim() === was} testID="edit-send" onPress={() => { close(); void conv.edit(m, t.trim(), kyber.choice()).then(ok => { if (!ok) toast(L('Could not change the message. Try again.', 'แก้ข้อความไม่ได้ ลองใหม่'), true); }); }} /></View>;
+  const was = saidOf(m.content, m.files).text, [t, set] = useState(was), later = conv.snapshot().messages.findIndex(x => x.key === m.key) < conv.snapshot().messages.length - 2;
+  return <View style={{ gap: 12 }}><Area autoFocus value={t} onChangeText={set} maxLength={20000} accessibilityLabel={L('Your message', 'ข้อความของคุณ')} testID="edit-text" />{later && <Txt kind="small" tone="muted">{L('Everything after this message is replaced by the new answer.', 'ทุกอย่างหลังข้อความนี้จะถูกแทนด้วยคำตอบใหม่')}</Txt>}<Button main title={L('Ask again', 'ถามใหม่')} disabled={!t.trim() || t.trim() === was} testID="edit-send" onPress={() => { close(); void conv.edit(m, t.trim(), kyber.choice()).then(ok => { if (!ok) toast(L('Could not change the message. Try again.', 'แก้ข้อความไม่ได้ ลองใหม่'), true); }); }} /></View>;
 }
 export { Strip };
 const s = StyleSheet.create({
   sum: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 22, marginBottom: 6 }, rule: { flex: 1, minWidth: 16, height: 1 }, advice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginTop: 2, marginBottom: 14, maxWidth: 560 },
   said: { alignItems: 'flex-end', marginTop: 14, marginBottom: 4 }, bubble: { maxWidth: '88%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9, gap: 4 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }, note: { flexDirection: 'row', gap: 10, borderRadius: 16, padding: 12, marginVertical: 6 }, todos: { borderRadius: 18, padding: 14, gap: 7, marginBottom: 10 },
-  acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 }, area: { minHeight: 110, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' },
+  acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -13, marginBottom: 8 }, auto: { borderRadius: 16, marginVertical: 6 },
 });

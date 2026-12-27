@@ -77,6 +77,11 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   speed: { icon: 'clock', doing: ['กำลังวัดความเร็วเว็บ', 'Measuring the page speed'], done: ['วัดความเร็วเว็บ', 'Measured the page speed'], many: ['วัดความเร็ว # รอบ', 'measured speed # times'] },
   errs: { icon: 'monitor', doing: ['กำลังดูบั๊กจากคนใช้จริง', 'Reading errors from real visitors'], done: ['ดูบั๊กจากคนใช้จริง', 'Read errors from real visitors'] },
   style: { icon: 'palette', doing: ['กำลังวัดสไตล์ของ', 'Measuring the style of'], done: ['ดึงสไตล์จาก', 'Took the style of'], many: ['ดึงสไตล์ # เว็บ', 'took the style of # sites'] },
+  scene: { icon: 'cube', doing: ['กำลังตรวจฉาก 3 มิติ', 'Checking the 3D scene'], done: ['ตรวจฉาก 3 มิติ', 'Checked the 3D scene'], many: ['ตรวจฉาก 3 มิติ # รอบ', 'checked the 3D scene # times'] },
+  lib3d: { icon: 'cube', doing: ['กำลังหาโมเดล 3 มิติ', 'Looking for 3D models'], done: ['หาโมเดล 3 มิติ', 'Looked for 3D models'], many: ['หาโมเดล 3 มิติ # ครั้ง', 'looked for 3D models # times'] },
+  glb: { icon: 'cube', doing: ['กำลังย่อโมเดล', 'Shrinking the model'], done: ['ย่อโมเดล', 'Shrank the model'] },
+  print3d: { icon: 'cube', doing: ['กำลังทำไฟล์พิมพ์ 3 มิติ', 'Making the file for 3D printing'], done: ['ทำไฟล์พิมพ์ 3 มิติ', 'Made the file for 3D printing'] },
+  make3d: { icon: 'cube', doing: ['กำลังสร้างโมเดล 3 มิติ', 'Making a 3D model'], done: ['สร้างโมเดล 3 มิติ', 'Made a 3D model'] },
   cite: { icon: 'check', doing: ['กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'Opening the cited links to check them'], done: ['เช็กแหล่งอ้างอิง', 'Checked the sources'], many: ['เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };

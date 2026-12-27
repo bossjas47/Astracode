@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Conversation } from '@/core/chat';
 import type { PictureSize } from '@/core/marks';
@@ -7,6 +7,7 @@ import { imageModel } from '@/core/models';
 import { L, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '../bits';
 import type { IconName } from '../Icon';
+import { Area } from '../Inputs';
 import { kyber } from '../kyber';
 import { bad, useLoad } from '../load';
 import { openSheet, Pop, show, toast } from '../overlay';
@@ -59,8 +60,8 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
 /** ไม่มีโมเดลสร้างภาพในแพลน: ใช้ตัวสร้างรูปของระบบ (คิดลิมิตตามปกติ) */
 const openPaint = (conv: Conversation | null, text: string) => { openSheet(L('Create image', 'สร้างภาพ'), close => <Paint text={text} go={t => { close(); void conv?.paint(t, { size: prefs.get('size') }); }} />); };
 function Paint({ text, go }: { text: string; go: (t: string) => void }) {
-  const { c } = useTheme(), [t, set] = useState(text);
-  return <View style={{ gap: 12 }}><TextInput autoFocus value={t} onChangeText={set} multiline maxLength={2000} placeholder={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} placeholderTextColor={c.muted} accessibilityLabel={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} testID="paint-text" style={[s.area, { color: c.ink, backgroundColor: c.fill }]} /><Sizes /><Button main title={L('Create', 'สร้าง')} disabled={!t.trim()} onPress={() => go(t.trim())} testID="paint-go" /></View>;
+  const [t, set] = useState(text);
+  return <View style={{ gap: 12 }}><Area autoFocus value={t} onChangeText={set} maxLength={2000} placeholder={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} accessibilityLabel={L('Describe the picture you want', 'อธิบายรูปที่อยากได้')} testID="paint-text" /><Sizes /><Button main title={L('Create', 'สร้าง')} disabled={!t.trim()} onPress={() => go(t.trim())} testID="paint-go" /></View>;
 }
 const SIZE: Record<PictureSize, () => string> = { sq: () => L('Square', 'จัตุรัส'), land: () => L('Wide', 'แนวนอน'), port: () => L('Tall', 'แนวตั้ง') };
 /** สัดส่วนรูป */
@@ -122,7 +123,7 @@ function Research({ text, close }: { text: string; close: () => void }) {
   return (
     <View style={{ gap: 12 }}>
       {live ? <View style={[s.job, { backgroundColor: c.fill }]}><Txt kind="name">{word(live.status)}</Txt><Txt kind="small" tone="muted" numberOfLines={3}>{live.prompt}</Txt><Button title={L('Stop', 'หยุด')} icon="stop" onPress={() => { kyber.api(`/api/agent/${live.id}/stop`, { method: 'POST' }).then(() => { toast(L('Stopping', 'สั่งหยุดแล้ว')); close(); }, bad); }} /></View> : <>
-        <TextInput value={q} onChangeText={set} multiline maxLength={4000} placeholder={L('What do you want to know? For example: compare electric cars under 1 million baht in Thailand this year', 'อยากรู้เรื่องอะไร เช่น เปรียบเทียบรถยนต์ไฟฟ้าราคาไม่เกิน 1 ล้านในไทยปีนี้')} placeholderTextColor={c.muted} accessibilityLabel={L('What do you want to know?', 'อยากรู้เรื่องอะไร')} style={[s.area, { color: c.ink, backgroundColor: c.fill }]} />
+        <Area value={q} onChangeText={set} maxLength={4000} placeholder={L('What do you want to know? For example: compare electric cars under 1 million baht in Thailand this year', 'อยากรู้เรื่องอะไร เช่น เปรียบเทียบรถยนต์ไฟฟ้าราคาไม่เกิน 1 ล้านในไทยปีนี้')} accessibilityLabel={L('What do you want to know?', 'อยากรู้เรื่องอะไร')} />
         <Txt kind="small" tone="muted">{L('Several AIs search different parts at the same time and write one report with sources. It uses your limit as usual.', 'หลาย AI ค้นหลายหัวข้อพร้อมกัน แล้วเขียนรายงานเดียวพร้อมแหล่งอ้างอิง ใช้ลิมิตตามจริง')}</Txt>
         <Button main busy={busy} title={L('Start research', 'เริ่มค้นคว้า')} onPress={() => void begin()} testID="research-go" />
       </>}
@@ -130,4 +131,4 @@ function Research({ text, close }: { text: string; close: () => void }) {
     </View>
   );
 }
-const s = StyleSheet.create({ line: { marginVertical: 6, marginHorizontal: 12 }, conn: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 4 }, area: { minHeight: 120, borderRadius: 18, padding: 16, fontFamily: 'KyberSans-Regular', fontSize: 16, lineHeight: 26, textAlignVertical: 'top' }, job: { borderRadius: 18, padding: 16, gap: 8 }, size: { flex: 1, minHeight: 64, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 6 } });
+const s = StyleSheet.create({ line: { marginVertical: 6, marginHorizontal: 12 }, conn: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 4 }, job: { borderRadius: 18, padding: 16, gap: 8 }, size: { flex: 1, minHeight: 64, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 6 } });

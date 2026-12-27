@@ -8,7 +8,7 @@ import { crystal, PetArt } from '../src/ui/live/crystal.ts';
 import { BLEED, Dial, places, track, wordWidth } from '../src/ui/live/dial.ts';
 import { Frame } from '../src/ui/live/frame.ts';
 import { isPick, pickOrder, type Model } from '../src/core/models.ts';
-import { figure, groupKey, Holo, makerKey, makerName, shortName, slotsOf } from '../src/ui/live/holo.ts';
+import { figure, groupKey, Holo, makerKey, makerName, placesOf, shortName, slotsOf } from '../src/ui/live/holo.ts';
 import { LOGO } from '../src/ui/live/logos.ts';
 import { StripArt } from '../src/ui/live/strip.ts';
 
@@ -75,15 +75,15 @@ test('makers: logos and names the same as the website', () => {
   vm.runInNewContext(`${/const VENDOR_ALIAS = \{.*?\};/s.exec(app)![0]} const vendorOf = ${/const vendorOf = (.*?);\n/.exec(app)![1]}; const vendorKey = ${cut('vendorKey')}; const maker = ${cut('maker')}; const short = ${cut('short')}; out.k = vendorKey; out.m = maker; out.s = short;`, { out: box });
   for (const n of ['Auto', 'อัตโนมัติ', 'ChatGPT 6 Luna', 'Claude Small', 'Gemini 4 Flash', 'GLM 5', 'Grok 5', 'Grok 4.7', 'ASHBORN 1 LAW', 'Nova 5', 'Nova 5 Mini', 'Solo']) { assert.equal(makerKey(n), box.k(n)); assert.equal(makerName(n), box.m(n)); assert.equal(shortName(n), box.s(n)); }
 });
-test('model panel: groups, the six places and the first model of a group the same as the website', () => {
-  const app = web('app.js'), v1 = web('v1.js'), line = (s: string, a: string) => { const i = s.indexOf(a); assert.ok(i >= 0, a); return s.slice(i, s.indexOf('\n', i)); }, slots = /let seen; const slots = (\(\) => \{.*?return a; \});/.exec(v1)![1]!, box: Record<string, any> = {};
+test('model panel: groups, the places on the bar and the first model of a group the same as the website', () => {
+  const app = web('app.js'), v1 = web('v1.js'), line = (s: string, a: string) => { const i = s.indexOf(a); assert.ok(i >= 0, a); return s.slice(i, s.indexOf('\n', i)); }, slots = /let seen; const slots = (\(\) => \{[\s\S]*?return a;\s*\});/.exec(v1)![1]!, box: Record<string, any> = {};
   vm.runInNewContext(`${line(app, 'const VENDOR_ALIAS')}\n${line(app, 'const vendorOf')}\n${line(app, 'const isUncen')}\n${line(app, 'const bySort')}\n${line(app, 'const isPick')}\n${line(v1, '  const vendorKey')}\n${line(v1, '  const groupKey')}
-    out.g = groupKey; out.order = pickOrder; out.pick = isPick; out.slots = (all0, now, saved) => { const all = () => all0, cur = () => now, get = () => saved; let seen; const slots = ${slots}; return slots(); };`, { out: box });
+    out.g = groupKey; out.order = pickOrder; out.pick = isPick; out.slots = (all0, now, saved, width) => { const all = () => all0, cur = () => now, get = () => saved, A = null, q = () => ({ clientWidth: width }), clamp = (v, a, b) => Math.min(b, Math.max(a, v)); let seen; const slots = ${slots}; return slots(); };`, { out: box });
   const M = (id: number, name: string, o: object = {}): Model => ({ id, name, provider: 'openai', effort: 'openai', effort_levels: null, sort: id, ...o }), l = [M(9, 'Grok 4.7'), M(1, 'ChatGPT 6 A'), M(2, 'ChatGPT 6 B', { cats: 'code, pick' }), M(3, 'Claude A', { public: 0 }), M(4, 'Claude B', { sort: 3 }), M(5, 'Gemini A', { sort: 3 }), M(6, 'DeepSeek A'), M(7, 'ChatGPT 6 Uncen', { sort: 20 }), M(8, 'DeepSeek Uncen', { sort: 19, public: 0, mcredit: 5 }), M(10, 'ASHBORN 1 LAW', { sort: 30 }), M(11, 'Nova', { sort: undefined })];
   for (const m of l) { assert.equal(groupKey(m), box.g(m), m.name); assert.equal(isPick(m), box.pick(m), m.name); } assert.equal(groupKey({ id: 0, name: 'Auto' }), 'auto');
   for (const keep of ['auto', 3, 9] as const) assert.deepEqual(pickOrder(l, keep).map(m => m.id), [...box.order(l, keep)].map((m: Model) => m.id), String(keep));
-  const names = ['Auto', 'ChatGPT 6 A', 'Claude B', 'Gemini A', 'DeepSeek A', 'Grok 4.7', 'DeepSeek Uncen', 'ASHBORN 1 LAW'].map((name, i) => M(i, name)), W = names.map((m, i) => i ? m : { ...m, id: 'auto' }), all = names.map(groupKey);
-  for (const n of [8, 6, 5, 3]) for (const [i, m] of names.entries()) for (const saved of [null, 'uncen', 'ashborn', 'x', 'claude', 'gone']) assert.deepEqual(slotsOf(all.slice(0, n), groupKey(m), saved), [...box.slots(W.slice(0, n), W[i], saved)], `${n} ${m.name} ${saved}`);
+  const names = ['Auto', 'ChatGPT 6 A', 'Claude B', 'Gemini A', 'DeepSeek A', 'Grok 4.7', 'ASHBORN 1 LAW', 'Nova 5', 'ChatGPT 6 Uncen', 'Kimi 3'].map((name, i) => M(i, name)), W = names.map((m, i) => i ? m : { ...m, id: 'auto' }), all = names.map(groupKey);
+  for (const n of [10, 8, 6, 5, 3]) for (const width of [0, 200, 270, 312, 324, 380, 900]) for (const [i, m] of names.entries()) for (const saved of [null, 'uncen', 'ashborn', 'x', 'claude', 'gone']) assert.deepEqual(slotsOf([...new Set(all.slice(0, n))], groupKey(m), saved, placesOf(width)), [...box.slots(W.slice(0, n), W[i], saved, width)], `${n} ${width} ${m.name} ${saved}`);
 });
 test('native light uses the same noise table as the website', () => {
   const kt = readFileSync(new URL('../modules/kyber-dots/android/src/main/java/dev/hypatir/kyber/dots/Blue.kt', import.meta.url), 'utf8'); assert.equal(/decode\("([^"]+)"/.exec(kt)![1], /atob\('([^']+)'\)/.exec(web('v1.js'))![1]);
