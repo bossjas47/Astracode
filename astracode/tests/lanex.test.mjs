@@ -25,3 +25,9 @@ test('lane times: the number the customer sees is what two real answers take fro
   const m = await row(); assert.equal(m.fast_x, out[slow.id].fast); assert.equal(m.fast_mult, 15); assert.ok(!('cost_in' in m) && !('req_cost' in m), 'no costs reach the customer');
   fm.close();
 });
+test('an offer on a model reaches the page as its effect only, and is gone when it ends', async () => {
+  const { offerOf } = await import('../src/core.js'), now = Date.now(), m = { use_mult: 1, promo_mult: .5, promo_pct: 20, promo_start: now - 1000, promo_end: now + 9e6 }; assert.deepEqual(offerOf(m), { less: 50, off: 20, until: now + 9e6 }); assert.equal(offerOf({ ...m, promo_end: now - 1 }), null); assert.equal(offerOf({ ...m, promo_start: now + 1e6 }), null); assert.equal(offerOf({ use_mult: 1 }), null); assert.deepEqual(offerOf({ ...m, use_mult: 2, promo_mult: 2, promo_end: null }), { off: 20, until: null });
+  const t = await makeEnv({ K: 'k' }), u = await t.user({ balance: 10 }), id = addModel(t.DB, { name: 'Offer 9', base_url: 'https://up.test/v1', api_model: 'o9', cost_in: 5, cost_out: 20, cost_cache: 2 }).id; t.DB.raw.prepare('UPDATE models SET promo_mult=.5, promo_pct=20, promo_start=?, promo_end=? WHERE id=?').run(now - 1000, now + 9e6, id);
+  const { data: me } = await t.json('/api/me', { cookie: u.cookie }), x = me.models.find(y => y.id === id); assert.deepEqual(x.offer, { less: 50, off: 20, until: now + 9e6 }); assert.ok(me.models.every(y => !Object.keys(y).some(k => /^promo_|^use_mult|^cost_|key_name/.test(k)))); assert.ok(me.models.filter(y => y.id !== id).every(y => !y.offer));
+  const { data: pr } = await t.json('/api/pricing'), y = pr.models.find(z => z.id === id); assert.equal(y.offer.less, 50); assert.equal(y.promo.pct, 20);
+});
