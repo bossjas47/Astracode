@@ -67,7 +67,7 @@ async function walk(x, O) {
   if (S.err && !/^HTTP/.test(S.err)) return { dead: S.err };
   ctx.on('page', p => { S.watch(p); pg = p; }); // เปิดแท็บใหม่: ตามไปแท็บนั้น
   const find = async (on, kind, ms) => {
-    const s = String(on || '').trim(); if (!s) return null; const q = JSON.stringify(s), css = /^[#.[]|^[a-z][\w-]*(?:[#.[:]\S|\s*>\s*\S)|^(?:input|button|select|textarea|form|a|h[1-6])$/i.test(s), end = Date.now() + ms;
+    const s = String(on || '').trim(); if (!s) return null; const q = JSON.stringify(s), css = /^[#.[]|^[a-z][\w-]*(?:[#.[:]\S|\s*>\s*\S)|^(?:input|button|select|textarea|form|a|h[1-6]|canvas|svg|img|video|dialog|iframe|table)$/i.test(s), end = Date.now() + ms;
     const tries = () => [...(css ? [pg.locator(s)] : []), ...(kind === 'field' ? [pg.getByLabel(s, { exact: true }), pg.getByPlaceholder(s, { exact: true }), pg.locator(`[name=${q}],[id=${q}]`), pg.getByLabel(s), pg.getByPlaceholder(s), pg.getByRole('textbox', { name: s })] : []),
       ...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch'].map(r => pg.getByRole(r, { name: s, exact: true })), pg.getByText(s, { exact: true }), ...['button', 'link', 'checkbox', 'radio'].map(r => pg.getByRole(r, { name: s })), pg.getByLabel(s), pg.getByText(s), pg.locator(`[title=${q}],[alt=${q}],[placeholder=${q}],[name=${q}],[data-testid=${q}],[value=${q}]`)];
     for (;;) { for (const l of tries()) { let n = 0; try { n = Math.min(await l.count(), 8); } catch { continue; } for (let i = 0; i < n; i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); } if (Date.now() > end) return null; await nap(250); }
@@ -96,7 +96,7 @@ async function walk(x, O) {
           if (s.do === 'fill') { if (f.off) bad = 'the field is turned off (disabled)'; else await l.fill(text, { timeout: 4000 }).catch(async () => { await l.click({ timeout: 3000 }); await pg.keyboard.type(text); }); }
           else if (s.do === 'choose') { if (f.tag === 'select') await l.selectOption({ label: text }, { timeout: 2500 }).catch(() => l.selectOption(text, { timeout: 2500 })); else if (/checkbox|radio/.test(f.type)) await l.check({ timeout: 3000 }).catch(() => l.click({ force: true, timeout: 2000 })); else { await l.click({ timeout: 4000 }); if (text) { await nap(250); const o = await find(text, '', 3000); if (!o) bad = `there is no choice "${short(text)}"`; else await o.click({ timeout: 3000 }); } } }
           else if (f.off) bad = 'the button is turned off (disabled)';
-          else { await l.click({ timeout: 5000 }).catch(async e => { const m = /<([^>]{1,80})>[^\n]*intercepts pointer events/.exec(String((e && e.message) || e)); if (m) bad = `it is covered by <${m[1]}>, so a person cannot press it`; else throw e; }); if (!bad) { await settle(); if (!await moved(was) && log.says.length === says) note = 'NOTHING HAPPENED: the page did not change after this click'; } }
+          else { await l.click({ timeout: 5000 }).catch(async e => { const m = /<([^>]{1,80})>[^\n]*intercepts pointer events/.exec(String((e && e.message) || e)); if (m) bad = `it is covered by <${m[1]}>, so a person cannot press it`; else throw e; }); if (!bad) { await settle(); if (!await moved(was) && log.says.length === says) note = await pg.evaluate(() => !!document.querySelector('canvas')).catch(() => false) ? 'only the picture in the canvas can have changed: look at it' : 'NOTHING HAPPENED: the page did not change after this click'; } }
         }
       }
     } catch (e) { bad = String((e && e.message) || e).split('\n')[0].slice(0, 160); }
