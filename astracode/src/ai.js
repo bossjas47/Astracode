@@ -86,11 +86,26 @@ export function lazyConn(tools, a = {}) {
   if (a.action === 'call') return { name: t.function.name };
   return { text: 'Error: action must be list, describe or call' };
 }
-export function slimTools(msgs, keep = 2, max = 2000) {
+const oldLong = (m, max) => m.role === 'tool' && typeof m.content === 'string' && m.content.length > max && !m.content.startsWith('[old]');
+const trimOld = m => { m.content = `[old] ${m.content.slice(0, 1200)}\n…(older result trimmed to save context; call the tool again if you need it)…\n${m.content.slice(-500)}`; };
+// min: ยังไม่ย่อจนกว่าของเก่าที่ย่อได้จะรวมกันถึงเท่านี้ (ตัวอักษร) · ย่อทีละรอบ = ข้อความกลางบทสนทนาเปลี่ยนทุกคำขอ แคชของผู้ให้บริการหลุดทุกคำขอ แพงกว่าส่งของเดิมซ้ำ
+export function slimTools(msgs, keep = 2, max = 2000, min = 0) {
   const asst = msgs.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0); if (asst.length <= keep) return 0;
-  const cut = asst[asst.length - keep]; let n = 0;
-  for (let i = 0; i < cut; i++) { const m = msgs[i]; if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > max && !m.content.startsWith('[old]')) { m.content = `[old] ${m.content.slice(0, 1200)}\n…(older result trimmed to save context; call the tool again if you need it)…\n${m.content.slice(-500)}`; n++; } }
-  return n;
+  const old = msgs.slice(0, asst[asst.length - keep]).filter(m => oldLong(m, max)); if (min && old.reduce((n, m) => n + m.content.length, 0) < min) return 0;
+  old.forEach(trimOld); return old.length;
+}
+export const SLIM_STEP = 160000, SLIM_LOOP = 60000; // ตัวอักษร: จุดย่อของ API เลื่อนทีละช่วงนี้ · ในคำตอบเดียวของแชตย่อเมื่อของเก่าสะสมถึงเท่านี้
+/** ย่อผลเครื่องมือเก่าของคำขอ API ที่ส่งประวัติเต็มมาใหม่ทุกครั้ง: จุดย่ออยู่ที่เดิมจนบทสนทนายาวขึ้นอีกหนึ่งช่วง ส่วนต้นจึงเหมือนเดิมทุกคำขอและใช้แคชต่อได้
+ *  ช่วงนับจากเนื้อหาเดิมด้านหน้าอย่างเดียว ไม่ต้องจำอะไรข้ามคำขอ · คืน id ผลเครื่องมือก่อนจุดย่อก่อนหน้าและจุดย่อปัจจุบัน ไว้วางจุดแคชของ Claude */
+export function slimSteps(msgs, keep = 6, max = 4000, step = SLIM_STEP) {
+  const asst = msgs.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0); if (asst.length <= keep) return [];
+  const end = asst[asst.length - keep], cuts = []; let size = 0, lastTool = null;
+  for (let i = 0; i <= end; i++) {
+    const m = msgs[i]; if (m.role === 'assistant' && size >= step && lastTool) { cuts.push({ i, id: lastTool }); size = 0; }
+    size += (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content ?? '').length) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0); if (m.role === 'tool') lastTool = m.tool_call_id;
+  }
+  if (cuts.length) for (const m of msgs.slice(0, cuts.at(-1).i)) if (oldLong(m, max)) trimOld(m);
+  return cuts.slice(-2).map(c => c.id);
 }
 export async function* sse(res) {
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -354,7 +369,7 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   if (lead) yield { t: lead };
   const tc = leak?.rest(); if (tc?.length) yield { tc }; // สตรีมจบโดยไม่บอกเหตุผล/ยอดใช้: ปล่อยท้ายที่กันไว้
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false, anchors = [] } = {}) {
   if (isUncenAny(m)) { // ทุกทางที่เรียกโมเดล Uncen ผ่านตรงนี้: แชต · หน้า Code · งานคลาวด์ · OpenDex · API
     if (!String(system || '').includes(HARD_LINE)) system = [system, HARD_LINE].filter(Boolean).join('\n\n');
     if (systemBlocks?.length && !systemBlocks.some(x => String(x?.text || '').includes(HARD_LINE))) systemBlocks = [...systemBlocks, { type: 'text', text: HARD_LINE }];
@@ -429,6 +444,13 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       }
       return false;
     };
+    // จุดยึดกลางบทสนทนา (ก่อนจุดย่อของ slimSteps หรือคำถามที่เริ่มคำตอบนี้): ต้นทางค้นแคชย้อนได้ราว 20 บล็อกจากแต่ละจุด พอข้อความหลังจุดยึดเปลี่ยน ส่วนก่อนหน้ายังอ่านจากแคชได้
+    // จุดยึดรวม tools และ system ไว้ในส่วนต้นแล้ว จึงคืนจุดของ tools ก่อน แล้วค่อยของ system
+    const hold = []; for (const a of anchors) for (let i = messages.length - 3; i >= 0; i--) { const c = messages[i].role === 'user' && messages[i].content, j = Array.isArray(c) ? c.findLastIndex(p => p.type === 'tool_result' && p.tool_use_id === a) : -1; if (a === 'ask' ? c && !(Array.isArray(c) && c.some(p => p.type === 'tool_result')) : j >= 0) { hold.push([messages[i], j]); break; } }
+    if (hold.length && body.tools?.length && body.system?.length) { delete body.tools.at(-1).cache_control; ccUsed--; }
+    const size = x => Array.isArray(x?.content) ? x.content.length : 1, near = size(messages.at(-1)) + size(messages.at(-2)) < 19; // รอบล่าสุดสั้น: จุดสุดท้ายค้นย้อนถึงรอบก่อนเองได้ เก็บจุดของ system ไว้
+    if (hold.length > 1 && !near && ccUsed) { for (const x of body.system || body.tools || []) delete x.cache_control; ccUsed = 0; }
+    for (const [msg, j] of hold.slice(-2)) if (j < 0 ? markMsg(msg) : (msg.content[j] = { ...msg.content[j], cache_control: cc })) ccUsed++;
     let msgMarks = Math.min(2, 4 - ccUsed);
     if (msgMarks > 0 && markMsg(messages.at(-1))) msgMarks--;
     if (msgMarks > 0 && messages.length >= 3) { // ยึด breakpoint ที่รอบ user ก่อนหน้าด้วย กันหลุด cache เวลาบทสนทนาเลื่อน
@@ -1635,12 +1657,12 @@ export async function runChat(env, J, send, st) {
       const firstMs = firstWait(model, effort), idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
       arm(firstMs); let stopR = '', rawT = ''; roundStop = ''; const t0 = Date.now();
       try {
-        slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
+        slimTools(msgs, 2, 2000, SLIM_LOOP); const tl = toolsNow(); toolsSent = tl.length > 0;
         const effective = studio && dexSettings(model, studio);
         const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1, append = studio?.append || '';
         const input = effective?.uncen && append ? msgs.map((x, i) => i === userIndex ? { ...x, content: Array.isArray(x.content) ? [...x.content, { type: 'text', text: append }] : x.content + '\n\n' + append } : x) : msgs;
         const sys = sysNow() + (append && !effective.uncen ? '\n\n' + append : '');
-        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
+        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', anchors: ['ask'], images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
