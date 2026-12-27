@@ -16,7 +16,7 @@ import { kyber, useChats } from '../kyber';
 import { bad } from '../load';
 import { openSheet, toast } from '../overlay';
 import { prefs } from '../prefs';
-import { due, newKey, prepare, type Attachment } from '../pick';
+import { due, forget, newKey, prepare, type Attachment } from '../pick';
 import { session } from '../session';
 import { stats } from '../stats';
 import { useTheme } from '../theme';
@@ -147,7 +147,7 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     save(draft, ''); saveFiles(draft, []);
     const who = owner(), back = await conv.send(d, kyber.choice());
     if (who !== owner()) return; // ออกจากระบบระหว่างส่ง: ข้อความและของแนบของบัญชีเดิมทิ้งไปพร้อมบัญชี
-    if (!back) stats.add('send');
+    if (!back) { stats.add('send'); forget(had); }
     if (back && gone.current) { save(draft, was); saveFiles(draft, had); if (had.length) kept.put(draft, had, who); return; } // ไปแชตอื่นแล้ว: รออยู่เป็นร่างของแชตนี้
     if (back) { setText(t => t || was); setAtt(a => a.length ? a : had); } // เซิร์ฟเวอร์ไม่ได้รับ: คืนให้แก้หรือส่งใหม่
   };

@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { isForm, kept, ORIG_MAX } from '@/core/attach';
@@ -7,6 +7,7 @@ import { FILES_MAX, fileCut } from '@/core/paste';
 import { L } from '@/i18n';
 import { extract } from './extract';
 import { kyber } from './kyber';
+import { session } from './session';
 
 export type Raw = { uri: string; type?: string; width?: number; height?: number };
 /** ของที่แนบไว้ในช่องพิมพ์ · รูปเป็น data URL ที่ย่อแล้ว ไฟล์เป็นข้อความที่ถอดแล้ว */
@@ -15,10 +16,19 @@ const PIXELS = 1600, DATA = 1_900_000; // เซิร์ฟเวอร์ร�
 const hears = () => !!kyber.model().audio;
 let n = 0;
 export const newKey = () => 'x' + ++n;
+// ของที่แอปอื่นแชร์มาถูกลบทันทีที่อ่านเสร็จ (clearSharedPayloads ลบสำเนาของมันด้วย): ต้นฉบับที่อาจต้องใช้ตอนกดส่งต้องเป็นสำเนาของเราเอง · ลบเมื่อส่งแล้ว ออกจากระบบ หรือเปิดแอปครั้งถัดไป
+const RAW = () => new Directory(Paths.cache, 'raw'); let swept = false;
+const sweep = () => { try { const d = RAW(); if (d.exists) d.delete(); } catch { /* ไม่มีอะไรให้ลบ */ } };
+session.subscribe(() => { if (session.state.at === 'out') sweep(); });
+function stay(uri: string): string { if (!/^content:|\/expo-sharing\//.test(uri)) return uri; if (!swept) { swept = true; sweep(); } const d = RAW(); if (!d.exists) d.create(); const to = new File(d, newKey()); new File(uri).copySync(to); return to.uri; }
+const keep = (uri: string, o: Omit<Raw, 'uri'>): { raw?: Raw } => { try { return { raw: { ...o, uri: stay(uri) } }; } catch { return {}; } };
+/** ส่งแล้ว: ไม่ต้องเก็บสำเนาไว้ */
+export const forget = (list: Attachment[]): void => { for (const a of list) if ('raw' in a && a.raw && a.raw.uri.includes('/raw/')) try { new File(a.raw.uri).delete(); } catch { /* ลบไปแล้ว */ } };
 
 /** ย่อรูปบนเครื่องก่อนส่ง: ด้านยาวไม่เกิน 1600 px แล้วลดคุณภาพจนพอดี · png = ลองเก็บเป็น PNG ก่อน (ภาพหน้าจอคมกว่า พื้นโปร่งใสไม่กลายเป็นสีดำ) · uri = ไฟล์ที่ย่อแล้วในเครื่อง ใช้เป็นภาพย่อ (รูปที่แอปอื่นแชร์มา ช่องพิมพ์เปิดจากที่เดิมไม่ได้) */
 export async function shrink(uri: string, width?: number, height?: number, o: { side?: number; quality?: number; png?: boolean } = {}): Promise<{ data: string; uri: string }> {
   let side = o.side ?? PIXELS;
+  if (!width || !height) { const all = await ImageManipulator.manipulate(uri).renderAsync(); width = all.width; height = all.height; } // ไฟล์จากแอปอื่นไม่บอกขนาด: รูปเล็กต้องไม่ถูกขยาย รูปตั้งต้องย่อตามด้านยาว
   for (let quality = o.quality ?? 0.82, first = true; ; quality -= 0.18, first = false) {
     const ctx = ImageManipulator.manipulate(uri), long = Math.max(width ?? 0, height ?? 0);
     if (!long || long > side) ctx.resize((height ?? 0) > (width ?? 0) ? { height: side } : { width: side });
@@ -31,7 +41,7 @@ export async function shrink(uri: string, width?: number, height?: number, o: { 
 }
 const picture = async (a: { uri: string; width?: number; height?: number; fileName?: string | null }): Promise<Attachment> => {
   const name = a.fileName ?? 'photo.jpg', small = await shrink(a.uri, a.width, a.height, { png: /\.(png|webp|gif)$/i.test(name) }).catch(e => { throw /rejected|Context|Could not|Exception/i.test(String(e)) ? new Error(L(`${name} could not be opened. Try another picture.`, `เปิด ${name} ไม่ได้ ลองรูปอื่น`)) : e; }); // ข้อความจากเครื่องเป็นศัพท์เทคนิค
-  return { key: newKey(), name, kind: 'picture', ...small, raw: { uri: a.uri, width: a.width, height: a.height } };
+  return { key: newKey(), name, kind: 'picture', ...small, ...keep(a.uri, { width: a.width, height: a.height }) };
 };
 /** งานรูปสินค้า: ส่งละเอียดกว่าปกติ ตัดพื้นหลังแล้วขอบไม่เบลอ · ทำไม่ได้ใช้รูปที่ย่อไว้ */
 const larger = async (a: Extract<Attachment, { kind: 'picture' }>): Promise<Attachment> => { const r = a.raw!; try { return { ...a, data: (await shrink(r.uri, r.width, r.height, { side: 2048, quality: 0.9 })).data, raw: undefined }; } catch { return a; } };
@@ -73,7 +83,7 @@ export async function readFile(f: { uri: string; name: string; mimeType?: string
   let text: string;
   if (RICH.test(f.name)) text = await extract(f.name, f.mimeType ?? '', await file.base64());
   else { text = await file.text(); if (text.includes('\u0000')) throw new Error(L(`${f.name} is not a text file. Kyber reads text, code, PDF, Word, Excel, PowerPoint, zip and pictures.`, `${f.name} ไม่ใช่ไฟล์ข้อความ รองรับข้อความ โค้ด PDF Word Excel PowerPoint zip และรูป`)); }
-  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text: fileCut(text), ...(isForm(f.name) && file.size <= ORIG_MAX ? { raw: { uri: f.uri, type: f.mimeType ?? '' } } : {}) };
+  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text: fileCut(text), ...(isForm(f.name) && file.size <= ORIG_MAX ? keep(f.uri, { type: f.mimeType ?? '' }) : {}) };
 }
 export async function chooseFiles(): Promise<{ uri: string; name: string; mimeType?: string | null; size?: number | null }[]> {
   const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });

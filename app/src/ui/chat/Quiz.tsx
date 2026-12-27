@@ -9,6 +9,7 @@ import { OneLine } from '../Inputs';
 import { kyber, useKyber } from '../kyber';
 import { bad } from '../load';
 import { Markdown } from '../Markdown';
+import { openSheet } from '../overlay';
 import { session } from '../session';
 import { useTheme } from '../theme';
 
@@ -36,7 +37,7 @@ export const QuizCard = memo(function QuizCard({ id, title, n }: { id: string; t
   return d?.nx ? <>{card}<QuizCard id={d.nx} title={d.name} n={d.it.length} /></> : card;
 });
 function Ask({ x, busy, reply }: { x: Question; busy: boolean; reply: (b: { v?: number | string; self?: boolean }) => void }) {
-  const { c } = useTheme(), [t, type] = useState(''), done = x.ok !== undefined, wrote = x.v !== undefined;
+  const { c } = useTheme(), done = x.ok !== undefined, wrote = x.v !== undefined;
   return (
     <View style={{ gap: 10 }}>
       <View><Txt kind="small" tone="muted">{x.t}</Txt><Markdown text={x.q} /></View>
@@ -45,7 +46,7 @@ function Ask({ x, busy, reply }: { x: Question; busy: boolean; reply: (b: { v?: 
           <View style={[st.letter, { backgroundColor: c.solid }]}><Txt kind="small" maxFontSizeMultiplier={1.3} style={{ fontFamily: 'KyberSans-SemiBold' }}>{LETTERS[k]}</Txt></View>
           <View pointerEvents="none" style={{ flex: 1, minWidth: 0 }}><Markdown text={o} />{tint ? <Txt kind="small" style={{ color: tint, fontFamily: 'KyberSans-SemiBold' }}>{right ? L('Right answer', 'คำตอบที่ถูก') : L('Your answer', 'ที่คุณเลือก')}</Txt> : null}</View>
         </Press>); })}</View>
-        : !wrote ? <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}><OneLine grow value={t} onChangeText={type} maxLength={300} onSubmitEditing={() => { if (t.trim()) reply({ v: t.trim() }); }} placeholder={L('Type your answer', 'พิมพ์คำตอบ')} accessibilityLabel={L('Answer', 'คำตอบ')} testID="quiz-text" style={{ flex: 1, minWidth: 0 }} /><Button main busy={busy} disabled={!t.trim()} title={L('Check', 'ตรวจ')} onPress={() => reply({ v: t.trim() })} testID="quiz-check" /></View>
+        : !wrote ? <Press disabled={busy} label={L('Type your answer', 'พิมพ์คำตอบ')} onPress={() => { openSheet(x.t || L('Your answer', 'คำตอบของคุณ'), close => <Write q={x.q} send={v => { close(); reply({ v }); }} />); }} testID="quiz-text" style={[st.field, { backgroundColor: c.fill }]}><Txt tone="muted">{L('Type your answer', 'พิมพ์คำตอบ')}</Txt></Press>
           : <View style={{ gap: 10 }}><View><Txt kind="small" tone="muted">{L('You wrote', 'คุณตอบ')}</Txt><Txt>{String(x.v) || L('nothing', 'ไม่ได้ตอบ')}</Txt></View><View><Txt kind="small" tone="muted">{L('Answer', 'เฉลย')}</Txt><Markdown text={String(x.a)} /></View>
             {!done && <><Txt kind="small" tone="muted">{L('Does yours match the answer?', 'เทียบกับเฉลยแล้วตรงกันไหม')}</Txt><View style={st.acts}><Button title={L('Not quite', 'ยังไม่ตรง')} busy={busy} onPress={() => reply({ self: false })} testID="quiz-no" /><Button main title={L('It matches', 'ตรง')} busy={busy} onPress={() => reply({ self: true })} testID="quiz-yes" /></View></>}</View>}
       {done && <View accessibilityLiveRegion="polite" testID="quiz-mark" style={{ gap: 4 }}>
@@ -55,6 +56,11 @@ function Ask({ x, busy, reply }: { x: Question; busy: boolean; reply: (b: { v?: 
       </View>}
     </View>
   );
+}
+/** ข้อเขียนตอบ: พิมพ์ในแผ่น ช่องพิมพ์กลางแชตจมอยู่ใต้คีย์บอร์ดกับช่องพิมพ์ของแชต */
+function Write({ q, send }: { q: string; send: (v: string) => void }) {
+  const [t, type] = useState(''), go = () => { if (t.trim()) send(t.trim()); };
+  return <View style={{ gap: 12 }}><Markdown text={q} /><OneLine autoFocus grow value={t} onChangeText={type} maxLength={300} onSubmitEditing={go} accessibilityLabel={L('Answer', 'คำตอบ')} testID="quiz-write" /><Button main disabled={!t.trim()} title={L('Check', 'ตรวจ')} onPress={go} testID="quiz-check" /></View>;
 }
 function End({ d, busy, more, ask }: { d: Quiz; busy: boolean; more: () => void; ask: () => void }) {
   const { c } = useTheme(), e = ending(d, lang());
@@ -67,4 +73,4 @@ function End({ d, busy, more, ask }: { d: Quiz; busy: boolean; more: () => void;
     </View>
   );
 }
-const st = StyleSheet.create({ card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 10, maxWidth: 560 }, head: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 44 }, icon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, dot: { flex: 1, minHeight: 32, justifyContent: 'center' }, choice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 50, borderRadius: 16, borderWidth: 1.5, paddingVertical: 10, paddingLeft: 10, paddingRight: 14 }, letter: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, acts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 } });
+const st = StyleSheet.create({ card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 10, maxWidth: 560 }, head: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 44 }, icon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, dot: { flex: 1, minHeight: 32, justifyContent: 'center' }, choice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 50, borderRadius: 16, borderWidth: 1.5, paddingVertical: 10, paddingLeft: 10, paddingRight: 14 }, field: { minHeight: 50, borderRadius: 16, paddingHorizontal: 16, justifyContent: 'center' }, letter: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, acts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 } });

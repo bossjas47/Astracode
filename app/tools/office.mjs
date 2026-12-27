@@ -36,7 +36,7 @@ export async function office({ note, call }) {
   // ติวสอบ: ข้อเลือกตอบแตะตัวเลือก ข้อเขียนพิมพ์ตอบแล้วเทียบเฉลยเอง
   for (let i = 0; i < 2; i++) {
     for (let k = 0; k < 10 && !find(dump(), '#quiz-1') && !find(dump(), '#quiz-text'); k++) { down(); await sleep(700); }
-    if (find(dump(), '#quiz-text')) { await reach('#quiz-text'); await tap('#quiz-text'); await sleep(1500); shot('o-type'); sh('input text "leaf"'); await sleep(600); await tap('#quiz-check'); await sleep(1500); sh('input keyevent KEYCODE_BACK'); await sleep(900); if (find(dump(), '#quiz-no') || !find(dump(), '#quiz-mark')) { await reach('#quiz-no'); await tap('#quiz-no'); } } else { await reach('#quiz-1'); await tap('#quiz-1'); }
+    if (find(dump(), '#quiz-text')) { await reach('#quiz-text'); await tap('#quiz-text'); await see('#quiz-write', 10e3); await sleep(1500); sh('input text "mitochondrion"'); await sleep(900); shot('o-type'); await tap('#quiz-check'); await sleep(2500); await reach('#quiz-no'); shot('o-self'); await tap('#quiz-no'); } else { await reach('#quiz-1'); await tap('#quiz-1'); }
     await sleep(1500); await reach('#quiz-mark').catch(() => bad.push(`ข้อ ${i + 1}: ไม่เห็นผลตรวจ`)); shot('o-mark' + i); await reach('#quiz-go'); await tap('#quiz-go'); await sleep(900);
   }
   await reach('#quiz-end').catch(() => bad.push('ไม่เห็นผลท้ายรอบ')); shot('o-end'); await reach('#quiz-next'); await tap('#quiz-next'); await sleep(2500); const after = dump(); if (!/resource-id="quiz-[0-9a-f]{16}"/.test(after.replace('quiz-' + job.quiz, ''))) bad.push('ไม่เปิดรอบถัดไป'); shot('o-next');
