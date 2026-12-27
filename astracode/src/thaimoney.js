@@ -1,5 +1,6 @@
 // เครื่องมือ thai_money: ภาษีเงินได้บุคคลธรรมดา สินเชื่อบ้าน และรถ · โค้ดคิดเลขทั้งหมด AI แค่ส่งข้อมูลมาแล้วอธิบายผล
 // อัตราอยู่ในตารางข้างล่างที่เดียว ทุกบรรทัดมีที่มา · ปีใหม่ = เพิ่มแถวใน YEARS
+import { fields, refuse } from './readcall.js';
 const RD_RATE = 'https://www.rd.go.th/59670.html', RD_CODE = 'https://www.rd.go.th/5937.html';
 const BRACKETS = [[150000, 0], [300000, 5], [500000, 10], [750000, 15], [1000000, 20], [2000000, 25], [5000000, 30], [Infinity, 35]];
 const YEARS = { 2568: { sso: 9000, sso39: 5184, ereceipt: 50000, solar: 0 }, 2569: { sso: 10500, sso39: 5184, ereceipt: 0, solar: 200000 } }, LAST = 2569;
@@ -77,8 +78,13 @@ export function carLoan(a) {
 
 // โมเดลบางตัวห่อข้อมูลไว้อีกชั้น เช่น {"tax":{…}}
 const bare = d => { const k = Object.keys(d); return k.length === 1 && d[k[0]] && typeof d[k[0]] === 'object' && !Array.isArray(d[k[0]]) && /tax|loan|data|ภาษี/i.test(k[0]) ? d[k[0]] : d; };
+// ช่องที่เครื่องมือไม่รู้จัก (เช่น extra_monthly) เคยถูกข้ามเงียบ ๆ แล้วได้ตัวเลขที่ไม่รวมสิ่งที่ลูกค้าบอก
+const FIELDS = { tax: ['year', 'income', 'deductions', 'withholding', 'age'], home: ['amount', 'price', 'down', 'years', 'months', 'rate', 'payment', 'extra', 'lump', 'lump_month', 'income', 'excel'], car: ['price', 'down', 'down_pct', 'amount', 'months', 'years', 'flat_rate', 'rate', 'effective_rate', 'vat', 'vehicle', 'close_after'] };
+const DEDS = [...DED.replace(/\([^)]*\)/g, '').split(',').map(x => x.trim()), 'self_disabled', 'ssf', 'easy_ereceipt'];
+const unread = (kind, D) => [...fields({ ...D, kind: null, data: null }, FIELDS[kind], 'data'), ...(kind === 'tax' ? [...fields(D.deductions, DEDS, 'deductions'), ...(Array.isArray(D.income) ? D.income.flatMap(x => fields(x, ['type', 'amount', 'yearly', 'monthly', 'months', 'bonus', 'actual_expense'], `income ${x?.type}`)) : [])] : []), ...(Array.isArray(D.rate) ? D.rate.flatMap(x => fields(x, ['years', 'months', 'to', 'rate'], 'rate')) : [])];
 export async function thaiMoney(a, ctx, save) {
   const kind = String(a.kind || '').toLowerCase(), D = a.data && typeof a.data === 'object' ? { ...a, ...bare(a.data) } : a, r = /tax|ภาษี/.test(kind) ? incomeTax(D) : /car|รถ/.test(kind) ? carLoan(D) : /loan|home|บ้าน|กู้/.test(kind) ? homeLoan(D) : { error: 'kind must be tax, home_loan or car_loan.' };
+  const lost = r.error ? [] : unread(/tax|ภาษี/.test(kind) ? 'tax' : /car|รถ/.test(kind) ? 'car' : 'home', D); if (lost.length) return { ok: false, label: 'คำนวณ', result: refuse(lost, 'computed', 'What the user gave but has no field here cannot be part of the figure: leave it out and tell the user so.') };
   if (r.error) return { ok: false, label: 'คำนวณ', result: 'Error: ' + r.error }; let emit = '', more = '';
   if (r.sched && D.excel && save) { const S = r.sched, rows = [['งวดที่', 'อัตราต่อปี (%)', 'ค่างวด', 'ดอกเบี้ย', 'เงินต้น', 'คงเหลือ'], [0, '', '', '', '', S.rows[0][5] + S.rows[0][4]], ...S.rows.map(([k, rt, p], i) => [k, rt, i === S.rows.length - 1 ? `=F${i + 2}+D${i + 3}` : p, `=ROUND(F${i + 2}*B${i + 3}/1200,2)`, `=C${i + 3}-D${i + 3}`, `=F${i + 2}-E${i + 3}`]), ['รวม', '', `=SUM(C3:C${S.rows.length + 2})`, `=SUM(D3:D${S.rows.length + 2})`, `=SUM(E3:E${S.rows.length + 2})`, '']]; const f = await save('ตารางผ่อน.xlsx', { sheets: [{ name: 'ตารางผ่อน', header: true, freeze: 1, widths: [9, 14, 14, 14, 14, 16], fmt: { C: '#,##0.00', D: '#,##0.00', E: '#,##0.00', F: '#,##0.00' }, rows }] }).catch(() => null); if (f) { emit = f.emit; more = '\n' + f.result; } }
   return { ok: true, label: r.label, q: r.label, n: r.n, sources: r.sources, emit, result: r.text + more + '\n\nNotes: ' + r.notes.join(' ') + '\nFor the user: show the steps in a short table in their language with these exact numbers, name the rates used and their source, and ask only for facts that would change the result. The rates here are the ones in force and their official source is attached to the answer already: write the answer now, do not search the web for them again.' };
