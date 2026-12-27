@@ -1,5 +1,6 @@
 // ---------- ติดตั้งโปรแกรมเขียนโค้ดด้วยคำสั่งเดียว (Codex / Claude Code / OpenCode) ----------
 // หน้าเว็บขอคำสั่ง → สร้าง API key ใหม่ + ลิงก์ 15 นาที → ลูกค้าวาง `curl -fsSL <ลิงก์>.sh | sh` (Windows: `powershell -c "irm <ลิงก์>.ps1 | iex"`)
+// มี Node 18 ขึ้นไป: ใส่ชุดเครื่องมือในเครื่องให้ด้วย (public/tools/install.js) · ไม่มี: ใช้เครื่องมือออนไลน์ที่ /v1/mcp เหมือนเดิม
 // ไม่ต้องมี Node ในเครื่อง: ตัวติดตั้งทางการของทั้งสามโปรแกรมไม่แถม Node มาแล้ว · สำรองไฟล์ตั้งค่าเดิมเป็น .bak ก่อนเขียน
 import { err, json, rand, sha } from './core.js';
 import { seal, unseal } from './projects.js';
@@ -49,7 +50,7 @@ export const INSTALL = { // คำสั่งติดตั้งทางก�
 // แผนการเขียนไฟล์ คิดที่เซิร์ฟเวอร์ที่เดียว · สคริปต์ทุกภาษา (Node, Python, PowerShell, sh) แค่ทำตามแผน จึงไม่ต้องรู้จักโปรแกรมใดเป็นพิเศษ
 export function setupPlan(p) {
   const L = (th, en) => p.lang === 'en' ? en : th, q = s => JSON.stringify(String(s)), ins = INSTALL[p.tool], other = p.models.find(m => m !== p.model) || p.model;
-  const o = { site: p.site, bin: ins.bin,
+  const o = { site: p.site, lang: p.lang === 'en' ? 'en' : 'th', bin: ins.bin,
     ok: L(`ตั้งค่า ${p.tool} ให้ใช้ Kyber แล้ว`, `${p.tool} now uses Kyber`), f: L('ไฟล์: ', 'File: '), bak: L('ไฟล์เดิมสำรองไว้ที่: ', 'Your old file is kept at: '),
     lost: L('อ่านไฟล์เดิมไม่ออก จึงเขียนใหม่ ค่าเดิมอยู่ในไฟล์สำรอง', 'Your old file could not be read, so a new one was written. The old settings are in the backup.'),
     hand: L('เครื่องนี้มีไฟล์ตั้งค่าอยู่แล้ว แต่ไม่มี Node.js หรือ Python ไว้แก้ให้ เพิ่มค่าเหล่านี้ลงในไฟล์เอง: ', 'This computer already has a settings file, and no Node.js or Python to edit it with. Add these settings to the file yourself: '),
@@ -133,6 +134,7 @@ umask 077
 if command -v node >/dev/null 2>&1; then
 node - <<'KYBER_END'
 ${jsScript(Q)}KYBER_END
+curl -fsSL -m 90 ${sq(P.site + '/tools/install.js')} 2>/dev/null | KYBER_LANG=${P.lang} KYBER_SITE=${sq(P.site)} node - || true
 elif command -v python3 >/dev/null 2>&1 && { [ "$(uname)" != Darwin ] || xcode-select -p >/dev/null 2>&1; }; then
 PYTHONIOENCODING=utf-8 python3 - <<'KYBER_END'
 ${pyScript(Q)}KYBER_END
@@ -215,6 +217,11 @@ if (-not (Get-Command $P.bin -ErrorAction SilentlyContinue)) {
     } catch { Write-Host ('PATH += ' + $d) }
     Write-Host $P.again
   } else { Write-Host $P.none; Write-Host ('   ' + $P.get_win) }
+}
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  $env:KYBER_LANG = $P.lang; $env:KYBER_SITE = $P.site
+  try { Invoke-RestMethod ($P.site + '/tools/install.js') -TimeoutSec 90 | node - } catch { }
+  $env:KYBER_LANG = $null; $env:KYBER_SITE = $null
 }
 Write-Host ''
 `;

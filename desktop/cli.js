@@ -8,7 +8,7 @@ const os = require('os');
 const fs = require('fs');
 const { runAgent } = require('./agent');
 const { formatUsage, fetchUsage } = require('./usagecli');
-const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap } = require('./agenttools');
+const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap, toolsFor, toolFit, waysOf, WAYS_NOTE } = require('./agenttools');
 
 const SITE = process.env.KYBER_SITE || process.env.ASTRA_SITE || 'https://kyber.hypatir.dev'; // โดเมนเดิม astracode.panderx.xyz ยังใช้ได้
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
@@ -39,17 +39,18 @@ const q = s => new Promise(ok => rl.question(s, ok));
     search: async query => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ query }) }); return (await r.json()).results || []; } });
   if (ws.hooks) { const a = (await q(yellow(`โปรเจกต์นี้มี hook: ${[ws.hooks.after_edit && 'หลังแก้ไฟล์ ' + ws.hooks.after_edit, ws.hooks.before_bash && 'ก่อนรันคำสั่ง ' + ws.hooks.before_bash].filter(Boolean).join(' · ')}\nอนุญาตให้รันเอง? [y/n]: `))).trim(); if (a !== 'y') ws.hooks = null; }
   const pmap = await projectMap(root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน
-  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text, old: oldRules(model) }) }];
+  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text, old: oldRules(model), extra: await require('./deeptools').readNote(ws).then(n => n.text ? 'Notebook of this project (project_notes):\n' + n.text : '').catch(() => '') }) }]; let fit = {};
   let ac = null; process.on('SIGINT', () => { if (ac) { ac.abort(); ws.stopAll(); console.log(red('\n(หยุดแล้ว)')); } else process.exit(0); });
   const run = async text => {
     if (/^\/mode\s+(ask|edits|auto|plan|yolo)$/.test(text)) { mode = text.split(/\s+/)[1]; return console.log(dim('โหมด: ' + mode)); }
     const um = /^\/usage(?:\s+(7|30|all))?$/i.exec(text); // /usage: ภาพรวม · ลิมิต · โมเดล (ชุดเดียวกับหน้าเว็บ)
     if (um) { try { console.log(formatUsage(await fetchUsage(SITE, key, (um[1] || '7').toLowerCase()), { bold: s => c(1, s), dim, red, green, yellow, blue: s => c(34, s) })); } catch (e) { console.log(red('ดูการใช้งานไม่ได้: ' + e.message)); } return; }
     if (text === '/undo') return console.log(dim('ย้อน: ' + ((await ws.undo()).join(', ') || 'ไม่มี')));
+    const ways = waysOf(text); fit = await toolFit(root, text, fit).catch(() => fit); if (ways.cmd) text = ways.text + '\n\n' + WAYS_NOTE;
     messages.push({ role: 'user', content: text + (mode === 'plan' ? '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง เขียนแผนให้อนุมัติก่อน' : '') });
     ws.runFrom = ws.step + 1; ac = new AbortController(); ws.signal = ac.signal; let cost = 0;
     try {
-      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : AGENT_TOOLS.filter(t => !['screenshot_url', 'task'].includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan',
+      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !['screenshot_url', 'task'].includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan',
         callTool: (n, a) => ws.call(n, a),
         onEvent: e => {
           if (e.type === 'delta') process.stdout.write(e.text);

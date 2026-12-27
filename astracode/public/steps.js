@@ -45,6 +45,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   pics: ['image', 'กำลังถ่ายทุกหน้าเทียบก่อนและหลังแก้', 'เทียบทุกหน้าก่อนและหลังแก้', 'Comparing every page before and after', 'Compared every page before and after', 'เทียบทุกหน้า # รอบ', 'compared every page # times'],
   speed: ['clock', 'กำลังวัดความเร็วเว็บ', 'วัดความเร็วเว็บ', 'Measuring the page speed', 'Measured the page speed', 'วัดความเร็ว # รอบ', 'measured speed # times'],
   errs: ['monitor', 'กำลังดูบั๊กจากคนใช้จริง', 'ดูบั๊กจากคนใช้จริง', 'Reading errors from real visitors', 'Read errors from real visitors'],
+  style: ['palette', 'กำลังวัดสไตล์ของ', 'ดึงสไตล์จาก', 'Measuring the style of', 'Took the style of', 'ดึงสไตล์ # เว็บ', 'took the style of # sites'],
   cite: ['check', 'กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'เช็กแหล่งอ้างอิง', 'Opening the cited links to check them', 'Checked the sources', 'เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
 };
@@ -86,6 +87,7 @@ function wkInfo(m, s) {
   else if (s.k === 'pics' && s.st === 'ok') o.push(!s.of ? L4('เก็บหน้าก่อนแก้ไว้แล้ว', 'Kept the pages from before') : s.n ? L4(`ดู ${s.of} หน้า เปลี่ยนโดยไม่ได้สั่ง ${s.n} หน้า`, `${s.of} pages, ${s.n} changed without being asked`) : L4(`ดู ${s.of} หน้า ไม่มีหน้าไหนเปลี่ยนโดยไม่ตั้งใจ`, `${s.of} pages, none changed by accident`));
   else if (s.k === 'speed' && s.st === 'ok') o.push(s.was ? L4(`เนื้อหาหลักขึ้นใน ${s.of} วินาที เดิม ${s.was}`, `Main content in ${s.of} s, was ${s.was}`) : L4(`เนื้อหาหลักขึ้นใน ${s.of} วินาที`, `Main content in ${s.of} s`), s.n ? L4(`มีจุดที่ทำให้ช้า ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'thing slows' : 'things slow'} it down`) : '');
   else if (s.k === 'errs' && s.st === 'ok') o.push(s.n ? L4(`เจอ ${s.n} ปัญหา`, `${s.n} ${s.n === 1 ? 'problem' : 'problems'}`) : L4('ยังไม่มีปัญหา', 'No problems'));
+  else if (s.k === 'style' && s.st === 'ok') o.push([s.font && L4(`ฟอนต์ ${s.font}`, `Font ${s.font}`), (s.cols || []).length && L4(`สี ${s.cols.join(' ')}`, `Colours ${s.cols.join(' ')}`)].filter(Boolean).join(' · '));
   else if (s.k === 'cite' && s.st !== 'run') o.push(s.st === 'bad' ? L4('เปิดแหล่งอ้างอิงไม่ได้', 'The sources could not be opened') : s.fx ? L4(`แก้ให้ตรงกับแหล่งแล้ว ${s.fx} จุด`, `${s.fx} corrected to match the source`) : '', s.n ? L4(`ยังไม่พบในแหล่ง ${s.n} จุด`, `${s.n} not found in the source`) : s.st === 'ok' && !s.fx ? L4(`ตัวเลข ${s.of} ตัวตรงกับแหล่งที่อ้าง`, `${s.of} numbers match the sources`) : '');
   else if (s.k === 'rule' && s.st === 'ok') o.push(L4(`กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด`, `${s.n} shapes, ${s.of} lines of text`));
   else if (s.k === 'match' && s.st === 'ok') o.push(L4(`เหมือน ${s.n} จาก 100`, `${s.n} of 100 alike`));

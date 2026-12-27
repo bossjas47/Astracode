@@ -38,10 +38,10 @@ async function localTool(root, name, a = {}) {
 // รันคำสั่งให้หน้าเว็บ: ส่งผลระหว่างทางทีละส่วน (onOut) · หมดเวลา/กดหยุด = ฆ่าทั้งกลุ่ม process (Windows ต้องใช้ taskkill /T) · timeout 0 = ไม่จำกัด (dev server)
 // ปิด stdin: คำสั่งที่ถาม y/n ได้คำตอบว่าง แล้วจบเอง ไม่ค้างรอ · Windows: chcp 65001 ให้ผลภาษาไทยเป็น UTF-8 (ค่าเดิม code page 874 อ่านแล้วเพี้ยน)
 const OUT_MAX = 200e3;
-function runCmd(cwd, cmd, { onOut = () => {}, timeout = 600e3, signal } = {}) {
+function runCmd(cwd, cmd, { onOut = () => {}, timeout = 600e3, signal, env = process.env } = {}) {
   return new Promise(ok => {
     const win = process.platform === 'win32';
-    const p = spawn(win ? 'chcp 65001>nul & ' + cmd : cmd, { cwd, shell: true, windowsHide: true, detached: !win, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FORCE_COLOR: '0', npm_config_yes: 'true', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+    const p = spawn(win ? 'chcp 65001>nul & ' + cmd : cmd, { cwd, shell: true, windowsHide: true, detached: !win, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, FORCE_COLOR: '0', npm_config_yes: 'true', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
     let stdout = '', stderr = '', done = false;
     const kill = () => { try { win ? exec(`taskkill /pid ${p.pid} /T /F`) : process.kill(-p.pid, 'SIGKILL'); } catch { /* จบไปแล้ว */ } };
     const t = timeout ? setTimeout(() => { stderr += '\n(หมดเวลา ' + timeout / 1000 + ' วินาที หยุดคำสั่งแล้ว)'; kill(); }, timeout) : null;

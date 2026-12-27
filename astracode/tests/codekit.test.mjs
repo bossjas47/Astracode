@@ -1,6 +1,6 @@
 // อ่านโค้ดทั้งโปรเจกต์: แผนที่ เปลี่ยนชื่อ ย้ายไฟล์ อ่านซ้ำเฉพาะที่เปลี่ยน เลือกเทสต์
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { codeOnly, readCode, codeMap, changeAll, reread, testsFor, failuresOf, newFailures, lineDiff, resolveImport, isTest } from '../src/codekit.js';
+import { codeOnly, readCode, codeMap, changeAll, reread, testsFor, testsNear, failuresOf, newFailures, lineDiff, resolveImport, isTest } from '../src/codekit.js';
 const M = o => new Map(Object.entries(o));
 const shop = () => M({
   'src/cart.js': 'import { price, tax as vat } from "./price.js";\n\n// total of a cart, uses price\nexport function total(items) {\n  return items.reduce((s, x) => s + price(x), 0) + vat(items);\n}\nexport const empty = () => ({ total: 0, items: [] });\nexport default total;\n',
@@ -64,6 +64,11 @@ test('tests that belong to a change, and only the failures that are new', () => 
 test('tests that belong: a browser script in the tests folder is not one, unless that is how the project names its tests', () => {
   const f = shop(); f.set('tests/e2e.mjs', "import { total } from '../src/cart.js';\n"); assert.deepEqual(testsFor(f, ['src/price.js']), ['tests/cart.test.js']);
   assert.deepEqual(testsFor(M({ 'src/a.js': 'export const a = 1;\n', 'tests/a.js': "import { a } from '../src/a.js';\n" }), ['src/a.js']), ['tests/a.js']);
+});
+test('a file that everything imports does not drag in every test: the ones that touch it come first, and the rest are counted', () => {
+  const o = { 'src/core.js': 'export const c = 1;\n', 'src/hub.js': "import { c } from './core.js';\nexport const h = c;\n", 'tests/core.test.js': "import { c } from '../src/core.js';\n", 'tests/near.test.js': "import { c } from '../src/core.js';\n" }; for (let i = 0; i < 20; i++) o[`tests/far${i}.test.js`] = "import { h } from '../src/hub.js';\n"; const f = M(o);
+  assert.deepEqual(testsNear(f, ['src/core.js']), { run: ['tests/core.test.js', 'tests/near.test.js'], more: 20 }); const hub = testsNear(f, ['src/hub.js']); assert.equal(hub.run.length, 12); assert.equal(hub.more, 8);
+  assert.deepEqual(testsNear(shop(), ['src/price.js']), { run: ['tests/cart.test.js'], more: 0 }); assert.equal(testsFor(f, ['src/core.js']).length, 22);
 });
 test('replace: a word edge written as "\\b" in a JavaScript string still works', () => {
   assert.match(changeAll(shop(), { action: 'replace', from: '\bred\b', to: 'tan', regex: true, glob: '*.css' }).text, /Replaced \d+ places? in 1 file/);

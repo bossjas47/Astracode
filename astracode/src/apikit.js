@@ -18,12 +18,12 @@ export function misses(want, got, at = '') {
   }
   return Object.is(want, got) ? '' : `${at || 'answer'} should be ${JSON.stringify(want)}, it is ${got === undefined ? 'missing' : cut(JSON.stringify(got), 80)}`;
 }
-const okStatus = (want, s) => (want == null ? s < 400 : (Array.isArray(want) ? want : [want]).some(w => (typeof w === 'string' && /^\dxx$/i.test(w) ? String(s)[0] === w[0] : +w === s)));
+export const okStatus = (want, s) => (want == null ? s < 400 : (Array.isArray(want) ? want : [want]).some(w => (typeof w === 'string' && /^\dxx$/i.test(w) ? String(s)[0] === w[0] : +w === s)));
 /** {{ชื่อ}} = ค่าที่เก็บจากคำตอบก่อนหน้า (keep) */
-const put = (v, mem) => (typeof v === 'string' ? (/^\{\{\s*[\w.-]+\s*\}\}$/.test(v) && mem[v.replace(/[{}\s]/g, '')] !== undefined ? mem[v.replace(/[{}\s]/g, '')] : v.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (x, k) => mem[k] ?? x)) : Array.isArray(v) ? v.map(x => put(x, mem)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, mem)])) : v);
+export const put = (v, mem) => (typeof v === 'string' ? (/^\{\{\s*[\w.-]+\s*\}\}$/.test(v) && mem[v.replace(/[{}\s]/g, '')] !== undefined ? mem[v.replace(/[{}\s]/g, '')] : v.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (x, k) => mem[k] ?? x)) : Array.isArray(v) ? v.map(x => put(x, mem)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, mem)])) : v);
 /** ยิงทีละคำขอตามลำดับ · send({ method, path, headers, body }) → { status, type, text, ms, cookies, err } */
-export async function runReqs(list, send, { probe = false, until = Infinity } = {}) {
-  const mem = {}, jar = new Map(), out = [];
+export async function runReqs(list, send, { probe = false, until = Infinity, mem = {}, jar = new Map() } = {}) {
+  const out = [];
   for (const r0 of list) {
     if (Date.now() > until) { out.push({ r: r0, skip: true }); continue; }
     const r = put(r0, mem), h = Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), String(v)])); let body = null; if (r.body != null && !/^(?:GET|HEAD)$/.test(r.method)) { body = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); h['content-type'] ||= typeof r.body === 'string' && !/^\s*[[{]/.test(r.body) ? 'text/plain' : 'application/json'; }
@@ -32,7 +32,7 @@ export async function runReqs(list, send, { probe = false, until = Infinity } = 
     if (r.keep) for (const [k, p] of Object.entries(r.keep)) { const v = dig(json, p); if (v === undefined) bad.push(`nothing at "${p}" to keep as ${k}`); else mem[k] = v; } out.push({ r, a, bad });
   }
   const odd = []; if (probe) for (const { r, a } of out.filter(x => x.a && !x.a.err && x.a.status < 400 && /^(?:POST|PUT|PATCH)$/.test(x.r.method) && x.r.body && typeof x.r.body === 'object').slice(0, 4)) for (const [what, b] of [['an empty object', '{}'], ['broken JSON', '{"a":']]) { if (Date.now() > until) break; const h = { ...Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), String(v)])), 'content-type': 'application/json' }; if (jar.size) h.cookie ||= [...jar].map(([k, v]) => k + '=' + v).join('; '); const x = await send({ method: r.method, path: r.path, headers: h, body: b }); if (x.err || x.status >= 500) odd.push(`${r.method} ${r.path} with ${what}: ${x.err || 'status ' + x.status}. Answer 400 with a clear message`); else if (x.status < 300 && what !== 'an empty object') odd.push(`${r.method} ${r.path} with ${what}: status ${x.status}. It should be refused (400)`); else if (x.status < 300 && a.status < 300) odd.push(`${r.method} ${r.path} with ${what}: status ${x.status}. Is that meant? Required fields are not checked`); }
-  return { out, odd };
+  return { out, odd, mem, jar };
 }
 /** สรุปให้โมเดลอ่าน */
 export function apiText({ out, odd }, { how = '', logs = '' } = {}) {
