@@ -39,3 +39,6 @@ export function follow(v: AdvisorLive | null, d: { advisor?: { id?: number; name
   if (s.st === 'run') return o.ask ? o : { ...o, ask: now };
   return o.ask || s.b || s.pct ? { ...o, ask: 0, n: o.n + 1, b: o.b + (s.b ?? 0), pct: o.pct + (s.pct ?? 0) } : o;
 }
+
+/** /ways <งาน>: ลองแก้หลายทางแล้วเก็บทางที่เทสต์ผ่าน (waysGo ใน astracode/public/advisor.js) · null = ไม่ใช่คำสั่งนี้ · '' = ลืมพิมพ์งาน */
+export function waysCommand(text: string): string | null { const x = /^\s*\/ways(?:\s+([\s\S]*))?$/i.exec(text); return x ? (x[1] ?? '').trim() : null; }

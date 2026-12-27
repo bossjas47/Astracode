@@ -15,6 +15,7 @@ import { openWeb } from '../web';
 import { useWords } from '../words';
 import { advisorDo } from './Advisor';
 import { openLimits } from './Limits';
+import { waysNote } from './Ways';
 import { openShorten } from './Shorten';
 
 export type Skill = { id: number; user_id: number; name: string; description?: string | null; content: string; as_text: number };
@@ -40,6 +41,7 @@ export function Slash({ text, put, onHeight }: { text: string; put: (t: string) 
     { key: 'usage', name: 'usage', kind: cmd, note: L('Your limit, Wallet and plan', 'ลิมิต Wallet และแพลนของคุณ'), run: () => { if (conv) openLimits(conv); } },
     { key: 'autocompact', name: 'autocompact', kind: cmd, note: compactNote(me), run: () => openShorten() },
     { key: 'advisor', name: 'advisor', kind: cmd, note: advising ? L('On: choose the model, how often, or turn it off', 'เปิดอยู่: เลือกที่ปรึกษา จำนวนครั้ง หรือปิด') : L('Let this model ask a stronger one on hard points', 'ให้โมเดลนี้ถามโมเดลที่เก่งกว่าเมื่อเจอจุดยาก'), run: () => advisorDo() },
+    { key: 'ways', name: 'ways', kind: cmd, note: waysNote(), run: () => put('/ways ') },
   ];
   const items = [...own.filter(x => x.name.startsWith(q)), ...(skills ?? []).filter(s => !q || s.name.toLowerCase().includes(q) || `${s.description ?? ''} ${about(s)}`.toLowerCase().includes(q)).map((s): Item => ({ key: 's' + s.id, name: s.name, kind: s.as_text ? L('prompt', 'พรอมต์') : '', note: about(s), on: !s.as_text && on.includes(s.id), run: () => { if (s.as_text) put(s.content); else flipSkill(s.id); } }))].slice(0, 8);
   return (

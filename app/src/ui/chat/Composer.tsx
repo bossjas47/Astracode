@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { advisorCommand, type AdvisorLive } from '@/core/advisor';
+import { advisorCommand, type AdvisorLive, waysCommand } from '@/core/advisor';
 import type { Conversation, Draft, Queued } from '@/core/chat';
 import { compactCommand } from '@/core/compact';
 import { estimatePath, estimateText, type Estimate } from '@/core/estimate';
@@ -25,6 +25,7 @@ import { Busy } from './Busy';
 import { openLimits } from './Limits';
 import { openShorten, saveShorten } from './Shorten';
 import { openSkills, Slash } from './Slash';
+import { openWays } from './Ways';
 
 export type ComposerRef = { put(text: string, replace?: boolean): void; attach(work: () => Promise<Attachment[]>): Promise<void>; focus(): void; text(): string };
 type Props = { conv: Conversation; busy: boolean; queue: Queued[]; advisor: AdvisorLive | null; onPlus: () => void; onHeight(h: number): void; /** ไฟรอบขอบ: มีเมื่อแสงเต็มจอไม่อยู่ */ glow: boolean; flash: number; ref?: Ref<ComposerRef> };
@@ -101,6 +102,7 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     // คำสั่งของ Kyber: ทำในแอป ไม่ส่งให้ AI (เหมือนเว็บ)
     if (/^\/usage$/i.test(text.trim())) { setText(''); return openLimits(conv); }
     const cut = compactCommand(text, kyber.snapshot().me); if (cut) { setText(''); return 'save' in cut ? void saveShorten(cut.save).catch(bad) : openShorten(cut.bad); }
+    const ways = busy ? null : waysCommand(text); if (ways !== null) return ways ? openWays(ways) : toast(L('Add the task, for example /ways fix the wrong cart total', 'พิมพ์งานต่อท้าย เช่น /ways แก้ตะกร้าที่ยอดรวมผิด'), true); // ข้อความยังอยู่ในช่องพิมพ์
     const ask = advisorCommand(text); if (ask && ask.do !== 'task') { setText(''); return advisorDo(ask.do === 'off'); }
     let words = text.trim(), keep = att;
     if (painting && !busy && !ask && words !== better.current && (auto || att.some(a => a.kind === 'picture'))) { words = await improve(); if (!words) return; keep = att.filter(a => a.kind !== 'picture'); }

@@ -20,6 +20,8 @@ export type Step = {
   of?: number; halt?: number; held?: number;
   /** เช็กแหล่งอ้างอิง: แก้ให้ตรงกับแหล่งแล้วกี่จุด · วัดความเร็ว: of กับ was = วินาทีของครั้งนี้กับครั้งก่อน */
   fx?: number; was?: number;
+  /** ดึงสไตล์จากเว็บ: ฟอนต์และสีหลัก */
+  font?: string; cols?: string[];
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
@@ -74,6 +76,7 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   pics: { icon: 'image', doing: ['กำลังถ่ายทุกหน้าเทียบก่อนและหลังแก้', 'Comparing every page before and after'], done: ['เทียบทุกหน้าก่อนและหลังแก้', 'Compared every page before and after'], many: ['เทียบทุกหน้า # รอบ', 'compared every page # times'] },
   speed: { icon: 'clock', doing: ['กำลังวัดความเร็วเว็บ', 'Measuring the page speed'], done: ['วัดความเร็วเว็บ', 'Measured the page speed'], many: ['วัดความเร็ว # รอบ', 'measured speed # times'] },
   errs: { icon: 'monitor', doing: ['กำลังดูบั๊กจากคนใช้จริง', 'Reading errors from real visitors'], done: ['ดูบั๊กจากคนใช้จริง', 'Read errors from real visitors'] },
+  style: { icon: 'palette', doing: ['กำลังวัดสไตล์ของ', 'Measuring the style of'], done: ['ดึงสไตล์จาก', 'Took the style of'], many: ['ดึงสไตล์ # เว็บ', 'took the style of # sites'] },
   cite: { icon: 'check', doing: ['กำลังเปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข', 'Opening the cited links to check them'], done: ['เช็กแหล่งอ้างอิง', 'Checked the sources'], many: ['เช็กแหล่งอ้างอิง # รอบ', 'checked sources # times'] },
   pass: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', "The model's filter declined this request, changed to"] },
 };
@@ -174,6 +177,7 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'speed' && s.st === 'ok') o.push(s.was ? (th ? `เนื้อหาหลักขึ้นใน ${s.of} วินาที เดิม ${s.was}` : `Main content in ${s.of} s, was ${s.was}`) : th ? `เนื้อหาหลักขึ้นใน ${s.of} วินาที` : `Main content in ${s.of} s`, n ? (th ? `มีจุดที่ทำให้ช้า ${n} จุด` : `${n} ${n === 1 ? 'thing slows' : 'things slow'} it down`) : '');
   else if (s.k === 'errs' && s.st === 'ok') o.push(n ? (th ? `เจอ ${n} ปัญหา` : `${n} ${n === 1 ? 'problem' : 'problems'}`) : th ? 'ยังไม่มีปัญหา' : 'No problems');
   else if (s.k === 'cite' && !run) o.push(s.st === 'bad' ? (th ? 'เปิดแหล่งอ้างอิงไม่ได้' : 'The sources could not be opened') : s.fx ? (th ? `แก้ให้ตรงกับแหล่งแล้ว ${s.fx} จุด` : `${s.fx} corrected to match the source`) : '', n ? (th ? `ยังไม่พบในแหล่ง ${n} จุด` : `${n} not found in the source`) : s.st === 'ok' && !s.fx ? (th ? `ตัวเลข ${s.of} ตัวตรงกับแหล่งที่อ้าง` : `${s.of} numbers match the sources`) : '');
+  else if (s.k === 'style' && s.st === 'ok') o.push(s.font ? (th ? `ฟอนต์ ${s.font}` : `Font ${s.font}`) : '', s.cols?.length ? (th ? `สี ${s.cols.join(' ')}` : `Colours ${s.cols.join(' ')}`) : '');
   else if (s.k === 'match' && s.st === 'ok') o.push(th ? `เหมือน ${s.n} จาก 100` : `${s.n} of 100 alike`);
   else if (s.k === 'rule' && s.st === 'ok') o.push(th ? `กล่องสี ${s.n} ชิ้น ข้อความ ${s.of} บรรทัด` : `${s.n} shapes, ${s.of} lines of text`);
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? (th ? `ติดที่ขั้น ${s.halt} จาก ${s.of}` : `Stuck at step ${s.halt} of ${s.of}`) : s.held ? (th ? `หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง` : `Stopped before step ${s.held}: it pays or deletes for real`) : th ? `ผ่านครบ ${s.of} ขั้น` : `All ${s.of} steps worked`);
