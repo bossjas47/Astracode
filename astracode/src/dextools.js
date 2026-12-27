@@ -4,6 +4,7 @@ import { htmlShot, VIEWS } from './browser.js';
 import { bundleProject } from './ai.js';
 import { applyFixes, parseFixes } from './dexslot.js';
 import { NEAR } from './likeness.js';
+import { DEX_OFFICE, fitDexOffice } from './officetools.js';
 import { threeKit, wantsStyle } from './workkit.js';
 
 export const STOCK = ['web_search', 'web_fetch', 'generate_image'];
@@ -14,12 +15,12 @@ export const OPT_IN = ['use_page', 'ask_advisor'];
 /** ความจำของบัญชีและแชตเก่า: มากับสวิตช์ Memory ของ Dex ไม่มีในรายการติ๊ก */
 export const MEM_KIT = ['search_chats', 'save_memory'];
 /** มาเองตามงาน ไม่ต้องติ๊ก: try_page = use_page เฉพาะหน้าที่ Dex เพิ่งเขียน (มากับสิทธิ์ดูหน้าเว็บ) · run_steps = เรียกเครื่องมืออ่านหลายตัวในโปรแกรมเดียว · start_helper = ผู้ช่วยทำงานข้าง ๆ (มากับจำนวนผู้ช่วยใน Studio) · code_map ถึง try_api = ลองโค้ดในกล่องปิด (มากับสิทธิ์ตรวจโค้ด) · page_speed, site_errors, site_style และเครื่องมือ 3 มิติ = มากับสิทธิ์ดูหน้าเว็บ */
-export const AUTO_KIT = ['try_page', 'run_steps', 'start_helper', 'code_map', 'try_sql', 'try_api', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file'];
+export const AUTO_KIT = ['try_page', 'run_steps', 'start_helper', 'code_map', 'try_sql', 'try_api', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE];
 /** เครื่องมือที่มาเองไปตามสวิตช์ตัวไหนใน Studio */
-export const FOLLOW = { try_page: 'see_page', page_speed: 'see_page', site_errors: 'see_page', site_style: 'see_page', check_scene: 'see_page', find_model: 'see_page', print_file: 'see_page', code_map: 'check_security', try_sql: 'check_security', try_api: 'check_security' };
-export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_IN], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats', 'code_map', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file']);
+export const FOLLOW = { try_page: 'see_page', page_speed: 'see_page', site_errors: 'see_page', site_style: 'see_page', check_scene: 'see_page', find_model: 'see_page', print_file: 'see_page', code_map: 'check_security', try_sql: 'check_security', try_api: 'check_security', ...Object.fromEntries(DEX_OFFICE.map(n => [n, 'web_fetch'])) };
+export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_IN], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats', 'code_map', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE]);
 /** ขั้นที่ทำให้ Dex ได้อ่านข้อความของคนนอก (ชนิดใน steps.js) */
-export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think'].includes(s.k));
+export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think', 'money', 'law', 'rota'].includes(s.k));
 /** รุ่นของรายการเครื่องมือใน extra_json: 2 = ผู้ใช้เห็นครบทุกตัวแล้วตอนบันทึก รายการจึงเป็นคำตอบสุดท้าย · ไม่มี = บันทึกก่อนมีเครื่องมือใหม่ */
 export const TOOLSET = 2;
 const parse = s => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } }, uniq = a => [...new Set(a)];
@@ -54,7 +55,7 @@ export function fitTools(names, d, { text = '', files = [], pictures = 0, own = 
   // own = ผู้ใช้เป็นคนสั่งงานนี้เอง · out = คำสั่งมาพร้อมข้อความที่อ่านจากที่อื่นแล้ว: แชตเก่าเปิดไม่ได้ ข้อความแปลกปลอมจึงสั่งให้เอาเรื่องของผู้ใช้ออกไปไม่ได้ (dexrules.js กับ ai.js ตรวจซ้ำ)
   const fit = { see_page: d.role === 'lead' ? /https?:\/\//.test(text) : web, use_page: web, match_picture: web && (pictures > 0 || PIC_URL.test(text)), check_package: code, find_fix: code, version_docs: code, check_security: code || (web && SAFE.test(say)), ask_advisor: true,
     search_chats: own && !out, save_memory: own, try_page: web && MAKES.test(text) && !names.includes('use_page'), run_steps: many, start_helper: helpers > 0 && (many || d.role === 'research'),
-    code_map: files.filter(n => /\.(?:[cm]?[jt]sx?|py|php|rb|go|java|cs|rs|vue|svelte|css)$/i.test(n)).length > 2, try_sql: code && SQLS.test(say), try_api: code && APIS.test(say) && MAKES.test(say), page_speed: web && SPEED.test(say), site_errors: own && !out && VISIT.test(text), site_style: web && wantsStyle(say), ...Object.fromEntries(threeKit({ asked: say, names: files }).filter(n => n !== 'shrink_model').map(n => [n, web || code || MAKES.test(say)])) };
+    code_map: files.filter(n => /\.(?:[cm]?[jt]sx?|py|php|rb|go|java|cs|rs|vue|svelte|css)$/i.test(n)).length > 2, try_sql: code && SQLS.test(say), try_api: code && APIS.test(say) && MAKES.test(say), page_speed: web && SPEED.test(say), site_errors: own && !out && VISIT.test(text), site_style: web && wantsStyle(say), ...Object.fromEntries(fitDexOffice(say, files).map(n => [n, true])), ...Object.fromEntries(threeKit({ asked: say, names: files }).filter(n => n !== 'shrink_model').map(n => [n, web || code || MAKES.test(say)])) };
   const may = ROLE_KIT[d.role]; return KIT.filter(n => names.includes(n) && fit[n] && (!may || may.includes(n))); // ลำดับเดียวกันเสมอ
 }
 // ประโยคสั้นที่โมเดลพูดก่อนเรียกเครื่องมือ ("เดี๋ยวเปิดหน้านี้ดู") ไม่ใช่เนื้อหาของรายงาน: เอาออกเมื่อคำตอบสุดท้ายเขียนเสร็จ · มีโค้ด หัวข้อ รายการ หรือตาราง = เนื้อหา ไม่แตะ

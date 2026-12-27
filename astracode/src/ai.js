@@ -19,6 +19,7 @@ import { openErrors } from './siteerrs.js';
 import { DEV_NAMES, devTools, runDevTool, TRY_PAGE } from './devtools.js';
 import { squeezeRuns } from './logs.js';
 import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
+import { sameCard, OFFICE_NAMES, OFFICE_OWN, nameLike, officeCtx } from './office.js';
 import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
 import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
@@ -86,11 +87,26 @@ export function lazyConn(tools, a = {}) {
   if (a.action === 'call') return { name: t.function.name };
   return { text: 'Error: action must be list, describe or call' };
 }
-export function slimTools(msgs, keep = 2, max = 2000) {
+const oldLong = (m, max) => m.role === 'tool' && typeof m.content === 'string' && m.content.length > max && !m.content.startsWith('[old]');
+const trimOld = m => { m.content = `[old] ${m.content.slice(0, 1200)}\n…(older result trimmed to save context; call the tool again if you need it)…\n${m.content.slice(-500)}`; };
+// min: ยังไม่ย่อจนกว่าของเก่าที่ย่อได้จะรวมกันถึงเท่านี้ (ตัวอักษร) · ย่อทีละรอบ = ข้อความกลางบทสนทนาเปลี่ยนทุกคำขอ แคชของผู้ให้บริการหลุดทุกคำขอ แพงกว่าส่งของเดิมซ้ำ
+export function slimTools(msgs, keep = 2, max = 2000, min = 0) {
   const asst = msgs.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0); if (asst.length <= keep) return 0;
-  const cut = asst[asst.length - keep]; let n = 0;
-  for (let i = 0; i < cut; i++) { const m = msgs[i]; if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > max && !m.content.startsWith('[old]')) { m.content = `[old] ${m.content.slice(0, 1200)}\n…(older result trimmed to save context; call the tool again if you need it)…\n${m.content.slice(-500)}`; n++; } }
-  return n;
+  const old = msgs.slice(0, asst[asst.length - keep]).filter(m => oldLong(m, max)); if (min && old.reduce((n, m) => n + m.content.length, 0) < min) return 0;
+  old.forEach(trimOld); return old.length;
+}
+export const SLIM_STEP = 160000, SLIM_LOOP = 60000; // ตัวอักษร: จุดย่อของ API เลื่อนทีละช่วงนี้ · ในคำตอบเดียวของแชตย่อเมื่อของเก่าสะสมถึงเท่านี้
+/** ย่อผลเครื่องมือเก่าของคำขอ API ที่ส่งประวัติเต็มมาใหม่ทุกครั้ง: จุดย่ออยู่ที่เดิมจนบทสนทนายาวขึ้นอีกหนึ่งช่วง ส่วนต้นจึงเหมือนเดิมทุกคำขอและใช้แคชต่อได้
+ *  ช่วงนับจากเนื้อหาเดิมด้านหน้าอย่างเดียว ไม่ต้องจำอะไรข้ามคำขอ · คืน id ผลเครื่องมือก่อนจุดย่อก่อนหน้าและจุดย่อปัจจุบัน ไว้วางจุดแคชของ Claude */
+export function slimSteps(msgs, keep = 6, max = 4000, step = SLIM_STEP) {
+  const asst = msgs.map((m, i) => m.role === 'assistant' ? i : -1).filter(i => i >= 0); if (asst.length <= keep) return [];
+  const end = asst[asst.length - keep], cuts = []; let size = 0, lastTool = null;
+  for (let i = 0; i <= end; i++) {
+    const m = msgs[i]; if (m.role === 'assistant' && size >= step && lastTool) { cuts.push({ i, id: lastTool }); size = 0; }
+    size += (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content ?? '').length) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0); if (m.role === 'tool') lastTool = m.tool_call_id;
+  }
+  if (cuts.length) for (const m of msgs.slice(0, cuts.at(-1).i)) if (oldLong(m, max)) trimOld(m);
+  return cuts.slice(-2).map(c => c.id);
 }
 export async function* sse(res) {
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -354,7 +370,7 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   if (lead) yield { t: lead };
   const tc = leak?.rest(); if (tc?.length) yield { tc }; // สตรีมจบโดยไม่บอกเหตุผล/ยอดใช้: ปล่อยท้ายที่กันไว้
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false, anchors = [] } = {}) {
   if (isUncenAny(m)) { // ทุกทางที่เรียกโมเดล Uncen ผ่านตรงนี้: แชต · หน้า Code · งานคลาวด์ · OpenDex · API
     if (!String(system || '').includes(HARD_LINE)) system = [system, HARD_LINE].filter(Boolean).join('\n\n');
     if (systemBlocks?.length && !systemBlocks.some(x => String(x?.text || '').includes(HARD_LINE))) systemBlocks = [...systemBlocks, { type: 'text', text: HARD_LINE }];
@@ -429,6 +445,13 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       }
       return false;
     };
+    // จุดยึดกลางบทสนทนา (ก่อนจุดย่อของ slimSteps หรือคำถามที่เริ่มคำตอบนี้): ต้นทางค้นแคชย้อนได้ราว 20 บล็อกจากแต่ละจุด พอข้อความหลังจุดยึดเปลี่ยน ส่วนก่อนหน้ายังอ่านจากแคชได้
+    // จุดยึดรวม tools และ system ไว้ในส่วนต้นแล้ว จึงคืนจุดของ tools ก่อน แล้วค่อยของ system
+    const hold = []; for (const a of anchors) for (let i = messages.length - 3; i >= 0; i--) { const c = messages[i].role === 'user' && messages[i].content, j = Array.isArray(c) ? c.findLastIndex(p => p.type === 'tool_result' && p.tool_use_id === a) : -1; if (a === 'ask' ? c && !(Array.isArray(c) && c.some(p => p.type === 'tool_result')) : j >= 0) { hold.push([messages[i], j]); break; } }
+    if (hold.length && body.tools?.length && body.system?.length) { delete body.tools.at(-1).cache_control; ccUsed--; }
+    const size = x => Array.isArray(x?.content) ? x.content.length : 1, near = size(messages.at(-1)) + size(messages.at(-2)) < 19; // รอบล่าสุดสั้น: จุดสุดท้ายค้นย้อนถึงรอบก่อนเองได้ เก็บจุดของ system ไว้
+    if (hold.length > 1 && !near && ccUsed) { for (const x of body.system || body.tools || []) delete x.cache_control; ccUsed = 0; }
+    for (const [msg, j] of hold.slice(-2)) if (j < 0 ? markMsg(msg) : (msg.content[j] = { ...msg.content[j], cache_control: cc })) ccUsed++;
     let msgMarks = Math.min(2, 4 - ccUsed);
     if (msgMarks > 0 && markMsg(messages.at(-1))) msgMarks--;
     if (msgMarks > 0 && messages.length >= 3) { // ยึด breakpoint ที่รอบ user ก่อนหน้าด้วย กันหลุด cache เวลาบทสนทนาเลื่อน
@@ -501,7 +524,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     for await (const e of sse(res)) {
       yield { ka: 1 }; if (e._ka) continue; // ping / keep-alive ของ Claude ระหว่างคิด
       { const k = [e.type, e.content_block?.type || e.delta?.type].filter(Boolean).join(':'); seen[k] = (seen[k] || 0) + 1; } if (e.delta?.stop_reason) why = e.delta.stop_reason; cat ||= (e.delta?.stop_details || e.stop_details)?.category || ''; if (e.delta?.text || e.delta?.thinking || e.content_block?.type === 'tool_use') any = true;
-      if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); } // เขียน cache 1 ชม. แพงกว่า 5 นาที (2× เทียบ 1.25× ของราคา input) → คิดเป็นจำนวนเทียบเท่าตามราคาเขียน cache ที่ตั้งไว้
+      if (e.type === 'message_start') { const x = e.message.usage; u.fresh = x.input_tokens || 0; u.read = x.cache_read_input_tokens || 0; u.write = x.cache_creation_input_tokens || 0; } // นับตามจำนวนจริงที่ต้นทางรายงาน: ต้นทางคิดเขียนแคช 1 ชม. ราคาเดียวกับ 5 นาที (เทียบ log รายคำขอแล้ว) ห้ามคูณเผื่อ เพราะเลขนี้ใช้ทั้งหักลิมิต เกณฑ์ context ยาว และยอด token ที่ลูกค้าเห็น
       else if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') yield { tc_start: { index: e.index, id: e.content_block.id, name: e.content_block.name } };
       else if (e.type === 'content_block_delta' && e.delta?.text) yield { t: e.delta.text };
       else if (e.type === 'content_block_delta' && e.delta?.thinking) yield { th: e.delta.thinking }; // เหตุผลที่ Claude คิด
@@ -510,7 +533,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       else if (e.type === 'message_delta') {
         if (e.usage) { u.out = e.usage.output_tokens || 0; const x = e.usage; // บางช่องส่ง input เป็น 0 ใน message_start แล้วบอกตัวจริงตอนท้าย
           if ((x.input_tokens || 0) > u.fresh) u.fresh = x.input_tokens; if ((x.cache_read_input_tokens || 0) > u.read) u.read = x.cache_read_input_tokens;
-          const w = Math.round((x.cache_creation_input_tokens || 0) * (cc.ttl ? 1.6 : 1)); if (w > u.write) u.write = w; }
+          const w = x.cache_creation_input_tokens || 0; if (w > u.write) u.write = w; }
         if (e.delta?.stop_reason) yield { stop_reason: { tool_use: 'tool_calls', max_tokens: 'length', refusal: 'content_filter' }[e.delta.stop_reason] || 'stop' };
       }
       else if (e.type === 'error') throw new Error(e.error?.message || 'upstream error');
@@ -1186,7 +1209,7 @@ export async function chat(req, env, u, ctx) {
   // รูปที่แนบเก็บไว้ (R2 หรือ D1) แล้วอ้างในข้อความ: ข้อความถัดไปโมเดลยังเห็นรูปเดิมได้ (เดิมเห็นแค่ข้อความที่แนบ) · เก็บไม่ได้ = ใช้ป้ายข้อความแบบเดิม
   const imgRefs = [];
   if (images.length && !ephemeral) for (const d of images) { try { const mime = d.slice(5, d.indexOf(';')); imgRefs.push(await putImage(env, u.id, mime, d.slice(d.indexOf(',') + 1))); } catch { /* เก็บไม่ได้: ข้าม */ } }
-  const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${f.text}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
+  const saved = text + files.map(f => `\n\n[[file:${f.name.replace(/[[\]\r\n]/g, '')}]]\n${String(f.text).replaceAll('\0', '')}\n[[/file]]`).join('') + (imgRefs.length === images.length && imgRefs.length ? imgRefs.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : images.length ? `\n\n[แนบรูป ${images.length} รูป]` : '') + audio.map(a => `\n\n[แนบเสียง: ${String(a.name || 'audio').replace(/[[\]\r\n]/g, '').slice(0, 120)}]`).join('');
   let hist, shots = [], chatRow = null, older = [], since = Infinity, since0, cut = false, near = ''; // older = ไฟล์แนบที่หลุดจากหน้าต่างประวัติแล้ว · cut = มีไฟล์ที่ส่งไปไม่ครบ · near = ท่อนของไฟล์นั้นที่ตรงกับคำถามนี้ (attach.js)
   if (ephemeral) hist = [...(ctx?.studio?.hist || []), { role: 'user', content: saved }]; // hist = บทสนทนากับตัวละครของ OpenDex
   else {
@@ -1328,6 +1351,8 @@ export async function runChat(env, J, send, st) {
   // ไฟล์แนบในแชต: AI เปิดเองด้วย read_file / grep_files เมื่อเป็น zip ([[zipref:id]]), หลุดจากหน้าต่างประวัติแล้ว หรือส่งไปไม่ครบ (attach.js)
   const chatFiles = !studio && !pid, older = chatFiles && J.older || [], zipAny = chatFiles && !!env.SLIPS && (zipIdsIn(hist).length > 0 || older.some(f => f.zip));
   let filesP = null; const attTools = zipAny || (useTools && chatFiles && (older.length || J.cut)) ? ATT_TOOLS : [], openFiles = () => filesP ||= loadFiles(env, u.id, J.eph ? null : J.bg?.chat || cid, hist).catch(e => { console.log('attached files', e.message); return {}; });
+  // เครื่องมืองานเอกสาร (office.js): ในแชตใช้ไฟล์แนบกับไฟล์ในบัญชีได้ · งานของ Dex เห็นเฉพาะไฟล์ที่ขั้นก่อนส่งมา ไม่มีไฟล์ในบัญชีและไม่จำอะไร
+  const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
   const ws = codeRows ? seenInMessage(codeWorkspace(codeRows, ghSkip), lastText) : null;
   const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
@@ -1635,12 +1660,12 @@ export async function runChat(env, J, send, st) {
       const firstMs = firstWait(model, effort), idleMs = (model.idle_s > 0 ? model.idle_s : 60) * 1000; // ตั้งต่อโมเดลได้ในหลังบ้าน
       arm(firstMs); let stopR = '', rawT = ''; roundStop = ''; const t0 = Date.now();
       try {
-        slimTools(msgs); const tl = toolsNow(); toolsSent = tl.length > 0;
+        slimTools(msgs, 2, 2000, SLIM_LOOP); const tl = toolsNow(); toolsSent = tl.length > 0;
         const effective = studio && dexSettings(model, studio);
         const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1, append = studio?.append || '';
         const input = effective?.uncen && append ? msgs.map((x, i) => i === userIndex ? { ...x, content: Array.isArray(x.content) ? [...x.content, { type: 'text', text: append }] : x.content + '\n\n' + append } : x) : msgs;
         const sys = sysNow() + (append && !effective.uncen ? '\n\n' + append : '');
-        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
+        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', anchors: ['ask'], images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
@@ -1785,7 +1810,7 @@ export async function runChat(env, J, send, st) {
             else { const me = { n: helpers.length + 1, task, res: null, told: false }; me.p = h.run.then(x => { me.res = x; }, e => { me.res = { text: '', status: String(e?.message || e).slice(0, 200) }; }); helpers.push(me); r = { result: `Helper ${me.n} is working on it. Go on with your own part now; do not do this part yourself. The result arrives in a later message. When you have nothing else to do, end this turn with one short line: Kyber waits for the helpers and brings you their results.`, ok: true, label: 'ผู้ช่วยคนที่ ' + me.n }; }
           }
           else if (DEV.has(tname)) { // เครื่องมือของคนทำเว็บและเขียนโค้ด (devtools.js) · ไฟล์ = ที่ขั้นก่อนส่งมา + ที่เขียนไว้ในคำตอบนี้
-            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, pid, before: ws?.orig, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security|try_sql|try_api|page_speed|check_scene|shrink_model|print_file)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, pictures: tname !== 'match_picture' ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images) }); usedDev = true; if (!/^(?:try_page|check_security|code_map|try_sql|try_api|compare_pages|find_model)$/.test(tname) && !(tname === 'check_scene' && !args.url)) outside = true; if (r.save && ws && !noWrite) { const w = codeTool(ws, 'write_file', { path: r.save.path, content: r.save.text }); if (w.ok) { r.emit = w.emit; touched.add(r.save.path); H.read.add(r.save.path); live?.dirty.add(r.save.path); edits++; } else r.result += '\n(The test file was not saved: ' + w.result + ')'; } else if (r.save) r.result += `\n\nThere is no project to save it in. Give the user the file if they want it:\n\`\`\`js file=${r.save.path}\n${r.save.text}\n\`\`\``; // สองตัวนี้ดูแต่ของที่ตัวเองทำ
+            r = tname === 'match_picture' && args.measure === true && ruled ? { ok: true, kind: 'rule', q: '', result: 'Already measured: the exact numbers and words are in the message of the user (MEASURED IN THE USER\'S PICTURE). Build the page with them now.', label: 'measured the picture' } : await runDevTool(tname === 'try_page' ? 'use_page' : tname, args, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: !!model.vision, near: !usedDev, pid, before: ws?.orig, files: ws ? ws.files : kit || dexRun ? filesIn(out, kit?.files) : /^(?:use_page|match_picture|check_security|try_sql|try_api|page_speed|check_scene|shrink_model|print_file)$/.test(tname) ? await chatWork(env, u.id, cid, hist, out, await openFiles()) : null, fresh: J.images.length, pictures: !['match_picture', 'product_photo'].includes(tname) ? [] : kit ? (J.images.length ? J.images : kit.pictures || []) : await picturesOf(env, u.id, J.picRefs, J.images), ...(OFFICE_NAMES.includes(tname) && officeFor()) }); usedDev = true; if (!OFFICE_OWN.has(tname) && !/^(?:try_page|check_security|code_map|try_sql|try_api|compare_pages|find_model)$/.test(tname) && !(tname === 'check_scene' && !args.url)) outside = true; if (r.save && ws && !noWrite) { const w = codeTool(ws, 'write_file', { path: r.save.path, content: r.save.text }); if (w.ok) { r.emit = w.emit; touched.add(r.save.path); H.read.add(r.save.path); live?.dirty.add(r.save.path); edits++; } else r.result += '\n(The test file was not saved: ' + w.result + ')'; } else if (r.save) r.result += `\n\nThere is no project to save it in. Give the user the file if they want it:\n\`\`\`js file=${r.save.path}\n${r.save.text}\n\`\`\``; // สองตัวนี้ดูแต่ของที่ตัวเองทำ
             if (dexRun && !r.ok && /^Error: there (?:is no page|are no project files) here/.test(r.result)) r.result = 'Error: you have not written any file yet, so there is nothing to look at. Do not call this tool again until the work exists. Write the complete file now, in this reply, as a fenced block that starts with ```html file=index.html (or the language and name it needs). The tool reads it from there.';
             if (tname === 'match_picture' && r.score >= 0) { if (likeAt != null && small(r.score - likeAt)) r.result = r.result.replace(/\n*Fix these, then call match_picture again\.[\s\S]*$/, '') + '\n\n' + ENOUGH; likeAt = Math.max(likeAt ?? 0, r.score); }
             const shots = []; for (const p of r.pics || []) { if (model.vision) seen.push({ t: `${tname} · ${p.view === 'pc' ? 'PC' : p.view || 'page'}`, url: 'data:image/jpeg;base64,' + p.b64 }); if (p.view === 'sheet') continue; const at = await putImage(env, u.id, 'image/jpeg', p.b64).catch(() => ''); if (at) shots.push([p.view || 'pc', at]); }
@@ -1831,6 +1856,7 @@ export async function runChat(env, J, send, st) {
           if (r.ok && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
           if (mine && r.note) await send({ dexMem: r.note }); // ความจำของงาน Dex: dex.js ทำเป็นบรรทัดพร้อมปุ่ม Undo หรือการ์ดถาม
+          else if (r.emit && /\[\[gf:/.test(r.emit)) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
           else if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });

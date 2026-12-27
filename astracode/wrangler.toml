@@ -40,6 +40,10 @@ binding = "LOADER"
 [browser]
 binding = "BROWSER"
 
+# ตัดพื้นหลังรูปสินค้า (src/productpic.js): 5,000 รูปแรกต่อเดือนไม่คิดเงิน เรามีเพดานของเราเองต่ำกว่านั้น · ไม่ผูก = เครื่องมือไม่ขึ้นให้ใช้
+[images]
+binding = "IMAGES"
+
 # [vars]  (ตั้ง ADMIN_EMAIL ใน dashboard ของ Worker แทน จะได้ไม่ถูกเขียนทับตอน deploy)
 
 # ตอบแชตต่อเบื้องหลังแม้ผู้ใช้ปิดจอ (Durable Object แบบ SQLite)

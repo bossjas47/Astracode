@@ -42,6 +42,7 @@ export function normBook(b) {
     ...(s?.freeze ? { freeze: Math.max(0, Math.min(50, +s.freeze | 0)) } : {}),
     ...(s?.header === false ? { header: false } : { header: true }),
     ...(s?.fmt && typeof s.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(s.fmt).filter(([k]) => /^[A-Z]{1,3}$/i.test(k)).slice(0, UF_COLS).map(([k, v]) => [k.toUpperCase(), String(v).slice(0, 40)])) } : {}),
+    ...(s?.marks && typeof s.marks === 'object' && Object.keys(s.marks).length ? { marks: Object.fromEntries(Object.entries(s.marks).filter(([k, v]) => /^[A-Z]{1,3}\d{1,6}$/.test(k) && v?.t).slice(0, 500).map(([k, v]) => [k, { l: v.l === 'e' ? 'e' : 'w', t: String(v.t).slice(0, 200) }])) } : {}), // จุดที่ check_sheet ทำเครื่องหมายไว้ (sheetcheck.js)
   }));
   if (!sheets.length) sheets.push({ name: 'Sheet1', rows: [], header: true });
   return { sheets };
@@ -67,8 +68,9 @@ export function applySheetOps(book, ops) {
   const b = structuredClone(book), done = [];
   for (const o of ops) {
     const s = () => sheetOf(b, o.sheet);
+    if (/^(?:insert_rows|delete_rows|delete_columns|add_column|sort|write_rows)$/.test(o.op)) { const sh = b.sheets.find(x => !o.sheet || x.name === o.sheet); if (sh?.marks) delete sh.marks; } // ช่องเลื่อนแล้ว เครื่องหมายเดิมจะชี้ผิดที่
     switch (o.op) {
-      case 'set_cells': { const sh = s(); for (const [ref, v] of Object.entries(o.cells || {})) { const { r, c } = cellRef(ref); put(sh, r, c, v); } done.push(`set ${Object.keys(o.cells || {}).length} cells`); break; }
+      case 'set_cells': { const sh = s(); for (const [ref, v] of Object.entries(o.cells || {})) { const { r, c } = cellRef(ref); put(sh, r, c, v); if (sh.marks) delete sh.marks[colName(c) + (r + 1)]; } done.push(`set ${Object.keys(o.cells || {}).length} cells`); break; }
       case 'write_rows': { const sh = s(), { r, c } = cellRef(o.start || 'A1'); (o.rows || []).forEach((row, i) => (Array.isArray(row) ? row : [row]).forEach((v, j) => put(sh, r + i, c + j, v))); done.push(`wrote ${(o.rows || []).length} rows at ${o.start || 'A1'}`); break; }
       case 'append_rows': { const sh = s(); for (const row of o.rows || []) { const r = sh.rows.length; (Array.isArray(row) ? row : [row]).forEach((v, j) => put(sh, r, j, typeof v === 'string' ? fill(v, r) : v)); } done.push(`appended ${(o.rows || []).length} rows`); break; }
       case 'insert_rows': { const sh = s(), at = Math.max(0, (+o.at || 1) - 1); sh.rows.splice(at, 0, ...(o.rows || [[]]).map(r => (Array.isArray(r) ? r : [r]).map(val))); done.push(`inserted ${(o.rows || [[]]).length} rows at row ${at + 1}`); break; }
@@ -125,7 +127,7 @@ export async function saveNew(env, u, cid, name, kind, data) {
   await env.DB.prepare('INSERT INTO user_file_versions (file_id,ver,data,note,created_at) VALUES (?,1,?,?,?)').bind(row.id, s, 'created', now).run();
   return { id: row.id, ver: 1 };
 }
-async function saveVer(env, f, data, note) {
+export async function saveVer(env, f, data, note) {
   const s = JSON.stringify(data); if (s.length > UF_MAX) throw new Error('file is too large (max 1.5 MB of data)');
   const ver = f.ver + 1, now = Date.now();
   await env.DB.batch([
@@ -135,7 +137,7 @@ async function saveVer(env, f, data, note) {
   ]);
   return ver;
 }
-const getFile = (env, u, id) => env.DB.prepare('SELECT * FROM user_files WHERE id=? AND user_id=?').bind(+id || 0, u.id).first();
+export const getFile = (env, u, id) => env.DB.prepare('SELECT * FROM user_files WHERE id=? AND user_id=?').bind(+id || 0, u.id).first();
 
 // ---------- เครื่องมือของ AI ----------
 export async function fileTool(env, u, cid, name, a) {

@@ -17,6 +17,16 @@ test('pricing: no cost prices leak; calculator runs on the server', async () => 
   assert.equal(c.data.plans[0].id, p.id);
 });
 
+test('pricing: the calculator uses the higher rate once a message reaches the long-context line, the same formula as billing', async () => {
+  const t = await makeEnv(), m = addModel(t.DB, { name: 'Long', base_url: 'http://x', cost_in: 10, cost_out: 50 }); addPlan(t.DB, { models: [m.id], limit_week: 1000 });
+  t.DB.raw.prepare('UPDATE models SET price_in=40, price_out=200, price_cache=2, cost_cache=1, long_k=272, long_in=2, long_out=1.5 WHERE id=?').run(m.id);
+  const calc = async (i, c = 0) => (await t.json('/api/pricing/calc', { method: 'POST', body: { model_id: m.id, n: 1, i, o: 1000, c } })).data, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  const a = await calc(271999), b = await calc(272000), h = await calc(300000, 50);
+  near(a.per1, (271999 * 40 + 1000 * 200) / 1e6); assert.equal(a.long, undefined); near(b.per1, (272000 * 80 + 1000 * 300) / 1e6); assert.equal(b.long, 272); near(h.per1, (150000 * 80 + 150000 * 4 + 1000 * 300) / 1e6);
+  assert.ok(b.plans[0].pct > a.plans[0].pct * 1.9, 'the plan limit goes down at the higher rate too');
+  assert.deepEqual((await t.json('/api/pricing')).data.models.find(x => x.id === m.id).long, { k: 272, in: 2, out: 1.5 });
+});
+
 test('limits: week budget blocks chat, 4h switch off ignores the 4h window', async () => {
   const fm = await fakeModel((q, res) => fm.sse(res, 'ok'));
   const t = await makeEnv({ K: 'k' });

@@ -2,6 +2,7 @@
 // เสนอเฉพาะที่เข้ากับบทสนทนา: ดูจากข้อความที่มีแต่จะยาวขึ้น เสนอแล้วจึงไม่หายไปกลางแชต (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) · OpenDex มีกติกาของตัวเองใน dextools.js
 import { loadImage } from './ai.js';
 import { CODE, PAGE, PIC_URL, filesIn } from './dextools.js';
+import { fitOffice } from './office.js';
 import { THREE_IN, threeKit, wantsStyle } from './workkit.js';
 
 const PIC = /\[แนบรูป \d+ รูป\]|\(รูปที่แนบ\)|!\[รูปที่แนบ\]\(\/api\/img\//, ART = /\[\[art:(\d+)\|/g, HTML = /```html|<!doctype html|\[\[art:\d+\|/i, SRC = /```[\w+#-]+|\[\[file:[^\]\n]+\.(?:m?[jt]sx?|py|php|rb|go|java|cs|rs|sql|vue|svelte|html?|env|ya?ml|json)\]\]/i;
@@ -21,7 +22,7 @@ export function fitChat({ hist, images = [], code = false, kind = '', files = nu
   if (code) return ['find_fix', 'version_docs', 'use_page', ...(pics ? ['match_picture'] : []), 'check_security', ...(files ? fitCode(files, { live, asked }) : [])];
   const page = kind === 'visual' || HTML.test(all), src = SRC.test(all), sql = BARE_SQL.test(all), work = page || src || sql || !!kind || CODE.test(asked);
   return [...(work ? ['find_fix', 'version_docs'] : []), ...(page || /https?:\/\//i.test(asked) && PAGE.test(asked) ? ['use_page'] : []), ...(pics && (page || PAGE.test(asked)) ? ['match_picture'] : []), ...(page || src ? ['check_security'] : []),
-    ...(sql || src && SQL.test(all) ? ['try_sql'] : []), ...(src && SERVER.test(all) ? ['try_api'] : []), ...(SLOW.test(asked) && (page || PAGE.test(asked)) ? ['page_speed'] : []), ...(VISITORS.test(asked) && WRONG.test(asked) && (page || PAGE.test(asked)) ? ['site_errors'] : []), ...((page || PAGE.test(asked)) && wantsStyle(asked) ? ['site_style'] : []), ...threeKit({ code: all, asked })];
+    ...(sql || src && SQL.test(all) ? ['try_sql'] : []), ...(src && SERVER.test(all) ? ['try_api'] : []), ...(SLOW.test(asked) && (page || PAGE.test(asked)) ? ['page_speed'] : []), ...(VISITORS.test(asked) && WRONG.test(asked) && (page || PAGE.test(asked)) ? ['site_errors'] : []), ...((page || PAGE.test(asked)) && wantsStyle(asked) ? ['site_style'] : []), ...threeKit({ code: all, asked }), ...fitOffice({ asked, all, pics })];
 }
 
 const EXT = { js: 'js', javascript: 'js', mjs: 'js', ts: 'ts', typescript: 'ts', tsx: 'tsx', jsx: 'jsx', py: 'py', python: 'py', php: 'php', sql: 'sql', go: 'go', java: 'java', ruby: 'rb', rb: 'rb', csharp: 'cs', cs: 'cs', rust: 'rs', vue: 'vue', svelte: 'svelte', env: 'env', yaml: 'yml', yml: 'yml' };
