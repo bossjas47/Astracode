@@ -189,6 +189,12 @@ test('แชตถูกลบจากเครื่องอื่น: บอ
   const c = talk(line(), { id: 999999 }); await c.open(); assert.equal(s(c).trouble?.code, 'gone'); assert.equal(s(c).loading, false); c.close();
 });
 
+test('แพลนที่เลือกและ Smart ไปกับทุกข้อความ และไม่ส่งเมื่อไม่ได้เลือก', async () => {
+  const l = line(), sent: Record<string, unknown>[] = [], real = l.fetch; l.fetch = (u, i) => { if (u.endsWith('/api/chat')) sent.push(JSON.parse(i.body!)); return real(u, i); };
+  const c = talk(l); await c.send({ text: 'ช่วยร่างอีเมล' }, pick({ sub: 7, smart: true })); await settled(c); await c.regenerate(pick({ sub: 7, smart: true })); await settled(c); await c.send({ text: 'ช่วยร่างอีเมล' }, pick()); await settled(c); c.close();
+  const asked = sent.filter(b => !b.resume); assert.deepEqual(asked.map(b => [b.sub_id, b.smart]), [[7, true], [7, true], [undefined, undefined]]); assert.equal(s(c).trouble, null);
+});
+
 test('ช่องพิเศษของโมเดล: ข้อความไปแถวของช่องนั้น คิดลิมิตตามแถวนั้น · รุ่นที่ไม่มีช่องไม่ส่งไป', async () => {
   w.db.prepare('UPDATE models SET fast_id=? WHERE id=?').run(w.models[3]!, w.models[1]!);
   try {

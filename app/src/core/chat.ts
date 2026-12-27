@@ -37,7 +37,7 @@ export type Message = {
 export type Attached = { name: string; text: string };
 /** ข้อความที่จะส่ง · pictures = data URL ที่ย่อแล้ว (ไม่เกิน 1.5 MB ต่อรูป) */
 export type Draft = { text: string; pictures?: string[]; files?: Attached[]; audio?: { name: string; data: string }[]; /** ข้อความนี้สั่ง /advisor นำหน้า: ถามที่ปรึกษาก่อนเริ่ม */ advisor?: Advise };
-export type Choice = { model: ModelId; effort: Effort | null; /** ช่องพิเศษของโมเดล */ lane?: Lane; search?: boolean; folder?: number | null; sub?: number | null; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize; /** เปิดที่ปรึกษาไว้ */ advisor?: Advise };
+export type Choice = { model: ModelId; effort: Effort | null; /** ช่องพิเศษของโมเดล */ lane?: Lane; search?: boolean; folder?: number | null; sub?: number | null; /** Smart: Opus วางแผน อีกโมเดลลงมือ (เฉพาะแชตที่เป็นงาน) */ smart?: boolean; mcpOff?: number[]; skills?: number[]; /** ขนาดรูปเมื่อเลือกโมเดลสร้างภาพ */ size?: PictureSize; /** เปิดที่ปรึกษาไว้ */ advisor?: Advise };
 export type Queued = { key: string; draft: Draft };
 export type Phase = 'idle' | 'sending' | 'answering' | 'reconnecting';
 export type Snapshot = {
@@ -202,7 +202,7 @@ export class Conversation {
   /** ตัวเลือกล่าสุดของหน้าจอ ใช้กับข้อความในคิวและการตอบใหม่ */
   use(choice: Choice): void { this.choice = choice; }
   private wire(c: Choice): Record<string, unknown> {
-    return { model_id: c.model, effort: c.effort, ...(c.lane ? { lane: c.lane } : {}), search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}), ...(c.advisor ? { advisor: c.advisor } : {}) };
+    return { model_id: c.model, effort: c.effort, ...(c.lane ? { lane: c.lane } : {}), search: !!c.search, ...(c.sub ? { sub_id: c.sub } : {}), ...(c.smart ? { smart: true } : {}), ...(c.mcpOff?.length ? { mcp_off: c.mcpOff } : {}), ...(c.skills?.length ? { skill_ids: c.skills } : {}), ...(c.size ? { img_size: PICTURE[c.size] } : {}), ...(c.advisor ? { advisor: c.advisor } : {}) };
   }
 
   async regenerate(choice: Choice = this.choice): Promise<void> {

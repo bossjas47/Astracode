@@ -5,7 +5,7 @@ import type { Effort, Lane, ModelId } from '@/core/models';
 /** ค่าที่ผู้ใช้เลือกไว้ในเครื่องนี้ อ่านได้ทันทีตอนเปิดแอป (ไม่มีข้อมูลบัญชี) */
 export type Prefs = {
   lang: 'en' | 'th'; theme: 'system' | 'light' | 'dark'; model: ModelId; effort: Effort; search: boolean; lock: boolean; pet: boolean; calm: boolean; stats: boolean;
-  /** ช่องแจ้งเตือนที่ปิดไว้ */ mute: string[]; asked: boolean; mcpOff: number[]; skills: number[]; clarify: boolean; seenJobs: number; size: PictureSize; /** โมเดลก่อนเข้าโหมดสร้างภาพ */ before: ModelId; lane: Lane; /** ที่ปรึกษา: เปิดอยู่ โมเดลที่ถาม และถามได้มากสุดกี่ครั้ง */ adv: boolean; advM: number; advN: number; /** กลุ่มโมเดลนอก 5 ช่องแรกที่ใช้ล่าสุด */ pickG: string; /** เรียงหน้าทุกโมเดล */ sort: 'maker' | 'price';
+  /** ช่องแจ้งเตือนที่ปิดไว้ */ mute: string[]; asked: boolean; mcpOff: number[]; skills: number[]; clarify: boolean; seenJobs: number; size: PictureSize; /** โมเดลก่อนเข้าโหมดสร้างภาพ */ before: ModelId; lane: Lane; /** ที่ปรึกษา: เปิดอยู่ โมเดลที่ถาม และถามได้มากสุดกี่ครั้ง */ adv: boolean; advM: number; advN: number; /** แพลนใบที่เลือกใช้เมื่อมีหลายใบ (0 = อัตโนมัติ) */ sub: number; /** เปิดดูกระดิ่งล่าสุดเมื่อไร */ notes: number; /** Smart: Opus วางแผน อีกโมเดลลงมือ */ smart: boolean; /** ให้ AI ปรับคำสั่งก่อนสร้างภาพ (ไม่ตั้ง = เปิด เหมือนเว็บ) */ imgAuto: boolean; /** กลุ่มโมเดลนอก 5 ช่องแรกที่ใช้ล่าสุด */ pickG: string; /** เรียงหน้าทุกโมเดล */ sort: 'maker' | 'price';
 };
 class Store {
   private data: Partial<Prefs>;

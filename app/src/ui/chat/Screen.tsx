@@ -5,6 +5,7 @@ import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type Nat
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { backdropOf } from '@/core/backdrop';
 import type { Conversation, Message } from '@/core/chat';
 import { Follow } from '@/core/follow';
 import { leftOf, POWER } from '@/core/models';
@@ -23,6 +24,7 @@ import { useTheme } from '../theme';
 import { usePref } from '../usePref';
 import { useStreamRate } from '../useStreamRate';
 import { openWeb } from '../web';
+import { Backdrop } from './Backdrop';
 import { TasksLine } from './Cards';
 import { Composer, type ComposerRef } from './Composer';
 import { openMenu, openSpaces } from './Menu';
@@ -38,7 +40,7 @@ const HELLO = () => [L('Ask anything', 'ถามอะไรก็ได้'), 
 /** หน้าแชต: เนื้อหาเต็มจอ ปุ่มลอยเป็นเกาะแก้ว ช่องพิมพ์อยู่ล่างสุดและติดกับคีย์บอร์ด */
 export function ChatScreen({ conv }: { conv: Conversation }) {
   const s = useSyncExternalStore(conv.subscribe, conv.snapshot), { c } = useTheme(), inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), { me } = useKyber(), inbox = useInbox();
-  useLang(); usePref('model'); usePref('effort');
+  useLang(); usePref('model'); usePref('effort'); usePref('sub');
   const list = useRef<FlashListRef<ListRow>>(null), box = useRef<ComposerRef>(null), tail = useMemo(() => new Follow(), [conv]), rate = useStreamRate(conv.pacer, tail), [dockH, setDock] = useState(74), [allH, setAll] = useState(74), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [away, setAway] = useState(false), calmAt = useRef(0), [hello] = useState(() => Math.floor(Math.random() * 3));
   const kb = useReanimatedKeyboardAnimation(), bottom = inset.bottom + 8, busy = s.phase !== 'idle', rows = useMemo(() => rowsOf(s.messages, busy, open, s.sum), [s.messages, busy, open, s.sum]), empty = !s.messages.length && !s.loading;
   const dock = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) }] })), lift = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(0, kb.height.value + inset.bottom) / 2 }] })), room = useAnimatedStyle(() => ({ height: Math.max(0, -kb.height.value - inset.bottom) }));
@@ -64,15 +66,15 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
   useEffect(() => { if (s.id) void clearFor(s.id); }, [s.id, s.messages.length]);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { const n = e.nativeEvent, far = tail.scroll(n.contentSize.height, n.layoutMeasurement.height, n.contentOffset.y); rate.scroll.onScroll(e); if (far !== away) setAway(far); };
   const onGrow = (_: number, h: number) => { if (tail.grew(h) && (busy || Date.now() - calmAt.current < 1500)) list.current?.scrollToEnd({ animated: false }); }; // ข้อความมาก้อนใหญ่ (ต่อสายใหม่) หรือแถวใต้คำตอบเพิ่งขึ้น: ตามไปท้ายเอง
-  const wide = Math.min(760, width - inset.left - inset.right), low = height < 520, top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
+  const left = leftOf(kyber.usage()), back = useMemo(() => backdropOf(me), [me?.bg]), over = back ? { color: '#fff', textShadowColor: 'rgba(0,0,0,.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 16 } : null, wide = Math.min(760, width - inset.left - inset.right), low = height < 520, top = inset.top + 6, doing = live ? doingNow({ ...live, work: workOf(live) }, lang()) : '';
   return (
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
-      {(empty || spread) && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} lit={empty} quiet={quiet} />}
+      {back ? <Backdrop g={back} talk={!empty} /> : (empty || spread) && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} lit={empty} quiet={quiet} />}
       {empty ? (
         <Animated.View style={[st.start, lift, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
           {!low && <View onLayout={e => spot('pet', e)}><Pet size={104} power={POWER[kyber.effort()]} /></View>}
-          <Txt kind="start" onLayout={e => spot('title', e)} style={{ textAlign: 'center' }} accessibilityRole="header">{HELLO()[hello]}</Txt>
-          <Press onLayout={e => spot('where', e)} onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={st.where}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
+          <Txt kind="start" onLayout={e => spot('title', e)} style={[{ textAlign: 'center' }, over]} accessibilityRole="header">{HELLO()[hello]}</Txt>
+          <Press onLayout={e => spot('where', e)} onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={[st.where, back && { backgroundColor: c.glass }]}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
         </Animated.View>
       ) : (
         <FlashList key={conv.uid} ref={list} data={rows} renderItem={draw} keyExtractor={keyOf} getItemType={typeOf} maintainVisibleContentPosition={follow} {...rate.scroll} onScroll={onScroll} onScrollBeginDrag={() => { tail.drag(); rate.scroll.onScrollBeginDrag(); }} onContentSizeChange={onGrow} scrollEventThrottle={32} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled"
@@ -81,11 +83,11 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
           ListFooterComponent={<><View style={{ height: allH + bottom + 18 }} /><Animated.View style={room} /></>} />
       )}
 
-      {!empty && <TopFade h={top + 66} />}
+      {!empty && !back && <TopFade h={top + 66} />}
       <View pointerEvents="box-none" style={[st.top, { top, left: 8 + inset.left, right: 8 + inset.right }]}>
         <Glass radius={22.9}><IconButton name="sidebar" label={inbox.count ? L(`Menu. ${inbox.count} waiting for you`, `เมนู รอคุณ ${inbox.count} เรื่อง`) : L('Menu', 'เมนู')} onPress={openMenu} badge={inbox.count > 0} testID="menu" style={st.round} /></Glass>
         <View style={{ flexShrink: 1, alignItems: 'center' }}><ModelButton /></View>
-        <Glass radius={22.9}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(leftOf(me?.usage))}%. More`, `ลิมิตเหลือ ${Math.round(leftOf(me?.usage))}% เพิ่มเติม`)} style={st.round}><Ring left={leftOf(me?.usage)} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
+        <Glass radius={22.9}><Press onPress={() => openLimits(conv)} testID="limit" label={L(`Limit left ${Math.round(left)}%. More`, `ลิมิตเหลือ ${Math.round(left)}% เพิ่มเติม`)} style={st.round}><Ring left={left} /><View style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Icon name="more" size={15} /></View></View></Press></Glass>
       </View>
 
       <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom, width: wide, left: (width - wide) / 2 }, dock]}>
@@ -102,7 +104,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
             {s.trouble.code === 'gone' && <Button title={L('New chat', 'แชตใหม่')} icon="newchat" onPress={() => kyber.open(null)} />}
           </View>
         </View>}
-        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} advisor={s.advisor} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} glow={!empty && !spread} flash={flash} />
+        <Composer key={conv.uid} ref={box} conv={conv} busy={busy} queue={s.queue} advisor={s.advisor} onPlus={() => { if (box.current) openPlus(box.current, dockH + bottom); }} onHeight={setDock} glow={!!back || !empty && !spread} flash={flash} />
       </Animated.View>
     </View>
   );

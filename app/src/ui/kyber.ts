@@ -5,7 +5,10 @@ import { Cache, type Db } from '@/core/cache';
 import { ChatList } from '@/core/chats';
 import { Conversation, type Choice } from '@/core/chat';
 import { short, type Shorten } from '@/core/compact';
+import { canSmart } from '@/core/estimate';
 import { Inbox } from '@/core/inbox';
+import { subToSend, usageNow, withUsage } from '@/core/limits';
+import { type Notice, unseen } from '@/core/notices';
 import { L } from '@/i18n';
 import { AUTO, effortFor, effortsOf, laneOf, modelOf, type Effort, type Lane, type Me, type Model, type ModelId, type Usage } from '@/core/models';
 import { openDb, wipeDb } from './db';
@@ -17,11 +20,11 @@ import { session } from './session';
 
 export type Site = { search?: boolean; image?: boolean; announcement?: string; picker_mult?: string; model_icons?: string; uncen_notice?: string };
 export type Folder = { id: number; name: string; shared?: number | boolean };
-type State = { me: Me | null; site: Site; folders: Folder[]; conv: Conversation | null };
+type State = { me: Me | null; site: Site; folders: Folder[]; conv: Conversation | null; /** กระดิ่ง · null = ยังไม่ได้อ่าน */ notes: Notice[] | null };
 
 /** ของที่ทั้งแอปใช้ร่วมกันหลังล็อกอิน: บัญชี รายการแชต กล่องรวม และแชตที่เปิดอยู่ · ออกจากระบบ = ทิ้งทั้งหมด */
 class Kyber {
-  private s: State = { me: null, site: {}, folders: [], conv: null };
+  private s: State = { me: null, site: {}, folders: [], conv: null, notes: null };
   private listeners = new Set<() => void>();
   private db: Db | null = null;
   private user = 0;
@@ -59,9 +62,10 @@ class Kyber {
       if (this.db) void wipeDb(this.db);
       this.s.conv?.close();
       this.inbox?.close();
-      prefs.set('skills', undefined);
+      for (const k of ['skills', 'sub', 'notes'] as const) prefs.set(k, undefined); // เป็นของบัญชี ไม่ใช่ของเครื่อง
       this.db = null; this.cache = null; this.list = null; this.inbox = null;
-      this.set({ me: null, folders: [], conv: null });
+      this.rung = 0;
+      this.set({ me: null, folders: [], conv: null, notes: null });
     }
   }
   private wake(): void { if (!this.user) return; this.s.conv?.wake(); for (const c of this.parked.keys()) c.wake(); void this.list?.refresh(); this.inbox?.wake(); if (Date.now() - this.fresh > 5 * 60e3) void this.refresh(); }
@@ -74,7 +78,20 @@ class Kyber {
     if (me) { this.fresh = Date.now(); void this.cache?.put('me', JSON.stringify(me)).catch(() => {}); }
     this.set({ ...(me ? { me } : {}), ...(site ? { site } : {}), ...(folders ? { folders } : {}) });
   }
-  setUsage(usage: Usage): void { if (this.s.me) this.set({ me: { ...this.s.me, usage: { ...this.s.me.usage, ...usage } } }); }
+  setUsage(usage: Usage): void { if (this.s.me) this.set({ me: withUsage(this.s.me, usage) }); }
+  /** ลิมิตของแพลนที่ใช้อยู่ */
+  usage(): Usage | undefined { return usageNow(this.s.me, prefs.get('sub')); }
+  /** หลายแพลน: เลือกใบที่ใช้ · 0 = อัตโนมัติ (ใบหลักก่อน เต็มแล้วใบถัดไป) */
+  useSub(id: number): void { prefs.set('sub', id || undefined); this.s.conv?.use(this.choice()); }
+  private rung = 0;
+  /** กระดิ่ง: ถามไม่ถี่กว่า 5 นาที */
+  async ring(now = false): Promise<void> {
+    if (!this.user || !now && Date.now() - this.rung < 5 * 60e3) return;
+    const user = this.user; this.rung = Date.now();
+    const notes = await this.api<Notice[]>('/api/notifications').catch(e => { this.rung = 0; if (now) throw e; return null; });
+    if (notes && user === this.user) this.set({ notes });
+  }
+  get news(): boolean { return unseen(this.s.notes ?? [], prefs.get('notes') ?? 0); }
   patchMe(p: Partial<Me>): void { if (this.s.me) this.set({ me: { ...this.s.me, ...p } }); }
 
   /** เปิดแชต (null = แชตใหม่) · แชตเดิมที่ AI ยังตอบอยู่ทำต่อที่เซิร์ฟเวอร์ เปิดกลับมาแล้วต่อสตรีมเอง */
@@ -127,7 +144,11 @@ class Kyber {
   /** ย่อแชตเอง: จำนวน context ที่ตั้ง ค่าปกติ หรือปิด */
   async shorten(b: Shorten): Promise<void> { await this.api('/api/me', { method: 'PUT', body: b }); this.patchMe('auto_compact' in b ? { auto_compact: false } : { auto_compact: true, compact_at: b.compact_at ?? 0 }); }
   think(e: Effort): void { prefs.set('effort', e); this.s.conv?.use(this.choice()); }
-  choice(): Choice { const m = this.model(), lane = laneOf(m, prefs.get('lane')); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, ...(lane ? { lane } : {}), ...(this.advising ? { advisor: this.advise() } : {}), search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
+  /** แชตที่เปิดอยู่เป็นงาน (สั่งจากหน้างานบนเว็บ) และโมเดลนี้ใช้ Smart ได้ */
+  smartable(): boolean { const id = this.s.conv?.snapshot().id; return canSmart(this.model(), !!id && !!this.list?.snapshot().chats.find(c => c.id === id)?.task); }
+  get smart(): boolean { return prefs.get('smart') === true && this.smartable(); }
+  setSmart(on: boolean): void { prefs.set('smart', on || undefined); this.s.conv?.use(this.choice()); }
+  choice(): Choice { const m = this.model(), lane = laneOf(m, prefs.get('lane')), sub = subToSend(this.s.me, prefs.get('sub')); return { model: m.id || AUTO, effort: effortsOf(m).length ? this.effort() || null : null, ...(lane ? { lane } : {}), ...(this.advising ? { advisor: this.advise() } : {}), ...(sub ? { sub } : {}), ...(this.smart ? { smart: true } : {}), search: !!prefs.get('search') && !!this.s.site.search, mcpOff: prefs.get('mcpOff'), skills: prefs.get('skills'), ...(m.provider === 'image' ? { size: prefs.get('size') ?? 'sq' } : {}) }; }
   /** โหมดสร้างภาพ = เลือกโมเดลสร้างภาพ จำโมเดลเดิมไว้แล้วกลับเมื่อปิด */
   picture(on: boolean, image?: ModelId): void { if (on && image != null) { if (this.model().provider !== 'image') prefs.set('before', prefs.get('model')); this.pick(image); } else if (!on) this.pick(prefs.get('before') ?? AUTO); }
 }

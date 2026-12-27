@@ -12,12 +12,13 @@ import { Button, Glass, IconButton, Line, Press, Row, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
 import { kyber, useChats, useInbox, useKyber } from '../kyber';
 import { bad, useLoad } from '../load';
+import { openNotices } from '../Notices';
 import { confirm, openSheet, show, toast } from '../overlay';
 import { useTheme } from '../theme';
 import { openWeb } from '../web';
 
 /** เกาะเมนู: ไปหน้าอื่น แชตใหม่ ค้นหา และรายการแชต · ปัดซ้ายหรือแตะข้างนอกเพื่อปิด */
-export const openMenu = () => { void kyber.list?.refresh(); show((close, closing) => <Menu close={close} closing={closing} />); };
+export const openMenu = () => { void kyber.list?.refresh(); void kyber.ring(); show((close, closing) => <Menu close={close} closing={closing} />); };
 const NAME: Record<Group['key'], () => string> = { pinned: () => L('Pinned', 'ปักหมุด'), today: () => L('Today', 'วันนี้'), yesterday: () => L('Yesterday', 'เมื่อวาน'), week: () => L('Last 7 days', '7 วันที่ผ่านมา'), month: () => L('Last 30 days', '30 วันที่ผ่านมา'), older: () => L('Older', 'เก่ากว่านั้น') };
 type Item = { t: 'head'; key: string; text: string } | { t: 'chat'; key: string; chat: ChatRow } | { t: 'hit'; key: string; id: number; title: string; text: string };
 
@@ -65,6 +66,7 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
             <View style={{ flex: 1, padding: 8 }}>
               <View style={s.head}>
                 {searching ? <TextInput autoFocus value={q} onChangeText={set} placeholder={L('Search chats', 'ค้นหาแชต')} placeholderTextColor={c.muted} accessibilityLabel={L('Search chats', 'ค้นหาแชต')} testID="chat-search" style={[s.search, { color: c.ink, backgroundColor: c.fill }]} /> : <Txt kind="head" style={{ flex: 1, paddingLeft: 10 }}>Kyber</Txt>}
+                {!searching && <IconButton name="bell" badge={kyber.news} label={kyber.news ? L('Notices, something new', 'การแจ้งเตือน มีเรื่องใหม่') : L('Notices', 'การแจ้งเตือน')} onPress={() => go(openNotices)} testID="bell" />}
                 <IconButton name={searching ? 'x' : 'search'} label={searching ? L('Close search', 'ปิดการค้นหา') : L('Search chats', 'ค้นหาแชต')} onPress={() => { search(!searching); set(''); }} testID="menu-search" />
                 {!searching && <IconButton name="x" label={L('Close the menu', 'ปิดเมนู')} onPress={close} />}
               </View>

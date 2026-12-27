@@ -1,13 +1,16 @@
+import type { Pack, Right } from './limits.ts';
 // โมเดลและระดับการคิดที่เลือกได้ · มาจาก /api/me ทั้งหมด ห้ามเขียนชื่อโมเดลในแอป · กติกาต้องตรงกับ modelEfforts/effortFor ใน public/app.js (มีเทสต์เทียบ)
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
 export type Model = {
   id: number; name: string; provider: string; effort: string; effort_levels: string | null; vision?: number; audio?: number; note?: string; cats?: string | null; multiplier?: number; ctx_k?: number | null;
   wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; /** ลำดับในรายการ */ sort?: number; /** 0 = ปิดขายแล้ว ไม่ขึ้นในรายการ */ public?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null; /** ช่องนี้ใช้ลิมิตจริงกี่เท่าของช่องปกติ (คิดจากการใช้จริง ไม่ใช่ multiplier) ไม่มี = ยังไม่รู้ */ fast_x?: number | null; lax_x?: number | null;
 };
-export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean };
+export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean; /** แพลนที่นับเป็นจำนวนครั้ง: เหลือกี่ครั้งในเดือนนี้และในรอบ 4 ชั่วโมง */ req?: { left: number; left4?: number }; /** แพลนใบที่ถูกหัก (เมื่อมีหลายใบ) */ sub_id?: number };
+/** ฉากหลังแชตที่ตั้งไว้บนเว็บ: ฉากของ Kyber (preset, 3d) หรือรูปของผู้ใช้ · dim = ความมืด %, blur = px */
+export type Backdrop = { kind: 'preset' | '3d' | 'img'; id: string; dim?: number; blur?: number };
 export type Me = {
-  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null; free_models?: number[] };
-  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; claude_credit?: { usd: number | string } | null; /** ย่อแชตยาวเอง · compact_at = จำนวน context ที่ผู้ใช้ตั้งเอง (0 = ค่าปกติ) */ auto_compact?: boolean; compact_at?: number;
+  id: number; email: string; balance: number; plan: { id: number; name: string; paid: boolean; once?: boolean; /** เปิดขายรีเซ็ตลิมิตให้แพลนนี้ */ reset_buy?: boolean; cowork?: boolean; agent?: boolean; artifacts?: boolean | number; expires: number | null; free_models?: number[] };
+  usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; reset_list?: Right[]; model_credits?: Pack[]; bg?: string | Backdrop | null; claude_credit?: { usd: number | string } | null; /** ย่อแชตยาวเอง · compact_at = จำนวน context ที่ผู้ใช้ตั้งเอง (0 = ค่าปกติ) */ auto_compact?: boolean; compact_at?: number;
   next_plan?: { id: number; name: string; price: number } | null; instructions?: string;
   subs?: ({ id: number; name: string; primary?: boolean; expires: number } & Usage)[] | null;
 };

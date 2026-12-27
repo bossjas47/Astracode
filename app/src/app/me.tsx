@@ -3,7 +3,8 @@ import { AppState, StyleSheet, Switch, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { baht, day, L, lang, time, useLang } from '@/i18n';
 import { Button, Line, Press, Row, Txt } from '@/ui/bits';
-import { Meters } from '@/ui/chat/Limits';
+import { usageNow } from '@/core/limits';
+import { Meters, MoreLimits, openLimitDetails } from '@/ui/chat/Limits';
 import { openShorten, shortenState } from '@/ui/chat/Shorten';
 import { openSkills } from '@/ui/chat/Slash';
 import type { IconName } from '@/ui/Icon';
@@ -24,7 +25,7 @@ import { CHANNELS, mute, notifyState, askNotify } from '@/ui/notify';
 
 /** ฉัน: ลิมิต เงิน แพลน แล้วค่าตั้งของเครื่องนี้ แล้วบัญชี */
 export default function Me() {
-  const { me } = useKyber(), { c } = useTheme(), theme = usePref('theme') ?? 'system', lock = usePref('lock') === true, off = usePref('mute') ?? [], pet = usePref('pet') !== false, calm = usePref('calm') === true, share = usePref('stats') !== false, [allowed, setAllowed] = useState<boolean | null>(null);
+  const { me } = useKyber(), { c } = useTheme(), theme = usePref('theme') ?? 'system', lock = usePref('lock') === true, off = usePref('mute') ?? [], pet = usePref('pet') !== false, calm = usePref('calm') === true, share = usePref('stats') !== false, sub = usePref('sub'), [allowed, setAllowed] = useState<boolean | null>(null);
   useLang();
   useEffect(() => { void kyber.refresh(); const look = () => void notifyState().then(setAllowed); look(); const a = AppState.addEventListener('change', s => { if (s === 'active') look(); }); return () => a.remove(); }, []); // เปิดสิทธิ์ในการตั้งค่าเครื่องแล้วกลับมา: ต้องเห็นทันที
   const flag = (title: string, note: string | undefined, on: boolean, f: (v: boolean) => void, id?: string) => <View key={title} style={s.flag}><View style={{ flex: 1 }}><Txt kind="row">{title}</Txt>{note ? <Txt kind="small" tone="muted">{note}</Txt> : null}</View><Switch style={{ minHeight: 48 }} testID={id} value={on} onValueChange={f} accessibilityLabel={title} trackColor={{ true: c.accent, false: c.fill2 }} thumbColor={c.dark ? '#f7f5ef' : '#ffffff'} /></View>;
@@ -35,7 +36,8 @@ export default function Me() {
     <Page title={L('You', 'ฉัน')}>
       <Txt kind="label" tone="body">{me?.email ?? ''}</Txt>
       {me && <View style={{ marginTop: 12, gap: 10 }}>
-        <Meters usage={me.usage} />
+        <Meters usage={usageNow(me, sub)!} />
+        <MoreLimits me={me} open={openLimitDetails} />
         <View style={[s.money, { backgroundColor: c.fill }]}><View style={{ flex: 1 }}><Txt kind="small" tone="muted">Wallet</Txt><Txt kind="title">{baht(me.balance)}</Txt></View><Button main title={L('Top up', 'เติมเงิน')} onPress={() => openWeb('/plans?topup=1', L('Top up', 'เติมเงิน'))} testID="topup" /></View>
         <Row icon="layers" title={me.plan.name} note={me.plan.expires ? L(`Until ${day(me.plan.expires)}`, `ถึง ${day(me.plan.expires)}`) : L('See what the plans include', 'ดูว่าแต่ละแพลนมีอะไร')} onPress={() => openWeb('/plans', L('Plans', 'แพลน'))} testID="plan" />
         {flag(L('Keep going when the limit is used up', 'ใช้ต่อเมื่อลิมิตเต็ม'), L('The rest is paid from your Wallet.', 'ส่วนที่เกินตัดจาก Wallet'), !!me.wallet_overflow, v => { kyber.patchMe({ wallet_overflow: v }); kyber.api('/api/me', { method: 'PUT', body: { wallet_overflow: v } }).catch(e => { kyber.patchMe({ wallet_overflow: !v }); bad(e); }); })}

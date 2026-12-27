@@ -19,10 +19,10 @@ const api = <T>(path: string, o?: { method?: string; body?: unknown }) => call<T
 const web = (path: string, o: object) => w.t.json(path, { cookie: w.user.cookie, ...o });
 
 test('รายการแชต: ครั้งแรกโหลดหน้าแรก ครั้งต่อไปถามเฉพาะที่เปลี่ยน · ลบ เก็บถาวร และเปลี่ยนชื่อจากเครื่องอื่นมาถึง', async () => {
-  const db = sqlite(), a = new ChatList(api, new Cache(db)); await a.start(); assert.equal(a.snapshot().chats.length, 9); assert.equal(a.snapshot().loading, false);
+  const db = sqlite(), a = new ChatList(api, new Cache(db)); await a.start(); assert.equal(a.snapshot().chats.length, 10); assert.equal(a.snapshot().loading, false);
   const id = (t: string) => a.snapshot().chats.find(c => c.title === t)!.id, gone = id('แปลสัญญาเช่า'), kept = id('ตั้งชื่อร้านกาแฟ'), named = id('โจทย์ความน่าจะเป็น');
   await web('/api/chats/' + gone, { method: 'DELETE' }); await web('/api/chats/' + kept, { method: 'PUT', body: { archived: true } }); await web('/api/chats/' + named, { method: 'PUT', body: { title: 'ความน่าจะเป็น บทที่ 2' } });
-  net.asked = []; const b = new ChatList(api, new Cache(db)); await b.start(); assert.ok(net.asked.every(x => x.includes('since=')), net.asked.join()); const titles = b.snapshot().chats.map(c => c.title); assert.equal(titles.length, 7); assert.ok(titles.includes('ความน่าจะเป็น บทที่ 2') && !titles.includes('แปลสัญญาเช่า') && !titles.includes('ตั้งชื่อร้านกาแฟ')); assert.equal(b.snapshot().chats[0]!.title, 'ความน่าจะเป็น บทที่ 2', 'เปลี่ยนล่าสุดอยู่บน');
+  net.asked = []; const b = new ChatList(api, new Cache(db)); await b.start(); assert.ok(net.asked.every(x => x.includes('since=')), net.asked.join()); const titles = b.snapshot().chats.map(c => c.title); assert.equal(titles.length, 8); assert.ok(titles.includes('ความน่าจะเป็น บทที่ 2') && !titles.includes('แปลสัญญาเช่า') && !titles.includes('ตั้งชื่อร้านกาแฟ')); assert.equal(b.snapshot().chats[0]!.title, 'ความน่าจะเป็น บทที่ 2', 'เปลี่ยนล่าสุดอยู่บน');
 });
 test('ไม่มีเน็ต: รายการและแชตที่เคยเปิดอ่านได้ บอกว่าออฟไลน์ · เน็ตกลับมาแล้วเป็นของล่าสุด', async () => {
   const db = sqlite(), cache = new Cache(db), list = new ChatList(api, cache); await list.start(); const id = list.snapshot().chats.find(c => c.title === 'ฟังก์ชันรวมราคา')!.id;

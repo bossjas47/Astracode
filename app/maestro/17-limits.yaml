@@ -1,0 +1,65 @@
+# เงินและลิมิต: ซื้อรีเซ็ตจาก Wallet ใช้สิทธิ์รีเซ็ต ประวัติ กระดิ่ง ประมาณลิมิตตอนพิมพ์ และสวิตช์ Smart ในแชตที่เป็นงาน (เซิร์ฟเวอร์ทดสอบ ไม่มีเงินจริง)
+appId: dev.hypatir.kyber
+name: 17-limits
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+- tapOn: { id: limit }
+- extendedWaitUntil: { visible: { id: limit-more }, timeout: 15000 }
+- takeScreenshot: 17-limit
+- tapOn: { id: limit-more }
+- extendedWaitUntil: { visible: { id: pack }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: buy-25 }, centerElement: true }
+- takeScreenshot: 17-details
+- tapOn: { id: buy-25 }
+- extendedWaitUntil: { visible: { id: confirm-ok }, timeout: 10000 }
+- takeScreenshot: 17-price
+- tapOn: { id: confirm-ok }
+- extendedWaitUntil: { visible: { text: "You have not used your limit yet.*" }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: reset-all }, direction: UP, centerElement: true }
+- tapOn: { id: reset-all }
+- extendedWaitUntil: { visible: { id: confirm-ok }, timeout: 10000 }
+- tapOn: { id: confirm-ok }
+- extendedWaitUntil: { visible: { text: ".*1 left · use before.*" }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: reset-history }, centerElement: true }
+- tapOn: { id: reset-history }
+- scrollUntilVisible: { element: { text: "Bought a reset.*" } }
+- takeScreenshot: 17-history
+- tapOn: { id: sheet-close }
+- extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }
+- tapOn: { id: menu }
+- extendedWaitUntil: { visible: { id: bell }, timeout: 10000 }
+- tapOn: { id: bell }
+- extendedWaitUntil: { visible: { text: ".*was added to your Wallet.*" }, timeout: 20000 }
+- takeScreenshot: 17-bell
+- tapOn: { id: sheet-close }
+- extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }
+- tapOn: { id: model }
+- extendedWaitUntil: { visible: { id: models-all }, timeout: 15000 }
+- tapOn: { id: models-all }
+- extendedWaitUntil: { visible: { id: models-find }, timeout: 10000 }
+- tapOn: { id: models-find }
+- inputText: "opus"
+- tapOn: { text: "(Claude )?Opus\\. .*" }
+- extendedWaitUntil: { visible: { id: model-close }, timeout: 10000 }
+- tapOn: { id: model-close }
+- extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }
+- tapOn: { id: menu }
+- scrollUntilVisible: { element: { text: "งาน: หน้าร้านใหม่" } }
+- tapOn: { text: "งาน: หน้าร้านใหม่" }
+- extendedWaitUntil: { visible: { id: smart }, timeout: 20000 }
+- tapOn: { id: smart }
+- extendedWaitUntil: { visible: { text: "Smart: on" }, timeout: 10000 }
+- tapOn: { id: composer }
+- inputText: "add one more page"
+- extendedWaitUntil: { visible: { id: estimate }, timeout: 15000 }
+- takeScreenshot: 17-smart
+- eraseText: 40
+- extendedWaitUntil: { notVisible: { id: estimate }, timeout: 10000 }
+- tapOn: { id: smart }
+- extendedWaitUntil: { visible: { text: "Smart: off" }, timeout: 10000 }
+# โมเดลกลับเป็นอัตโนมัติ ให้ชุดถัดไปเริ่มเหมือนเดิม
+- tapOn: { id: model }
+- extendedWaitUntil: { visible: { id: maker-auto }, timeout: 15000 }
+- tapOn: { id: maker-auto }
+- tapOn: { id: model-close }
