@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { adb, dump, find, inked, lab, launch, PKG, scrollTo, see, seen, sh, shot, sleep, tap, until } from './device.mjs';
 
-const ROWS = [['Code', '/code'], ['OpenDex', '/dex'], ['My sites', '/sites'], ['Arena', '/arena'], ['Meeting notes', '/meetings'], ['My files', '/chat'], ['Create video', '/chat'], ['Archive and bin', '/chat'], ['API', '/developers'], ['Coding tools', '/coding'], ['Model prices', '/pricing'], ['Email, password and team', '/account'], ['Privacy and terms', '/terms'], ['Contact us', '/support'], ["What's new", '/blog'], ['System status', '/status']];
+const ROWS = [['Code', '/code'], ['OpenDex', '/dex'], ['My sites', '/sites'], ['Real jobs', '/try'], ['Arena', '/arena'], ['Meeting notes', '/meetings'], ['My files', '/chat'], ['Create video', '/chat'], ['Archive and bin', '/chat'], ['API', '/developers'], ['Coding tools', '/coding'], ['Model prices', '/pricing'], ['Email, password and team', '/account'], ['Privacy and terms', '/terms'], ['Contact us', '/support'], ["What's new", '/blog'], ['System status', '/status']];
 const REAL = 0.05; // เนื้อหาตั้งต้นก่อนหน้าจริงขึ้น (หัวเรื่องกับหนึ่งย่อหน้า) กินจอราว 3% หน้าจริงที่โล่งที่สุดราว 8%
 export async function pages({ note, out }) {
   const bad = [];
