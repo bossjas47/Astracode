@@ -2,6 +2,7 @@
 // ข้อมูลผู้ขายจำไว้ให้ (work_data ชนิด shop) ครั้งหน้าไม่ต้องบอกซ้ำ · ใบกำกับภาษีออกได้เมื่อข้อมูลครบตามมาตรา 86/4 เท่านั้น
 /* global document, Buffer */
 import { strangerText, strangers } from './truecopy.js';
+import { fields, refuse } from './readcall.js';
 import { runBrowser } from './browser.js';
 import { ppTarget, promptpay, qrSvg } from './qr.js';
 import { dateOf } from './sheetcalc.js';
@@ -53,8 +54,11 @@ export const pdfOf = (env, html, o = {}) => runBrowser(env, remote(draw, { html,
 
 const pick = (x, ks) => Object.fromEntries(ks.map(k => [k, x?.[k]]).filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim().slice(0, k === 'address' || k === 'bank' ? 400 : 160)]));
 const SHOP = ['name', 'address', 'tax_id', 'branch', 'phone', 'email', 'bank', 'promptpay'];
+const FIELDS = ['kind', 'seller', 'buyer', 'items', 'vat', 'vat_rate', 'wht', 'discount', 'shipping', 'date', 'due', 'due_days', 'number', 'ref', 'notes', 'copy', 'color', 'qr', 'not_from_user'];
 export async function makeBill(a0, ctx) {
   const a = a0.data && typeof a0.data === 'object' ? { ...a0, ...a0.data } : a0, bad = m => ({ ok: false, label: 'bill', result: 'Error: ' + m }); if (a.kind === 'forget_seller') { await ctx.remember?.('shop', 'me', null); return { ok: true, label: 'bill', result: 'The remembered seller details are deleted.' }; }
+  const lost = [...fields({ ...a, data: null }, FIELDS, 'the call'), ...fields(a.seller, SHOP, 'seller'), ...fields(a.buyer, SHOP, 'buyer'), ...(Array.isArray(a.items) ? a.items.flatMap(x => fields(x, ['name', 'note', 'qty', 'unit', 'price', 'discount'], `item ${x?.name}`)) : [])];
+  if (lost.length) return { ok: false, label: 'bill', result: refuse(lost, 'made', 'A detail with no field of its own goes into "notes", or into "note" of the item.') };
   const kind = KINDS[a.kind] ? a.kind : 'quotation', K = KINDS[kind], now = ctx.now || Date.now(), old = await ctx.recall?.('shop', 'me') || {}, S = { ...old, ...pick(a.seller, SHOP) }, C = pick(a.buyer, SHOP), T = billTotals(a), miss = [], tax = /tax/.test(kind);
   if (!S.name) miss.push('seller name'); if (!C.name) miss.push('buyer name'); if (!T.items.length) miss.push('items with quantity and price'); if (tax) { if (!S.address) miss.push('seller address'); if (!taxIdOk(S.tax_id)) miss.push(S.tax_id ? 'a valid seller tax ID (13 digits; the one given fails its check digit)' : 'seller tax ID (13 digits)'); if (!C.address) miss.push('buyer address'); if (T.mode === 'none') miss.push('vat must be "add" or "included": a tax invoice always shows VAT'); }
   if (miss.length) return { ok: false, label: K[0], q: K[0], result: `Not made yet. Missing: ${miss.join('; ')}. Ask the user for these in one short question. Never invent a name, address, tax ID or price.${old.name ? ` The seller "${old.name}" is remembered from before.` : ''}` };
