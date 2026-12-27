@@ -8,7 +8,7 @@ import { squeeze } from './glbtool.js';
 export const G3 = glbKit(), LIB_VER = 1, MADE_DAYS = 30;
 const UA = 'KyberBot/1.0 (+https://kyber.hypatir.dev/bot)', MIME = { glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg', hdr: 'image/vnd.radiance', stl: 'model/stl', '3mf': 'model/3mf' };
 const REAL = { tris: 20000, tex: 1024 }; // ของสแกนจริงมาละเอียดมาก: เท่านี้พอสำหรับหน้าเว็บ
-const TEX = [['color', /^(?:diffuse|diff|col|color|albedo)/i], ['normal', /^nor_gl$/i], ['arm', /^arm$/i]];
+const TEX = [['color', /^(?:diffuse|diff|col|color|albedo)/i], ['normal', /^nor_gl$/i], ['arm', /^(?:\w+_)?arm$/i]];
 
 let idx = null;
 /** รายการทั้งคลัง · { by, m: [แถวโมเดล], t: [พื้นผิว], s: [ท้องฟ้า], at: Map id → [ชนิด, แถว] } */
