@@ -4,7 +4,7 @@
 // แต่ตรวจกับไฟล์จริงก่อน (ข้อความเดิมต้องพบที่เดียว) ผิดก็บอกโมเดลให้แก้ในคำตอบเดียวกัน ไม่ต้องให้ผู้ใช้ส่งข้อความตามอีกรอบ
 import { applyEdits, codeWarning, findBlock, problemOf } from './edits.js';
 import { FILE_LIMIT, PATH_RE } from './projects.js';
-import { MAP_TOOL, changeAll, codeMap, isTest, lineDiff, reread, testCommands, testsFor } from './codekit.js';
+import { MAP_TOOL, changeAll, codeMap, isTest, lineDiff, reread, testCommands, testsNear } from './codekit.js';
 
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
@@ -163,8 +163,8 @@ export function codeTool(ws, name, a = {}) {
   }
   if (name === 'run_tests') {
     const label = 'รันเทสต์ที่เกี่ยว', own = (Array.isArray(a.files) ? a.files : a.files ? [a.files] : []).map(clean).filter(p => F.has(p)), changed = [...new Set([...F.keys(), ...ws.orig.keys()])].filter(p => F.get(p) !== ws.orig.get(p)), mine = [...changed, ...own], any = [...F.keys()].filter(isTest).length;
-    if (!mine.length) return fail(`nothing has been changed yet, so there is no test to pick. Give files (${any} test files in the project).`, label); const tests = [...new Set([...mine.filter(p => isTest(p) && F.has(p)), ...testsFor(F, mine)])].slice(0, 30); if (!tests.length) return fail(`no test belongs to ${mine.slice(0, 6).join(', ')}. ${any ? `The project has ${any} other test files.` : 'The project has no tests.'}`, label);
-    const cmds = testCommands(F, tests); return { result: `OK: ${tests.length} of ${any} test files belong to this change: ${tests.slice(0, 12).join(', ')}${tests.length > 12 ? ', …' : ''}. They run as soon as this reply ends (do not write a RUN line for them). Finish the changes you still have to make, then end the reply with one short line; the result comes in the next message.`, emit: `\n\n${cmds.map(c => 'RUN ' + c).join('\n')}\n\n`, ok: true, label, n: tests.length };
+    if (!mine.length) return fail(`nothing has been changed yet, so there is no test to pick. Give files (${any} test files in the project).`, label); const near = testsNear(F, mine), tests = [...new Set([...mine.filter(p => isTest(p) && F.has(p)), ...near.run])].slice(0, 30); if (!tests.length) return fail(`no test belongs to ${mine.slice(0, 6).join(', ')}. ${any ? `The project has ${any} other test files.` : 'The project has no tests.'}`, label);
+    const cmds = testCommands(F, tests); return { result: `OK: ${tests.length} of ${any} test files belong to this change: ${tests.slice(0, 12).join(', ')}${tests.length > 12 ? ', …' : ''}.${near.more ? ` ${near.more} more reach it only through other files and are left out.` : ''} They run as soon as this reply ends (do not write a RUN line for them). Finish the changes you still have to make, then end the reply with one short line; the result comes in the next message.`, emit: `\n\n${cmds.map(c => 'RUN ' + c).join('\n')}\n\n`, ok: true, label, n: tests.length };
   }
   if (name === 'change_all') {
     const label = ({ rename: 'เปลี่ยนชื่อ ', move: 'ย้าย ' }[a.action] || 'แทนที่ ') + `${String(a.from || '').slice(0, 40)} → ${String(a.to || '').slice(0, 40)}`, r = changeAll(F, a); if (r.error) return fail(r.error, label);
