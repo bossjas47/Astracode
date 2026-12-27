@@ -54,6 +54,10 @@ test('thai_law: the real text of a section, the right section first when searche
   for (const [find, sec] of [['เลิกจ้าง ค่าชดเชย', 'คุ้มครองแรงงาน พ.ศ. 2541, มาตรา 118'], ['ขับรถ เมาสุรา', 'จราจรทางบก พ.ศ. 2522, มาตรา 43'], ['มัดจำ ริบ', 'แพ่งและพาณิชย์, มาตรา 378'], ['หมิ่นประมาท ใส่ความ', 'อาญา, มาตรา 326']]) assert.ok(top(await run('thai_law', { find })).slice(0, 3).some(x => x.includes(sec)), find + ' → ' + sec);
   r = await run('thai_law', { law: 'พ.ร.บ.แมวบินได้' }); assert.equal(r.ok, false); assert.match(r.result, /Do not answer from memory/);
 });
+test('make_schedule: a tight month that has an answer is solved, never called impossible', async () => {
+  const { run } = await setup(), p = i => ({ name: 'p' + i }), r = await run('make_schedule', { days: { start: '2027-01-01', count: 28 }, people: [{ ...p(0), off: ['Sun'] }, { ...p(1), off: ['2027-01-10', '2027-01-11', '2027-01-12'] }, { ...p(2), only: ['เช้า', 'บ่าย'] }, ...[3, 4, 5, 6, 7, 8].map(p)], shifts: [{ name: 'เช้า', start: '08:00', end: '16:00', need: 3 }, { name: 'บ่าย', start: '16:00', end: '24:00', need: 2 }, { name: 'ดึก', start: '00:00', end: '08:00', need: 2 }], rules: { min_rest_hours: 11, max_days_in_a_row: 5, not_after: [['บ่าย', 'เช้า'], ['ดึก', 'เช้า']] } });
+  assert.match(r.result, /^DONE/); assert.match(r.result, /Shifts each: 21–22/);
+});
 test('make_schedule: a rota that keeps every rule, and the reason when it cannot be done', async () => {
   const { run } = await setup(), people = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'].map((name, i) => ({ name, off: i === 0 ? ['Sun'] : [] })), shifts = [{ name: 'เช้า', start: '08:00', end: '16:00', need: 2 }, { name: 'บ่าย', start: '16:00', end: '00:00', need: 1 }];
   let r = await run('make_schedule', { days: { start: '2027-01-04', count: 7 }, people, shifts, rules: { max_days_in_a_row: 5, min_rest_hours: 11, not_together: [['ก', 'ข']] } }); assert.ok(r.ok, r.result); assert.equal(r.step?.bad ?? 0, 0); assert.match(r.emit, /\[\[uf:/);
