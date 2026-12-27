@@ -61,6 +61,14 @@ test('tests that belong to a change, and only the failures that are new', () => 
   assert.equal(resolveImport(M({ 'src/a.ts': '', 'src/ui/b/index.tsx': '' }), 'src/a.ts', './ui/b'), 'src/ui/b/index.tsx'); assert.equal(resolveImport(M({ 'src/x/a.ts': '' }), 'src/c.ts', '@/x/a.js'), 'src/x/a.ts');
 });
 
+test('tests that belong: a browser script in the tests folder is not one, unless that is how the project names its tests', () => {
+  const f = shop(); f.set('tests/e2e.mjs', "import { total } from '../src/cart.js';\n"); assert.deepEqual(testsFor(f, ['src/price.js']), ['tests/cart.test.js']);
+  assert.deepEqual(testsFor(M({ 'src/a.js': 'export const a = 1;\n', 'tests/a.js': "import { a } from '../src/a.js';\n" }), ['src/a.js']), ['tests/a.js']);
+});
+test('replace: a word edge written as "\\b" in a JavaScript string still works', () => {
+  assert.match(changeAll(shop(), { action: 'replace', from: '\bred\b', to: 'tan', regex: true, glob: '*.css' }).text, /Replaced \d+ places? in 1 file/);
+});
+
 test('codeMap: a name used in many places is listed whole, one line for each file, with calls told apart from mentions', () => {
   const files = new Map([['src/core.js', 'export function limited(k) {\n  return k;\n}\n']]);
   for (let i = 0; i < 40; i++) files.set(`src/f${i}.js`, `import { limited } from './core.js';\nexport function one${i}() {\n  limited(1);\n  limited(2);\n}\n${i ? '' : 'export const keep = [limited];\n'}`);
