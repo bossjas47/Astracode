@@ -5,6 +5,7 @@ import { Cache, type Db } from '@/core/cache';
 import { ChatList } from '@/core/chats';
 import { Conversation, type Choice } from '@/core/chat';
 import { short, type Shorten } from '@/core/compact';
+import type { News } from '@/core/banners';
 import { canSmart } from '@/core/estimate';
 import { Inbox } from '@/core/inbox';
 import { subToSend, usageNow, withUsage } from '@/core/limits';
@@ -18,7 +19,7 @@ import { toast } from './overlay';
 import { prefs, type Prefs } from './prefs';
 import { session } from './session';
 
-export type Site = { search?: boolean; image?: boolean; announcement?: string; picker_mult?: string; model_icons?: string; uncen_notice?: string };
+export type Site = News & { search?: boolean; image?: boolean; picker_mult?: string; model_icons?: string; uncen_notice?: string };
 export type Folder = { id: number; name: string; shared?: number | boolean };
 type State = { me: Me | null; site: Site; folders: Folder[]; conv: Conversation | null; /** กระดิ่ง · null = ยังไม่ได้อ่าน */ notes: Notice[] | null };
 
@@ -62,7 +63,7 @@ class Kyber {
       if (this.db) void wipeDb(this.db);
       this.s.conv?.close();
       this.inbox?.close();
-      for (const k of ['skills', 'sub', 'notes'] as const) prefs.set(k, undefined); // เป็นของบัญชี ไม่ใช่ของเครื่อง
+      for (const k of ['skills', 'sub', 'notes', 'shut'] as const) prefs.set(k, undefined); // เป็นของบัญชี ไม่ใช่ของเครื่อง
       this.db = null; this.cache = null; this.list = null; this.inbox = null;
       this.rung = 0;
       this.set({ me: null, folders: [], conv: null, notes: null });

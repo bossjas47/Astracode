@@ -11,6 +11,7 @@ name: 15-model
 - takeScreenshot: 15-auto
 - tapOn: { id: maker-openai }
 - extendedWaitUntil: { visible: { text: "Quick replies.*" }, timeout: 20000 }
+- assertVisible: { id: model-offer } # โปรของรุ่น: ใช้ลิมิตน้อยลงถึงวันไหน
 - takeScreenshot: 15-maker
 - swipe: { start: "70%, 33%", end: "42%, 33%", duration: 300 }
 - extendedWaitUntil: { visible: { text: "On sale for a limited time|Fast mode.*" }, timeout: 10000 }

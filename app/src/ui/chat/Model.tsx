@@ -6,7 +6,8 @@ import Animated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedRef
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { AUTO, autoModel, chatModels, drain, EFFORTS, effortsOf, isPick, laneOf, lanesOf, pickOrder, POWER, pricey, unlaned, type Lane, type Model } from '@/core/models';
-import { L, useLang } from '@/i18n';
+import { mulOf, offerCut, offerLine, offerNow, offerTag } from '@/core/offer';
+import { L, lang, useLang } from '@/i18n';
 import { Appear } from '../Appear';
 import { Glass, IconButton, Nine, Press, Txt } from '../bits';
 import { Icon } from '../Icon';
@@ -97,11 +98,11 @@ function Home({ list, wide, side, room, close, all, locked }: { list: Model[]; w
 const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' && !!on); if (on) holo.pull(1);
     if (on && was) toast(L(`${LANE[was]} turned off. One lane at a time.`, `ปิด ${LANE[was]} ให้แล้ว เปิดได้ทีละช่อง`));
   };
-  const n = drain(m, effort), on = laneOf(m, prefs.get('lane')), more = useMemo(() => list.some(x => lanesOf(x).length) ? 72 : 0, [list]); // มีรุ่นที่มีสวิตช์: เผื่อที่ไว้ทั้งแผง สลับค่ายแล้วแผงไม่เปลี่ยนแบบ
+  const n = drain(m, effort), on = laneOf(m, prefs.get('lane')), cut = offerCut(m), deal = offerLine(m, lang()), more = useMemo(() => (list.some(x => lanesOf(x).length) ? 72 : 0) + (list.some(x => offerNow(x)) ? 44 : 0), [list]); // มีรุ่นที่มีสวิตช์: เผื่อที่ไว้ทั้งแผง สลับค่ายแล้วแผงไม่เปลี่ยนแบบ
   const top = (
     <View pointerEvents="box-none" style={st.head}>
       <View style={{ flex: 1 }} />
-      {n > 0 && <View accessible accessibilityLabel={L(`Limit use ${n} of 5`, `ใช้ลิมิต ${n} จาก 5`)} style={st.use}><Txt kind="tiny" tone="body" maxFontSizeMultiplier={1.2}>{m.wallet ? L('Wallet use', 'ใช้ Wallet') : L('Limit use', 'ใช้ลิมิต')}</Txt><View style={{ flexDirection: 'row', gap: 3 }}>{[1, 2, 3, 4, 5].map(i => <View key={i} style={{ width: 5, height: 5, backgroundColor: i <= n ? c.ember[c.dark ? 2 : 1] : c.off }} />)}</View></View>}
+      {n > 0 && <View accessible accessibilityLabel={L(`Limit use ${n} of 5`, `ใช้ลิมิต ${n} จาก 5`) + (deal ? '. ' + deal : '')} style={st.use}><Txt kind="tiny" tone="body" maxFontSizeMultiplier={1.2}>{m.wallet ? L('Wallet use', 'ใช้ Wallet') : L('Limit use', 'ใช้ลิมิต')}</Txt><View style={{ flexDirection: 'row', gap: 3 }}>{[1, 2, 3, 4, 5].map(i => <View key={i} style={{ width: 5, height: 5, backgroundColor: i <= n ? c.ember[c.dark ? 2 : 1] : c.off }} />)}</View>{cut > 0 && <Txt kind="tiny" tone="accent" maxFontSizeMultiplier={1.2} style={{ fontFamily: 'KyberSans-SemiBold' }}>−{cut}%</Txt>}</View>}
       <View style={{ flex: 1, alignItems: 'flex-end' }}><IconButton name="x" size={18} label={L('Close', 'ปิด')} onPress={close} testID="model-close" /></View>
     </View>
   );
@@ -116,6 +117,7 @@ const was = laneOf(m, prefs.get('lane')), on = kyber.lane(k); tick(k === 'fast' 
   const rest = (
     <View style={side ? { flex: 1, justifyContent: 'center', paddingTop: 44 } : null}>
       <View style={{ minHeight: lines.id === m.id ? lines.h : 44, paddingHorizontal: 18 }}><Appear key={line} accessibilityLiveRegion="polite" onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setLines(o => { const had = o.id === m.id ? o.h : 44; return h > had ? { id: m.id, h } : o; }); }}><Txt kind="small" tone="body" testID="model-note" style={{ textAlign: side ? 'left' : 'center' }}>{line}</Txt></Appear></View>
+      {!!deal && <View testID="model-offer" style={[st.deal, { backgroundColor: c.wash, alignSelf: side ? 'flex-start' : 'center' }]}><Icon name="tag" size={16} color={c.accentText} /><Txt kind="small" tone="accent" maxFontSizeMultiplier={1.4} style={{ fontFamily: 'KyberSans-SemiBold', flexShrink: 1 }}>{deal}</Txt></View>}
       <View style={{ paddingHorizontal: 12 }}><Lanes m={m} on={on} onFlip={k => void lane(k)} width={(side ? wide - hero : wide) - 24} /></View>
       <View style={{ paddingHorizontal: 14, paddingTop: 6 }}>
         {levels.length > 1 ? <Dial levels={levels} value={effort} width={dialW} onPick={e => { kyber.think(e); say(L(EFFORTS[e].en, EFFORTS[e].th)); }} />
@@ -183,16 +185,16 @@ function All({ list, height, back, close, locked }: { list: Model[]; height: num
   const { me, site } = useKyber(), { c } = useTheme(), q = useQuality(), sort = usePref('sort') ?? 'maker', [find, setFind] = useState(''), now = kyber.model().id, words = useWords(useMemo(() => list.map(x => x.note ?? '').filter(Boolean), [list])), t = find.trim().toLowerCase();
   const free = (m: Model): string => (m.mcredit ?? 0) > 0 ? (m.mtokens ? `${L('Pack', 'แพ็ก')} ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `${L('Credit', 'เครดิต')} ฿${m.mcredit}`) : me?.plan.free_models?.includes(m.id) ? L('Free', 'ฟรีไม่จำกัด') : me?.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `${L('Bonus', 'แถม')} ≈$${me.claude_credit.usd}` : '';
   const hit = list.filter(m => !t || t.split(/\s+/).every(w => `${m.name} ${m.fast_id ? 'ultra fast' : ''} ${m.note ?? ''} ${words(m.note ?? '')} ${makerName(m.name)}`.toLowerCase().includes(w))), groups = new Map<string, Model[]>();
-  for (const m of sort === 'price' ? [...hit].sort((a, b) => (free(a) ? 0 : +(a.multiplier ?? 0)) - (free(b) ? 0 : +(b.multiplier ?? 0))) : hit) { const k = !m.id ? '' : sort === 'price' ? '' : groupKey(m); groups.set(k, [...(groups.get(k) ?? []), m]); }
+  for (const m of sort === 'price' ? [...hit].sort((a, b) => (free(a) ? 0 : mulOf(a)) - (free(b) ? 0 : mulOf(b))) : hit) { const k = !m.id ? '' : sort === 'price' ? '' : groupKey(m); groups.set(k, [...(groups.get(k) ?? []), m]); }
   const tag = (text: string, hot = false) => <View key={text} style={[st.tag, { backgroundColor: hot ? c.wash : c.fill2 }]}><Txt kind="tiny" tone={hot ? 'accent' : 'body'} maxFontSizeMultiplier={1.2}>{text}</Txt></View>;
   const row = (m: Model) => {
-    const on = m.id === now, bare = sort === 'price' || !m.id || groupKey(m) === 'uncen', note = t || !m.id ? m.id ? words(m.note ?? '') : L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม') : '', ok = q[m.id]?.ok, extra = !m.id ? '' : free(m) || (site.picker_mult === '0' ? '' : `×${m.multiplier ?? 1}`);
+    const on = m.id === now, bare = sort === 'price' || !m.id || groupKey(m) === 'uncen', note = t || !m.id ? m.id ? words(m.note ?? '') : L('Picks a model to match each question', 'เลือกโมเดลให้ตามความยากของคำถาม') : '', ok = q[m.id]?.ok, usual = m.multiplier ?? 1, real = offerNow(m) && !m.wallet ? mulOf(m) : usual, extra = !m.id ? '' : free(m) || (site.picker_mult === '0' ? '' : `×${real}`), was = extra === `×${real}` && real !== usual ? `×${usual}` : '', deal = offerTag(m, lang());
     return (
-      <Press key={m.id} testID={'row-' + m.id} onPress={() => { if (m.locked) return locked(); tick(); keepSixth(list, m); kyber.pick(m.id || AUTO); back(); }} label={[m.name, m.fast_id ? 'Ultra fast' : '', note, m.locked ? L('Needs credit', 'ต้องเติมเครดิต') : '', extra].filter(Boolean).join('. ')} state={{ selected: on }} style={[st.row, on && { backgroundColor: c.fill }]}>
+      <Press key={m.id} testID={'row-' + m.id} onPress={() => { if (m.locked) return locked(); tick(); keepSixth(list, m); kyber.pick(m.id || AUTO); back(); }} label={[m.name, m.fast_id ? 'Ultra fast' : '', note, m.locked ? L('Needs credit', 'ต้องเติมเครดิต') : '', deal && offerLine(m, lang()), was ? L(`${extra}, usually ${was}`, `${extra} ปกติ ${was}`) : extra].filter(Boolean).join('. ')} state={{ selected: on }} style={[st.row, on && { backgroundColor: c.fill }]}>
         {bare && <View style={{ width: 24, alignItems: 'center' }}><Logo name={m.id ? m.name : 'Auto'} size={19} /></View>}
         <View style={{ flex: 1, minWidth: 0 }}><Txt kind="row" style={on ? { fontFamily: 'KyberSans-SemiBold' } : undefined}>{bare ? m.name : shortName(m.name)}</Txt>{note ? <Txt kind="tiny" tone="muted">{note}</Txt> : null}</View>
-        {!!m.fast_id && <Icon name="bolt" size={16} color={c.accentText} />}{(m.new_until ?? 0) > Date.now() && tag(L('New', 'ใหม่'), true)}{pricey(m) && tag(L('High cost', 'แพงพิเศษ'))}{ok != null && ok < 90 ? tag(L('Unstable', 'ไม่เสถียร')) : /uncen/i.test(m.name) && site.uncen_notice === '1' ? tag(L('Updating', 'กำลังอัปเดต')) : null}
-        {m.locked && <Icon name="lock" size={17} color={c.muted} />}{on && <Icon name="check" size={19} color={c.accentText} />}{extra ? <Txt kind="small" tone="muted" style={{ minWidth: 42, textAlign: 'right' }}>{extra}</Txt> : null}
+        {!!m.fast_id && <Icon name="bolt" size={16} color={c.accentText} />}{!!deal && tag(deal, true)}{(m.new_until ?? 0) > Date.now() && tag(L('New', 'ใหม่'), true)}{pricey(m) && tag(L('High cost', 'แพงพิเศษ'))}{ok != null && ok < 90 ? tag(L('Unstable', 'ไม่เสถียร')) : /uncen/i.test(m.name) && site.uncen_notice === '1' ? tag(L('Updating', 'กำลังอัปเดต')) : null}
+        {m.locked && <Icon name="lock" size={17} color={c.muted} />}{on && <Icon name="check" size={19} color={c.accentText} />}{extra ? <Txt kind="small" tone="muted" style={{ minWidth: 42, textAlign: 'right' }}>{was ? <Txt kind="small" tone="muted" style={{ textDecorationLine: 'line-through' }}>{was}</Txt> : null}{was ? ' ' : ''}{was ? <Txt kind="small" tone="accent">{extra}</Txt> : extra}</Txt> : null}
       </Press>
     );
   };
@@ -216,6 +218,6 @@ const st = StyleSheet.create({
   foot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 10 }, find: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   makers: { flex: 1, height: 52, borderRadius: 26, flexDirection: 'row' }, maker: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, lens: { position: 'absolute', top: 4, bottom: 4, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
   seg: { flexDirection: 'row', marginHorizontal: 12, padding: 3, gap: 2, borderRadius: 18 }, segb: { flex: 1, minHeight: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }, maker2: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 }, tag: { borderRadius: 7, paddingHorizontal: 7 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 }, tag: { borderRadius: 7, paddingHorizontal: 7 }, deal: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 34, marginTop: 8, marginHorizontal: 12, paddingVertical: 4, paddingLeft: 11, paddingRight: 14, borderRadius: 17 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, margin: 10, marginTop: 4, paddingLeft: 16, borderRadius: 24 }, input: { flex: 1, minHeight: 48, fontFamily: 'KyberSans-Regular', fontSize: 16, paddingRight: 16 },
 });

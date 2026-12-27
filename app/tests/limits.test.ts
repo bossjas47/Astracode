@@ -3,26 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { addModel, addPlan, makeEnv, sha } from '../../astracode/tests/helpers.mjs';
+import { addPlan } from '../../astracode/tests/helpers.mjs';
+import { customer, DAY } from './customer.ts';
 import { backdropOf, SCENES } from '../src/core/backdrop.ts';
 import { billed, canSmart, estimatePath, estimateText, type Estimate } from '../src/core/estimate.ts';
 import { offers, packOf, pastWord, scope, subNow, subToSend, tokens, usageNow, withUsage, type Pack, type Past, type Quote, type Right } from '../src/core/limits.ts';
 import type { Me, Model, Usage } from '../src/core/models.ts';
 import { noticeText, unseen, type Notice } from '../src/core/notices.ts';
 
-const DAY = 864e5, THAI = /[\u0E01-\u0E3E\u0E40-\u0E7F]/, file = (f: string) => readFileSync(new URL('../../astracode/public/' + f, import.meta.url), 'utf8');
+const THAI = /[\u0E01-\u0E3E\u0E40-\u0E7F]/, file = (f: string) => readFileSync(new URL('../../astracode/public/' + f, import.meta.url), 'utf8');
 const grab = (s: string, a: string, b: string) => { const i = s.indexOf(a); assert.ok(i >= 0, a); const j = s.indexOf(b, i + a.length); assert.ok(j > i, b); return s.slice(i, j); };
-/** ลูกค้าหนึ่งคนที่ล็อกอินในแอป */
-async function customer(o: { balance?: number; plan?: object } = {}) {
-  const t = await makeEnv({ K: 'k' }), db = t.DB.raw, token = 'kya_' + 'cd'.repeat(32); await t.json('/api/version');
-  const m = addModel(t.DB, { name: 'Claude A', base_url: 'http://127.0.0.1:9' }), p = addPlan(t.DB, { name: 'Pro', price: 399, limit_4h: 100, limit_week: 100, models: [m.id], ...o.plan }), u = await t.user({ balance: o.balance ?? 100 }) as unknown as { id: number };
-  db.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 20 * DAY, u.id);
-  db.prepare("INSERT INTO sessions (token,user_id,expires,created_at,ua,app) VALUES (?,?,?,?,'Kyber app',1)").run(await sha(token), u.id, Date.now() + DAY, Date.now());
-  const api = async <T>(path: string, body?: object, method = body ? 'POST' : 'GET') => { const r = await t.json(path, { method, body, headers: { authorization: 'Bearer ' + token } }); return { status: r.status as number, data: r.data as T }; };
-  const spend = (units: number, sub?: number) => { const now = Date.now(); db.prepare('UPDATE users SET sess_start=?, week_start=? WHERE id=?').run(now - 5000, now - 5000, u.id); if (sub) db.prepare('UPDATE subscriptions SET sess_start=?, week_start=? WHERE id=?').run(now - 5000, now - 5000, sub); db.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src' + (sub ? ',sub_id' : '') + ") VALUES (?,?,1,1,0,?,0,?,'chat'" + (sub ? ',?' : '') + ')').run(u.id, m.id, units, now - 1000, ...(sub ? [sub] : [])); };
-  return { t, db, u, m, p, api, spend, me: async () => (await api<Me>('/api/me')).data };
-}
-
 test('ซื้อรีเซ็ต: เห็นราคาของเซิร์ฟเวอร์ ราคาเก่าไม่ถูกตัดเงิน กดซ้ำไม่เสียสองครั้ง และลิมิตในแอปเปลี่ยนตาม', async () => {
   const c = await customer({ balance: 100 });
   assert.ok(!(await c.me()).plan.reset_buy, 'ยังไม่เปิดขาย: ไม่ขึ้นในแอป'); assert.equal((await c.api('/api/limits/buy')).status, 404);

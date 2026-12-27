@@ -49,3 +49,8 @@ export function packOf(c: Pack, now = Date.now()) {
   return { tok, total, left, used, daily, ends, pct: total > 0 ? Math.max(0, Math.min(100, left / total * 100)) : 0, days: !(used > 0) ? 0 : lasts >= ends ? null : Math.max(1, Math.floor(lasts)) };
 }
 export const tokens = (n: number): string => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString('en-US') + 'M' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString('en-US') + 'K' : String(Math.round(n || 0));
+
+/** ฿1,234.50 */
+export const baht = (n: number): string => '฿' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+/** อีกนานเท่าไร: "3 h", "2 วัน" */
+export function until(t: number, lang: Lang, now = Date.now()): string { const m = Math.max(1, Math.round((t - now) / 60e3)), h = Math.round(m / 60), th = lang === 'th'; return m < 60 ? th ? `${m} นาที` : `${m} min` : h < 48 ? th ? `${h} ชม.` : `${h} h` : th ? `${Math.round(h / 24)} วัน` : `${Math.round(h / 24)} days`; }

@@ -4,6 +4,11 @@ name: 17-limits
 ---
 - launchApp
 - extendedWaitUntil: { visible: { id: composer }, timeout: 30000 }
+# แถบเดียวเหนือช่องพิมพ์: โปรของโมเดล ปิดแล้วไม่ขึ้นอีก
+- extendedWaitUntil: { visible: { id: banner-offer }, timeout: 15000 }
+- takeScreenshot: 17-banner
+- tapOn: { id: banner-close }
+- extendedWaitUntil: { notVisible: { id: banner-offer }, timeout: 10000 }
 - tapOn: { id: limit }
 - extendedWaitUntil: { visible: { id: limit-more }, timeout: 15000 }
 - takeScreenshot: 17-limit

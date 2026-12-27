@@ -25,6 +25,7 @@ import { usePref } from '../usePref';
 import { useStreamRate } from '../useStreamRate';
 import { openWeb } from '../web';
 import { Backdrop } from './Backdrop';
+import { Banner } from './Banner';
 import { TasksLine } from './Cards';
 import { Composer, type ComposerRef } from './Composer';
 import { openMenu, openSpaces } from './Menu';
@@ -71,7 +72,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
     <View style={{ flex: 1, backgroundColor: c.ground, overflow: 'hidden' }}>
       {back ? <Backdrop g={back} talk={!empty} /> : (empty || spread) && <LightField w={width} h={height} wide={wide} dock={bottom + 29} effort={kyber.effort()} lit={empty} quiet={quiet} />}
       {empty ? (
-        <Animated.View style={[st.start, lift, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: dockH + bottom + 90 }]}>
+        <Animated.View style={[st.start, lift, low ? { paddingTop: top + 46, paddingBottom: allH + bottom } : { paddingBottom: Math.max(dockH + 90, allH + 24) + bottom }]}>
           {!low && <View onLayout={e => spot('pet', e)}><Pet size={104} power={POWER[kyber.effort()]} /></View>}
           <Txt kind="start" onLayout={e => spot('title', e)} style={[{ textAlign: 'center' }, over]} accessibilityRole="header">{HELLO()[hello]}</Txt>
           <Press onLayout={e => spot('where', e)} onPress={() => openSpaces()} label={s.folder ? L('Saved in a workspace', 'เก็บใน Workspace') : L('No workspace', 'ไม่ได้อยู่ใน Workspace')} style={[st.where, back && { backgroundColor: c.glass }]}><Icon name="folder" size={16} color={c.muted} /><Txt kind="label" tone="body">{s.folder ? kyber.snapshot().folders.find(f => f.id === s.folder)?.name ?? 'Workspace' : L('No workspace', 'ยังไม่อยู่ใน Workspace')}</Txt><Icon name="down" size={14} color={c.muted} /></Press>
@@ -93,6 +94,7 @@ export function ChatScreen({ conv }: { conv: Conversation }) {
       <Animated.View pointerEvents="box-none" onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (!away && Math.abs(h - allH) > 1) setAll(h); }} style={[st.dock, { bottom, width: wide, left: (width - wide) / 2 }, dock]}>
         {away && !empty && <View style={{ alignItems: 'center', marginBottom: 10 }}><Glass radius={22}><IconButton name="down" label={L('Go to the end', 'ไปท้ายแชต')} onPress={() => { tail.end(); setAway(false); list.current?.scrollToEnd({ animated: true }); }} testID="to-end" /></Glass></View>}
         {inbox.items[0] && !busy && <Press onPress={() => router.push('/jobs')} testID="waiting" label={L(`${inbox.count} waiting for your answer`, `รอคำตอบจากคุณ ${inbox.count} เรื่อง`)} style={[st.pill, { backgroundColor: c.solid, borderColor: c.accent }]}><Icon name="hand" size={17} color={c.accentText} /><Txt kind="small" numberOfLines={1} style={{ flex: 1 }}>{L(`${inbox.items[0].from} asks: ${inbox.items[0].action}`, `${inbox.items[0].from} ขอ: ${inbox.items[0].action}`)}</Txt>{inbox.count > 1 && <Txt kind="small" tone="muted">+{inbox.count - 1}</Txt>}<Icon name="right" size={15} color={c.muted} /></Press>}
+        {!busy && !s.trouble && <Banner fresh={empty} />}
         <TasksLine tasks={s.tasks} />
         {busy && <View style={st.working} accessible accessibilityLiveRegion="polite" accessibilityLabel={s.phase === 'reconnecting' ? L('Connecting again', 'กำลังต่อใหม่') : L('The AI is working', 'AI กำลังทำงาน')}><Pet size={42} mood={live && !doing && live.content ? 'work' : 'think'} power={POWER[kyber.effort()]} /><Strip effort={kyber.effort()} /><Txt kind="small" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{s.phase === 'reconnecting' ? L('Connection dropped, connecting again…', 'สายหลุด กำลังต่อใหม่…') : doing || (live?.content ? L('Writing…', 'กำลังเขียน…') : L('Reading your question…', 'กำลังอ่านคำถาม…'))}</Txt></View>}
         {s.trouble && <View testID="trouble" accessibilityLiveRegion="assertive" style={[st.trouble, { backgroundColor: c.solid, borderColor: c.line }]}>
