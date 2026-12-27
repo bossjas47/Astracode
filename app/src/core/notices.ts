@@ -1,7 +1,9 @@
 import type { Lang } from './steps.ts';
 
 /** รายการในกระดิ่ง (/api/notifications): เซิร์ฟเวอร์คำนวณสดจากการจ่ายเงิน แพลน งบ API ลิมิต และการสลับโมเดล · ข้อความเป็นไทย */
-export type Notice = { t: number; kind: 'ok' | 'warn' | 'bad'; text: string; href: string };
+export type Notice = { t: number; kind: 'ok' | 'warn' | 'bad' | 'update'; text: string; /** อัปเดตของ Kyber มาพร้อมข้อความอังกฤษ */ en?: string; href: string };
+/** อัปเดตของ Kyber ที่บัญชีนี้ยังไม่เห็น (/api/me: updates มาจาก src/updates.js ของเว็บ) */
+export type Update = { v: string; at: number; t: { th: string; en: string }; d: { th: string; en: string }[] };
 
 const EN: [RegExp, (m: string[]) => string][] = [
   [/^เติมเงิน (฿\S+) เข้า Wallet แล้ว$/, m => `${m[1]} was added to your Wallet`],

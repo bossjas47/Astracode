@@ -11,6 +11,7 @@ import { prefs } from '../prefs';
 import { useTheme } from '../theme';
 import { usePref } from '../usePref';
 import { openWeb } from '../web';
+import { openUpdates } from '../Updates';
 import { openLimitDetails } from './Limits';
 import { openModel } from './Model';
 import { openWhy } from './Why';
@@ -22,6 +23,7 @@ export function Banner({ fresh, typing }: { fresh: boolean; /** มีข้อ�
   const { me, site } = useKyber(), { c } = useTheme(), shut = usePref('shut') ?? {}, chosen = usePref('sub') ?? 0, b = me ? bannersOf(me, site, { lang: lang(), chosen, fresh, shut })[0] : undefined;
   useEffect(() => { if (!site.popup || prefs.get('popup') === site.popup) return; const t = setTimeout(() => { if (!covered() && prefs.get('popup') !== site.popup) openPopup(); }, 1800); return () => clearTimeout(t); }, [site.popup]);
   const ended = fresh ? me?.first?.why?.end : 0; useEffect(() => { if (!ended) return; const t = setTimeout(() => { if (!covered() && !typing()) openWhy(); }, 1500); return () => clearTimeout(t); }, [ended]);
+  const fresher = me?.updates?.[0]?.v; useEffect(() => { if (!fresher) return; const t = setTimeout(() => { if (!covered() && !typing()) openUpdates(); }, 2200); return () => clearTimeout(t); }, [fresher]);
   if (!b) return null;
   const close = () => { prefs.set('shut', { ...prefs.get('shut'), [b.id]: b.key }); if (b.off) void kyber.api('/api/first-week', { method: 'PUT', body: { off: b.off } }).catch(() => {}); };
   const go = (a: Act) => {

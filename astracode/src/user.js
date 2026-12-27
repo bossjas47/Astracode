@@ -2,6 +2,7 @@ import { connectorRoutes, pluginRoutes } from './connectors.js';
 import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
+import { keepSeen, sawUpdate, updateNotices } from './updates.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
@@ -147,7 +148,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       const v = kind ? JSON.stringify({ kind, id, dim: Math.min(85, Math.max(0, Math.round(+g.dim || 0))), blur: Math.min(20, Math.max(0, Math.round(+g.blur || 0))) }) : null;
       await DB.prepare('UPDATE users SET bg=? WHERE id=?').bind(v, u.id).run();
     }
-    if ('prefs' in b) { const p = cleanPrefs(b.prefs); await DB.prepare('UPDATE users SET prefs=? WHERE id=?').bind(Object.keys(p).length ? JSON.stringify(p) : null, u.id).run(); } // สไตล์คำตอบของ AI (โทน ความยาว ภาษา ชื่อเรียก)
+    if ('prefs' in b) { const p = keepSeen(u, cleanPrefs(b.prefs)); await DB.prepare('UPDATE users SET prefs=? WHERE id=?').bind(Object.keys(p).length ? JSON.stringify(p) : null, u.id).run(); } // สไตล์คำตอบของ AI (โทน ความยาว ภาษา ชื่อเรียก)
+    if ('upd' in b && !await sawUpdate(env, u, String(b.upd))) return err('ไม่พบเวอร์ชันนี้', 400); // หน้าต่างอัปเดตขึ้นแล้ว
     if ('auto_compact' in b) await DB.prepare('UPDATE users SET auto_compact=CASE WHEN ?1=0 THEN 0 WHEN auto_compact>1 THEN auto_compact ELSE 1 END WHERE id=?2').bind(b.auto_compact ? 1 : 0, u.id).run(); // สวิตช์เปิดซ้ำไม่ล้างจำนวนที่ตั้งไว้
     if ('compact_at' in b) { const n = b.compact_at === null ? 1 : Math.round(+b.compact_at); if (n !== 1 && !(n >= COMPACT_MIN && n <= COMPACT_MAX)) return err('ใส่จำนวน context ระหว่าง 50k ถึง 1M', 400); await DB.prepare('UPDATE users SET auto_compact=? WHERE id=?').bind(n, u.id).run(); } // /autocompact · null = กลับไปใช้ค่าปกติ
     if ('cc_first' in b) await DB.prepare('UPDATE users SET cc_first=? WHERE id=?').bind(b.cc_first ? 1 : null, u.id).run(); // เครดิต Claude ที่แถม: ใช้ก่อนลิมิตหรือไม่
@@ -214,7 +216,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตเดือน
   }
   if (path === '/api/notifications') { // กระดิ่ง: คำนวณจากข้อมูลที่มีอยู่ ไม่มีตารางใหม่ (อ่านแล้ว/ยัง เก็บฝั่งเบราว์เซอร์)
-    const now = Date.now(), out = [];
+    const now = Date.now(), out = updateNotices(u, now);
     for (const p of (await DB.prepare("SELECT p.id,p.amount,p.status,p.kind,COALESCE(p.approved_at,p.created_at) t,pl.name FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.user_id=? AND p.status IN ('approved','rejected') AND p.slip_key NOT IN ('wallet','coupon') AND COALESCE(p.approved_at,p.created_at)>? ORDER BY t DESC LIMIT 10").bind(u.id, now - 14 * DAY).all()).results)
       out.push({ t: p.t, kind: p.status === 'approved' ? 'ok' : 'bad', text: p.status === 'approved' ? (p.kind === 'topup' ? `เติมเงิน ฿${p.amount} เข้า Wallet แล้ว` : `ชำระเงิน ฿${p.amount} สำเร็จ เปิดแพลน ${p.name || ''} แล้ว`) : `สลิป ฿${p.amount} ไม่ผ่านการตรวจ`, href: '/account' });
     if (u.plan_id && u.plan_expires > now && u.plan_expires < now + 3 * DAY) out.push({ t: u.plan_expires - 3 * DAY, kind: 'warn', text: `แพลนจะหมดอายุ ${new Date(u.plan_expires + BKK).toISOString().slice(0, 10)}`, href: '/plans' });

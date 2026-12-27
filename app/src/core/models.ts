@@ -1,4 +1,5 @@
 import type { Pack, Right } from './limits.ts';
+import type { Update } from './notices.ts';
 import { mulOf, type Offer } from './offer.ts';
 // โมเดลและระดับการคิดที่เลือกได้ · มาจาก /api/me ทั้งหมด ห้ามเขียนชื่อโมเดลในแอป · กติกาต้องตรงกับ modelEfforts/effortFor ใน public/app.js (มีเทสต์เทียบ)
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
@@ -14,6 +15,7 @@ export type Me = {
   usage: Usage; models: Model[]; auto_memory?: number; wallet_overflow?: boolean; reset_credits?: number; reset_list?: Right[]; model_credits?: Pack[]; bg?: string | Backdrop | null; claude_credit?: { usd: number | string } | null; /** ย่อแชตยาวเอง · compact_at = จำนวน context ที่ผู้ใช้ตั้งเอง (0 = ค่าปกติ) */ auto_compact?: boolean; compact_at?: number;
   next_plan?: { id: number; name: string; price: number; x?: number } | null; /** บัญชีที่ยังใช้ AI ไม่ได้: แพลนเริ่มต้น */ starter?: { id: number; name: string; price: number } | null; /** สัปดาห์แรกหลังจ่ายเงิน: ยังไม่เริ่ม · งานแรกค้างอยู่ · ถึงเวลาดูสรุป · แพลนหมดแล้วยังไม่ได้บอกเหตุผล */ first?: { ask?: boolean; goal?: string; sum?: boolean; why?: { end: number } } | null; trial_offer?: { code: string; pct: number; pct_high?: number; high_from?: number; trial_end: number } | null; /** แพลนใกล้หมดหรือเพิ่งหมด */ renew?: { plan_id: number; name: string; exp: number; lapsed: boolean; code: string | null; pct: number | null } | null; instructions?: string;
   subs?: ({ id: number; name: string; primary?: boolean; expires: number } & Usage)[] | null;
+  /** อัปเดตของ Kyber ที่ยังไม่เห็น ใหม่สุดก่อน */ updates?: Update[];
 };
 export const AUTO = 'auto' as const;
 export type ModelId = typeof AUTO | number;
