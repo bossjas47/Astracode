@@ -1643,6 +1643,7 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .pushnote.st-bad > .ic { color: var(--red); }
 .gauto { margin: 10px 0; }
 .chg .cpath[data-openf] { cursor: pointer; } @media (hover: hover) { .chg .cpath[data-openf]:hover { text-decoration: underline; } }
+.clip-l { display: flex; flex-wrap: wrap; gap: 8px; max-height: min(46vh, 360px); overflow: auto; padding: 2px; overscroll-behavior: contain; } .clip-l button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--v-fill, var(--carbon)); color: var(--v-body, inherit); font: inherit; font-size: 14px; cursor: pointer; } .clip-l button[aria-pressed=true] { background: var(--v-ink, #161616); color: var(--v-solid, var(--v-bg, #fff)); }
 .imp-skip { border: 1px solid var(--hair); border-radius: 12px; padding: 8px 12px; } .imp-skip summary { cursor: pointer; } .imp-skip ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; max-height: 200px; overflow: auto; word-break: break-all; }
 /* Code: รายการงานสด · โหมด Plan · session · PR */
 .todos { margin: 2px 0 8px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--carbon); font-size: 13.5px; }

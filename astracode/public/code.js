@@ -619,11 +619,38 @@ async function fileEntry(path, u) {
     return d.length > PF_MAX ? { why: 'รูปใหญ่เกิน ย่อแล้วยังเกิน 500KB' } : { file: { path, content: d } };
   }
   if (BIN_RE.test(path) || looksBinary(u)) {
+    if (u.length > BIN_MAX && /\.glb$/i.test(path)) return glbEntry(path, u);
     if (u.length > BIN_MAX) return { why: 'ไฟล์ไบนารีใหญ่เกิน 370KB' };
     return { file: { path, content: `data:${BIN_MIME[path.split('.').pop().toLowerCase()] || 'application/octet-stream'};base64,` + b64u8(u) } };
   }
   const t = new TextDecoder('utf-8').decode(u).replace(/^﻿/, '');
   return t.length > PF_MAX ? { why: 'ไฟล์ข้อความใหญ่เกิน 500KB' } : { file: { path, content: t } };
+}
+// โมเดล .glb ที่ใหญ่เกิน: ย่อในเครื่องผู้ใช้ด้วยตัวเดียวกับเครื่องมือ shrink_model (/glb.js) จนลงช่อง · ไม่ย้ายหรือปรับขนาดโมเดล
+const kbOf = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB', GLB_IN = 60e6; let shrunk = [];
+let clipPick = null; // ท่าที่เลือกไว้ ใช้ต่อกับโมเดลอื่นในชุดนำเข้าเดียวกัน
+const pickClips = (path, list, fits) => new Promise(done => {
+  const on = new Set(); for (const re of [/idle|stand/i, /walk/i, /run/i, /jump/i, /attack|slash|shoot/i, /death|die/i]) { const c = list.filter(x => re.test(x)).sort((a, b) => a.length - b.length)[0]; if (c && on.size < fits) on.add(c); } if (!on.size) on.add(list[0]);
+  const count = () => L4(`เก็บ ${on.size} ท่าแล้วนำเข้า`, `Keep ${on.size} and add the model`), show = [...on, ...list.filter(c => !on.has(c))]; let left = null; const end = v => { clearInterval(left); done(v); };
+  sheet(L4('เลือกท่าเคลื่อนไหวที่จะเก็บ', 'Choose the animations to keep'), `<div class="sheet-form"><p class="sheet-msg"><b>${esc(path.split('/').pop())}</b> ${L4(`มี ${list.length} ท่า ทำให้ไฟล์ใหญ่เกิน 370KB เก็บได้ราว ${fits} ท่า`, `has ${list.length} animations, which makes the file over 370 KB. About ${fits} fit.`)}</p><div class="clip-l" role="group" aria-label="${L4('ท่าเคลื่อนไหว', 'Animations')}" data-notr>${show.map((c, i) => `<button type="button" data-c="${i}" aria-pressed="${on.has(c)}">${esc(c)}</button>`).join('')}</div><div class="acts"><button type="button" class="btn blue" id="clipgo">${count()}</button></div></div>`, (d, close) => {
+    d.querySelector('.clip-l').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = show[+b.dataset.c]; on.has(c) ? on.delete(c) : on.add(c); b.setAttribute('aria-pressed', on.has(c)); const g = d.querySelector('#clipgo'); g.textContent = count(); g.disabled = !on.size; };
+    d.querySelector('#clipgo').onclick = () => { end([...on]); close(); }; left = setInterval(() => { if (!d.isConnected) end(null); }, 250);
+  });
+});
+async function glbEntry(path, u) {
+  if (u.length > GLB_IN) return { why: L4('โมเดลใหญ่เกิน 60MB', 'The model is over 60 MB') };
+  setStatus(L4(`กำลังย่อ ${path.split('/').pop()} (${kbOf(u.length)})...`, `Making ${path.split('/').pop()} smaller (${kbOf(u.length)})...`)); await new Promise(r => setTimeout(r, 30));
+  try { if (!window.KGLB) await loadJs('/glb.js'); } catch { return { why: L4('โมเดลใหญ่เกิน 370KB และโหลดตัวย่อไม่ได้ ลองใหม่อีกครั้ง', 'The model is over 370 KB and the part that makes it smaller did not load. Try again.') }; }
+  try {
+    const G = KGLB.glbKit(), D = await G.pack(G.read(u), async () => { throw Error('missing'); }), was = G.facts(D), web = G.web(), go = clips => G.fit({ tex: 1024, tris: was.tris > 50000 ? 50000 : 0, clips }, BIN_MAX, o => G.shrink(D, o, web)), n = was.clips.length; let bare = 0;
+    if (n > 1) { const { animations, ...json } = D.json; const b = await G.shrink({ json, bin: D.bin }, { tex: 1024, tris: 0 }, web); bare = G.write(b.json, b.bin).length; }
+    let { r, out, tight } = await go([]); if (tight && n > 1 && out.length > bare * 1.6) { // ที่ใหญ่คือท่าเคลื่อนไหว: ให้คนเลือกท่าที่จะเก็บ
+      const each = Math.max(1, (out.length - Math.min(bare, out.length * .9)) / n), fits = Math.max(1, Math.min(n - 1, Math.floor((BIN_MAX - Math.min(bare, BIN_MAX * .5)) / each))), had = (clipPick || []).filter(c => was.clips.includes(c)), keep = had.length ? had : await pickClips(path, was.clips, fits); if (!keep?.length) return { why: L4(`โมเดลมี ${n} ท่าเคลื่อนไหวจึงใหญ่เกิน 370KB และยังไม่ได้เลือกท่าที่จะเก็บ`, `The model has ${n} animations, which makes it over 370 KB, and none were chosen to keep`) };
+      clipPick = keep; ({ r, out, tight } = await go(keep)); if (tight) return { why: L4(`เก็บ ${keep.length} ท่าแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ลองเลือกท่าให้น้อยลง`, `Still ${kbOf(out.length)} with ${keep.length} animations (370 KB at most). Choose fewer.`) };
+    }
+    if (tight || out.length > BIN_MAX) return { why: L4(`โมเดลย่อแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ใช้โมเดลที่เรียบกว่านี้ หรือให้ AI โหลดจากลิงก์`, `Still ${kbOf(out.length)} after making it smaller (370 KB at most). Use a simpler model, or let the AI load it from a link.`) };
+    shrunk.push([path, u.length, out.length]); return { file: { path, content: `data:${BIN_MIME.glb};base64,` + b64u8(out) } };
+  } catch (e) { console.warn('glb', path, e); return { why: L4('เปิดโมเดลไม่ได้ ไฟล์อาจเสียหรือไม่ครบ', 'The model cannot be opened. The file may be damaged or cut off.') }; }
 }
 const PF_MAX = 500e3, PF_COUNT = 1000, PF_BYTES = 20e6;
 // ส่งขึ้นเซิร์ฟเวอร์ทีละชุด (กันคำขอใหญ่เกิน) · ชุดที่ไม่ผ่านไม่ทำให้ชุดอื่นหาย
@@ -640,9 +667,10 @@ async function writeChunks(files, skip) {
 // สรุปหลังนำเข้า: บอกทุกไฟล์ที่ไม่ได้เข้า พร้อมเหตุผล (เดิมขึ้นแค่แถบสถานะแป๊บเดียว ผู้ใช้เลยคิดว่าไฟล์หาย)
 function importReport(title, done, skip) {
   setStatus(`นำเข้า ${done} ไฟล์` + (skip.length ? ` · ไม่ได้นำเข้า ${skip.length}` : ''), skip.length > 0 && !done);
-  if (!skip.length) return toast(`นำเข้า ${done} ไฟล์แล้ว`, 'ok');
+  const small = shrunk.filter(x => !skip.some(k => k[0] === x[0])), note = small.length ? ((n, a, b) => ' · ' + L4(`ย่อโมเดล ${small.length > 1 ? small.length + ' ไฟล์' : n} จาก ${a} เหลือ ${b}`, `${small.length > 1 ? small.length + ' models' : n} made smaller, ${a} to ${b}`))(small[0][0].split('/').pop(), kbOf(small.reduce((a, x) => a + x[1], 0)), kbOf(small.reduce((a, x) => a + x[2], 0))) : ''; shrunk = []; clipPick = null;
+  if (!skip.length) return toast(`นำเข้า ${done} ไฟล์แล้ว${note}`, 'ok');
   const by = new Map(); for (const [p, why] of skip) (by.get(why) || by.set(why, []).get(why)).push(p);
-  sheet(title, `<div class="sheet-form"><p class="sheet-msg">นำเข้าแล้ว <b>${done}</b> ไฟล์ · ไม่ได้นำเข้า <b>${skip.length}</b> ไฟล์</p>
+  sheet(title, `<div class="sheet-form"><p class="sheet-msg">นำเข้าแล้ว <b>${done}</b> ไฟล์ · ไม่ได้นำเข้า <b>${skip.length}</b> ไฟล์${esc(note)}</p>
     ${[...by].map(([why, ps]) => `<details class="imp-skip"${by.size === 1 ? ' open' : ''}><summary><b>${esc(why)}</b> <span class="muted">${ps.length} ไฟล์</span></summary><ul>${ps.slice(0, 80).map(x => `<li>${esc(x)}</li>`).join('')}${ps.length > 80 ? `<li class="muted">และอีก ${ps.length - 80} ไฟล์</li>` : ''}</ul></details>`).join('')}
     <p class="muted" style="font-size:12.5px;margin:0">node_modules / ไฟล์ build ติดตั้งหรือสร้างใหม่ได้ด้วย npm install / npm run build ในเทอร์มินัล</p></div>`);
 }
