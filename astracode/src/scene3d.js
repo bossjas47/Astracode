@@ -1,7 +1,7 @@
 // ตาของ Kyber สำหรับงาน 3D: อ่านฉาก three.js จากของจริงในหน้าเว็บ ไม่ได้เดาจากภาพ
-// ใช้ที่ 1) check_scene (เบราว์เซอร์บนเซิร์ฟเวอร์ ซึ่งไม่มี WebGL) 2) หน้าตัวอย่างในหน้า Code และ Artifact: แตะชิ้นแล้วสั่งแก้ 3) แอปคอมและ Kyber Cloud
+// ใช้ที่ 1) check_scene (เบราว์เซอร์บนเซิร์ฟเวอร์ ซึ่งไม่มี WebGL) 2) หน้าตัวอย่างในหน้า Code และ Artifact: แตะชิ้นแล้วสั่งแก้ (pagePick)
 // ทุกฟังก์ชันที่ชื่อ page* ถูกส่งเป็นข้อความไปรันในหน้าเว็บ: ห้ามอ้างอะไรนอกฟังก์ชัน ห้ามใช้ regex lookbehind
-// แก้ไฟล์นี้แล้วต้องสร้างสำเนาใหม่: รัน `node test/shared.test.js write` ใน desktop/ (ได้ desktop/scene3d.js และ public/scene3d.js)
+// แก้ไฟล์นี้แล้วต้องสร้างสำเนาของหน้าเว็บ (public/scene3d.js) ใหม่: รัน `node test/shared.test.js write` ใน desktop/
 /* global window, document, performance, requestAnimationFrame, CustomEvent, Event, EventTarget, Image, ImageData, HTMLCanvasElement, OffscreenCanvas, innerWidth, innerHeight */
 
 /** ใส่ก่อนสคริปต์ของหน้า · จำฉาก กล้อง ตัววาด และบรรทัดที่สร้างแต่ละชิ้น · o.soft = ไม่มี WebGL ให้ใช้ตัวแทน (three.js ทำงานครบ แค่ไม่ได้วาด) · o.clock = คุมเวลาเองได้ */
@@ -12,11 +12,26 @@ export function pageHook(o) {
   Object.defineProperties = function (t, p) { if (p && p.modelViewMatrix && p.normalMatrix) { const E = Error, n = E.stackTraceLimit; E.stackTraceLimit = 14; K.made.set(t, new E().stack || ''); E.stackTraceLimit = n; } return dp(t, p); };
   const watch = r => {
     if (K.rends.includes(r)) return; K.rends.push(r); let real = r.render;
-    const mine = function (s, c) { const out = real.apply(this, arguments); if (K.first && K.t0 == null) K.first(); try { const i = r.info && r.info.render; if (i) { K.tally.calls += i.calls; K.tally.tris += i.triangles; K.tally.passes++; } if (s && s.isScene && c && c.isCamera) K.seen.set(s, { c, r, n: (K.seen.get(s)?.n || 0) + 1 }); } catch { /* นับไม่ได้ก็ไม่กระทบหน้า */ } return out; };
+    const mine = function (s, c) { const out = real.apply(this, arguments); K.last = performance.now(); if (K.first && K.t0 == null) K.first(); try { const i = r.info && r.info.render; if (i) { K.tally.calls += i.calls; K.tally.tris += i.triangles; K.tally.passes++; } if (s && s.isScene && c && c.isCamera) K.seen.set(s, { c, r, n: (K.seen.get(s)?.n || 0) + 1 }); } catch { /* นับไม่ได้ก็ไม่กระทบหน้า */ } return out; };
     Object.defineProperty(r, 'render', { configurable: true, enumerable: true, get: () => (typeof real === 'function' ? mine : real), set: v => { real = v; } });
   };
   const bus = W.__THREE_DEVTOOLS__ || (W.__THREE_DEVTOOLS__ = new EventTarget());
+  K.again = () => { if (performance.now() - (K.last || 0) > 12) for (const [s, v] of K.seen) if (v.r.domElement?.isConnected) v.r.render(s, v.c); }; // ก่อนถ่ายภาพหน้า: ฉากที่วาดครั้งเดียวแล้วหยุด ภาพใน canvas หายไปแล้ว
   bus.addEventListener('observe', e => { const d = e.detail; if (!d) return; if (d.isScene) K.scenes.add(d); else if (d.domElement) watch(d); });
+
+  { // อ่านชิ้นส่วนหนึ่งชิ้น: ใช้ทั้งตอนตรวจฉากและตอนผู้ใช้แตะ
+    const { min, max, floor } = Math;
+    /** บรรทัดของโค้ดที่สร้างชิ้นนี้ ในสุดก่อน · ไม่นับไฟล์ของ three.js เอง */
+    const frames = o => { const out = []; for (const l of String(K.made.get(o) || '').split('\n')) { const m = /((?:https?|file|blob|data|kp):[^\s)]*?):(\d+):(\d+)\)?\s*$/.exec(l); if (!m || /\/three(?:\.module|\.core|\.webgpu|\.tsl)?(?:\.min)?\.js|\/jsm\/|node_modules\/|^https?:\/\/[^/]*(?:jsdelivr|unpkg|esm\.sh|cdnjs|skypack|googleapis|jspm|esm\.run)/i.test(m[1])) continue; const f = m[1].slice(0, 200); if (!out.some(x => x.f === f && x.n === +m[2])) out.push({ f, n: +m[2], fn: (/at (?:new )?([\w$.]+) \(/.exec(l) || [])[1] || '' }); if (out.length > 4) break; } return out; };
+    const shown = (o, root) => { for (let q = o; q; q = q.parent) { if (q.visible === false) return false; if (q === root) break; } return true; };
+    const local = new WeakMap(), base = g => { // ผิวของรูปทรงหนึ่ง (พิกัดของมันเอง) ใช้ร่วมกันได้ทุกชิ้นที่ใช้รูปทรงนี้
+      let r = local.get(g); const p = g.attributes && g.attributes.position; if (!p) return null; if (r && r.ver === (p.version || 0) && r.n === p.count) return r; const v = new Float32Array(p.count * 3); if (p.array && p.itemSize === 3 && !p.isInterleavedBufferAttribute && !p.normalized) v.set(p.array.subarray ? p.array.subarray(0, v.length) : p.array); else for (let i = 0; i < p.count; i++) { v[i * 3] = p.getX(i); v[i * 3 + 1] = p.getY(i); v[i * 3 + 2] = p.getZ(i); }
+      const ix = g.index, a = max(0, g.drawRange?.start || 0), end = min(ix ? ix.count : p.count, a + (Number.isFinite(g.drawRange?.count) ? g.drawRange.count : 1e9)), n = max(0, floor((end - a) / 3)) * 3, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = ix ? ix.getX(a + i) : a + i; r = { v, idx, ver: p.version || 0, n: p.count }; local.set(g, r); return r;
+    };
+    const hexOf = m => { try { return m?.color?.getHexString ? '#' + m.color.getHexString() : m?.uniforms ? '#' + (Object.values(m.uniforms).find(u => u?.value?.isColor)?.value.getHexString() || '888888') : '#888888'; } catch { return '#888888'; } };
+    const auto = /^(?:|mesh|group|object3d|geometry|.*Geometry|Object_?\d*|(?:mesh|node)_?\d+)$/i;
+    K.part = { frames, shown, base, hexOf, auto };
+  }
 
   if (o && o.clock) { // เวลาของหน้าเดินทีละเฟรม (1/60 วินาที) และหยุดเองที่เฟรมแรกของฉาก แล้วเดินเมื่อสั่ง: ตรวจกี่ครั้งก็เห็นฉากที่วินาทีเดียวกัน · เศษเล็กๆ จากเวลาจริงมีไว้ให้ลูปที่รอเวลาไม่ค้าง
     const now = performance.now.bind(performance), date0 = Date.now(), raf = W.requestAnimationFrame.bind(W), from = now(); let V = 1000, held = false, id = 1; const q = new Map(), t = () => V + (now() - from) / 1000;
@@ -53,20 +68,12 @@ export function pageKit() {
   const mul = (a, b) => { const r = new Float64Array(16); for (let c = 0; c < 4; c++) for (let i = 0; i < 4; i++) r[c * 4 + i] = a[i] * b[c * 4] + a[4 + i] * b[c * 4 + 1] + a[8 + i] * b[c * 4 + 2] + a[12 + i] * b[c * 4 + 3]; return r; };
 
   // ---------- ชิ้นส่วน ----------
+  const { frames, shown, base, hexOf, auto } = K.part;
   const main = () => { const size = s => { let n = 0; s.traverse(o => { if (o.isMesh || o.isPoints) n++; }); return n; }, l = [...(K.seen.size ? K.seen.keys() : K.scenes)].map(s => ({ s, n: size(s), v: K.seen.get(s) })).sort((a, b) => b.n - a.n)[0]; return l && l.n ? { scene: l.s, cam: l.v?.c || null, rend: l.v?.r || K.rends[0] || null } : null; };
-  /** บรรทัดของโค้ดที่สร้างชิ้นนี้ ในสุดก่อน · ไม่นับไฟล์ของ three.js เอง */
-  const frames = o => { const out = []; for (const l of String(K.made.get(o) || '').split('\n')) { const m = /((?:https?|file|blob|data|kp):[^\s)]*?):(\d+):(\d+)\)?\s*$/.exec(l); if (!m || /\/three(?:\.module|\.core|\.webgpu|\.tsl)?(?:\.min)?\.js|\/jsm\/|node_modules\/|^https?:\/\/[^/]*(?:jsdelivr|unpkg|esm\.sh|cdnjs|skypack|googleapis|jspm|esm\.run)/i.test(m[1])) continue; const f = m[1].slice(0, 200); if (!out.some(x => x.f === f && x.n === +m[2])) out.push({ f, n: +m[2], fn: (/at (?:new )?([\w$.]+) \(/.exec(l) || [])[1] || '' }); if (out.length > 4) break; } return out; };
-  const shown = (o, root) => { for (let q = o; q; q = q.parent) { if (q.visible === false) return false; if (q === root) break; } return true; };
-  const local = new WeakMap(), base = g => { // ผิวของรูปทรงหนึ่ง (พิกัดของมันเอง) ใช้ร่วมกันได้ทุกชิ้นที่ใช้รูปทรงนี้
-    let r = local.get(g); const p = g.attributes && g.attributes.position; if (!p) return null; if (r && r.ver === (p.version || 0) && r.n === p.count) return r; const v = new Float32Array(p.count * 3); if (p.array && p.itemSize === 3 && !p.isInterleavedBufferAttribute && !p.normalized) v.set(p.array.subarray ? p.array.subarray(0, v.length) : p.array); else for (let i = 0; i < p.count; i++) { v[i * 3] = p.getX(i); v[i * 3 + 1] = p.getY(i); v[i * 3 + 2] = p.getZ(i); }
-    const ix = g.index, a = max(0, g.drawRange?.start || 0), end = min(ix ? ix.count : p.count, a + (Number.isFinite(g.drawRange?.count) ? g.drawRange.count : 1e9)), n = max(0, floor((end - a) / 3)) * 3, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = ix ? ix.getX(a + i) : a + i; r = { v, idx, ver: p.version || 0, n: p.count }; local.set(g, r); return r;
-  };
   const place = (v, e, out) => { for (let i = 0; i < v.length; i += 3) { const x = v[i], y = v[i + 1], z = v[i + 2]; out[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; } return out; };
   const box = p => { const mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30], w = p.w; let bad = false; for (let i = 0; i < w.length; i += 3) for (let k = 0; k < 3; k++) { const x = w[i + k]; if (!(x > -1e29 && x < 1e29)) { bad = true; continue; } if (x < mn[k]) mn[k] = x; if (x > mx[k]) mx[k] = x; } p.nan = bad; p.mn = mn; p.mx = mx; p.c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2]; p.d = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]]; p.size = hypot(...p.d); return p; };
-  const hexOf = m => { try { return m?.color?.getHexString ? '#' + m.color.getHexString() : m?.uniforms ? '#' + (Object.values(m.uniforms).find(u => u?.value?.isColor)?.value.getHexString() || '888888') : '#888888'; } catch { return '#888888'; } };
   /** ผิวของชิ้นในฉากตอนนี้ · โครงกระดูกและ morph คิดให้ด้วย */
   const refresh = p => { const o = p.o, b = base(o.geometry); if (!b) return p; let v = b.v; if (o.isSkinnedMesh || (o.morphTargetInfluences?.length && o.morphTargetInfluences.some(x => x))) { v = new Float32Array(b.v.length); const t = o.position.clone(); for (let i = 0; i < b.n; i++) { try { if (o.getVertexPosition) o.getVertexPosition(i, t); else { t.set(b.v[i * 3], b.v[i * 3 + 1], b.v[i * 3 + 2]); if (o.isSkinnedMesh) (o.applyBoneTransform || o.boneTransform).call(o, i, t); } } catch { t.set(b.v[i * 3], b.v[i * 3 + 1], b.v[i * 3 + 2]); } v[i * 3] = t.x; v[i * 3 + 1] = t.y; v[i * 3 + 2] = t.z; } } let e = o.matrixWorld.elements; if (p.inst >= 0) e = mul(e, o.instanceMatrix.array.subarray(p.inst * 16, p.inst * 16 + 16)); p.e = Float64Array.from(e); p.w = place(v, e, p.w && p.w.length === v.length ? p.w : new Float32Array(v.length)); p.idx = b.idx; p.tree = null; p.pts = null; return box(p); };
-  const auto = /^(?:|mesh|group|object3d|geometry|.*Geometry|Object_?\d*|(?:mesh|node)_?\d+)$/i;
   function collect({ inst = 24, tris = 3e6 } = {}) { // inst = ของที่ทำซ้ำ (InstancedMesh) อ่านกี่ตัวต่อชุด
     const M = main(); if (!M) return null; M.scene.updateMatrixWorld(true); if (M.cam && !M.cam.parent) M.cam.updateMatrixWorld(true); const parts = [], extra = { points: 0, lines: 0, sprites: 0 }; let sum = 0, id = 1;
     M.scene.traverse(o => {
@@ -151,6 +158,62 @@ export function pageKit() {
   /** วาดลงผืนจริงของหน้า เมื่อเครื่องไม่มี WebGL: ภาพถ่ายหน้าจอจึงเห็นฉาก */
   const paint = () => { if (!K.soft) return false; const C = collect({ inst: 400, tris: 1.5e6 }), cv = C?.rend?.domElement, g = cv && K.flat?.(cv); if (!g || !C.cam) return false; const k = min(1, 900 / max(cv.width, cv.height)), w = max(1, cv.width * k | 0), h = max(1, cv.height * k | 0); g.imageSmoothingQuality = 'high'; g.drawImage(canvas(view(C, w, h)), 0, 0, cv.width, cv.height); return true; };
   return K.kit = { collect, refresh, main, frames, gap, boxGap, near, hits, inside, points, treeOf, look, persp, draw, camOf, canvas, view, paint, lights, mul, sub, add, dot, unit, box, hexOf, STUDIO };
+}
+
+/** ผู้ใช้แตะบนฉาก → ชิ้นส่วนนั้น · ทำงานกับหน้าที่วาดด้วย WebGL จริง ไม่แตะฉากของผู้ใช้ → window.__ky3.tap */
+export function pagePick() {
+  const K = window.__ky3; if (!K || !K.part) return null; if (K.tap) return K.tap; const { frames, shown, base, hexOf, auto } = K.part, { min, max, abs, hypot, ceil } = Math;
+  /** ฉากและกล้องที่วาดลงผืนนี้: เอาฉากที่มีชิ้นมากที่สุด (ฉากช่วยของเอฟเฟกต์มีชิ้นเดียว) */
+  const on = cv => { let best = null; for (const [scene, v] of K.seen) { if (v.r.domElement !== cv) continue; let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); if (n && (!best || n > best.n)) best = { scene, cam: v.c, n }; } return best; };
+  const at = (o, inst) => { const m = o.matrixWorld.clone(); return inst >= 0 && o.instanceMatrix ? m.multiply(o.matrixWorld.clone().fromArray(o.instanceMatrix.array, inst * 16)) : m; };
+  /** จุดบนผิวตอนนี้ (พิกัดของชิ้นเอง) · โครงกระดูกและ morph คิดให้ด้วย · n = เอากี่จุด */
+  const verts = (o, n = 1e9) => {
+    const b = base(o.geometry); if (!b) return null; const bend = o.isSkinnedMesh || o.morphTargetInfluences?.some?.(x => x); if (!bend && n >= b.n) return b.v; const k = max(1, ceil(b.n / n)), t = o.position.clone(), out = new Float32Array(ceil(b.n / k) * 3);
+    for (let i = 0, j = 0; i < b.n; i += k, j += 3) { t.set(b.v[i * 3], b.v[i * 3 + 1], b.v[i * 3 + 2]); if (bend) try { if (o.getVertexPosition) o.getVertexPosition(i, t); else if (o.isSkinnedMesh) (o.applyBoneTransform || o.boneTransform).call(o, i, t); } catch { /* ใช้ท่าตั้งต้น */ } out[j] = t.x; out[j + 1] = t.y; out[j + 2] = t.z; } return out;
+  };
+  const real = o => o.isMesh && o.geometry && [].concat(o.material).some(m => m && m.visible !== false && !(m.transparent && m.opacity < .03));
+  /** ชิ้นแรกที่โดน ณ จุดบนจอ */
+  function hit(cv, x, y) {
+    const M = on(cv); if (!M) return null; const r = cv.getBoundingClientRect(), nx = (x - r.left) / r.width * 2 - 1, ny = 1 - (y - r.top) / r.height * 2, V = M.cam.position; M.scene.updateMatrixWorld(); if (!M.cam.parent) M.cam.updateMatrixWorld(); const A = V.clone().set(nx, ny, -1).unproject(M.cam), Z = V.clone().set(nx, ny, .9).unproject(M.cam); let best = null, T = 1e30;
+    M.scene.traverse(o => {
+      if (!real(o) || !shown(o, M.scene)) return; const b = base(o.geometry); if (!b || !b.idx.length) return; const v = verts(o), side = [].concat(o.material)[0]?.side || 0; if (!b.mn || v !== b.v) { const mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30]; for (let i = 0; i < v.length; i++) { const k = i % 3; if (v[i] < mn[k]) mn[k] = v[i]; if (v[i] > mx[k]) mx[k] = v[i]; } b.mn = mn; b.mx = mx; }
+      const n = o.isInstancedMesh ? min(o.count, 20000) : 1; for (let q = 0; q < n; q++) {
+        const m = at(o, o.isInstancedMesh ? q : -1), flip = m.determinant() < 0 ? -1 : 1, i = m.clone().invert ? m.clone().invert() : m.clone().getInverse(m), a = A.clone().applyMatrix4(i), z = Z.clone().applyMatrix4(i), P = [a.x, a.y, a.z], D = [z.x - a.x, z.y - a.y, z.z - a.z];
+        let lo = 0, hi = T; for (let k = 0; k < 3 && lo <= hi; k++) { if (abs(D[k]) < 1e-14) { if (P[k] < b.mn[k] - 1e-9 || P[k] > b.mx[k] + 1e-9) hi = -1; continue; } let c = (b.mn[k] - P[k]) / D[k], d = (b.mx[k] - P[k]) / D[k]; if (c > d) [c, d] = [d, c]; lo = max(lo, c - 1e-9); hi = min(hi, d + 1e-9); } if (lo > hi) continue;
+        const X = b.idx; for (let t = 0; t < X.length; t += 3) { // Möller–Trumbore ในพิกัดของชิ้น: ระยะตามเส้นเทียบกันข้ามชิ้นได้
+          const e = X[t] * 3, f = X[t + 1] * 3, g = X[t + 2] * 3, ux = v[f] - v[e], uy = v[f + 1] - v[e + 1], uz = v[f + 2] - v[e + 2], wx = v[g] - v[e], wy = v[g + 1] - v[e + 1], wz = v[g + 2] - v[e + 2], hx = D[1] * wz - D[2] * wy, hy = D[2] * wx - D[0] * wz, hz = D[0] * wy - D[1] * wx, det = ux * hx + uy * hy + uz * hz; if (abs(det) < 1e-18 || side === 0 && det * flip < 0 || side === 1 && det * flip > 0) continue;
+          const sx = P[0] - v[e], sy = P[1] - v[e + 1], sz = P[2] - v[e + 2], u = (sx * hx + sy * hy + sz * hz) / det; if (u < 0 || u > 1) continue; const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, w = (D[0] * qx + D[1] * qy + D[2] * qz) / det; if (w < 0 || u + w > 1) continue; const d = (wx * qx + wy * qy + wz * qz) / det; if (d > 0 && d < T) { T = d; best = part(o, o.isInstancedMesh ? q : -1, cv); }
+        }
+      }
+    }); return best;
+  }
+  /** กรอบของชิ้นบนจอ (พิกัดหน้า) · o เป็นกลุ่มก็ได้ */
+  function rect(o, inst, cv) {
+    const M = on(cv); if (!M) return null; const r = cv.getBoundingClientRect(), c = M.cam, VP = c.projectionMatrix.clone().multiply(c.matrixWorldInverse); let a = 1e9, b = 1e9, d = -1e9, e = -1e9, n = 0;
+    o.traverse(q => { if (!q.isMesh || !q.geometry || !shown(q, M.scene)) return; const v = verts(q, 160); if (!v) return; const all = q.isInstancedMesh && !(q === o && inst >= 0), k = all ? max(1, ceil(q.count / 60)) : 1, end = all ? q.count : 1; for (let i = 0; i < end; i += k) { const m = VP.clone().multiply(at(q, q.isInstancedMesh ? (all ? i : inst) : -1)).elements; for (let j = 0; j < v.length; j += 3) { const X = v[j], Y = v[j + 1], Z = v[j + 2], w = m[3] * X + m[7] * Y + m[11] * Z + m[15]; if (w <= 1e-6) continue; const x = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / w, y = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / w; a = min(a, x); d = max(d, x); b = min(b, -y); e = max(e, -y); n++; } } });
+    if (!n || d < -1 || a > 1 || e < -1 || b > 1) return null; const px = x => r.left + (max(-1, min(1, x)) + 1) / 2 * r.width, py = y => r.top + (max(-1, min(1, y)) + 1) / 2 * r.height, l = px(a), t = py(b), R = px(d), B = py(e); return { left: l, top: t, right: R, bottom: B, x: l, y: t, width: R - l, height: B - t };
+  }
+  const nameOf = o => (o.name && !auto.test(o.name) ? String(o.name).slice(0, 60) : ''), kindOf = o => (o.isMesh ? String(o.geometry?.type || '').replace(/(?:Buffer)?Geometry$/, '') || 'Mesh' : 'Group'), meshes = o => { const l = []; o.traverse(q => { if (q.isMesh && q.geometry) l.push(q); }); return l; };
+  /** ข้อมูลที่ AI ใช้หาชิ้นนี้ในโค้ด · บรรทัด = จุดในโค้ดที่ใช้สร้างชิ้นนี้โดยเฉพาะที่สุด */
+  function about(o, inst, cv) {
+    const M = on(cv), names = []; for (let q = o.parent; q && q !== M?.scene; q = q.parent) if (nameOf(q)) names.unshift(nameOf(q)); const by = new Map(); M?.scene.traverse(q => { for (const f of frames(q)) { const k = f.f + ' ' + f.n; by.set(k, (by.get(k) || 0) + 1); } }); let line = null; for (const f of frames(o)) { const n = by.get(f.f + ' ' + f.n) || 1; if (!line || n < line.same) line = { f: f.f, n: f.n, fn: f.fn, same: n }; }
+    const l = meshes(o), V = o.position.clone(), mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30]; for (const q of l) { const v = verts(q, 400), m = at(q, q === o ? inst : -1); if (v) for (let i = 0; i < v.length; i += 3) { V.set(v[i], v[i + 1], v[i + 2]).applyMatrix4(m); for (const [k, x] of [V.x, V.y, V.z].entries()) { mn[k] = min(mn[k], x); mx[k] = max(mx[k], x); } } }
+    return { name: nameOf(o), path: names.slice(-5), kind: kindOf(o), hex: o.isMesh ? hexOf([].concat(o.material)[0]) : '', parts: o.isMesh ? 1 : l.length, inst, of: o.isInstancedMesh ? o.count : 0, size: l.length ? mx.map((x, k) => x - mn[k]) : null, mid: l.length ? mx.map((x, k) => (x + mn[k]) / 2) : null, line };
+  }
+  const kept = new WeakMap(); /** ชิ้นเดิมได้ตัวแทนตัวเดิมเสมอ · หน้าตาเหมือนกล่องหนึ่งบนหน้า (กรอบ + ยังอยู่ไหม) */
+  function part(o, inst, cv) { let m = kept.get(o); if (!m) kept.set(o, m = new Map()); if (!m.has(inst)) m.set(inst, { ky3: true, o, inst, cv, get isConnected() { let q = o; while (q.parent) q = q.parent; return cv.isConnected && !!q.isScene; }, getBoundingClientRect: () => rect(o, inst, cv) || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }, about: () => about(o, inst, cv) }); return m.get(inst); }
+  /** ชั้นที่ใหญ่ขึ้นของชิ้นนี้: กลุ่มถัดไปที่มีชิ้นมากกว่า · ไม่มีแล้ว = null */
+  const wider = p => { if (p.inst >= 0) return part(p.o, -1, p.cv); const n = meshes(p.o).length; for (let q = p.o.parent; q && !q.isScene; q = q.parent) if (meshes(q).length > n) return part(q, -1, p.cv); return null; };
+  /** วงบนฉาก: ชิ้นที่อยู่ในวงเกือบทั้งชิ้น · เกือบครบกลุ่ม = เอากลุ่ม */
+  function ring(cv, b) {
+    const M = on(cv); if (!M) return []; const inb = r => { if (!r || r.width < 1 || r.height < 1) return false; const w = min(r.right, b.x + b.w) - max(r.left, b.x), h = min(r.bottom, b.y + b.h) - max(r.top, b.y); return w > 0 && h > 0 && w * h >= .72 * r.width * r.height; }; const set = new Set(); M.scene.traverse(o => { if (real(o) && shown(o, M.scene) && inb(rect(o, -1, cv))) set.add(o); });
+    for (let more = true; more;) { more = false; for (const o of [...set]) { const g = o.parent; if (!g || g.isScene || set.has(g)) continue; const l = meshes(g).filter(q => shown(q, M.scene)); if (l.length > 1 || !real(o)) { if (l.filter(q => { for (let k = q; k && k !== g; k = k.parent) if (set.has(k)) return true; return false; }).length >= .75 * l.length) { /* วงด้วยมือไม่พอดีเป๊ะ: เกือบครบกลุ่ม = หมายถึงกลุ่ม */ for (const k of [...set]) { for (let q = k; q; q = q.parent) if (q === g && k !== g) { set.delete(k); break; } } set.add(g); more = true; break; } } } }
+    const l = [...set]; if (!l.length) { const p = hit(cv, b.x + b.w / 2, b.y + b.h / 2); return p ? [p] : []; } const A = p => { const r = p.getBoundingClientRect(); return r.width * r.height; }, P = l.map(o => part(o, -1, cv)).map(p => [A(p), p]).sort((p, q) => q[0] - p[0]), crowd = o => o.parent.children.filter(k => k.isMesh === o.isMesh && nameOf(k) === nameOf(o) && kindOf(k) === kindOf(o)).length >= 8;
+    return P.filter(([a, p]) => a >= P[0][0] * (crowd(p.o) ? .15 : .03)).map(x => x[1]).slice(0, 8); // ของเล็กที่อยู่ข้างหลังในวง (ก้อนหิน หญ้า) ไม่ใช่สิ่งที่คนวงถึง
+  }
+  /** ลายนิ้วมือของทุกชิ้น: เทียบก่อนกับหลังว่า AI แก้ชิ้นที่ไม่ได้ชี้หรือไม่ (ไม่นับท่าทาง เพราะฉากขยับอยู่) */
+  function sig(marks) { const out = []; for (const cv of document.querySelectorAll('canvas')) { const M = on(cv); if (!M) continue; M.scene.traverse(o => { if (!o.isMesh || !o.geometry || out.length > 1500) return; const b = base(o.geometry), up = []; let mine = 0; for (let q = o; q && q !== M.scene; q = q.parent) { if (nameOf(q)) up.unshift(nameOf(q)); mine ||= marks.find(m => m.els.some(e => e.o === q))?.id || 0; } const g = o.geometry.parameters ? Object.values(o.geometry.parameters).filter(x => typeof x === 'number').map(x => +x.toFixed(3)).join() : b?.n, s = o.scale; out.push(['3d.' + up.join('>') + '|' + kindOf(o), [g, hexOf([].concat(o.material)[0]), hypot(s.x, s.y, s.z).toFixed(1), o.visible].join(';'), mine, 0]); }); } return out; }
+  return K.tap = { on, hit, ring, rect, about, wider, sig };
 }
 
 /** ตรวจฉาก: ชิ้นที่ลอย จม ซ่อน กะพริบ หลุดจอ · ตอนขยับ · ความลื่น · แผ่นภาพหลายมุม → window.__ky3.check */
@@ -278,5 +341,7 @@ export const HOOK3D = `${NAMED}(${pageHook})({ soft: true })`, HOOK3D_CLOCK = `$
 export const PAINT3D = `(() => { try { ${NAMED} const K = ${SAFE}window.__ky3; if (!K || !K.soft || !K.asked) return 0; if (!K.seen.size) return 2; (${pageKit})(); return K.kit.paint() ? 1 : 2; } catch (e) { return 2; } })()`;
 export const KIT3D = `(() => { ${NAMED}(${pageKit})(); return !!(${pageCheck})(); })()`;
 /** ใส่ใน O ของ openPage: เปิดหน้า 3D ได้ และ S.paint() วาดฉากก่อนถ่ายภาพ */
+/** หน้าตัวอย่างในหน้า Code และ Artifact (เบราว์เซอร์ของผู้ใช้ มี WebGL จริง): จำฉากไว้ให้แตะชิ้นได้ */
+export const TAP3D = `${NAMED}(${pageHook})({});(${pagePick})();`;
 export const GL3D = { init: HOOK3D, paint: PAINT3D };
 export const BLANK3D = 'This page draws with WebGL in a way the browser here cannot show, so that area is blank in the picture. It is not a fault of the page.';

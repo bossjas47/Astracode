@@ -1,6 +1,6 @@
 // ไฟล์โมเดล 3 มิติ (.glb / .gltf): อ่าน ตรวจ ย่อ จัดวาง และรวมเป็นไฟล์เดียว · ใช้ได้ทั้งบนเซิร์ฟเวอร์ ในหน้าเว็บ และในแอปคอม
 // glbKit() เป็นฟังก์ชันเดียวจบในตัว เพราะถูกส่งเป็นข้อความไปรันในหน้าเว็บด้วย · ย่อรูปต้องมีตัวแปลงรูป (H.image) ซึ่งมีเฉพาะในเบราว์เซอร์
-// แก้ไฟล์นี้แล้วต้องสร้างสำเนาใหม่: รัน `node test/shared.test.js write` ใน desktop/ (desktop/glb.js และ public/glb.js)
+// แก้ไฟล์นี้แล้วต้องสร้างสำเนาของหน้าเว็บ (public/glb.js) ใหม่: รัน `node test/shared.test.js write` ใน desktop/
 /* global atob, TextDecoder, TextEncoder, structuredClone */
 
 export function glbKit() {
@@ -156,5 +156,13 @@ export function glbKit() {
   const web = () => ({
     image: async (b, { max, normal, mime, w, h }) => { const G = globalThis, bmp = await G.createImageBitmap(new G.Blob([b], { type: mime }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), k = Math.min(1, max / Math.max(bmp.width, bmp.height)), W = Math.max(1, Math.round(bmp.width * k)), Hh = Math.max(1, Math.round(bmp.height * k)); if (mime === 'image/webp' && k === 1) return null; let c = new G.OffscreenCanvas(W, Hh), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; let s = bmp, sw = bmp.width, sh = bmp.height; while (sw > W * 2) { const m = new G.OffscreenCanvas(sw = Math.round(sw / 2), sh = Math.round(sh / 2)); m.getContext('2d').drawImage(s, 0, 0, sw, sh); s = m; } g.drawImage(s, 0, 0, W, Hh); const q = await c.convertToBlob({ type: 'image/webp', quality: normal ? .9 : .82 }); return { bytes: new Uint8Array(await q.arrayBuffer()), mime: q.type, w: W, h: Hh, from: [w, h] }; },
   });
-  return { read, write, pack, facts, shrink, simplify, bounds, picInfo, get, float, view, web, roots, local, mul, hash };
+  /** ย่อซ้ำจนไม่เกิน goal ไบต์ (0 = รอบเดียว) · run(o) = ย่อหนึ่งรอบ · tight = ย่อเท่าที่ยังเป็นรูปเดิมแล้วแต่ยังไม่ถึง */
+  const fit = async (o, goal, run) => {
+    for (let i = 0; ; i++) {
+      const r = await run(o), out = write(r.json, r.bin); if (!goal || out.length <= goal) return { r, out, tight: false }; if (i === 3) return { r, out, tight: true };
+      const pics = (r.json.images || []).reduce((n, im) => n + (r.json.bufferViews[im.bufferView]?.byteLength || 0), 0), rest = out.length - pics, t = facts({ json: r.json, bin: r.bin }).tris;
+      if (pics > goal * .45 && !r.raw) o.tex = Math.max(128, 2 ** Math.floor(Math.log2(o.tex * Math.sqrt(goal * .42 / pics)))); if (rest > goal * .55) o.tris = Math.max(200, Math.floor(t * Math.min(.8, goal * .52 / rest)));
+    }
+  };
+  return { read, write, pack, facts, shrink, fit, simplify, bounds, picInfo, get, float, view, web, roots, local, mul, hash };
 }

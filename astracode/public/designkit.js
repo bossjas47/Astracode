@@ -269,17 +269,22 @@ window.KDK = (() => {
     const inline = e => /^(?:SPAN|B|STRONG|I|EM|SMALL|CODE|MARK|U|SUP|SUB|TSPAN|FONT|ABBR)$/.test(e.tagName) && getComputedStyle(e).display.startsWith('inline');
     const unit = e => { if (!e || mine(e) || e === doc.documentElement) return doc.body; const g = e.closest('svg'); if (g) e = g; const btn = e.closest('button,a,label,summary,[role=button]'); if (btn && btn.getBoundingClientRect().height < 140) return btn; while (e.parentElement && e !== doc.body && inline(e)) e = e.parentElement; return e; };
     const under = (x, y) => doc.elementsFromPoint(x, y).find(e => !mine(e) && e !== doc.documentElement) || doc.body;
+    /** ฉาก 3 มิติ (scene3d.js): แตะแล้วได้ชิ้นส่วนในฉาก ไม่ใช่ทั้งผืน canvas · ชิ้นส่วนใช้แทนกล่องบนหน้าได้ (กรอบ + ยังอยู่ไหม) */
+    const T3 = e => (e?.tagName === 'CANVAS' && window.__ky3?.tap) || null, spot = (x, y) => { const e = under(x, y); try { return T3(e)?.hit(e, x, y) || unit(e); } catch { return unit(e); } };
     /** วงแล้วได้อะไร: ชิ้นที่อยู่ในวงเกือบทั้งชิ้น เอาตัวนอกสุด · วงอยู่กลางชิ้นใหญ่ = ชิ้นนั้น */
     const inside = b => {
       const A = b.w * b.h, hit = all().filter(e => { if (!vis(e)) return false; const r = e.getBoundingClientRect(), w = Math.min(r.right, b.x + b.w) - Math.max(r.left, b.x), h = Math.min(r.bottom, b.y + b.h) - Math.max(r.top, b.y); return w > 0 && h > 0 && w * h >= .72 * r.width * r.height; });
       const set = new Set(hit), top = [...new Set(hit.filter(e => !set.has(e.parentElement)).map(unit))].filter((e, i, l) => !l.some(x => x !== e && x.contains(e)));
-      if (!top.length) return [unit(under(b.x + b.w / 2, b.y + b.h / 2))]; if (top.length === 1) return top;
+      if (!top.length) { const e = under(b.x + b.w / 2, b.y + b.h / 2); let l = []; try { l = T3(e)?.ring(e, b) || []; } catch { /* ใช้ทั้งผืน */ } return l.length ? l : [unit(e)]; } if (top.length === 1) return top;
       let p = top[0].parentElement; while (p && !top.every(e => p.contains(e))) p = p.parentElement; if (p && p !== doc.body) { const r = p.getBoundingClientRect(); if (r.width * r.height <= A * 1.9) return [p]; }
       return top.slice(0, 8);
     };
     const RULEP = ['color', 'background-color', 'font-size', 'font-weight', 'font-family', 'padding', 'margin', 'border-radius', 'display', 'text-align'];
     const rules = e => { const out = []; const walk = (list, f, m) => { for (const r of list) { if (r.selectorText) { try { if (e.matches(r.selectorText)) out.push({ f, s: r.selectorText.slice(0, 90), m }); } catch { /* ตัวเลือกที่เบราว์เซอร์นี้ไม่รู้จัก */ } } else if (r.cssRules && (!r.media || matchMedia(r.media.mediaText).matches)) walk(r.cssRules, f, r.media?.mediaText || m); } }; for (const s of doc.styleSheets) { const f = s.ownerNode?.getAttribute?.('data-kdf'); if (!f) continue; try { walk(s.cssRules, f, ''); } catch { /* อ่านไม่ได้ */ } } return out.slice(-10); };
-    const pack = m => { const e = m.els[0], r = rectOf(m) || { x: 0, y: 0, w: 0, h: 0 }, cs = getComputedStyle(e), chain = []; for (let x = e.parentElement; x && x !== doc.documentElement && chain.length < 4; x = x.parentElement) chain.push(what(x)); return { id: m.id, no: m.no, els: m.els.map(x => ({ ...what(x), ...src(x), sel: sel(x), html: x.outerHTML.replace(/ data-kd="\d+"/g, '').slice(0, 700) })), box: { x: r.x + scrollX, y: r.y + scrollY, w: r.w, h: r.h }, vw: innerWidth, vh: innerHeight, chain, css: Object.fromEntries(RULEP.map(p => [p, cs.getPropertyValue(p).slice(0, 80)])), rules: rules(e), up: !!e.parentElement && e !== doc.body }; };
+    /** บรรทัดของโค้ดที่สร้างชิ้นส่วน ในรูปที่หน้าหลักแปลงเป็นไฟล์และบรรทัดได้ (srcAt ใน code.js) */
+    const pack3 = p => { const a = p.about(), k = /^kp:\/([^?]+)(?:\?(\d+))?$/.exec(a.line?.f || ''); return { tag: 'part', role: '', type: '', cls: '', text: a.name || '', k: null, exact: false, sel: ['canvas', ...a.path, a.name || a.kind].join(' > '), html: '', p3: { ...a, line: k ? { f: k[1], b: +k[2] || 0, n: a.line.n, rel: window.kRel, fn: a.line.fn, same: a.line.same } : null } }; };
+    const pack = m => { if (m.els[0].ky3) { const r = rectOf(m) || { x: 0, y: 0, w: 0, h: 0 }; return { id: m.id, no: m.no, els: m.els.map(pack3), box: { x: r.x + scrollX, y: r.y + scrollY, w: r.w, h: r.h }, vw: innerWidth, vh: innerHeight, chain: [], css: {}, rules: [], up: true }; }
+      const e = m.els[0], r = rectOf(m) || { x: 0, y: 0, w: 0, h: 0 }, cs = getComputedStyle(e), chain = []; for (let x = e.parentElement; x && x !== doc.documentElement && chain.length < 4; x = x.parentElement) chain.push(what(x)); return { id: m.id, no: m.no, els: m.els.map(x => ({ ...what(x), ...src(x), sel: sel(x), html: x.outerHTML.replace(/ data-kd="\d+"/g, '').slice(0, 700) })), box: { x: r.x + scrollX, y: r.y + scrollY, w: r.w, h: r.h }, vw: innerWidth, vh: innerHeight, chain, css: Object.fromEntries(RULEP.map(p => [p, cs.getPropertyValue(p).slice(0, 80)])), rules: rules(e), up: !!e.parentElement && e !== doc.body }; };
     const add = els => { const same = S.marks.find(m => m.els.length === els.length && m.els.every((e, i) => e === els[i])); if (same) return up({ op: 'again', id: same.id }); if (S.marks.length >= 8) return up({ op: 'full' }); const m = { id: ++S.n, no: S.marks.length + 1, els, at: performance.now() }; S.marks.push(m); draw(); up({ op: 'pick', mark: pack(m) }); };
     const path = () => { const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' '); line.forEach(l => l.setAttribute('d', d)); };
     function down(e) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size > 1) { pts = null; line.forEach(l => l.removeAttribute('d')); return; } if (e.button) return; try { pad.setPointerCapture(e.pointerId); } catch { /* นิ้วยกไปแล้ว */ } hot.hidden = true; pts = [[e.clientX, e.clientY]]; e.preventDefault(); }
@@ -287,12 +292,12 @@ window.KDK = (() => {
       const was = fingers.get(e.pointerId);
       if (fingers.size > 1 && was) { fingers.set(e.pointerId, [e.clientX, e.clientY]); scrollBy({ left: (was[0] - e.clientX) / fingers.size, top: (was[1] - e.clientY) / fingers.size, behavior: 'instant' }); return; } // สองนิ้ว = เลื่อนหน้า
       if (pts) { const l = pts.at(-1); if (Math.hypot(e.clientX - l[0], e.clientY - l[1]) > 3) { pts.push([Math.round(e.clientX), Math.round(e.clientY)]); path(); } return; }
-      if (e.pointerType === 'mouse') { const r = unit(under(e.clientX, e.clientY)).getBoundingClientRect(); hot.hidden = false; put(hot, { x: r.left - 2, y: r.top - 2, w: r.width + 4, h: r.height + 4 }); }
+      if (e.pointerType === 'mouse' && performance.now() > (S.calm || 0)) { const t = performance.now(), r = spot(e.clientX, e.clientY).getBoundingClientRect(); S.calm = performance.now() + (performance.now() - t) * 6; /* ฉากใหญ่: หาชิ้นใต้เมาส์ถี่เท่าที่หน้าไม่กระตุก */ hot.hidden = false; put(hot, { x: r.left - 2, y: r.top - 2, w: r.width + 4, h: r.height + 4 }); }
     }
     function end(e) {
       fingers.delete(e.pointerId); if (!pts) return; const p = pts; pts = null; line.forEach(l => l.removeAttribute('d')); if (e.type === 'pointercancel') return;
       const xs = p.map(a => a[0]), ys = p.map(a => a[1]), b = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-      add(b.w < 12 && b.h < 12 ? [unit(under(p[0][0], p[0][1]))] : inside(b));
+      add(b.w < 12 && b.h < 12 ? [spot(p[0][0], p[0][1])] : inside(b));
     }
     addEventListener('keydown', e => { if (S.mode !== 'off' && e.key === 'Escape' && !doc.querySelector('[data-kd-ed]')) up({ op: 'esc' }); }, true);
 
@@ -413,12 +418,12 @@ window.KDK = (() => {
       return { n, dead };
     };
     /** ลายเซ็นของทุกชิ้นในหน้า (ข้อความ + หน้าตา ไม่นับตำแหน่ง) ใช้เทียบว่า AI แตะส่วนที่ไม่ได้วงหรือไม่ */
-    const sig = () => all().slice(0, 3000).filter(e => e.getClientRects().length).map(e => { const s = getComputedStyle(e), m = S.marks.find(x => x.els.some(k => k.contains(e))), l = S.locks.find(x => x.els.some(k => k.contains(e))); return [e.tagName.toLowerCase() + '.' + cls(e).join('.') + '|' + own(e).slice(0, 80), [s.color, s.backgroundColor, s.backgroundImage.slice(0, 80), s.fontSize, s.fontWeight, s.fontFamily.slice(0, 40), s.borderRadius, s.padding, s.borderTopWidth, s.borderTopColor, s.textAlign, s.display].join(';'), m ? m.id : 0, l ? l.id : 0]; });
+    const sig = () => [...all().slice(0, 3000).filter(e => e.getClientRects().length).map(e => { const s = getComputedStyle(e), m = S.marks.find(x => x.els.some(k => !k.ky3 && k.contains(e))), l = S.locks.find(x => x.els.some(k => k.contains(e))); return [e.tagName.toLowerCase() + '.' + cls(e).join('.') + '|' + own(e).slice(0, 80), [s.color, s.backgroundColor, s.backgroundImage.slice(0, 80), s.fontSize, s.fontWeight, s.fontFamily.slice(0, 40), s.borderRadius, s.padding, s.borderTopWidth, s.borderTopColor, s.textAlign, s.display].join(';'), m ? m.id : 0, l ? l.id : 0]; }), ...(window.__ky3?.tap?.sig(S.marks) || [])];
     const find = s => { try { return doc.querySelector(s); } catch { return null; } };
     const swap = (id, v) => { const m = S.marks.find(x => x.id === id); if (!m) return; const st = S.vars.get(id) || { home: m.els }; for (const e of (st.cur || [])) if (e !== st.cur[0]) e.remove(); const at = st.cur?.[0] || m.els[0]; for (const e of m.els.slice(1)) if (e !== at) e.remove(); let css = doc.querySelector('style[data-kd-var]'); if (!css) { css = doc.createElement('style'); css.setAttribute('data-kd-var', ''); doc.head.append(css); } css.textContent = v?.css || '';
       let list = st.home; if (v) { const t = doc.createElement('template'); t.innerHTML = v.html; list = [...t.content.children]; } at.replaceWith(...list); st.cur = list; S.vars.set(id, st); m.els = list; draw(); up({ op: 'swapped', id }); };
 
-    const hi = () => up({ op: 'hi' }); if (doc.readyState === 'loading') addEventListener('DOMContentLoaded', hi, { once: true }); else hi();
+    const hi = () => up({ op: 'hi', three: !!window.__ky3 }); if (doc.readyState === 'loading') addEventListener('DOMContentLoaded', hi, { once: true }); else hi();
     let sc = 0; addEventListener('scroll', () => { if (sc) return; sc = setTimeout(() => { sc = 0; up({ op: 'scroll', y: scrollY, x: scrollX }); }, 60); }, { passive: true });
     addEventListener('message', async e => {
       const d = e.source === parent && e.data?.kd; if (!d) return; const back = v => up({ op: 'reply', re: d.re, v });
@@ -426,10 +431,10 @@ window.KDK = (() => {
         if (d.op === 'mode') { S.mode = d.mode; finish(true); if (d.mode !== 'off') mount(); if (pad) pad.hidden = d.mode !== 'mark'; if (hot) hot.hidden = true; if (d.mode === 'text') doc.documentElement.style.setProperty('cursor', 'text'); else doc.documentElement.style.removeProperty('cursor'); if (host) draw(); }
         else if (d.op === 'css') { for (const [k, v] of d.list) { const s = doc.querySelector(`style[data-kdf="${q(k)}"]`); if (s && s.textContent !== v) s.textContent = v; } if (d.font) { let l = doc.querySelector('link[data-kyber-font]'); if (!l) { l = doc.createElement('link'); l.rel = 'stylesheet'; l.setAttribute('data-kyber-font', ''); doc.head.append(l); } if (l.getAttribute('href') !== d.font) l.href = d.font; } back(1); }
         else if (d.op === 'inline') { for (const [k, v] of d.list) { const x = doc.querySelector(`[data-kd="${+k}"]`); if (x) x.setAttribute('style', v); } }
-        else if (d.op === 'wider') { const m = S.marks.find(x => x.id === d.id), p = m?.els[0].parentElement; if (p && p !== doc.documentElement) { m.els = [p]; draw(); up({ op: 'pick', mark: pack(m), again: 1 }); } }
+        else if (d.op === 'wider') { const m = S.marks.find(x => x.id === d.id), e = m?.els[0], p = e?.ky3 ? window.__ky3.tap.wider(e) || e.cv : e?.parentElement; if (p && p !== doc.documentElement) { m.els = [p]; draw(); up({ op: 'pick', mark: pack(m), again: 1 }); } }
         else if (d.op === 'drop') { S.marks = S.marks.filter(x => x.id !== d.id); S.marks.forEach((x, i) => { x.no = i + 1; }); draw(); }
         else if (d.op === 'clear') { S.marks = []; if (host) draw(); }
-        else if (d.op === 'focus') { const m = S.marks.find(x => x.id === d.id); m?.els[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        else if (d.op === 'focus') { const m = S.marks.find(x => x.id === d.id); (m?.els[0].cv || m?.els[0])?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
         else if (d.op === 'locks') { S.locks = d.list.map((l, i) => ({ id: i + 1, els: [find(l.sel)].filter(Boolean) })).filter(l => l.els.length); if (S.locks.length || host) draw(); back(S.locks.length); }
         else if (d.op === 'swap') swap(d.id, d.v);
         else if (d.op === 'untext') { if (S.lastText?.t.isConnected) S.lastText.t.data = S.lastText.before; }
