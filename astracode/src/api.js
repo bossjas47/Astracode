@@ -1,7 +1,7 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
 import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimSteps, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { takeUp } from './upfiles.js';
 import { squeezeRaw, squeezeTools } from './logs.js';
 import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
@@ -391,10 +391,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (logs?.saved && Array.isArray(b._raw?.messages)) b._raw = { ...b._raw, messages: squeezeRaw(b._raw.messages) };
     if (logs?.fresh) ctx.waitUntil(env.DB.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+?2').bind('log_saved:' + monthKey(), logs.fresh).run().catch(() => {})); // ตัวอักษรที่ลดได้ รวมทั้งเดือน (log ละครั้ง) ไม่เก็บว่าเป็นของใคร
     // กันลิมิตหมดไว: เครื่องมืออย่าง OpenCode ที่ตั้ง context ไว้ใหญ่ (เดิมเราแนะนำ 1M) ส่งบทสนทนา 300K+ token ทุกรอบ · ประวัติยาวเกิน ~150K token = ย่อผลเครื่องมือเก่า (เก็บ 6 รอบล่าสุดเต็ม)
-    // ผลเดิมของข้อความเดิมย่อแบบเดียวกันทุกครั้ง → prompt cache ส่วนต้นยังใช้ได้ · ปิดได้ด้วย header x-kyber-full-context: 1
+    // จุดย่อเลื่อนทีละช่วง (slimSteps) → prompt cache ส่วนต้นยังใช้ได้ · ปิดได้ด้วย header x-kyber-full-context: 1
     // Claude Eco: ผู้ให้บริการแคชได้แค่ ~21% (วัดจริง) ส่งบริบทยาวซ้ำ = จ่ายเกือบเต็มทุกรอบ → ย่อผลเก่าตั้งแต่ ~60K token
     const guard = isClaudeEco(m) ? CTX_GUARD_ECO : CTX_GUARD;
-    if (req.headers.get('x-kyber-full-context') !== '1' && histChars(hist) > guard) slimTools(hist, 6, 4000);
+    let anchors = [];
+    if (req.headers.get('x-kyber-full-context') !== '1' && histChars(hist) > guard) { if (isClaudeEco(m)) slimTools(hist, 6, 4000); else anchors = slimSteps(hist); }
     // Kyber Memory (เปิดต่อ key): แนบโน้ตของโปรเจกต์นี้จากเซสชันก่อนท้าย system · โปรเจกต์ = working directory ที่โปรแกรมใส่ใน system prompt
     if (k.kboost && !isImg && !isEmb) { const bt = kyberBoost(msgs); system += bt; if (systemBlocks) systemBlocks.push({ type: 'text', text: bt.trim() }); } // Kyber Boost (เปิดต่อ key): กฎคุณภาพ + สกิลดีไซน์เมื่อของานภาพ
     const proj = k.kmem && !isImg && !isEmb ? await projectOf(system, msgs).catch(() => null) : null;
@@ -516,7 +517,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1; // telemetry: ลองใหม่/สลับตัวสำรองกี่ครั้ง
         const wd = watch(activeModel), at = Date.now(); lg.call ||= at; // at = เริ่มรอบนี้ (wait_ms นับเฉพาะรอบที่ได้คำตอบ)
         try {
-          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
+          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
             if (e.t) content += e.t;
@@ -584,7 +585,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal), at = Date.now(); lg.call ||= at;
           try {
-            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
+            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
