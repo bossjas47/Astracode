@@ -295,7 +295,7 @@ const bgTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 
 // เรื่องที่ AI เสนอให้จำ (เลข = เรื่องเดิมที่จะเขียนทับ) แสดงเป็นปุ่มใต้คำตอบ (chat.js: memNotes)
 const MEM_ASK = /```remember[ \t]*(\d*)[ \t]*\n([\s\S]*?)```/g, hideAsks = (t, live) => { t = String(t || '').replace(MEM_ASK, '').replace(/```remember[\s\S]*$/, ''); return live ? t.replace(/`{1,3}(?:r(?:e(?:m(?:e(?:m(?:b(?:er?)?)?)?)?)?)?)?$/, '') : t; };
 /** เครื่องหมายที่เซิร์ฟเวอร์ใส่ในคำตอบ (การ์ดไฟล์ ความจำ งานเบื้องหลัง เครื่องมือ) ไม่ใช่ข้อความ จึงไม่แสดงดิบ ๆ · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
-const hideMarks = (t, live) => { t = hideAsks(t, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py|gf):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|gf|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
+const hideMarks = (t, live) => { t = hideAsks(t, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py|gf|qz):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|gf|qz|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
 function bgParts(content) {
   const p = String(content || '').split(/^\[\[bgres:(\d+)\|(\w+)\|(\d+)\|([^\]\n]*)\]\]$/m), out = [];
   for (let k = 1; k < p.length; k += 5) {

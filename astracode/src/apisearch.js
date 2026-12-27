@@ -7,7 +7,7 @@ import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
 import { canRun, devTools, runDevTool } from './devtools.js';
-import { OFFICE_NAMES } from './office.js'; // งานเอกสารใช้ไฟล์และข้อมูลที่อยู่ในแชต จึงไม่อยู่ในชุดของโปรแกรมเขียนโค้ด
+import { OFFICE_NAMES } from './officetools.js'; // งานเอกสารใช้ไฟล์และข้อมูลที่อยู่ในแชต จึงไม่อยู่ในชุดของโปรแกรมเขียนโค้ด
 import { THREE_TOOLS } from './workkit.js';
 import { upBefore, upHow, upLink, upOf } from './upfiles.js';
 import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';

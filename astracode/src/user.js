@@ -13,6 +13,7 @@ import { ensureBg } from './bg.js';
 import { ensureMine } from './mytools.js';
 import { memoryApi } from './memory.js';
 import { ORIG_MAX, ensureWork, keepOrig } from './office.js';
+import { quizApi } from './quiz.js';
 import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
 export const ZIPREF_MAX = 25e6, ZIPREF_TEXT_MAX = 20e6;
@@ -52,6 +53,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await env.SLIPS.put(`zip/${u.id}/${id}.json`, raw, { httpMetadata: { contentType: 'application/json' } });
     return json({ id });
   }
+  if (path.startsWith('/api/quiz/')) return quizApi(req, env, u, path);
   // ต้นฉบับของแบบฟอร์ม PDF/Word และสไลด์ที่แนบในแชต: เก็บ 30 วันให้เครื่องมือกรอกและตรวจไฟล์จริงได้ (office.js)
   if (path === '/api/orig' && M === 'POST') {
     if (!env.SLIPS) return err('ยังไม่ได้ตั้งที่เก็บไฟล์ (R2)', 501);

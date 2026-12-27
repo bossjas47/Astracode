@@ -9,7 +9,8 @@ import { findFix } from './findfix.js';
 import { shrinkModel } from './glbtool.js';
 import { findModel } from './lib3d.js';
 import { matchPicture } from './matchpic.js';
-import { OFFICE_NEEDS, OFFICE_RUN, OFFICE_TOOLS } from './office.js';
+import { OFFICE_RUN } from './office.js';
+import { OFFICE_NEEDS, OFFICE_TOOLS } from './officetools.js';
 import { comparePages, pageSpeed } from './pagecheck.js';
 import { versionDocs } from './pkgdocs.js';
 import { printFile } from './print3d.js';
@@ -52,10 +53,10 @@ export const canRun = (env, n) => !NEEDS[n] || !!env[NEEDS[n]];
 /** นิยามเครื่องมือที่ใช้ได้ตอนนี้ · want = ชื่อที่ต้องการ (ไม่ใส่ = ทั้งหมด) · ที่ต้องใช้เบราว์เซอร์จะหายไปเมื่อไม่มี */
 export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && canRun(env, n)).map(n => DEFS[n]);
 
-const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile, ...OFFICE_RUN };
+const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile};
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 export async function runDevTool(name, args, ctx) {
-  if (!RUN[name]) return { ok: false, result: 'Error: this tool is not available here.', label: name };
-  try { return await RUN[name](args && typeof args === 'object' ? args : {}, ctx); }
+  const run = RUN[name] || OFFICE_RUN[name]; if (!run) return { ok: false, result: 'Error: this tool is not available here.', label: name };
+  try { return await run(args && typeof args === 'object' ? args : {}, ctx); }
   catch (e) { console.log('devtool', name, String(e?.message || e).slice(0, 200)); return { ok: false, result: 'Error: the tool failed just now. Go on without it.', label: name }; }
 }

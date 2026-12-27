@@ -165,7 +165,7 @@ export function liveFiles(env, pid, ws, read, touched) {
 }
 
 // ---------- จบงาน ----------
-const MADE = /\[\[(?:uf:\d+\|\d+\|[^\]\n]{0,120}|gf:[0-9a-f]{16}\|[^\]\n]{0,200}|art:\d+\|\d+\|[^\]\n]{0,120}|dl:[^|\]\n]{1,120}\|[A-Za-z0-9+/=]+)\]\]/g;
+const MADE = /\[\[(?:uf:\d+\|\d+\|[^\]\n]{0,120}|gf:[0-9a-f]{16}\|[^\]\n]{0,200}|qz:[0-9a-f]{16}\|[^\]\n]{0,90}|art:\d+\|\d+\|[^\]\n]{0,120}|dl:[^|\]\n]{1,120}\|[A-Za-z0-9+/=]+)\]\]/g;
 const tidy = (t, pid) => (pid ? String(t || '').replace(/```[^\n]*\bpath=[^\n]*\n[\s\S]*?\n```/g, '').replace(/^DELETE path=.*$/gm, '') : String(t || '')).replace(/\u2063/g, '').replace(MADE, '').replace(/\n{3,}/g, '\n\n').trim();
 // ผลที่ส่งต่อ = ข้อความรอบสุดท้าย · สั้นผิดปกติ (โมเดลเขียนผลไว้ก่อนแล้วปิดท้ายด้วยประโยคเดียว) = เอาทั้งคำตอบ
 export function resultOf({ out = '', part = '' }, pid) {
