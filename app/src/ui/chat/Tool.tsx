@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { L } from '@/i18n';
 import { errorText } from '@/i18n/errors';
 import { Button, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
+import { OneLine } from '../Inputs';
 import { kyber } from '../kyber';
 import { toast } from '../overlay';
 import { useTheme } from '../theme';
@@ -39,7 +40,7 @@ export function ToolCard({ id, v, title }: { id: number; v: number; title: strin
         {t.hosts.length ? fact('globe', L('Can only reach ', 'ต่อเน็ตได้เฉพาะ ') + t.hosts.join(', ')) : fact('shield', L('Runs in a closed box, without internet', 'ทำงานในกล่องปิด ไม่ออกเน็ต'))}
         {t.writes && fact('hand', t.ask ? L('It can send or change data outside, so the AI asks you before every run', 'ส่งหรือแก้ข้อมูลข้างนอกได้ AI จึงถามคุณก่อนใช้ทุกครั้ง') : L('It can send or change data outside, and you chose not to be asked', 'ส่งหรือแก้ข้อมูลข้างนอกได้ และคุณตั้งไว้ว่าไม่ต้องถาม'))}
         {t.tested.some(x => x.state === 'skip') && t.keys.every(k => k.set) && fact('alert', L('Examples that would send real data have not been tried', 'ตัวอย่างที่ต้องส่งข้อมูลจริงยังไม่ได้ลอง'))}
-        {t.keys.map(k => <View key={k.name}><Txt kind="small">{k.name}{k.about ? <Txt kind="small" tone="muted">{'  ' + k.about}</Txt> : null}</Txt><TextInput secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" value={keys[k.name] ?? ''} onChangeText={x => type(o => ({ ...o, [k.name]: x }))} placeholder={k.set ? L('Entered. Type to replace it.', 'ใส่แล้ว พิมพ์ใหม่เมื่อจะเปลี่ยน') : L('Paste the key here', 'วางคีย์ที่นี่')} placeholderTextColor={c.muted} accessibilityLabel={k.name} style={[s.key, { color: c.ink, backgroundColor: c.fill }]} /></View>)}
+        {t.keys.map(k => <View key={k.name}><Txt kind="small">{k.name}{k.about ? <Txt kind="small" tone="muted">{'  ' + k.about}</Txt> : null}</Txt><OneLine secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" value={keys[k.name] ?? ''} onChangeText={x => type(o => ({ ...o, [k.name]: x }))} placeholder={k.set ? L('Entered. Type to replace it.', 'ใส่แล้ว พิมพ์ใหม่เมื่อจะเปลี่ยน') : L('Paste the key here', 'วางคีย์ที่นี่')} accessibilityLabel={k.name} style={s.key} /></View>)}
         {bad ? <Txt kind="small" tone="red" accessibilityLiveRegion="polite">{bad}</Txt> : null}
         <View style={{ flexDirection: 'row', gap: 8 }}><Button main busy={busy} disabled={t.keys.some(k => !k.set && !keys[k.name]?.trim())} title={t.ver ? L('Switch to this version', 'เปลี่ยนเป็นเวอร์ชันนี้') : L('Use this tool', 'ใช้เครื่องมือนี้')} onPress={() => void use()} style={{ flex: 1 }} testID="tool-use" />{manage}</View>
       </>}
