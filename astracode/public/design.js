@@ -18,7 +18,7 @@ window.KD = (() => {
 
   // ---------- Artifact และ Canvas ในแชต: หน้าเดียวจบในไฟล์เดียว บันทึกแล้วเป็นเวอร์ชันใหม่ของ Artifact ----------
   let A = null, over = null, away = false; const PAGE = 'index.html';
-  const instrument = (h, gl) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (three ? k3Tag() : ''); return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, x => x + add) : add + h; };
+  const instrument = (h, gl) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (three ? k3Tag() + REL : ''); return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, x => x + add) : add + h; };
   /** หน้าหนึ่งใน iframe ที่เราคุม: ส่ง HTML เข้าไปเมื่อพร้อม เก็บข้อความคอนโซล รับภาพ */
   function sheetOf(f, html, src, onkd) {
     const P = { f, logs: [], pending: true, loading: true, shotOk: null };
