@@ -5,6 +5,7 @@
 import { limited } from './core.js';
 import { getSetting } from './billing.js';
 import { safeUrl } from './dexwatch.js';
+import { BLANK3D, HOOK3D, PAINT3D } from './scene3d.js';
 
 export const SEE_HOUR = 20, SEE_FREE = 8; // หน้าเว็บต่อคนต่อชั่วโมง: แพลนเสียเงิน / ฟรี
 const HOUR = 3600e3; export const CAP_SEE = 20 * HOUR, CAP_CHECK = 9 * HOUR; // เพดานต่อเดือน: ที่ผู้ใช้สั่ง / ที่ระบบตรวจเอง (อยู่ในโควตาที่รวมมาแล้ว)
@@ -13,10 +14,10 @@ export const browserMs = async env => +(await getSetting(env, monthKey()).catch(
 const spent = (env, ms) => ms > 0 && env.DB.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+?2').bind(monthKey(), Math.round(ms)).run().catch(() => {});
 
 /** รันโค้ด Playwright หนึ่งชุดแล้วปิดเบราว์เซอร์ทันที → { result } | { error, status } */
-export async function runBrowser(env, code, { timeout = 45e3, lab = false } = {}) {
+export async function runBrowser(env, code, { timeout = 45e3 } = {}) {
   const t0 = Date.now(); let id = null, used = 0;
   try {
-    const r = await env.BROWSER.script(code, { library: 'playwright', timeout, keepAlive: 10e3, ...(lab ? { lab: true } : {}) });
+    const r = await env.BROWSER.script(code, { library: 'playwright', timeout, keepAlive: 10e3 });
     id = r.headers.get('cf-browser-session-id'); used = +r.headers.get('x-browser-ms-used') || 0;
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.success) { const why = String(d?.errors?.[0]?.message || 'status ' + r.status).slice(0, 200); console.log('browser', r.status, why); return { error: why, status: r.status }; }
@@ -30,21 +31,21 @@ const B64 = `const b64 = b => { if (typeof Buffer !== 'undefined') return Buffer
 export const VIEWS = { pc: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 export const PHONE_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 const seeCode = o => `async ({ page, browser }) => {
-  const O = ${JSON.stringify(o)}; ${B64}
+  const O = ${JSON.stringify(o)}, GL = ${JSON.stringify(HOOK3D)}, PAINT = ${JSON.stringify(PAINT3D)}; ${B64}
   const quiet = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
   const look = async (pg, view) => {
     const errs = [], bad = [], at = u => u.split(/[?#]/)[0].slice(0, 130), ours = u => !/\\/\\/[^/]*challenges\\.cloudflare\\.com/.test(u), put = (l, s) => { s = String(s).replace(/\\s+/g, ' ').slice(0, 220); if (l.length < 12 && !l.includes(s)) l.push(s); };
     pg.on('pageerror', e => put(errs, e && e.message || e)); pg.on('console', m => { if (m.type() === 'error' && !/^%c|Failed to load resource/.test(m.text())) put(errs, m.text()); });
     pg.on('response', r => { if (r.status() >= 400 && ours(r.url())) put(bad, r.status() + ' ' + at(r.url())); }); pg.on('requestfailed', r => { const f = r.failure(); if (f && ours(r.url()) && !/ABORTED/.test(f.errorText)) put(bad, f.errorText.replace('net::', '') + ' ' + at(r.url())); });
-    const t0 = Date.now(); let status = 0;
+    await pg.addInitScript(GL); const t0 = Date.now(); let status = 0;
     try { const r = await pg.goto(O.url, { waitUntil: 'domcontentloaded', timeout: 20000 }); status = r ? r.status() : 0; } catch (e) { return { view, err: String(e && e.message || e).split('\\n')[0].slice(0, 200) }; }
     await quiet(pg.waitForLoadState('load', { timeout: 9000 }), 9000); const load = Date.now() - t0;
     await quiet(pg.waitForLoadState('networkidle', { timeout: 3500 }), 3500);
     if (O.screen > 1) await quiet(pg.evaluate(n => window.scrollTo({ top: n * innerHeight, behavior: 'instant' }), O.screen - 1), 2000);
     await new Promise(r => setTimeout(r, O.screen > 1 ? 1100 : 500));
     const f = await pg.evaluate(() => { const d = document.documentElement, b = document.body; return { title: document.title, lang: d.lang, text: (b ? b.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 9000), tall: Math.max(d.scrollHeight, b ? b.scrollHeight : 0), wide: d.scrollWidth, h: innerHeight, w: innerWidth, y: Math.round(scrollY), n: performance.getEntriesByType('resource').length, kb: Math.round(performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')).reduce((a, x) => a + (x.transferSize || 0), 0) / 1024) }; }).catch(e => ({ title: '', text: '', no: String(e && e.message || e).slice(0, 120) }));
-    const pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000, animations: 'disabled' }).then(b64).catch(() => '');
-    return { view, url: pg.url(), status, load, errs, bad, pic, ...f };
+    const gl = await quiet(pg.evaluate(PAINT), 6000), pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000, animations: 'disabled' }).then(b64).catch(() => '');
+    return { view, gl, url: pg.url(), status, load, errs, bad, pic, ...f };
   };
   const jobs = [];
   if (O.pc) jobs.push(page.setViewportSize(O.pc).then(() => look(page, 'pc')));
@@ -69,7 +70,7 @@ export function pageText(u, views, screen, sees) {
     got.map(v => `${NAME[v.view]}: the page is ${pages(v)} screen${pages(v) > 1 ? 's' : ''} tall${v.view === 'phone' && v.wide > v.w + 2 ? `, and WIDER than the phone (${v.wide}px > ${v.w}px), so it scrolls sideways` : ''}`).join('\n'),
     [403, 429, 503].includes(a.status) && 'The site may be refusing automated browsers: what you see can differ from what people see.',
     list('JavaScript errors', all('errs')) || 'JavaScript errors: none', list('Failed requests', all('bad')),
-    sees ? `Pictures: ${got.filter(v => v.pic).map(v => NAME[v.view] + (screen > 1 ? `, screen ${screen}` : '')).join(' and ')}.${pages(a) > screen || (ph && pages(ph) > screen) ? ` Call see_page again with screen=${screen + 1} to look further down.` : ''}` : 'You cannot see pictures with this model; judge from the facts and the text.',
+    sees ? `Pictures: ${got.filter(v => v.pic).map(v => NAME[v.view] + (screen > 1 ? `, screen ${screen}` : '')).join(' and ')}.${pages(a) > screen || (ph && pages(ph) > screen) ? ` Call see_page again with screen=${screen + 1} to look further down.` : ''}` : 'You cannot see pictures with this model; judge from the facts and the text.', sees && got.some(v => v.gl === 2) && BLANK3D,
     `Text on the page:\n${(a.text || '').trim().slice(0, 6000) || '(none)'}`].filter(Boolean).join('\n\n');
 }
 /** เปิดหน้าเว็บให้ AI ดู → { ok, result, pics: [{ view, b64 }], label } · who = ตัวนับลิมิต · sees = โมเดลอ่านรูปได้ */
@@ -95,8 +96,8 @@ const OWN = 'https://page.kyber.test/', htmlCode = (html, shot) => `async ({ pag
   const errs = [], put = s => { s = String(s).replace(/\\s+/g, ' ').slice(0, 300); if (errs.length < 12 && !errs.includes(s)) errs.push(s); }; ${B64}
   page.on('pageerror', e => { const at = /(?:at |@)[^\\n]*?:(\\d+):\\d+/.exec(String(e && e.stack || '')); put((e && e.message || e) + (at ? ' (line ' + at[1] + ')' : '')); }); page.on('console', m => { if (m.type() === 'error') put(m.text()); }); page.on('dialog', d => d.dismiss().catch(() => {}));
   await page.route(${JSON.stringify(OWN)} + '**', r => new URL(r.request().url()).pathname === '/' ? r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: ${JSON.stringify(html)} }) : r.abort());
-  await page.setViewportSize(${JSON.stringify(shot || VIEWS.pc)}); await page.goto(${JSON.stringify(OWN)}, { waitUntil: 'load', timeout: 12000 }).catch(e => { if (!/Timeout/.test(String(e))) throw e; });
-  await new Promise(r => setTimeout(r, 900)); return ${shot ? "{ pic: await page.screenshot({ type: 'jpeg', quality: 60 }).then(b64) }" : '{ errs }'};
+  await page.addInitScript(${JSON.stringify(HOOK3D)}); await page.setViewportSize(${JSON.stringify(shot || VIEWS.pc)}); await page.goto(${JSON.stringify(OWN)}, { waitUntil: 'load', timeout: 12000 }).catch(e => { if (!/Timeout/.test(String(e))) throw e; });
+  await new Promise(r => setTimeout(r, 900)); ${shot ? `await Promise.race([page.evaluate(${JSON.stringify(PAINT3D)}).catch(() => {}), new Promise(r => setTimeout(r, 6000))]);` : ''} return ${shot ? "{ pic: await page.screenshot({ type: 'jpeg', quality: 60 }).then(b64) }" : '{ errs }'};
 }`;
 // ไม่ใช่ความผิดของโค้ด: ไม่มีเซิร์ฟเวอร์หลังบ้านในหน้าทดลอง · เบราว์เซอร์นี้ไม่มีการ์ดจอ กล้อง เสียง และสิทธิ์ต่าง ๆ
 const NOISE = /Failed to load resource|Failed to fetch|NetworkError|Load failed|net::ERR|ERR_[A-Z_]+|WebGL|WebGPU|\bGPU\b|GL_|AudioContext|NotAllowedError|NotFoundError: Requested device|permission|clipboard|service ?worker|manifest|favicon|Content Security Policy|CORS policy|Unexpected token '<'|is not valid JSON|end of JSON input/i;

@@ -4,6 +4,7 @@
 import { limited } from './core.js';
 import { CAP_SEE, PHONE_UA, VIEWS, blockedSite, browserMs, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
+import { GL3D } from './scene3d.js';
 import { remote } from './usepage.js';
 
 export const STYLE_HOUR = 15, STYLE_FREE = 5;
@@ -47,10 +48,10 @@ async function styleFacts() {
 async function styleRun({ page }, O) {
   const quiet = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]), b64 = b => { if (typeof Buffer !== 'undefined') return Buffer.from(b).toString('base64'); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); }; // eslint-disable-line no-undef
   const look = async (pg, view) => {
-    pg.on('dialog', d => d.dismiss().catch(() => {})); await pg.addInitScript('globalThis.__name = f => f;'); let status = 0;
+    pg.on('dialog', d => d.dismiss().catch(() => {})); await pg.addInitScript('globalThis.__name = f => f;'); await pg.addInitScript(O.init); let status = 0;
     try { const r = await pg.goto(O.url, { waitUntil: 'domcontentloaded', timeout: 20000 }); status = r ? r.status() : 0; } catch (e) { return { view, err: String((e && e.message) || e).split('\n')[0].slice(0, 200) }; }
     await quiet(pg.waitForLoadState('load', { timeout: 9000 }), 9000); await quiet(pg.waitForLoadState('networkidle', { timeout: 3000 }), 3000); await new Promise(r => setTimeout(r, 600));
-    const pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000 }).then(b64).catch(() => ''), f = await pg.evaluate(O_FACTS).catch(e => ({ err: String((e && e.message) || e).slice(0, 160) }));
+    await quiet(pg.evaluate(O.paint), 6000); const pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000 }).then(b64).catch(() => ''), f = await pg.evaluate(O_FACTS).catch(e => ({ err: String((e && e.message) || e).slice(0, 160) }));
     return { ...f, view, status, url: pg.url(), pic };
   };
   const phone = browser => browser.newContext({ viewport: O.phone, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true, userAgent: O.ua }).then(c => c.newPage()).then(p => look(p, 'phone'));
@@ -104,7 +105,7 @@ export async function siteStyle(a, { env, who, paid, sees }) {
   const u = safeUrl(/^https?:\/\//i.test(String(a.url || '')) ? a.url : 'https://' + String(a.url || '').trim()), no = result => ({ ok: false, result, label: 'site style', q: String(a.url || '').slice(0, 80) });
   if (!u) return no('Error: this is not a public web address. Give a full http(s) URL without a port, IP address or login.'); if (!env.BROWSER) return no('Error: the browser is not available now.'); if (await blockedSite(u.hostname)) return no('Error: this site is on the filter for adult content or malware, so the browser does not open it.');
   if (who && await limited(env, 'style:' + who, paid ? STYLE_HOUR : STYLE_FREE, 3600e3)) return no(`Error: limit reached (${paid ? STYLE_HOUR : STYLE_FREE} sites an hour). Go on with what you know.`); if (await browserMs(env) > CAP_SEE) return no('Error: the browser has used its time for this month.');
-  const r = await runBrowser(env, remote(styleRun, { url: u.href, pc: VIEWS.pc, phone: VIEWS.phone, ua: PHONE_UA }).replaceAll('O_FACTS', () => `(${styleFacts.toString()})`), { timeout: 60e3 }), list = Array.isArray(r.result) ? r.result : [], pc = list.find(v => v.view === 'pc' && !v.err), phone = list.find(v => v.view === 'phone' && !v.err);
+  const r = await runBrowser(env, remote(styleRun, { ...GL3D, url: u.href, pc: VIEWS.pc, phone: VIEWS.phone, ua: PHONE_UA }).replaceAll('O_FACTS', () => `(${styleFacts.toString()})`), { timeout: 60e3 }), list = Array.isArray(r.result) ? r.result : [], pc = list.find(v => v.view === 'pc' && !v.err), phone = list.find(v => v.view === 'phone' && !v.err);
   if (!pc) return no(`Error: the page did not open: ${String(list[0]?.err || r.error || 'no answer').replace(/^page\.goto: /, '')}`); if (![pc, phone].filter(Boolean).every(v => safeUrl(v.url))) return no('Error: this address leads to one that is not public.');
   const c = roles(pc);
   return { ok: true, n: 1, q: u.hostname, label: 'style of ' + u.hostname, step: { cols: [...new Set([c.bg, c.surface, c.text, c.accent].filter(Boolean))], font: pc.fams[0]?.[0]?.slice(0, 40) || '' }, result: styleText(pc, phone, u.href), pics: sees === false ? [] : [pc, phone].filter(v => v?.pic).map(v => ({ view: v.view, b64: v.pic })) };
