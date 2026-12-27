@@ -99,12 +99,13 @@ export async function artifactTool(env, u, cid, a) {
 }
 
 const badge = '<div style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:12px system-ui,sans-serif;background:rgba(20,20,24,.82);color:#fff;padding:5px 10px;border-radius:999px;pointer-events:none">สร้างด้วย Kyber</div>';
+const LIB3D = 'connect-src https://kyber.hypatir.dev/lib3d/ https://kyber.hypatir.dev/made3d/ blob: data:'; // GLTFLoader โหลดโมเดลจากคลังฟรีของเรา (blob: = รูปที่ฝังในไฟล์โมเดล) ปลายทางอื่นยังไปไม่ได้
 export function artPage(html, { share = false } = {}) {
   const body = share ? (/<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, badge + '</body>') : html + badge) : html;
   return new Response(body, { headers: {
     'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'cache-control': 'private, max-age=0',
-    // ไม่มี allow-same-origin: โค้ดในหน้าอยู่ origin ทึบ · โหลดสคริปต์ได้จาก cdnjs/jsdelivr เท่านั้น · fetch ไปที่อื่นไม่ได้
-    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; connect-src 'none'; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts allow-forms allow-modals",
+    // ไม่มี allow-same-origin: โค้ดในหน้าอยู่ origin ทึบ · โหลดสคริปต์ได้จาก cdnjs/jsdelivr เท่านั้น · fetch ได้แค่คลังโมเดล 3 มิติของเรา
+    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; " + LIB3D + "; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts allow-forms allow-modals",
   } });
 }
 
@@ -188,7 +189,7 @@ export async function artApi(req, env, u, path, M, url) {
   if (!path.startsWith('/api/artifacts')) return null;
   if (path === '/api/artifacts' && M === 'GET') return json((await env.DB.prepare('SELECT id, chat_id, title, ver, share_token, share_ver, gallery, updated_at FROM artifacts WHERE user_id=? ORDER BY updated_at DESC LIMIT 300').bind(u.id).all()).results);
   if (path === '/api/artifacts' && M === 'POST') return artSave(req, env, u);
-  if (path === '/api/artifacts/frame' && M === 'GET') { const r = artPage(FRAME); r.headers.set('cache-control', 'private, max-age=3600'); r.headers.set('content-security-policy', r.headers.get('content-security-policy').replace("connect-src 'none'", 'connect-src https://fonts.googleapis.com https://fonts.gstatic.com')); return r; } // ฟอนต์: ฝังลงภาพที่จับ
+  if (path === '/api/artifacts/frame' && M === 'GET') { const r = artPage(FRAME); r.headers.set('cache-control', 'private, max-age=3600'); r.headers.set('content-security-policy', r.headers.get('content-security-policy').replace('connect-src ', 'connect-src https://fonts.googleapis.com https://fonts.gstatic.com ')); return r; } // ฟอนต์: ฝังลงภาพที่จับ
   const m = path.match(/^\/api\/artifacts\/(\d+)(\/share|\/raw)?$/); if (!m) return err('not found', 404);
   const a = await env.DB.prepare('SELECT * FROM artifacts WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!a) return err('ไม่พบ Artifact', 404);

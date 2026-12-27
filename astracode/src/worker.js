@@ -110,6 +110,7 @@ export default {
       try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }
       catch { return new Response(JSON.stringify({ error: 'Webhook failed' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
     }
+    if (path.startsWith('/lib3d/') || path.startsWith('/made3d/')) return await (await import('./lib3d.js')).serve3d(req, env, ctx, path); // โมเดลกับพื้นผิว 3 มิติฟรี และไฟล์ 3 มิติที่ทำให้ผู้ใช้ (หน้าเว็บอื่นเปิดได้)
     const pre = path.startsWith('/v1/') ? preload(req, env, path) : null; // เริ่มอ่านไปพร้อมกับตรวจโครงสร้างฐานข้อมูล
     if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
     if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness

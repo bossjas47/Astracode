@@ -2,7 +2,7 @@
 // ใช้ที่ 1) check_scene (เบราว์เซอร์บนเซิร์ฟเวอร์ ซึ่งไม่มี WebGL) 2) หน้าตัวอย่างในหน้า Code และ Artifact: แตะชิ้นแล้วสั่งแก้ 3) แอปคอมและ Kyber Cloud
 // ทุกฟังก์ชันที่ชื่อ page* ถูกส่งเป็นข้อความไปรันในหน้าเว็บ: ห้ามอ้างอะไรนอกฟังก์ชัน ห้ามใช้ regex lookbehind
 // แก้ไฟล์นี้แล้วต้องสร้างสำเนาใหม่: รัน `node test/shared.test.js write` ใน desktop/ (ได้ desktop/scene3d.js และ public/scene3d.js)
-/* global window, document, performance, requestAnimationFrame, CustomEvent, Event, Image, ImageData, HTMLCanvasElement, OffscreenCanvas, innerWidth, innerHeight */
+/* global window, document, performance, requestAnimationFrame, CustomEvent, Event, EventTarget, Image, ImageData, HTMLCanvasElement, OffscreenCanvas, innerWidth, innerHeight */
 
 /** ใส่ก่อนสคริปต์ของหน้า · จำฉาก กล้อง ตัววาด และบรรทัดที่สร้างแต่ละชิ้น · o.soft = ไม่มี WebGL ให้ใช้ตัวแทน (three.js ทำงานครบ แค่ไม่ได้วาด) · o.clock = คุมเวลาเองได้ */
 export function pageHook(o) {
@@ -272,10 +272,11 @@ export function pageCheck() {
 
 const SAFE = 'typeof window === "object" && ';
 /** ข้อความที่ใส่ก่อนสคริปต์ของหน้า: เบราว์เซอร์ที่ไม่มี WebGL เปิดหน้า three.js ได้โดยไม่พัง */
-export const HOOK3D = `(${pageHook})({ soft: true })`, HOOK3D_CLOCK = `(${pageHook})({ soft: true, clock: true })`;
+const NAMED = 'globalThis.__name ||= f => f; '; // ตัวแพ็กโค้ดตอนขึ้นเว็บเติม __name(...) ในฟังก์ชัน ซึ่งไม่มีอยู่ในหน้าเว็บ
+export const HOOK3D = `${NAMED}(${pageHook})({ soft: true })`, HOOK3D_CLOCK = `${NAMED}(${pageHook})({ soft: true, clock: true })`;
 /** วาดฉากลงหน้าเดี๋ยวนี้ (ก่อนถ่ายภาพ) → 1 = วาดแล้ว · 2 = หน้านี้ใช้ WebGL แต่ไม่ใช่ three.js จึงวาดแทนไม่ได้ · 0 = ไม่เกี่ยว */
-export const PAINT3D = `(() => { try { const K = ${SAFE}window.__ky3; if (!K || !K.soft || !K.asked) return 0; if (!K.seen.size) return 2; (${pageKit})(); return K.kit.paint() ? 1 : 2; } catch (e) { return 2; } })()`;
-export const KIT3D = `(() => { (${pageKit})(); return !!(${pageCheck})(); })()`;
+export const PAINT3D = `(() => { try { ${NAMED} const K = ${SAFE}window.__ky3; if (!K || !K.soft || !K.asked) return 0; if (!K.seen.size) return 2; (${pageKit})(); return K.kit.paint() ? 1 : 2; } catch (e) { return 2; } })()`;
+export const KIT3D = `(() => { ${NAMED}(${pageKit})(); return !!(${pageCheck})(); })()`;
 /** ใส่ใน O ของ openPage: เปิดหน้า 3D ได้ และ S.paint() วาดฉากก่อนถ่ายภาพ */
 export const GL3D = { init: HOOK3D, paint: PAINT3D };
 export const BLANK3D = 'This page draws with WebGL in a way the browser here cannot show, so that area is blank in the picture. It is not a fault of the page.';
