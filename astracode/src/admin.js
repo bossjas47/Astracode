@@ -770,6 +770,7 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
     if (M === 'POST') { const b = await req.json(); try { const r = await W.winbackRun(env, b); if (!r.dry_run) await ctxAudit('winback campaign', { segment: r.segment, sent: r.sent, percent: b.percent }); return json(r); } catch (e) { return err(e.message); } }
   }
   if (path === '/api/admin/first-week') return json(await (await import('./firstweek.js')).weekStats(env, Math.min(90, Math.max(1, +url.searchParams.get('days') || 30))));
+  if (path === '/api/admin/try') return json(await (await import('./try.js')).tryStats(env, Math.min(90, Math.max(1, +url.searchParams.get('days') || 30))));
   if (path === '/api/admin/churn') { // แพลนหมดอายุใน 60 วันแล้วไม่ต่อ: จ่ายไปเท่าไหร่ ใช้ล่าสุดเมื่อไหร่ โมเดลสุดท้าย
     const now = Date.now();
     return json((await DB.prepare(`SELECT u.id,u.email,p.name plan,u.plan_expires,u.plan_period,
