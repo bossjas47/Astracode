@@ -12,7 +12,7 @@ import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
 import { ensureMine } from './mytools.js';
 import { memoryApi } from './memory.js';
-import { ORIG_MAX, ensureWork, keepOrig } from './office.js';
+import { DECK_MAX, ORIG_MAX, ensureWork, keepOrig } from './office.js';
 import { quizApi } from './quiz.js';
 import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
@@ -58,7 +58,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/orig' && M === 'POST') {
     if (!env.SLIPS) return err('ยังไม่ได้ตั้งที่เก็บไฟล์ (R2)', 501);
     if (await limited(env, 'orig:' + u.id, 60, 3600e3)) return err('แนบไฟล์บ่อยเกินไป รอสักครู่', 429);
-    const f = (await req.formData()).get('file'); if (!(f instanceof File) || !f.size || f.size > ORIG_MAX) return err('ไฟล์ต้นฉบับต้องไม่เกิน 6MB', 413);
+    const f = (await req.formData()).get('file'); if (!(f instanceof File) || !f.size || f.size > (/\.pptx$/i.test(f.name) ? DECK_MAX : ORIG_MAX)) return err('ไฟล์ต้นฉบับต้องไม่เกิน 6MB (สไลด์ 12MB)', 413);
     const id = await keepOrig(env, u.id, await f.arrayBuffer()); return id ? json({ id }) : err('ไฟล์นี้ไม่ใช่ PDF, Word หรือ PowerPoint');
   }
   if ((r = path.match(/^\/api\/zipref\/([0-9a-f]{16})(\/raw)?$/)) && M === 'GET') { // ของตัวเองเท่านั้น (คีย์มี user id)

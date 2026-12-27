@@ -1928,10 +1928,10 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .canvas.is-file .cv-h { background: rgb(var(--bg1)); color: var(--porcelain); border-bottom: 1px solid rgba(var(--ov),.12); }
 .canvas.is-file .cv-h select { color: inherit; background: transparent; }
 .uf-slides { padding: 14px; display: grid; gap: 14px; }
-.uf-slide { position: relative; aspect-ratio: 16/9; overflow: auto; background: #fff; color: #1f2937; border-radius: 10px; border-top: 6px solid #6b6ff5; padding: 18px 26px; box-shadow: 0 1px 4px rgba(0,0,0,.15); font-size: 14px; }
-.uf-slide h3 { margin: 0 0 10px; font-size: 22px; }
-.uf-slide small { position: absolute; right: 12px; bottom: 8px; color: #9ca3af; }
-.uf-slide table { border-collapse: collapse; } .uf-slide td, .uf-slide th { border: 1px solid #ccc; padding: 3px 8px; }
+.uf-slide { margin: 0; }
+.uf-sld { aspect-ratio: 1333/750; overflow: hidden; background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.uf-sld > .sld { transform-origin: 0 0; }
+.uf-slide figcaption { margin: 8px 4px 2px; font-size: 13px; line-height: 1.5; color: var(--v-quiet, #6b7280); }
 .task-todo { margin: 6px 0 10px; padding: 10px 14px; border: 1px solid rgba(var(--ov),.12); border-radius: 12px; font-size: 13.5px; display: grid; gap: 3px; }
 .task-todo b { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .task-todo .tt.completed { color: var(--ash); text-decoration: line-through; }

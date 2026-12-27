@@ -1343,7 +1343,7 @@ async function zipTexts(blob) { // ไฟล์ข้อความใน zip +
 // ส่งเฉพาะไฟล์ที่ดูเป็นแบบฟอร์ม (มีช่องให้กรอก) หรือเมื่อผู้ใช้พิมพ์ว่าจะกรอก · เอกสารทั่วไปไม่เก็บต้นฉบับ
 const ORIG_MAX = 6e6, FORM_ASK = /กรอก|แบบฟอร์ม|ฟอร์ม|\bfill\b|\bforms?\b/i, FORM_NAME = /ฟอร์ม|ใบสมัคร|คำร้อง|คำขอ|\bforms?\b|application/i;
 const formish = (t, name = '') => (t.match(/[.…_]{5,}(?![.…_]|\s*\d{1,3}\s*(?:\n|$))/g) || []).length > 2 || (t.match(/[☐□]|\(\s{2,}\)/g) || []).length > 1 || FORM_NAME.test(name.replace(/_/g, ' '));
-async function origUp(f) { if (window.DEMO || f.size > ORIG_MAX) return ''; try { const fd = new FormData(); fd.append('file', f); return (await api('/orig', { method: 'POST', body: fd })).id || ''; } catch { return ''; } }
+async function origUp(f) { if (window.DEMO || f.size > (/\.pptx$/i.test(f.name) ? 12e6 : ORIG_MAX)) return ''; try { const fd = new FormData(); fd.append('file', f); return (await api('/orig', { method: 'POST', body: fd })).id || ''; } catch { return ''; } }
 const origNote = id => id ? `[ไฟล์ต้นฉบับ form_id=${id} · ถ้าผู้ใช้ให้กรอกแบบฟอร์มนี้ ใช้ fill_form]\n` : '';
 /** ก่อนส่ง: สั่งให้กรอกแต่ไฟล์ที่แนบยังไม่ได้เก็บต้นฉบับ → เก็บตอนนี้ */
 const origDue = () => FORM_ASK.test($('#t')?.value || '') ? chat.files.filter(f => f.raw && f.text != null && !f.orig) : [];
@@ -1381,6 +1381,11 @@ async function readFile(f, item) {
   } else if (n.endsWith('.docx')) {
     await lib('mammoth'); const ab = await f.arrayBuffer(); text = (await mammoth.extractRawText({ arrayBuffer: ab })).value;
     const mdx = await mammoth.convertToMarkdown?.({ arrayBuffer: ab }).then(r => r.value.replace(/\\([.()\-#*_!])/g, '$1')).catch(() => null); if (item && formish(text, f.name)) item.orig = await origUp(f); text = ufNote(await ufUpload(f.name, 'doc', { md: mdx || text })) + origNote(item?.orig) + text;
+  } else if (n.endsWith('.pptx')) { // ข้อความของทุกสไลด์ + ต้นฉบับให้ check_slides เปิดดูเป็นภาพและแก้ในไฟล์เดิม
+    await lib('jszip'); const z = await window.JSZip.loadAsync(f).catch(() => null), no = p => +/(\d+)\.xml$/.exec(p)[1], S = z ? Object.keys(z.files).filter(p => /^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a, b) => no(a) - no(b)) : []; if (!S.length) throw new Error('เปิดไฟล์สไลด์นี้ไม่ได้ (ไฟล์เสียหรือใส่รหัสผ่าน)');
+    text = (await Promise.all(S.map(async (p, i) => `--- สไลด์ ${i + 1} ---\n` + [...new DOMParser().parseFromString(await z.file(p).async('string'), 'application/xml').getElementsByTagNameNS('*', 'p')].map(q => [...q.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('')).filter(t => t.trim()).join('\n')))).join('\n\n');
+    if (item) item.orig = await origUp(f); text = (item?.orig ? `[ไฟล์ต้นฉบับ slides_id=${item.orig} · ดูหน้าตาและแก้การจัดหน้าของสไลด์ด้วย check_slides]\n` : '') + text;
+  } else if (/\.ppt$/.test(n)) { throw new Error('ไฟล์ .ppt แบบเก่ายังอ่านไม่ได้ เปิดใน PowerPoint แล้วบันทึกเป็น .pptx ก่อน');
   } else if (/\.(xlsx|xlsm|xls|ods)$/.test(n)) {
     await lib('xlsx'); const wb = XLSX.read(await f.arrayBuffer());
     text = wb.SheetNames.map(s => `--- ชีต ${s} ---\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s])).join('\n');
@@ -1388,7 +1393,7 @@ async function readFile(f, item) {
   } else if (TEXT_EXT.test(n) || f.type.startsWith('text/') || /json|xml|javascript/.test(f.type) || !n.includes('.') || /^(dockerfile|makefile|\.\w+)$/.test(n)) {
     text = await f.text();
     if (text.includes('\u0000')) throw new Error('ไฟล์นี้ไม่ใช่ข้อความ');
-  } else throw new Error('ยังไม่รองรับไฟล์ชนิดนี้ (รองรับ โค้ด/ข้อความ, PDF, Word, Excel, zip, รูป)');
+  } else throw new Error('ยังไม่รองรับไฟล์ชนิดนี้ (รองรับ โค้ด/ข้อความ, PDF, Word, Excel, PowerPoint, zip, รูป)');
   return fileCut(text);
 }
 const AUDIO_MAX_S = 300;
@@ -1417,7 +1422,7 @@ async function addFiles(list) {
         const maxPx = isGen ? 2048 : 1280, bmp = await createImageBitmap(f), s = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
         const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
         const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height);
-        chat.images.push(isGen ? c.toDataURL('image/jpeg', 0.9) : picData(c, 0.85, chat.images.length < 3 ? f.type : 'jpeg'));
+        const u = isGen ? c.toDataURL('image/jpeg', 0.9) : picData(c, 0.85, chat.images.length < 3 ? f.type : 'jpeg'); chat.images.push(u); if (!isGen && s < 1) PIC_RAW.set(u, f);
       } catch { showErr('อ่านรูปนี้ไม่ได้ ลองใช้ JPG หรือ PNG'); }
       continue;
     }
@@ -1772,12 +1777,16 @@ function kdLocks(said) {
   for (const id of ids) { try { for (const l of JSON.parse(localStorage.getItem('kdLocks:art:' + id) || '[]')) if (l?.sel) out.push(`- Artifact id=${id} ${l.sel} (${l.what})`); } catch { /* ไม่มีที่เก็บ */ } }
   return out.length ? `\n\n[Kyber Design]\nผู้ใช้ล็อกเฉพาะส่วนเหล่านี้ไว้ ห้ามแก้ทั้ง HTML และหน้าตาของส่วนนี้ ส่วนอื่นของหน้าแก้ใน Artifact ได้ตามที่สั่ง:\n${out.join('\n')}${inEnglish(said) ? EN_NOTE : ''}` : '';
 }
+// งานรูปสินค้า (product_photo): ส่งรูปละเอียดกว่าปกติ สินค้าที่ตัดพื้นหลังแล้วจะได้ไม่เบลอ · ต้นฉบับอยู่ในหน่วยความจำของหน้าเท่านั้น
+const PIC_RAW = new Map(), SHOP_SAY = /พื้นหลัง|พื้น\s?ขาว|ไดคัท|(?:รูป|ภาพ)สินค้า|ลงขาย|shopee|lazada|ช้อปปี้|ลาซาด้า|tiktok shop|background|cut ?out|product (?:photo|picture|image|shot)/i;
+const bigPics = async () => { bigPics.on = true; try { chat.images = await Promise.all(chat.images.map(async u => { const f = PIC_RAW.get(u); if (!f) return u; PIC_RAW.delete(u); try { const b = await createImageBitmap(f), s = Math.min(1, 2048 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); for (const q of [.9, .8, .68]) { const x = c.toDataURL('image/jpeg', q); if (x.length < 19e5) return x; } } catch { /* ใช้รูปที่ย่อไว้ */ } return u; })); } finally { bigPics.on = false; } };
 async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null } = {}) { // own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
   if (!own && !regenerate && !resume && !edit_id && acTake($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return; } // /autocompact (app.js)
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
   let advFirst = false; if (!own && !regenerate && !resume && !edit_id && !agentOn()) { const x = advTake($('#t').value); if (x === '') { $('#t').value = ''; $('#t').oninput?.(); return; } if (x && !chat.busy) { $('#t').value = x; advFirst = true; } } // /advisor (advisor.js)
   if (!own && !regenerate && !resume && !edit_id && !agentOn() && !chat.busy && waysGo($('#t').value, { ok: cloudOk(), cloud: () => switchMode('cowork', '/chat?mode=cowork&text=' + encodeURIComponent($('#t').value.trim().slice(0, 4000))), pc: PCD?.agent ? async () => { const t = $('#t').value; localStorage.setItem('pcAgent', '1'); if (chatLocked()) { go('/chat'); await new Promise(ok => setTimeout(ok, 400)); } await chatEnvPick('pc'); prefill('#t', t); } : null })) return; // /ways <งาน> (advisor.js)
+  if (!own && !regenerate && !resume && !edit_id && !chat.busy) { if (bigPics.on) return; if (SHOP_SAY.test($('#t').value) && chat.images.some(u => PIC_RAW.has(u))) await bigPics(); }
   mwSeen(); if (!own && !regenerate && !resume && !edit_id) longText();
   if (chat.busy) { if (!regenerate && !resume && !edit_id && qHas()) qAdd(); return; } // กำลังทำงาน: ข้อความเข้าคิว ส่งเองเมื่องานนี้เสร็จ (กด "แทรกเลย" ในคิว = ให้ Agent เห็นทันที)
   if (!own && !regenerate && !resume && !edit_id && isImgMode() && $('#t').value.trim() !== chat.enhanced && (chat.images.length || localStorage.getItem('imgAuto') !== '0')) { // โหมดสร้างภาพ: ปรับ prompt ก่อนส่ง (แนบรูป = ต้องปรับ เพราะใช้รูปเป็นแรงบันดาลใจ)
@@ -2728,7 +2737,7 @@ function drawFile(box, live) {
   const f = chat.uf, old = f.shown !== f.ver;
   const bar = `<div class="uf-bar">${old ? `<span class="muted">กำลังดู v${f.shown} (เก่า)</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ย้อนกลับไปใช้เวอร์ชันนี้</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · ${f.kind === 'sheet' ? 'ดับเบิลคลิกที่ช่องเพื่อแก้' : 'กดแก้ไขเพื่อเขียนเอง'}</span>`}<span class="sp"></span>${f.kind === 'doc' && !old ? `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} แก้ไข</button>` : ''}<button type="button" class="btn out sm" data-ufdl>${ic('download', 'sm')} ${ufLabel(f.name)}</button></div>`;
   if (f.kind === 'doc' && ufType(f.name) !== 'pptx' && typeof cvDoc === 'function') return cvDoc(box, live);
-  if (f.kind === 'doc') { box.innerHTML = bar + (ufType(f.name) === 'pptx' ? `<div class="uf-slides">${mdSlides(f.data.md || '').map((s, k) => `<div class="uf-slide"><small>${k + 1}</small><h3>${esc(s.title)}</h3>${md(s.body.join('\n'))}${s.notes.length ? `<p class="muted">โน้ต: ${esc(s.notes.join(' '))}</p>` : ''}</div>`).join('')}</div>` : `<div class="uf-doc b">${md(f.data.md || '')}</div>`); renderRich(box); return; }
+  if (f.kind === 'doc') { box.innerHTML = bar + (ufType(f.name) === 'pptx' ? '<div class="uf-slides"></div>' : `<div class="uf-doc b">${md(f.data.md || '')}</div>`); const el = box.querySelector('.uf-slides'); if (el) slidesJs().then(S => S.view(el, f.data.md || '')).catch(x => { el.innerHTML = `<p class="muted">${esc(x.message)}</p>`; }); else renderRich(box); return; }
   const sh = f.data.sheets[chat.ufSheet] || f.data.sheets[0], V = ufEval(sh.rows), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {};
   const tabs = f.data.sheets.length > 1 ? `<div class="uf-tabs">${f.data.sheets.map((s, k) => `<button type="button" data-ufsh="${k}" class="${k === chat.ufSheet ? 'on' : ''}">${esc(s.name)}</button>`).join('')}</div>` : '';
   const n = Math.min(sh.rows.length, 2000);
@@ -2810,33 +2819,11 @@ async function filesSheet() {
   });
 }
 
-// สไลด์จาก Markdown: "# หัวข้อ" ขึ้นสไลด์ใหม่ · "- ข้อ" = bullet · | ตาราง | · "> " = โน้ตผู้พูด
-function mdSlides(src) {
-  const out = []; let cur = null;
-  for (const l of String(src).replace(/\r/g, '').split('\n')) {
-    const h = /^#{1,2}\s+(.*)$/.exec(l);
-    if (h || /^---+\s*$/.test(l)) { if (h) { cur = { title: h[1].trim(), body: [], notes: [] }; out.push(cur); } else cur = null; continue; }
-    if (!cur) { if (!l.trim()) continue; cur = { title: '', body: [], notes: [] }; out.push(cur); }
-    if (/^>\s?/.test(l)) cur.notes.push(l.replace(/^>\s?/, '')); else cur.body.push(l);
-  }
-  return out.filter(s => s.title || s.body.some(x => x.trim()));
-}
-async function mdPptx(src, name) {
-  await lib('pptx'); const P = new window.PptxGenJS(); P.layout = 'LAYOUT_WIDE';
-  const clean = s => String(s).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
-  mdSlides(src).forEach((s, k) => {
-    const sl = P.addSlide(); sl.background = { color: 'FFFFFF' };
-    sl.addShape(P.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: 'D97757' } });
-    sl.addText(clean(s.title), { x: 0.6, y: 0.35, w: 12.1, h: 0.9, fontFace: 'Tahoma', fontSize: k === 0 && !s.body.some(x => x.trim()) ? 40 : 28, bold: true, color: '1F2937' });
-    const rows = s.body.filter(l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|[\s:|-]+\|\s*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(x => clean(x.trim())));
-    const bul = s.body.filter(l => l.trim() && !/^\s*\|/.test(l)).map(l => { const m = /^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l); return { text: clean(m ? m[2] : l.trim()), options: { bullet: !!m, indentLevel: m ? Math.min(3, m[1].length >> 1) : 0, breakLine: true } }; });
-    let y = 1.4;
-    if (bul.length) { const h = rows.length ? 2.2 : 5.6; sl.addText(bul, { x: 0.7, y, w: 11.9, h, fontFace: 'Tahoma', fontSize: bul.length > 7 ? 16 : 20, color: '374151', valign: 'top', paraSpaceAfter: 6 }); y += h + 0.2; }
-    if (rows.length) sl.addTable(rows.map((r, i) => r.map(c => ({ text: c, options: i === 0 ? { bold: true, fill: { color: 'E8EEF7' } } : {} }))), { x: 0.7, y, w: 11.9, fontFace: 'Tahoma', fontSize: 14, border: { type: 'solid', pt: 0.5, color: 'BBBBBB' }, autoPage: true });
-    if (s.notes.length) sl.addNotes(s.notes.join('\n'));
-    sl.addText(String(k + 1), { x: 12.4, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: '9CA3AF', align: 'right' });
-  });
-  await P.writeFile({ fileName: name.replace(/\.(pptx|md)$/i, '') + '.pptx' });
+// สไลด์จาก Markdown: จัดหน้าและวัดใน slides.js (ภาพข้างแชตกับไฟล์ที่ดาวน์โหลดเป็นอันเดียวกัน)
+let sldJs = null; const slidesJs = () => window.SLD ? Promise.resolve(window.SLD) : (sldJs ||= loadJs('/slides.js').then(() => window.SLD, x => { sldJs = null; throw x; }));
+async function mdPptx(src, name, raw = false) {
+  const [S] = await Promise.all([slidesJs(), lib('pptx'), lib('jszip')]), u = await S.file(new window.PptxGenJS(), window.JSZip, await S.plan(src)); if (raw) return u;
+  const a = document.createElement('a'), l = a.href = URL.createObjectURL(new Blob([u], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })); a.download = name.replace(/\.(pptx|md)$/i, '') + '.pptx'; a.click(); setTimeout(() => URL.revokeObjectURL(l), 6e4);
 }
 async function mdPdf(src, name, raw = false) {
   await lib('html2pdf');
@@ -2866,7 +2853,7 @@ async function taskZip(list) {
     for (const f of list) {
       const full = await api('/files/' + f.id);
       if (full.kind === 'sheet') { await lib('xlsxStyle'); const W = window.XLSX.writeFile; window.XLSX.writeFile = (wb, n) => grabbed.push({ name: n, data: window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) }); try { await bookXlsx(full.data, full.name); } finally { window.XLSX.writeFile = W; } }
-      else if (ufType(full.name) === 'pptx') { await lib('pptx'); const P = window.PptxGenJS.prototype, W = P.writeFile; P.writeFile = async function (o) { grabbed.push({ name: o.fileName, data: await this.write({ outputType: 'arraybuffer' }) }); }; try { await mdPptx(full.data.md || '', full.name); } finally { P.writeFile = W; } }
+      else if (ufType(full.name) === 'pptx') grabbed.push({ name: full.name.replace(/(\.pptx)?$/i, '.pptx'), data: await mdPptx(full.data.md || '', full.name, true) });
       else if (ufType(full.name) === 'pdf') grabbed.push({ name: full.name.replace(/(\.pdf)?$/i, '.pdf'), data: await mdPdf(full.data.md || '', full.name, true) });
       else await ufDownload(full);
     }

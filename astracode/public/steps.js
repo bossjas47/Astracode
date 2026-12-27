@@ -59,6 +59,8 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   money: ['wallet', 'กำลังคำนวณ', 'คำนวณ', 'Calculating', 'Calculated', 'คำนวณ # ครั้ง', '# calculations'],
   law: ['bank', 'กำลังเปิดตัวบทกฎหมาย', 'อ่านกฎหมาย', 'Reading the law', 'Read the law', 'อ่านกฎหมาย # ครั้ง', 'read the law # times'],
   quiz: ['book', 'กำลังเตรียมคำถาม', 'ติวสอบ', 'Preparing questions', 'Study coach', 'ติวสอบ # รอบ', '# study rounds'],
+  deck: ['layers', 'กำลังเปิดดูทุกสไลด์', 'ตรวจสไลด์', 'Looking at every slide', 'Checked the slides', 'ตรวจสไลด์ # ไฟล์', 'checked # decks'],
+  photo: ['image', 'กำลังลบพื้นหลังและจัดรูป', 'ทำรูปสินค้า', 'Cutting out the background', 'Product pictures', 'ทำรูปสินค้า # ชุด', '# sets of product pictures'],
   rota: ['clock', 'กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'จัดตาราง', 'Looking for a schedule that fits', 'Made the schedule', 'จัดตาราง # รอบ', 'made the schedule # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
 };
@@ -112,6 +114,8 @@ function wkInfo(m, s) {
   else if (s.k === 'cmp' && s.st === 'ok') o.push(s.n ? L4(`ต่างกัน ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'difference' : 'differences'}`) : L4('เหมือนกันทุกข้อ', 'No differences'));
   else if (s.k === 'form' && s.st === 'ok') o.push(s.of != null ? L4(`เจอช่องว่าง ${s.of} ช่อง`, `${s.of} ${s.of === 1 ? 'blank' : 'blanks'} found`) : L4(`กรอก ${s.n} ช่อง`, `${s.n} filled`), s.left ? L4(`ยังว่าง ${s.left} ช่อง`, `${s.left} still empty`) : '');
   else if (s.k === 'quiz' && s.st === 'ok') o.push(s.add ? L4(`เพิ่ม ${s.add} ข้อ ทุกข้อมีที่มาในไฟล์`, `${s.add} added, each one found in the file`) : '', s.what === 'ask' ? L4(`ถามรอบนี้ ${s.n} ข้อ`, `${s.n} in this round`) : s.what === 'mark' ? L4(`ตรวจ ${s.n} ข้อ`, `${s.n} marked`) : '');
+  else if (s.k === 'deck' && s.st === 'ok') o.push(L4(`${s.n} สไลด์`, `${s.n} slides`), !s.bad ? L4('ไม่พบจุดผิด', 'nothing wrong') : s.done ? L4(`แก้ ${s.done} จาก ${s.bad} จุด`, `${s.done} of ${s.bad} fixed`) : L4(`${s.bad} จุดที่ควรดู`, `${s.bad} to look at`));
+  else if (s.k === 'photo' && s.st === 'ok') o.push(L4(`${s.n} รูป · ${s.sizes} ขนาด`, `${s.n} photo${s.n > 1 ? 's' : ''} · ${s.sizes} size${s.sizes > 1 ? 's' : ''}`), s.bad ? L4(`มี ${s.bad} จุดที่ควรดู`, `${s.bad} to look at`) : '');
   else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? L4(`เงื่อนไขขัดกัน ${s.bad} ข้อ`, `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : L4('ผ่านครบทุกเงื่อนไข', 'Every condition is met'));
   else if (s.k === 'law' && s.st === 'ok' && s.n) o.push(L4(`${s.n} มาตรา`, `${s.n} ${s.n === 1 ? 'section' : 'sections'}`));
   else if (s.st === 'bad') o.push(L4('ไม่สำเร็จ', 'Did not work'));
