@@ -353,9 +353,9 @@ test('a chat that grows past the history window is summarised first, so the open
   const m = addModel(t.DB, { name: 'Win', base_url: fm.url });
   const plan = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 0 }); const u = await t.user(); give(t.DB, u, plan);
   let cid;
-  for (let i = 0; i < 12; i++) { t.DB.raw.exec('DELETE FROM rate'); const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: i ? 'ต่อ ' + i : 'หัวข้อ: วางแผนเปิดร้านกาแฟที่เชียงใหม่', chat_id: cid } })); cid ||= ev.find(e => e.chat_id)?.chat_id; }
+  for (let i = 0; i < 22; i++) { t.DB.raw.exec('DELETE FROM rate'); const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: i ? 'ต่อ ' + i : 'หัวข้อ: วางแผนเปิดร้านกาแฟที่เชียงใหม่', chat_id: cid } })); cid ||= ev.find(e => e.chat_id)?.chat_id; }
   const c = t.DB.raw.prepare('SELECT summary, summary_upto FROM chats WHERE id=?').get(cid);
-  assert.ok(c.summary && c.summary_upto, 'short chat past 20 messages got a summary before old messages left the window');
+  assert.ok(c.summary && c.summary_upto, 'short chat past 40 messages got a summary before old messages left the window');
   const left = t.DB.raw.prepare('SELECT COUNT(*) n FROM messages WHERE chat_id=? AND id>?').get(cid, c.summary_upto).n;
   assert.ok(left <= 20, 'messages after the summary fit in the window: ' + left);
   fm.close();
