@@ -19,7 +19,8 @@ async function sceneRun(x, O) {
   if (pc.dead) return end({ dead: pc.dead }); const errs = pc.S.log.errs.map(e => e.s), bad = pc.S.log.bad.map(e => e.s); if (!pc.ok) return end({ none: true, errs, bad });
   const phone = ph.ok ? await ph.S.pg.evaluate(() => { const X = window.__ky3.check, s = X.scene({ ms: 4000, inst: 8 }); if (s.none) return null; const K = window.__ky3; K.hold(); K.tally = { calls: 0, tris: 0, passes: 0 }; K.step(16); return { frame: X.slim(s.frame), b64: X.eyes(innerWidth, innerHeight), w: innerWidth, h: innerHeight, calls: K.tally.calls, tris: K.tally.tris }; }).catch(() => null) : null;
   const d = await pc.S.pg.evaluate(async o => {
-    const X = window.__ky3.check, s = X.scene({ ms: 12000 }); if (s.none) return { none: true, scenes: s.scenes }; const f = X.facts(), top = s.bad.slice(0, 9), pic = await X.sheet({ marks: X.marksOf(top), phone: o.phone }), rev = window.__THREE__ || ''; let m = null, strip = '';
+    const X = window.__ky3.check, K = window.__ky3; if (K.hold && K.waiting()) { K.hold(); for (let i = 0; i < 75; i++) K.step(1000 / 30); } /* ดูที่วินาทีเดียวกันของฉากทุกครั้ง: เทียบกับการตรวจครั้งก่อนได้จริง */
+    const s = X.scene({ ms: 12000 }); if (s.none) return { none: true, scenes: s.scenes }; const f = X.facts(), top = s.bad.slice(0, 9), pic = await X.sheet({ marks: X.marksOf(top), phone: o.phone }), rev = window.__THREE__ || ''; let m = null, strip = '';
     try { m = X.motion({ ms: 11000 }); if (m && m.shots && m.shots.length && o.move) strip = X.strip(m.shots, { marks: (m.apart || []).slice(0, 4).concat((m.roles || []).slice(0, 4)).map((a, i) => ({ n: i + 1, id: a.me.id })) }); } catch (e) { m = { failed: String(e && e.message).slice(0, 120) }; }
     return { rev, f, s: X.slim(s), m: X.slim(m), sp: X.slim(X.speed()), pic, strip };
   }, { phone: phone && phone.b64 ? { b64: phone.b64, w: phone.w, h: phone.h } : null, move: O.move }).catch(e => ({ fail: String(e && e.message || e).slice(0, 200) }));
