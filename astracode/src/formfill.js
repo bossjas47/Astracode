@@ -5,6 +5,7 @@ import { CAP_SEE, browserMs, runBrowser } from './browser.js';
 import { limited } from './core.js';
 import { DOCX_LIBS, wordForm, wordRun } from './formdocx.js';
 import { FONT, PDF_LIBS, formRun, overlay, scanPdf } from './formpdf.js';
+import { strangerText, strangers } from './truecopy.js';
 import { remote } from './usepage.js';
 
 export const FORM_HOUR = 30;
@@ -17,6 +18,7 @@ export async function fillForm(a, ctx) {
   if (f.gone) return bad('the original of this form is no longer kept (30 days). Ask the user to attach it again.');
   if (await limited(env, 'form:' + ctx.who, FORM_HOUR, 3600e3)) return bad('too many forms in one hour. Try again later.'); if (await browserMs(env) > CAP_SEE) return bad('the form reader is resting until next month. Tell the user what to write in each field instead.');
   const vals = Object.fromEntries(Object.entries(a.values && typeof a.values === 'object' ? a.values : {}).map(([k, v]) => [String(k).replace(/\D/g, ''), v === true ? 'x' : v === false || v == null ? '' : String(v).slice(0, 2000)]).filter(([k, v]) => k && v !== '')), put = (Array.isArray(a.put) ? a.put : []).slice(0, 60).map(p => ({ page: Math.max(1, Math.floor(+p.page) || 1), x: +p.x, y: +p.y, text: String(p.text ?? '').slice(0, 1000), size: Math.min(40, Math.max(5, +p.size || 11)) })).filter(p => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100 && p.text), fill = Object.keys(vals).length > 0 || put.length > 0;
+  if (fill && a.sure !== true && ctx.said) { const odd = strangers({ ...Object.fromEntries(Object.entries(vals).map(([k, v]) => ['blank ' + k, v])), ...Object.fromEntries(put.map((p, i) => [`put ${i + 1}`, p.text])) }, await ctx.said()); if (odd.length) return { ok: false, label: f.name, q: f.name, result: strangerText(odd) }; }
   if (put.length && f.ext !== 'pdf') return bad('"put" works for PDF only: use the blank numbers of this Word form.');
   const R = await runBrowser(env, formCode(f.ext, { [f.ext === 'pdf' ? 'pdf' : 'file']: f.b64, fill, values: vals, put }), { timeout: 55e3 }), x = R.result; if (!x) return bad('the form could not be opened just now. Try once more.');
   if (x.dead) return bad(/password|encrypt/i.test(x.dead) ? 'this PDF is locked with a password. Ask the user for a copy without one.' : `this file could not be read as a form (${x.dead.slice(0, 120)}).`);

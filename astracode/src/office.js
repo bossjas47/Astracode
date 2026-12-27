@@ -48,10 +48,10 @@ export const nameLike = (names, want) => { const w = tidy(want), base = s => tid
 export const madeMarker = (id, name, thumb = '') => `\n\n[[gf:${id}|${String(name).replace(/[\]|[\n]/g, ' ').slice(0, 110)}|${thumb}]]\n`;
 
 /** ของที่เครื่องมือชุดนี้ใช้ในแชต · files() = ไฟล์ที่แนบทั้งแชต { ชื่อ: ข้อความ } · put = เก็บภาพของแชต (putImage) · fix = false เมื่อห้ามเขียนอะไร */
-export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false } = {}) {
+export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false, said } = {}) {
   let got; const att = () => got ||= Promise.resolve(files()).then(f => f || {}).catch(() => ({})), own = async ref => { const m = /^\s*(?:file_id\s*=?\s*)?#?(\d{1,12})(?:\s*(?:@|v\.?)\s*(\d{1,4}))?\s*$/i.exec(String(ref ?? '')), f = m && await getFile(env, u, +m[1]); if (!f || !m[2] || +m[2] === f.ver) return f || null; const v = await env.DB.prepare('SELECT ver,data FROM user_file_versions WHERE file_id=? AND ver=?').bind(f.id, +m[2]).first(); return v ? { ...f, ...v, name: `${f.name} v${v.ver}` } : null; };
   return {
-    temp, accountFile: async (ref, kind) => { let f = await own(ref); if (!f && ref != null && !/^\s*\d+\s*$/.test(String(ref))) f = await env.DB.prepare('SELECT * FROM user_files WHERE user_id=? AND name=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, String(ref).trim().slice(0, 100)).first(); return f && (!kind || f.kind === kind) ? f : null; },
+    temp, said: said && (async () => said() + '\n' + Object.entries(await att()).map(([n, t]) => n + '\n' + t).join('\n').slice(0, 400000)), accountFile: async (ref, kind) => { let f = await own(ref); if (!f && ref != null && !/^\s*\d+\s*$/.test(String(ref))) f = await env.DB.prepare('SELECT * FROM user_files WHERE user_id=? AND name=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, String(ref).trim().slice(0, 100)).first(); return f && (!kind || f.kind === kind) ? f : null; },
     saveFile: async (f, data, note) => { const ver = await saveVer(env, f, data, note); return { ver, emit: ufMarker(f.id, ver, f.name) }; },
     newFile: (name, content) => createAccountFile(env, u, cid, name, typeof content === 'string' ? content : JSON.stringify(content)),
     docNames: async () => Object.keys(await att()),

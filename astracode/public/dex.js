@@ -1143,7 +1143,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (n.endsWith('.pdf')) {
       const pdf = await (await pdfLib()).getDocument({ data: await f.arrayBuffer(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true }).promise, pages = [];
       for (let i = 1; i <= Math.min(pdf.numPages, 400); i++) pages.push(unwrap((await (await pdf.getPage(i)).getTextContent()).items));
-      t = pages.join('\n'); if (!t.trim()) throw new Error(L4('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน', 'This PDF is a scan, so there is no text to read.'));
+      t = pages.join('\n').replaceAll('\0', ''); if (!t.trim()) throw new Error(L4('PDF นี้เป็นภาพสแกน ไม่มีข้อความให้อ่าน', 'This PDF is a scan, so there is no text to read.'));
     } else if (n.endsWith('.docx')) {
       await lib('mammoth'); const arrayBuffer = await f.arrayBuffer();
       t = (await mammoth.convertToMarkdown?.({ arrayBuffer }).then(r => r.value.replace(/!\[[^\]]*\]\(data:[^)]*\)/g, '').replace(/<a id="[^"]*"><\/a>/g, '').replace(/__/g, '**').replace(/\\([^\w\s])/g, '$1')).catch(() => '')) || (await mammoth.extractRawText({ arrayBuffer })).value;

@@ -107,14 +107,14 @@ function blocks(text) {
     }
     if (/^&gt;\s?/.test(l)) { const q = []; while (i < L.length && /^&gt;\s?/.test(L[i])) q.push(L[i++].replace(/^&gt;\s?/, '')); out += CALLOUT_RE.test(q[0] || '') ? calloutHTML(q) : `<blockquote>${blocks_(q)}</blockquote>`; continue; }
     if (isList(l)) {
-      const ol = /^\s*\d/.test(l), items = [];
+      const ol = /^\s*\d/.test(l), from = ol ? parseInt(l, 10) : 1, items = []; // ข้อที่เว้นบรรทัดคั่นเป็นคนละรายการ นับต่อจากเลขที่เขียนมา ไม่เริ่ม 1 ใหม่ทุกข้อ
       while (i < L.length && (isList(L[i]) || (/^\s{2,}\S/.test(L[i]) && items.length))) {
         if (isList(L[i]) && !/^\s{2,}/.test(L[i]) && /^\s*\d/.test(L[i]) !== ol) break; // เปลี่ยนชนิดรายการ
         const x = L[i++], sub = /^\s{2,}/.test(x);
         if (isList(x)) items.push(`<li class="${sub ? 'sub' : ''}">${inline(x.replace(/^\s*([-*+]|\d+[.)])\s+/, ''))}</li>`);
         else items[items.length - 1] = items.at(-1).replace(/<\/li>$/, '<br>' + inline(x.trim()) + '</li>');
       }
-      out += ol ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`; continue;
+      out += ol ? `<ol${from > 1 ? ` start="${from}"` : ''}>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`; continue;
     }
     const p = [];
     while (i < L.length && L[i].trim() && !/^(#{1,4}\s|&gt;)/.test(L[i]) && !isList(L[i]) && !/^\s*\|.*\|\s*$/.test(L[i]) && !half(i)) p.push(inline(L[i++]));
@@ -295,7 +295,7 @@ const bgTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 
 // เรื่องที่ AI เสนอให้จำ (เลข = เรื่องเดิมที่จะเขียนทับ) แสดงเป็นปุ่มใต้คำตอบ (chat.js: memNotes)
 const MEM_ASK = /```remember[ \t]*(\d*)[ \t]*\n([\s\S]*?)```/g, hideAsks = (t, live) => { t = String(t || '').replace(MEM_ASK, '').replace(/```remember[\s\S]*$/, ''); return live ? t.replace(/`{1,3}(?:r(?:e(?:m(?:e(?:m(?:b(?:er?)?)?)?)?)?)?)?$/, '') : t; };
 /** เครื่องหมายที่เซิร์ฟเวอร์ใส่ในคำตอบ (การ์ดไฟล์ ความจำ งานเบื้องหลัง เครื่องมือ) ไม่ใช่ข้อความ จึงไม่แสดงดิบ ๆ · live = กำลังพิมพ์: ซ่อนอันที่ยังมาไม่ครบด้วย */
-const hideMarks = (t, live) => { t = hideAsks(t, live).replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py|gf|qz):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|gf|qz|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
+const hideMarks = (t, live) => { t = hideAsks(t, live).replace(/\[([^\]\n]+)\]\((?:sandbox:|\/mnt\/data\/)[^)\n]*\)/g, '$1').replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|art|vid|approve):\d[^\]\n]*|(?:dl|py|gf|qz):[^\]\n]*|adult-consent)\]\]/g, ''); return live ? t.replace(/\[\[(?:(?:bg|mem|memdel|tool|uf|gf|qz|art|dl|py|vid|approve)(?::[^\]\n]*\]?)?|[a-z-]{0,13})$/, '') : t; };
 function bgParts(content) {
   const p = String(content || '').split(/^\[\[bgres:(\d+)\|(\w+)\|(\d+)\|([^\]\n]*)\]\]$/m), out = [];
   for (let k = 1; k < p.length; k += 5) {

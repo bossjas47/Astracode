@@ -111,10 +111,27 @@ test('product_photo: background removed for each picture, sizes per shop, a zip 
 test('which office tool a chat gets: nothing for ordinary talk, the right one for the job, once given it stays', () => {
   const f = (asked, all = asked) => fitOffice({ asked, all }); for (const s of ['สวัสดี', 'เขียนฟังก์ชันเรียงเลขให้หน่อย', 'แปลข้อความนี้เป็นอังกฤษ', 'ขอสอบถามราคาแพ็กเกจ', 'แก้บั๊กปุ่ม login ให้หน่อย']) assert.deepEqual(f(s), [], s);
   for (const [s, n] of [['ช่วยออกข้อสอบจากไฟล์นี้ 10 ข้อ', 'quiz'], ['ติวสอบชีวะให้หน่อย', 'quiz'], ['ทำใบเสนอราคาให้ลูกค้า', 'make_bill'], ['คำนวณภาษีเงินได้ปีนี้', 'thai_money'], ['โดนเลิกจ้าง กฎหมายแรงงานว่ายังไง', 'thai_law'], ['จัดตารางเวรพยาบาลเดือนหน้า', 'make_schedule']]) assert.ok(f(s).includes(n), s + ' → ' + f(s));
+  assert.deepEqual(f('สองฉบับนี้ต่างกันตรงไหน\n[[file:สัญญาเดิม.docx]]\nข้อ 9 ดอกเบี้ยผิดนัด บอกเลิกสัญญา ใบเสร็จ\n[[/file]]\n[[file:สัญญาใหม่.docx]]\nมาตรา ตารางงาน\n[[/file]]'), ['compare_docs']); // คำในไฟล์แนบไม่ใช่คำขอ
   assert.ok(f('ข้อต่อไป', 'ชุดก่อน [[qz:0123456789abcdef|ชีวะ|5]]').includes('quiz')); assert.deepEqual(DEX_OFFICE.filter(n => !OFFICE_NAMES.includes(n)), []); assert.deepEqual(fitDexOffice('สวัสดี', []), []); assert.ok(fitDexOffice('ค้นมาตราเรื่องค่าชดเชยเลิกจ้าง กฎหมายแรงงาน', []).includes('thai_law'));
   const size = JSON.stringify(Object.values(OFFICE_TOOLS)).length; assert.ok(size < 13000, 'office tool descriptions are ' + size + ' characters'); for (const x of Object.values(OFFICE_TOOLS)) assert.equal(x.type, 'function');
 });
 test('work data and form originals go with the account', async () => {
   const { t, u, run } = await setup({ 'ชีว.pdf': DOC }); await run('quiz', { do: 'add', subject: 'ชีวะ', questions: [Q(0)] }); const n = () => t.DB.raw.prepare('SELECT COUNT(*) n FROM work_data WHERE user_id=?').get(u.id).n; assert.equal(n(), 2);
   const x = await t.json('/api/me/export', { cookie: u.cookie }); if (x.status === 200) assert.ok(JSON.stringify(x.data).includes('ชีวะ')); const { cleanSets } = await import('../src/quiz.js'); await cleanSets(t.env, Date.now() + 130 * 864e5); assert.equal(n(), 1);
+});
+
+test('values the user never wrote do not get into a form or a bill', async () => {
+  const { strangers, strangerText } = await import('../src/truecopy.js'), said = 'กรอกให้หน่อย ชื่อ นายสมชาย ใจดี โทร 081-234-5678 ที่อยู่ 99/1 ถนนตัวอย่าง แขวงคลองเตย กรุงเทพฯ 10110 วันที่ ๒๘ ธันวาคม 2569', odd = v => strangers({ 'blank 1': v }, said).flatMap(x => x.words);
+  for (const ok of ['สมชาย', 'นาย', 'ใจดี', '0812345678', '99/1 ถนนตัวอย่าง แขวงคลองเตย กรุงเทพมหานคร 10110', '28', 'ธันวาคม', '28/12/2569', 'x', '2569', '1']) assert.deepEqual(odd(ok), [], ok);
+  assert.deepEqual(odd('99/1 ถนนตัวอย่าง แขวงคลองตัน เขตวัฒนา กรุงเทพฯ 10110'), ['แขวงคลองตัน', 'เขตวัฒนา']); assert.deepEqual(odd('081-234-5679'), ['081-234-5679']); assert.deepEqual(strangers({ a: 'อะไรก็ได้' }, ''), []);
+  assert.match(strangerText(strangers({ 'blank 15': '99/1 ถนนตัวอย่าง แขวงคลองตัน' }, said)), /blank 15: "แขวงคลองตัน" · the user wrote: "….*แขวงคลองเตย/);
+  const { makeBill } = await import('../src/thaibill.js'), shop = {}, ctx = { said: async () => 'ออกใบแจ้งหนี้ให้ บริษัท ตัวอย่าง จำกัด ร้านผมชื่อ ร้านริมคลอง ค่าออกแบบ 5000', recall: async (k, x) => shop[k + x], remember: async (k, x, v) => { shop[k + x] = v; } }, bill = { kind: 'invoice', seller: { name: 'ร้านริมคลอง' }, buyer: { name: 'บริษัท ตัวอย่าง จำกัด', address: '55 ถนนสาทร' }, items: [{ name: 'ค่าออกแบบ', qty: 1, price: 5000 }] };
+  let r = await makeBill(bill, ctx); assert.equal(r.ok, false); assert.match(r.result, /buyer address: "55", "ถนนสาทร"|buyer address: "ถนนสาทร"/); r = await makeBill({ ...bill, sure: true }, ctx); assert.ok(r.ok, r.result); r = await makeBill({ ...bill, buyer: { name: bill.buyer.name } }, ctx); assert.ok(r.ok, r.result);
+});
+test('tax and sheet checks: what the first real run got wrong', async () => {
+  const { thaiMoney } = await import('../src/thaimoney.js'), data = { year: 2569, income: [{ type: 'salary', monthly: 65000, bonus: 100000 }, { type: 'freelance', amount: 240000 }], deductions: { children: 1, life_insurance: 24000, social_security: 'full' }, withholding: 7200 };
+  for (const d of [data, { tax: data }, { ...data, deductions: { ...data.deductions, social_security: 9000 } }]) assert.match((await thaiMoney({ kind: 'tax', data: d }, {})).result, /still to pay 86,900/); // ห่ออีกชั้น · เพดานประกันสังคมของปีก่อน
+  assert.match((await thaiMoney({ kind: 'tax', data: { year: 2569, income: [{ type: 'salary', monthly: 15000 }], deductions: { social_security: 9000 } } }, {})).result, /ประกันสังคม: 9,000/); // เงินเดือน 15,000 จ่าย 9,000 จริง
+  const { afterFix, auditBook } = await import('../src/sheetcheck.js'), item = i => ['น้ำ', 'ขนม'][i % 2], rows = [['เลขที่บิล', 'สินค้า', 'จำนวน', 'ราคา', 'รวม'], ...Array.from({ length: 12 }, (_, i) => ['A' + (i + 1), item(i), i + 1, i === 6 ? 100 : [10, 25][i % 2], i === 3 ? 7 : `=C${i + 2}*D${i + 2}`]), ['', '', '', 'รวม', '=SUM(E2:E11)'], ['', '', '', 'VAT 7%', '=E14*7%'], ['', '', '', 'รวมทั้งสิ้น', '=SUM(E14:E15)']], book = { sheets: [{ name: 's', rows }] }, R = auditBook(book);
+  assert.deepEqual(R.issues.map(x => `${x.cell} ${x.kind}`), ['E5 typed-over', 'E14 range-short', 'D8 outlier']); const T = Object.fromEntries(afterFix(book, R.issues).map(x => [x.cell, x.to])), sum = rows.slice(1, 13).reduce((n, r) => n + r[2] * r[3], 0); assert.equal(T.E14, sum); assert.ok(Math.abs(T.E16 - sum * 1.07) < 0.01);
 });

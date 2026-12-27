@@ -1356,7 +1356,7 @@ async function readFile(f, item) {
     const pages = [];
     for (let i = 1; i <= Math.min(pdf.numPages, 300); i++) {
       const c = await (await pdf.getPage(i)).getTextContent();
-      pages.push(`--- หน้า ${i} ---\n` + c.items.map(x => x.str + (x.hasEOL ? '\n' : '')).join(''));
+      pages.push(`--- หน้า ${i} ---\n` + c.items.map(x => x.str + (x.hasEOL ? '\n' : '')).join('').replaceAll('\0', '')); // ตัวที่ฟอนต์ไม่บอกว่าคืออะไรมาเป็น NUL: ฐานข้อมูลอ่านข้อความถึงแค่ตรงนั้น
     }
     text = pages.join('\n');
     const scan = !text.replace(/--- หน้า \d+ ---/g, '').trim(), form = item && (scan || formish(text, f.name) || await pdf.getFieldObjects?.().catch(() => null));

@@ -15,6 +15,7 @@ const DID = { grow: 'made the box taller', shrink: 'made the letters smaller so 
 export async function checkSlides(a, ctx) {
   const { env } = ctx, bad = m => ({ ok: false, label: 'slides', result: 'Error: ' + m }); if (!env.BROWSER) return bad('the slide viewer is not available here now.'); const ref = a.file ?? a.file_id;
   const own = await ctx.accountFile?.(ref, 'doc').catch(() => null), mine = own && /\.pptx$/i.test(own.name) ? own : null, f = mine ? null : await ctx.origFile?.(ref, ['pptx']);
+  if (!mine && /-แก้แล้ว/.test(String(ref || ''))) return { ok: true, label: 'slides', q: String(ref).slice(0, 100), result: 'That is the file this tool made. It was already looked at again after the fixes, and the picture you got shows it: do not check it once more. Answer the user now.' };
   if (!mine && !f) return bad(`there is no slide file here${ref ? ` called "${String(ref).slice(0, 80)}"` : ''}. Give the file_id of slides made in Kyber, or ask the user to attach the .pptx (up to 12 MB; an old .ppt must be saved as .pptx first).`); if (f?.gone) return bad('the original of these slides is no longer kept (30 days). Ask the user to attach the file again.');
   if (await limited(env, 'deck:' + ctx.who, DECK_HOUR, 3600e3)) return bad('too many slide checks in one hour. Try again later.'); if (await browserMs(env) > CAP_SEE) return bad('the slide viewer is resting until next month.');
   if (mine) {
