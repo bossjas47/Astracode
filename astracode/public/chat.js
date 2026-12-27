@@ -2693,7 +2693,7 @@ async function ufOpen(id, v, live) {
 }
 function drawFile(box, live) {
   const f = chat.uf, old = f.shown !== f.ver;
-  const bar = `<div class="uf-bar">${old ? `<span class="muted">กำลังดู v${f.shown} (เก่า)</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ย้อนกลับไปใช้เวอร์ชันนี้</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · ${f.kind === 'sheet' ? 'ดับเบิลคลิกที่ช่องเพื่อแก้' : 'กดแก้ไขเพื่อเขียนเอง'}</span>`}<span class="sp"></span>${f.kind === 'doc' && !old ? `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} แก้ไข</button>` : ''}<button type="button" class="btn out sm" data-ufdl>${ic('download', 'sm')} ${ufLabel(f.name)}</button></div>`;
+  const bar = `<div class="uf-bar">${old ? `<span class="muted">${L4(`กำลังดู v${f.shown} (เก่า)`, `Viewing v${f.shown} (old)`)}</span><button type="button" class="btn blue sm" data-ufrest>${ic('undo', 'sm')} ${L4('ย้อนกลับไปใช้เวอร์ชันนี้', 'Go back to this version')}</button>` : `<span class="muted">${live ? '<b class="uf-live">AI เพิ่งแก้</b> · ' : ''}v${f.ver} · ${f.kind === 'sheet' ? L4('ดับเบิลคลิกที่ช่องเพื่อแก้', 'double-click a cell to edit') : L4('กดแก้ไขเพื่อเขียนเอง', 'press Edit to write yourself')}</span>`}<span class="sp"></span>${f.kind === 'doc' && !old ? `<button type="button" class="btn out sm" data-ufedit>${ic('pen', 'sm')} แก้ไข</button>` : ''}<button type="button" class="btn out sm" data-ufdl>${ic('download', 'sm')} ${ufLabel(f.name)}</button></div>`;
   if (f.kind === 'doc' && ufType(f.name) !== 'pptx' && typeof cvDoc === 'function') return cvDoc(box, live);
   if (f.kind === 'doc') { box.innerHTML = bar + (ufType(f.name) === 'pptx' ? '<div class="uf-slides"></div>' : `<div class="uf-doc b" data-notr>${md(f.data.md || '')}</div>`); const el = box.querySelector('.uf-slides'); if (el) slidesJs().then(S => S.view(el, f.data.md || '')).catch(x => { el.innerHTML = `<p class="muted">${esc(x.message)}</p>`; }); else renderRich(box); return; }
   const sh = f.data.sheets[chat.ufSheet] || f.data.sheets[0], V = ufEval(f.data, sh), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {};
@@ -2708,7 +2708,7 @@ function drawFile(box, live) {
       h += `<td data-r="${r}" data-c="${c}" class="${typeof out === 'number' ? 'num' : ''}${isF ? ' fx' : ''}${mark ? ` mk-${mark.l === 'e' ? 'e' : 'w'}` : ''}" ${tn && /^[0-9A-F]{6}$/.test(tn) ? ` style="background:#${tn};color:#24251f;text-align:center"` : ''} title="${[mark && esc(mark.t), isF && esc(raw)].filter(Boolean).join(' · ')}">${esc(String(shown))}</td>`; }
     h += '</tr>';
   }
-  box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด</p>` : ''}</div>`;
+  box.innerHTML = bar + tabs + h + `</tbody></table>${sh.rows.length > n ? `<p class="muted">${L4(`แสดง ${n} จาก ${sh.rows.length} แถว · ดาวน์โหลดเพื่อดูทั้งหมด`, `Showing ${n} of ${sh.rows.length} rows · download to see them all`)}</p>` : ''}</div>`;
 }
 // บันทึกที่ลูกค้าแก้เอง (รวมหลายช่องเป็นเวอร์ชันเดียว)
 // จำไฟล์ที่แก้ไว้ตั้งแต่ตอนแก้ (ไม่ใช่ไฟล์ที่เปิดอยู่ตอนบันทึก) · เปิดเวอร์ชันอื่นระหว่างรอ = บันทึกก่อน
