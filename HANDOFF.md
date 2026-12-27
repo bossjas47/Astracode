@@ -88,7 +88,7 @@ Worker       src/worker.js (router, CSP, cron)
 | งานตามเวลา | `jobs.js`, `schedules.js`, `push.js` | |
 | แอปมือถือ 2.0 | `appapi.js` (โทเคน ตั๋วล็อกอิน ซิงก์แชต กล่องรวม), `push.js` (แจ้งเตือนตามชนิด), `ChatRun` ใน `jobs.js` (ต่อสตรีม) | `/app/auth`, `/app/return` ใน `app.js` |
 
-แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript ยังไม่ปล่อย) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
+แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript · รุ่นทดลองที่ `/download/android-beta` ปล่อยด้วยมือจาก `app.yml` บน `main` แล้วเลือก beta · การแทนที่แอปตัวจริงต้องถามเจ้าของ) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
 เว็บตัวอย่าง 3 มิติในคลิปและบล็อก: `demo-bangkok/` (Worker แยก `kyber-bangkok` ที่ https://bangkok.hypatir.dev ไฟล์นิ่งล้วน) · push ที่แตะโฟลเดอร์นี้เข้า `main` ขึ้นเว็บนั้นเอง ไม่กระทบเว็บหลัก · เวลาและราคาของงานนี้ในหน้า `/coding` คือค่า `MADE` ใน `public/coding.js` ต้องตรงกับตารางในบทความ `/blog/ai-3d-bangkok`
 

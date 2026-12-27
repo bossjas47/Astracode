@@ -6166,6 +6166,7 @@ body:has(.k4-page)::before { display: none !important; }
 .k4 .k-hero.k4-solo { grid-template-columns: 1fr; }
 .k4 .k4-note { font-size: 13.5px; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
 .k4 .k4-note b { color: var(--body); font-weight: 600; }
+.k4 .k4-beta a { display: flex; width: fit-content; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; font-size: 14px; }
 .k4 .platforms a:hover { color: var(--accent); }
 .k4 .platforms button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .k4 .plan-grid.k4-few { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
