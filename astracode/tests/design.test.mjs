@@ -73,7 +73,7 @@ test('Kyber Design: pale text is made readable without the AI, and only what has
 
 test('run panel: the line the browser reports becomes the real file and line of the project', () => {
   const files = { 'app.js': 'const a = 1;\nboom();\n', 'index.html': '<h1>x</h1>\n<script>\nlate();\n</script>', 'src/ผู้ใช้.js': 'x\ny' }, IDE = { logs: [], built: '' };
-  const run = new Function('window', 'IDE', 'has', 'content', 'L4', 'esc', 'ic', '$', file('console.js') + ';return window.KRUN')({}, IDE, p => p in files, p => files[p], a => a, String, () => '', () => null);
+  const srcAt = /\nfunction srcAt\([\s\S]*?\n}\n/.exec(file('code.js'))[0], run = new Function('window', 'IDE', 'has', 'content', 'L4', 'esc', 'ic', '$', srcAt + file('console.js') + ';return window.KRUN')({}, IDE, p => p in files, p => files[p], a => a, String, () => '', () => null);
   assert.deepEqual(run.locate({ f: 'app.js', b: 0, n: 3, rel: true }), { path: 'app.js', line: 2 }); // ไฟล์ที่ฝังในหน้ามีบรรทัดว่างนำหน้า
   assert.deepEqual(run.locate({ f: 'app.js', b: 1, n: 2, rel: false }), { path: 'app.js', line: 2 }); // โมดูล: บรรทัดตรงกับไฟล์
   assert.deepEqual(run.locate({ f: 'index.html', b: 2, n: 2, rel: true }), { path: 'index.html', line: 3 }); // สคริปต์ในไฟล์ HTML
@@ -96,5 +96,5 @@ test('Artifact edited by the user: saved as a new version, the same sitting over
   assert.equal((await send('PUT', '/api/artifacts/1', { html: '<p>x</p>', into: 2, mend: 1 })).status, 409); t.DB.raw.prepare('UPDATE artifact_versions SET created_at=? WHERE artifact_id=2').run(Date.now() - 3600e3); assert.equal((await send('PUT', '/api/artifacts/2', { html: '<p>c</p>', into: 1, mend: 1 })).status, 409); assert.equal((await send('PUT', '/api/artifacts/2', { html: '<p>c</p>', into: 1, mend: 1 }, other)).status, 404);
   t.DB.raw.prepare('UPDATE artifact_versions SET created_at=? WHERE ver=3').run(Date.now() - 2 * 3600e3); assert.equal((await (await send('PUT', '/api/artifacts/1', { html: '<h1>4</h1>', into: 3 })).json()).ver, 4);
   assert.equal((await send('PUT', '/api/artifacts/1', { html: '<h1>x</h1>' }, other)).status, 404); assert.equal((await send('PUT', '/api/artifacts/1', { html: '  ' })).status, 400); assert.equal((await send('PUT', '/api/artifacts/1', { html: 'x'.repeat(2_000_001) })).status, 413); assert.equal(vers().length, 4);
-  const f = await t.call('/api/artifacts/frame', { cookie: u.cookie }), csp = f.headers.get('content-security-policy'); assert.equal(f.status, 200); assert.match(csp, /sandbox/); assert.match(csp, /connect-src https:\/\/fonts\.googleapis\.com https:\/\/fonts\.gstatic\.com(;|$)/); assert.doesNotMatch(csp, /allow-same-origin/);
+  const f = await t.call('/api/artifacts/frame', { cookie: u.cookie }), csp = f.headers.get('content-security-policy'); assert.equal(f.status, 200); assert.match(csp, /sandbox/); assert.match(csp, /connect-src https:\/\/fonts\.googleapis\.com https:\/\/fonts\.gstatic\.com https:\/\/kyber\.hypatir\.dev\/lib3d\/ https:\/\/kyber\.hypatir\.dev\/made3d\/ blob: data:(;|$)/); assert.doesNotMatch(csp, /allow-same-origin/);
 });

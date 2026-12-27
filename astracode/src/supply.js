@@ -81,10 +81,13 @@ const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id
 const outText = (a, why = '') => `💳 เครดิต ${a.name} หมดหรือไม่พอแล้ว${a.models ? ` · โมเดล ${a.models} ตัวใช้เงินก้อนนี้ ลูกค้าเห็นว่าใช้ไม่ได้ชั่วคราวและไม่ถูกคิดเงิน` : ''} · เติมแล้วกลับมาใช้ได้เอง${why ? '\n' + why : ''}`;
 // เคสจริง: หน้าผู้ให้บริการยังโชว์ว่ามีเครดิต แต่ทุกคำขอถูกปฏิเสธว่าใช้ได้เหลือเศษเดียว เพราะเขากันยอดส่วนหนึ่งไว้ · เดิมเราคิดว่ายังเหลืออีกหลายชั่วโมงแล้วเตือนช้า
 // คำขออื่นที่กำลังรันจองเงินไว้ด้วย และยอดที่อ่านไว้เก่าได้ถึง 5 นาที ทำให้ค่าที่คำนวณได้สูงเกินจริงเสมอ จึงเก็บค่าต่ำสุดที่เคยเห็น
+// "ยอดเป็น 0" ไม่ใช่เรื่องคำขออื่นจองไว้ จึงเชื่อทันทีแม้ยอดในบัญชีจะยังโชว์ (เคสจริง: บัญชีโชว์มากกว่าส่วนที่กันไว้เดิม ทุกคำขอถูกปฏิเสธ แต่หน้าสถานะขึ้นว่าปกติ) · dry จำค่าเดิมไว้คืนเมื่อมีคำขอผ่านอีก (pollWallets)
+const ZERO_RE = /balance is (?:\$?0(?:\.0+)?(?![\d.]*\d)|zero)/i;
 async function learnFloor(env, s, id, detail, now = Date.now()) {
-  const w = s.W.w?.[id], free = /\$([\d.]+) available\b/i.exec(detail)?.[1]; if (!w || free == null || !(now - w.at < STALE)) return;
-  const f = Math.max(0, +(w.credits - free).toFixed(2)), floor = f < 1 ? 0 : f; if (w.floor != null && w.floor <= floor) return;
-  w.floor = floor; await env.DB.prepare("UPDATE settings SET value=json_set(value,?,?) WHERE key='key_wallets'").bind(`$.w."${id}".floor`, floor).run().catch(() => {});
+  const w = s.W.w?.[id], zero = ZERO_RE.test(detail), free = zero ? 0 : /\$([\d.]+) available\b/i.exec(detail)?.[1]; if (!w || free == null || !(now - w.at < STALE)) return;
+  const f = Math.max(0, +(w.credits - free).toFixed(2)), floor = f < 1 ? 0 : f, raise = zero && w.floor != null && w.floor < floor; if (w.floor != null && w.floor <= floor && !raise) return;
+  if (zero && floor) w.dry = { at: now, was: w.dry ? w.dry.was : w.floor ?? null }; w.floor = floor;
+  await env.DB.prepare("UPDATE settings SET value=json_set(value,?1,?2,?3,json(?4)) WHERE key='key_wallets'").bind(`$.w."${id}".floor`, floor, `$.w."${id}".dry`, JSON.stringify(w.dry ?? null)).run().catch(() => {}); s.t = 0;
 }
 const heldText = w => (w?.floor ? `บัญชีโชว์ ${n0(w.credits)} เครดิต แต่ใช้ได้แค่ ${n0(Math.max(0, usable(w)))} (ผู้ให้บริการกันไว้ ${n0(w.floor)})` : '');
 const outOnce = async (env, s, id, why) => { if (await limited(env, 'supply:credit:' + id, 1, 6 * HOUR)) return false; await notify(env, outText(acctOf(s, id), why)); return true; };
@@ -109,14 +112,15 @@ export async function pollWallets(env, now = Date.now()) {
     if (!j) { if (s.W.lim?.[k]) lim[k] = 1; continue; }
     const id = 'w:' + (await sha('kw:' + (j.user.id ?? j.user.email ?? ''))).slice(0, 8), free = j.daily_free_credit?.enabled ? num(j.daily_free_credit.remaining_usd) : 0;
     const credits = +(num(j.credit_usd) + free).toFixed(4), floor = was[id]?.floor > credits + .05 ? null : was[id]?.floor; // ยอดลงไปต่ำกว่าส่วนที่เคยกันไว้ = เขาไม่ได้กันแล้ว
-    (w[id] ||= { keys: [], credits, at: now, told: floor === null ? 3 : was[id]?.told ?? 3, ...(floor != null ? { floor } : {}) }).keys.push(k);
+    (w[id] ||= { keys: [], credits, at: now, told: floor === null ? 3 : was[id]?.told ?? 3, ...(floor != null ? { floor, ...(was[id].dry && { dry: was[id].dry }) } : {}) }).keys.push(k);
     if (j.key && (j.key.active === false || (j.key.limit_usd > 0 && num(j.key.limit_used_usd) >= +j.key.limit_usd))) lim[k] = 1; // คีย์นี้ชนเพดานที่ตั้งไว้เอง (เงินในบัญชียังมี)
   }
   for (const [id, x] of Object.entries(was)) { const miss = x.keys.filter(k => got.has(k) && !got.get(k)); if (miss.length) (w[id] ||= { ...x, keys: [] }).keys.push(...miss); }
-  const use = new Map((await env.DB.prepare('SELECT m.key_name k, SUM(CASE WHEN g.created_at>=?1 THEN g.cost ELSE 0 END) h6, SUM(g.cost) h24 FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>=?2 GROUP BY 1').bind(now - 6 * HOUR, now - DAY).all()).results.map(r => [r.k, r]));
+  const use = new Map((await env.DB.prepare('SELECT m.key_name k, SUM(CASE WHEN g.created_at>=?1 THEN g.cost ELSE 0 END) h6, SUM(g.cost) h24, MAX(CASE WHEN g.tokens_out>0 THEN g.created_at END) last FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>=?2 GROUP BY 1').bind(now - 6 * HOUR, now - DAY).all()).results.map(r => [r.k, r]));
   s.W = { at: now, w, lim }; s.group = groupMap(s.rows, s.kf, s.W);
   for (const [id, x] of Object.entries(w)) {
     if (x.at !== now) continue;
+    if (x.dry && x.keys.some(k => use.get(k)?.last > x.dry.at)) { if (x.dry.was != null) x.floor = x.dry.was; else delete x.floor; delete x.dry; } // มีคำขอผ่านหลังจากที่เขาบอกว่ายอดเป็น 0: ส่วนที่กันไว้กลับไปเท่าที่รู้เดิม
     const a = acctOf(s, id), sum = f => x.keys.reduce((t, k) => t + (use.get(k)?.[f] || 0), 0), burn = Math.max(sum('h6') / 6, sum('h24') / 24), left = Math.max(0, usable(x)) / a.rate, h = burn > 0 ? left / burn : null; // บาทต่อชั่วโมง: ใช้ค่าที่สูงกว่า ไม่ให้เตือนช้า
     x.burn = +burn.toFixed(3); x.hours = h == null ? null : +h.toFixed(1);
     const lvl = usable(x) < EMPTY || (h != null && h < .1) ? 0 : h != null && h <= 3 ? 1 : h != null && h <= 24 ? 2 : 3, up = usable(x) > (was[id] ? was[id].credits - (x.floor || 0) : Infinity) * 1.2 + 1; // เติมเงินแล้ว (หรือใช้น้อยลงจนพอเกิน 2 วัน): เริ่มเตือนรอบใหม่ได้

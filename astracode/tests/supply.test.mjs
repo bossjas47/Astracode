@@ -158,6 +158,19 @@ test('the provider holds part of the balance back: learned from its refusal, use
   assert.ok(!Object.values(JSON.parse(plain.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0].floor, 'an account that is really empty has nothing held back');
 });
 
+test('the provider says the balance is 0 while its account page still shows money: believed at once, forgotten when a request gets through', async tt => {
+  // บัญชีโชว์มากกว่าส่วนที่เคยกันไว้ แต่ทุกคำขอได้ "balance is $0" แต่หน้าสถานะขึ้นว่าทุกโมเดลปกติทันทีที่ไม่มีข้อผิดพลาดใหม่ 2 นาที
+  const s = await shop({ env: { K1: 'ccsk-one' } }), U = await import('../src/supply.js'), { event } = await import('../src/billing.js'), env = s.t.env, mp = 'https://api.maxplus-ai.cc/v1'; s.t.DB.raw.prepare('DELETE FROM models').run(); const m = addModel(s.t.DB, { name: 'One', base_url: mp, key_name: 'K1' });
+  let credits = 150.08; tt.mock.timers.enable({ apis: ['Date'], now: Date.now() }); const poll = () => withFetch(url => (url.startsWith(mp + '/me') ? Response.json({ user: { id: 7 }, credit_usd: credits }) : null), () => U.pollWallets(env)), wallet = () => Object.values(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0], state = async () => (tt.mock.timers.tick(16e3), (await U.dryModels(env)).get(m.id) || 'ok'); // เซิร์ฟเวอร์จำสถานะเงินไว้ 15 วินาที
+  const no = text => event(env, 'error', m.id, `upstream 402: {"type":"error","error":{"type":"insufficient_credit","message":"${text}"}}`), ok = () => s.t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,10,5,0,0,.01,?,'api')").run(s.u.id, m.id, Date.now());
+  await poll(); await no('Insufficient credit (need ~$2.5 for this request, ~$0.0800 available)'); assert.equal(wallet().floor, 150); credits = 175.5; tt.mock.timers.tick(300e3); await poll(); assert.equal(await state(), 'ok', 'only the account page to go by');
+  await no('Your credit balance is $0. Please top up.'); assert.deepEqual([wallet().floor, wallet().dry.was], [175.5, 150]); await no('Your credit balance is $0. Please top up.'); assert.equal(wallet().dry.was, 150, 'a second refusal keeps what was known before');
+  tt.mock.timers.tick(300e3); await poll(); assert.equal(await state(), 'paused', 'no new errors for five minutes changes nothing'); assert.deepEqual([...await U.brokeKeys(env)], ['K1']);
+  credits = 275.5; await poll(); assert.equal(await state(), 'ok', 'a top-up counts from what was shown'); credits = 175.5; await poll(); assert.equal(await state(), 'paused'); assert.equal((await s.t.json('/api/status')).data.models[0].state, 'down');
+  ok(); tt.mock.timers.tick(60e3); await poll(); assert.equal(wallet().floor, 150); assert.equal(wallet().dry, undefined); assert.equal(await state(), 'ok', 'a request got through: the account page was right');
+  await no('Your credit balance is $0.50. Please top up.'); assert.equal(wallet().floor, 150, 'not zero');
+});
+
 test('the status page tells the truth when the money runs out: some requests only while a crumb is left, paused when nothing is, normal again right after a top-up', async tt => {
   // เคสจริง: ยอดเหลือเศษ 0.13 เครดิต งานใหญ่ถูกปฏิเสธทุกคำขอ ไม่มีใครลองต่อจึงไม่มีข้อผิดพลาดใหม่ ท้ายเว็บขึ้นว่า "ทุกโมเดลทำงานปกติ" · แต่โมเดลเล็กยังตอบข้อความสั้นได้ จึงบอกว่าหยุดทั้งหมดไม่ได้เหมือนกัน
   const s = await shop({ env: { K1: 'ccsk-one', K2: 'b', K3: undefined } }), U = await import('../src/supply.js'), env = s.t.env, mp = 'https://api.maxplus-ai.cc/v1';
@@ -179,7 +192,7 @@ test('the status page tells the truth when the money runs out: some requests onl
 
 for (const crumb of [false, true]) test(`chat with ${crumb ? 'only a crumb of money left: says what still works' : 'no money left at any provider: says the AI is paused and does not send people to other models that are paused too'}; costs nothing`, async () => {
   const w = { at: Date.now(), w: { 'w:1': { keys: ['K1', 'K2'], credits: 300.13, floor: crumb ? 300 : 300.1, at: Date.now(), told: 0 } }, lim: {} };
-  const s = await shop({ wallet: 50, settings: { key_wallets: w } }), a = await fakeModel((q, res) => refuse(res, 402, NO_MONEY)), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1' }), B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2' });
+  const s = await shop({ wallet: 50, settings: { key_wallets: w } }), a = await fakeModel((q, res) => refuse(res, 402, crumb ? NO_MONEY.replace(/Your credit.*?up/, 'Insufficient credit (need ~$2.5000 for this request, ~$0.1300 available)') : NO_MONEY)), A = addModel(s.t.DB, { name: 'DeepSeek A', base_url: a.url, key_name: 'K1' }), B = addModel(s.t.DB, { name: 'DeepSeek B', base_url: a.url, key_name: 'K2' });
   s.t.DB.raw.prepare('DELETE FROM models WHERE id NOT IN (?,?)').run(A.id, B.id); s.plan([A, B]);
   const text = (await readSSE(await s.t.call('/api/chat', { method: 'POST', cookie: s.u.cookie, body: { model_id: A.id, text: 'hi' } }))).find(e => e.error)?.error || '';
   assert.match(text, crumb ? /^DeepSeek A ตอบคำขอนี้ไม่ได้ชั่วคราว เป็นปัญหาฝั่งเรา ไม่คิดเงินและไม่เสียลิมิต · ลองข้อความสั้นลง/ : /^AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่คิดเงินและไม่เสียลิมิต · ลองใหม่/);

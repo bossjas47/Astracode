@@ -31,21 +31,22 @@ export function* tarFiles(b) {
     if (type === '0' || type === '7') yield [p, b.subarray(from, from + size)];
   }
 }
-const SKIP = /(?:^|\/)(?:node_modules|\.git|\.next\/cache|\.venv|venv|__pycache__|\.cache)\/|(?:^|\/)(?:\._[^/]*|\.DS_Store|\.env(?!\.example|\.sample)[^/]*)$/, SHOWN = /^(?:image|font|audio|video)\/|^application\/(?:pdf|wasm|font)/;
+const SKIP = /(?:^|\/)(?:node_modules|\.git|\.next\/cache|\.venv|venv|__pycache__|\.cache)\/|(?:^|\/)(?:\._[^/]*|\.DS_Store|\.env(?!\.example|\.sample)[^/]*)$/, SHOWN = /^(?:image|font|audio|video)\/|^application\/(?:pdf|wasm|font)/, GLB = p => /\.(?:glb|gltf|bin|stl|obj)$/i.test(p);
 /** tar → ไฟล์ที่เก็บ: ข้อความก่อน แล้วรูปกับฟอนต์จากเล็กไปใหญ่ จนเต็มที่ · ไฟล์ .env ไม่เก็บแม้จะส่งมา */
 export function pickFiles(bytes) {
   const all = [], dec = new TextDecoder('utf-8', { fatal: true }); let left = 0;
   for (const [p0, d] of tarFiles(bytes)) {
     const p = p0.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, ''); if (!p || SKIP.test(p) || p.split('/').includes('..')) continue;
-    if (d.length > 3e6) { left++; continue; }
+    if (d.length > (GLB(p) ? 5e6 : 3e6)) { left++; continue; }
     let t = null; if (d.subarray(0, 8000).indexOf(0) < 0) try { t = dec.decode(d); } catch { /* ไม่ใช่ UTF-8 */ }
-    const m = mimeOf(p); if (t === null && !SHOWN.test(m)) { left++; continue; } all.push({ p, t: t ?? `data:${m};base64,${b64(d)}`, bin: t === null });
+    const m = mimeOf(p); if (t === null && !SHOWN.test(m) && !GLB(p)) { left++; continue; } all.push({ p, t: t ?? `data:${m};base64,${b64(d)}`, bin: t === null });
   }
+  if (!all.some(f => /\.gltf$/i.test(f.p))) for (let i = all.length - 1; i >= 0; i--) if (all[i].bin && /\.bin$/i.test(all[i].p)) { all.splice(i, 1); left++; } // .bin เก็บเฉพาะที่มากับ .gltf
   all.sort((a, b) => a.bin - b.bin || a.t.length - b.t.length); const files = []; let n = 0; for (const f of all) { if (files.length >= FILES || n + f.t.length > TEXT) { left++; continue; } n += f.t.length; files.push([f.p, f.t]); }
   return { files, left };
 }
 const key = (kid, what) => `up/${kid}/${what}`;
-/** POST /v1/up/<ลิงก์>: รับ .tar.gz ของโฟลเดอร์ รูปหนึ่งรูป หรือไฟล์ HTML ไฟล์เดียว · ตอบเป็นข้อความสั้นให้ AI อ่าน */
+/** POST /v1/up/<ลิงก์>: รับ .tar.gz ของโฟลเดอร์ รูปหนึ่งรูป โมเดล .glb หนึ่งไฟล์ หรือไฟล์ HTML ไฟล์เดียว · ตอบเป็นข้อความสั้นให้ AI อ่าน */
 export async function takeUp(req, env, token) {
   if (req.method !== 'POST' && req.method !== 'PUT') return text('Send the file with POST.', 405);
   const kid = await kidOf(env, token), row = kid && await env.DB.prepare('SELECT 1 n FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.id=? AND k.revoked=0 AND COALESCE(u.banned,0)=0').bind(kid).first();
@@ -54,9 +55,10 @@ export async function takeUp(req, env, token) {
   const b = +req.headers.get('content-length') > UP_BODY || !req.body ? null : await drain(req.body, UP_BODY); if (!b) return text(`Nothing was kept: the upload is empty or over ${UP_BODY / 1e6} MB. Leave out node_modules, videos and build caches.`, 413);
   const pic = picType(b), put = (what, v) => env.SLIPS.put(key(kid, what), JSON.stringify(v), { httpMetadata: { contentType: 'application/json' } });
   if (pic) { if (b.length > 8e6) return text('Nothing was kept: a picture can be up to 8 MB.', 413); await put('pic', { at: Date.now(), pic: `data:${pic};base64,${b64(b)}` }); return text('Picture received. Call match_picture now.'); }
+  if (has(b, 0x67, 0x6c, 0x54, 0x46)) { await put('files', { at: Date.now(), files: [['model.glb', `data:model/gltf-binary;base64,${b64(b)}`]] }); return text('3D model received as model.glb. Call the tool again now with file "model.glb".'); }
   if (/^\s*<(?:!doctype|html|head|body|!--)/i.test(new TextDecoder().decode(b.subarray(0, 200)))) { await put('files', { at: Date.now(), files: [['index.html', new TextDecoder().decode(b)]] }); return text('Page received as index.html. Call the tool again now.'); }
   let raw = null; try { raw = has(b, 0x1f, 0x8b) ? await drain(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')), UP_OUT) : new TextDecoder().decode(b.subarray(257, 262)) === 'ustar' ? b : undefined; } catch { raw = undefined; }
-  if (raw === undefined) return text('Nothing was kept: send a .tar.gz of the folder, one PNG, JPEG or WebP picture, or one HTML file. In PowerShell a pipe damages the archive: write it to a file first, then send the file.', 400);
+  if (raw === undefined) return text('Nothing was kept: send a .tar.gz of the folder, one PNG, JPEG or WebP picture, one .glb model, or one HTML file. In PowerShell a pipe damages the archive: write it to a file first, then send the file.', 400);
   if (!raw) return text(`Nothing was kept: the folder is over ${UP_OUT / 1e6} MB unpacked. Leave out node_modules, videos and build caches.`, 413);
   const r = pickFiles(raw); if (!r.files.length) return text('Nothing was kept: no files that can be read were found in the archive.', 400);
   await put('files', { at: Date.now(), files: r.files }); const pages = r.files.map(f => f[0]).filter(p => /\.html?$/i.test(p));
