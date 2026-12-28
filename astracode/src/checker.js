@@ -95,11 +95,12 @@ export async function mendWith(answer, question, ask) {
 
 // ---------- คำตอบแบบไหนคุ้มที่จะตรวจ ----------
 const MADE = /\[\[(?:art|uf|dash):/;
-/** ทักทาย คำตอบสั้น คำถามกลับ และขั้นที่ Dex แค่แบ่งงาน = ไม่ตรวจ ไม่เสียเงิน */
-export function worthCheck(out) {
+const nums = t => (String(t || '').match(/\d[\d,.]*/g) || []).length;
+/** ทักทาย คำตอบสั้น คำถามกลับ และขั้นที่ Dex แค่แบ่งงาน = ไม่ตรวจ ไม่เสียเงิน · ask = คำสั่ง: โจทย์ที่ให้ตัวเลขมาแล้วตอบสั้นเป็นยอดเดียวก็ตรวจ ผิดบ่อยที่สุดตรงนั้น */
+export function worthCheck(out, ask = '') {
   const t = String(out || '').replace(/\u2063/g, '').replace(/```[ \t]*dex[^\n]*\n([\s\S]*?)```/gi, '$1'); if (/"subagents"\s*:\s*\[\s*[{"]/.test(t) || /\[\[(?:ask|approve|pyfile):/.test(t)) return false;
   if (MADE.test(t)) return true; const code = [...t.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].reduce((n, x) => n + x[1].split('\n').length, 0), words = t.replace(/```[\s\S]*?(?:```|$)/g, '').replace(/\[\[[^\]]*\]\]/g, '').trim();
-  return code >= 8 || words.length >= 500 || (words.match(/\d[\d,.]*/g) || []).length >= 8;
+  return code >= 8 || words.length >= 500 || nums(words) >= 8 || nums(words) >= 1 && nums(ask) >= 3;
 }
 /** หน้า Artifact และไฟล์ที่ทำในคำตอบนี้ → [[ชื่อ, เนื้อหา]] */
 export async function madeFiles(env, uid, out) {

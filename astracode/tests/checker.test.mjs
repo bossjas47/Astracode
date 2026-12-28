@@ -56,6 +56,7 @@ test('an edit that does not fit is written once more, with the reason', async ()
 });
 test('what is worth a check: long text, code, numbers, files; not greetings, questions back or a plan', () => {
   assert.ok(!worthCheck('Hello! How can I help?')); assert.ok(worthCheck(LONG)); assert.ok(worthCheck('Here:\n```js\n' + 'a();\n'.repeat(9) + '```')); assert.ok(!worthCheck('```js\na();\n```')); assert.ok(worthCheck('1 2 3 4 5 6 7 8.5 baht')); assert.ok(worthCheck('Done [[art:3|1|Page]]')); assert.ok(!worthCheck(LONG + '\n[[ask:Which one?|A|B]]'));
+  assert.ok(worthCheck('จ่ายคนละ 696.31 บาท', 'อาหาร 3,480 บาท ลด 15% หาร 5 คน')); assert.ok(!worthCheck('จ่ายคนละ 696.31 บาท', 'คนละเท่าไร')); assert.ok(!worthCheck('ได้ครับ', 'อาหาร 3,480 บาท ลด 15% หาร 5 คน'));
   assert.ok(worthCheck('```dex\n{"report":"' + LONG + '"}\n```')); assert.ok(!worthCheck('```dex\n{"subagents":[{"task":"a"}],"report":"' + LONG + '"}\n```'));
 });
 test('a long file that was there before is shown as its changed parts only', () => {
