@@ -188,6 +188,9 @@ test('a Dex asks to use a computer, runs only after approval, and the result com
   assert.match(seen.at(-1).messages.at(-1).content, /Kyber Cloud machine that holds the user's project "shop"/);
   let g = (await j('/api/dex')).data, ap = g.approvals.find(a => a.run_id);
   assert.ok(ap, 'approval card'); assert.equal(ap.tool, 'Kyber Cloud'); assert.equal(ap.args.project, 'shop'); assert.equal(starts.length, 0);
+  // งานเดี่ยวยังไม่เสร็จจนเครื่องทำเสร็จ: กระดานกับรายการข้างต้องไม่บอกว่าเสร็จตั้งแต่ตอนขอ
+  const one = () => t.DB.raw.prepare("SELECT id, status, report FROM dex_items WHERE kind='task' AND title='fix the footer'").get(), side = async () => (await j('/api/work')).data.items.map(i => [i.k, i.st]);
+  assert.equal(one().status, 'waiting'); assert.equal(ap.task_id, one().id); assert.deepEqual(await side(), [['q' + ap.id, 'ask']]);
   // ขอซ้ำระหว่างรอ = ไม่เพิ่ม
   await j('/api/dex/' + repo + '/run', { method: 'POST', body: { text: 'again' } });
   assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM dex_runs').get().n, 1);
@@ -195,11 +198,13 @@ test('a Dex asks to use a computer, runs only after approval, and the result com
   assert.equal((await j('/api/dex/item/' + ap.id, { method: 'POST', body: { action: 'approve' } })).data.status, 'running');
   assert.equal(starts.length, 1); assert.match(starts[0].run.prompt, /Fix the footer link/);
   const run = t.DB.raw.prepare('SELECT * FROM dex_runs').get(); assert.equal(run.status, 'running');
+  const b0 = (await j('/api/dex/board')).data; assert.deepEqual(b0.runs.map(r => [r.task_id, r.status, r.title]), [[one().id, 'running', null]]); assert.ok((await side()).some(x => x[0] === 'd' + one().id && x[1] === 'run'), JSON.stringify(await side()));
   t.DB.raw.prepare("UPDATE cloud_jobs SET status='done', final='Fixed the link. 12 tests pass.', changed=? WHERE id=?").run(JSON.stringify([{ path: 'footer.html' }]), run.cloud_job);
   const th = (await j('/api/dex/thread/' + repo)).data;
   const rep = th.msgs.at(-1); assert.equal(rep.kind, 'report'); assert.match(rep.body, /Finished on Kyber Cloud · 1 file changed\. Fixed the link/);
   assert.deepEqual(th.runs.find(r => r.id === run.id).changed, ['footer.html']);
   assert.ok(th.msgs.some(m => m.kind === 'computer'));
+  assert.equal(one().status, 'done'); assert.match(one().report, /^Finished on Kyber Cloud \(1 file changed\)\. Fixed the link/); assert.ok((await side()).some(x => x[0] === 'd' + one().id && x[1] === 'done'));
 
   // แอปเดสก์ท็อป: รับเฉพาะงานที่อนุมัติแล้ว · key อื่นใช้ไม่ได้ · ผู้ใช้กดหยุดได้
   assert.equal((await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'desktop' } } })).status, 200);
@@ -223,6 +228,11 @@ test('a Dex asks to use a computer, runs only after approval, and the result com
   await v1('done', { id: got.id, stopped: true, final: 'stopped' });
   assert.equal(t.DB.raw.prepare('SELECT status FROM dex_runs WHERE id=?').get(got.id).status, 'stopped');
   assert.match(t.DB.raw.prepare("SELECT body FROM dex_msgs WHERE kind='report' ORDER BY id DESC").get().body, /^Stopped by you|Stopped on My computer/);
+  const last = title => t.DB.raw.prepare("SELECT status FROM dex_items WHERE kind='task' AND title=? ORDER BY id DESC").get(title).status; assert.equal(last('run the tests on my machine'), 'stopped');
+  // เครื่องทำไม่สำเร็จ = งานไม่สำเร็จ (กดลองใหม่ได้) · ไม่อนุมัติ = หยุด
+  const again = async (text, action) => { await j('/api/dex/' + repo + '/run', { method: 'POST', body: { text } }); const c = (await j('/api/dex')).data.approvals.find(a => a.run_id); await j('/api/dex/item/' + c.id, { method: 'POST', body: { action } }); return c; };
+  await again('build it', 'approve'); const g2 = (await v1('next', { ready: 1, folder: 'shop' })).data.run; await v1('done', { id: g2.id, ok: false, final: 'The build broke.' }); assert.equal(last('build it'), 'failed');
+  await again('ship it', 'discard'); assert.equal(last('ship it'), 'stopped');
 });
 
 test('computer run reports use the Summary line or the first paragraph, and drop leading search dots', () => {

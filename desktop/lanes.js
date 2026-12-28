@@ -75,20 +75,36 @@ const beside = (lane, id) => path.join(lane.root, HOLD, 'dex-' + id);
 
 /** งานเสร็จ: เอาไฟล์ที่แก้กลับเข้าโฟลเดอร์จริง → { wrote, merged, kept, gone, packs } · hist = ประวัติแก้ไฟล์ของ Workspace ในสำเนา (ต้นฉบับสำหรับรวม) */
 async function bring(lane, id, hist = []) {
-  const first = new Map(); for (const h of hist) { const p = fwd(path.relative(lane.dir, h.a)); if (!first.has(p)) first.set(p, h.buf); } const { list, gone } = await changed(lane, [...first.keys()]), out = { wrote: [], merged: [], kept: [], gone, packs: false };
+  const first = new Map(); for (const h of hist) { const p = fwd(path.relative(lane.dir, h.a)); if (!first.has(p)) first.set(p, h.buf); } const { list, gone } = await changed(lane, [...first.keys()]), out = { wrote: [], merged: [], kept: [], clash: [], gone, packs: false }; // clash = ไฟล์ข้อความที่ชนกัน งานเดิมรวมเองต่อได้
   const text = b => b && b.length < 2e6 && !b.includes(0) ? b.toString('utf8') : null;
   for (const { p, buf } of list) {
     const real = path.join(lane.root, p), cur = await fs.readFile(real).catch(e => e.code === 'ENOENT' ? null : undefined), was = lane.base.get(p), now = cur ? sha(cur) : cur === null ? null : undefined;
     if (cur && buf && cur.equals(buf)) { out.wrote.push(p); continue; } if (cur === null && buf === null) continue;
     try {
       if (now === (was ?? null)) { if (buf === null) await fs.rm(real, { force: true }); else await put(real, buf, path.join(lane.dir, p)); out.wrote.push(p); continue; }
-      const o = first.get(p) || lane.before.get(p), m = cur && buf && o && sha(o) === was && [o, buf, cur].every(b => text(b) !== null) ? merge3(text(o), text(buf), text(cur)) : null;
+      const o = [first.get(p), lane.before.get(p)].find(b => b && sha(b) === was), m = cur && buf && o && [o, buf, cur].every(b => text(b) !== null) ? merge3(text(o), text(buf), text(cur)) : null;
       if (m !== null) { await put(real, Buffer.from(m, 'utf8')); out.wrote.push(p); out.merged.push(p); continue; }
     } catch { /* ไฟล์ถูกโปรแกรมอื่นจับอยู่: เก็บไว้ข้าง ๆ */ }
-    if (buf) await put(path.join(beside(lane, id), p), buf).catch(() => {}); out.kept.push(p);
+    if (buf) await put(path.join(beside(lane, id), p), buf).catch(() => {}); out.kept.push(p); if (cur && buf && text(buf) !== null && text(cur) !== null) out.clash.push(p);
   }
   for (const p of lane.links) if (path.basename(p) === 'node_modules' && await fs.lstat(path.join(lane.dir, p)).then(s => s.isDirectory(), () => false)) out.packs = true; // npm เปลี่ยนลิงก์เป็นโฟลเดอร์จริง = งานนี้ติดตั้งแพ็กเกจเพิ่ม
   return out;
+}
+/** ไฟล์ที่ชนกัน: สำเนาเริ่มใหม่จากโฟลเดอร์จริงตอนนี้ ฉบับของงานอยู่ที่ .kyber/dex-<id>/ ในสำเนาด้วย → งานเดิมรวมเองต่อได้ แล้วเรียก bring อีกรอบ */
+async function refresh(lane, id) {
+  const real = new Map(), files = []; await scan(lane.root, { file: p => { files.push(p); } });
+  for (let i = 0; i < files.length; i += 40) await Promise.all(files.slice(i, i + 40).map(async p => {
+    const rel = fwd(p), b = await fs.readFile(path.join(lane.root, p)).catch(() => null); if (!b) return; const h = sha(b); real.set(rel, h); if (lane.base.get(rel) === h) return; // ไม่มีใครแก้
+    await put(path.join(lane.dir, p), b); lane.base.set(rel, h); lane.before.set(rel, b);
+  }));
+  for (const p of [...lane.base.keys()]) if (!real.has(p) && !await fs.access(path.join(lane.root, p)).then(() => true, () => false)) { await fs.rm(path.join(lane.dir, p), { force: true }); lane.base.delete(p); lane.before.delete(p); }
+  await fs.cp(beside(lane, id), path.join(lane.dir, HOLD, 'dex-' + id), { recursive: true }).catch(() => {});
+}
+/** รวมเสร็จแล้ว: ฉบับที่เก็บไว้ข้าง ๆ ไม่ต้องใช้อีก เหลือเฉพาะไฟล์ที่ยังรวมไม่ได้ */
+async function clear(lane, id, keep = []) {
+  const box = beside(lane, id); if (!keep.length) return fs.rm(box, { recursive: true, force: true }).catch(() => {});
+  const old = []; await (async function walk(rel) { for (const it of await fs.readdir(path.join(box, rel), { withFileTypes: true }).catch(() => [])) { const p = rel ? path.join(rel, it.name) : it.name; if (it.isDirectory()) await walk(p); else if (!keep.includes(fwd(p))) old.push(p); } })('');
+  for (const p of old) await fs.rm(path.join(box, p), { force: true }).catch(() => {});
 }
 /** งานไม่จบ: โฟลเดอร์จริงคงเดิม เก็บสิ่งที่ทำค้างไว้ข้าง ๆ → รายชื่อไฟล์ */
 async function aside(lane, id, hist = []) {
@@ -104,4 +120,4 @@ async function sweepLanes(dir) { for (const n of await fs.readdir(dir).catch(() 
 /** คำสั่งติดตั้งแพ็กเกจของโฟลเดอร์จริง หลังงานในสำเนาเพิ่มแพ็กเกจ */
 async function installer(root) { for (const [f, c] of [['pnpm-lock.yaml', 'pnpm install'], ['yarn.lock', 'yarn install'], ['bun.lock', 'bun install'], ['bun.lockb', 'bun install'], ['package.json', 'npm install --no-audit --no-fund']]) if (await fs.access(path.join(root, f)).then(() => true, () => false)) return c; return ''; }
 
-module.exports = { howMany, needsFolder, openLane, bring, aside, drop, merge3, installer, sweepLanes, changed, fwd };
+module.exports = { howMany, needsFolder, openLane, bring, refresh, clear, aside, drop, merge3, installer, sweepLanes, changed, fwd };

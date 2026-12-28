@@ -47,6 +47,7 @@ test('files that were not put into the folder are always told, also after Stop o
   const { t, u, run, said } = await setup(), go = async o => { const id = run('job ' + Math.random()); await u.call('next', { jobs: [], free: 1, slots: 2, desk: 'pc1' }); if (o.first) await t.json('/api/dex/run/' + id, { method: 'POST', cookie: u.cookie, body: {} }); await u.call('done', { id, final: 'Summary: Added a search box.', ...o }); return said(); };
   assert.equal(await go({ ok: true, changed: ['a.js', 'b.js'] }), 'Finished on My computer · 2 files changed. Added a search box.');
   assert.match(await go({ ok: true, changed: ['a.js'], kept: ['src/b.js'], where: '.kyber/dex-5' }), /src\/b\.js was also changed by someone else meanwhile, so your version stays and this job's version is in \.kyber\/dex-5\./);
+  assert.match(await go({ ok: true, changed: ['a.js', 'b.js'], joined: ['a.js', 'b.js'] }), /Added a search box\. a\.js, b\.js were also changed by another job meanwhile, and both changes are in now\.$/);
   assert.match(await go({ ok: false, unfinished: true, kept: ['a.js'], where: '.kyber/dex-6', final: 'HTTP 402' }), /^Failed on My computer\. HTTP 402 Your folder was not changed\. The unfinished files are in \.kyber\/dex-6\./);
   assert.match(await go({ first: true, ok: false, stopped: true, unfinished: true, kept: ['a.js'], where: '.kyber/dex-7' }), /The unfinished files are in \.kyber\/dex-7\./); assert.match(await go({ ok: true, changed: ['package.json'], install: 'npm install' }), /New packages: run npm install in the folder\./);
 });
