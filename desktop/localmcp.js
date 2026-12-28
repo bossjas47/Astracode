@@ -23,13 +23,13 @@ const LOCAL_MORE = {
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
   test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
   upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
-  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
-  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'find files, functions, imports and packages nobody uses; take them out batch by batch with tests, put back what breaks, undo' },
+  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'call it with no args to make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
+  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'files, functions, imports and packages nobody uses: no args = report, remove: ["files","names","packages"] = take them out batch by batch with tests and put back what breaks; undo only brings back an earlier run' },
   webhook_box: { ...work.HOST_TOOLS.webhook_box, line: 'a real address that receives webhooks (LINE, Stripe, Omise, GitHub), shows them and sends them again to the server on this computer, signature included' },
   api_docs: { ...work.HOST_TOOLS.api_docs, line: 'write docs/API.md and openapi.json from the code and the real answers of the server; instead of writing API documentation by hand' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
-const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
+const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.entries(p?.properties || {}).map(([k, v]) => k + (need.has(k) ? '' : '?') + (need.has(k) && v?.enum ? `: ${v.enum.join('|')}` : '')).join(', ')})`; };
 const usage = (name, t) => `How to use ${name}: ${t.description}\nargs: ${JSON.stringify(t.parameters?.properties || {})}${t.parameters?.required?.length ? `\nrequired: ${t.parameters.required.join(', ')}` : ''}`;
 
 /** โฟลเดอร์งานแบบเบา: มีเท่าที่ worktools กับ deeptools ใช้ · signal แยกตามคำขอ (of) */
