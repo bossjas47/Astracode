@@ -2347,7 +2347,7 @@ async function tryWays(ws, a, plan) {
 
 // ---------- สมุดงานข้ามโปรแกรม ----------
 const NOTES = () => process.env.KYBER_HOME || path.join(os.homedir(), '.kyber');
-async function noteFile(ws) { const top = (await git(ws.root, 'rev-parse', '--show-toplevel').catch(() => ({ code: 1, out: '' }))), r = await fs.realpath(top.code ? ws.root : top.out.trim()).catch(() => ws.root), base = process.platform === 'win32' ? r.toLowerCase() : r; return path.join(NOTES(), 'notes', path.basename(r).replace(/[^\w-]+/g, '_').slice(0, 40) + '-' + crypto.createHash('sha256').update(base).digest('hex').slice(0, 12) + '.json'); }
+async function noteFile(ws) { const at = ws.home || ws.root, top = (await git(at, 'rev-parse', '--show-toplevel').catch(() => ({ code: 1, out: '' }))), r = await fs.realpath(top.code ? at : top.out.trim()).catch(() => at), base = process.platform === 'win32' ? r.toLowerCase() : r; return path.join(NOTES(), 'notes', path.basename(r).replace(/[^\w-]+/g, '_').slice(0, 40) + '-' + crypto.createHash('sha256').update(base).digest('hex').slice(0, 12) + '.json'); }
 const gitNow = async ws => { const h = await git(ws.root, 'rev-parse', 'HEAD'), b = await git(ws.root, 'rev-parse', '--abbrev-ref', 'HEAD'); return h.code ? null : { head: h.out.trim(), branch: b.out.trim() }; };
 async function readNote(ws) {
   const l = JSON.parse(await fs.readFile(await noteFile(ws), 'utf8').catch(() => 'null')), n = l?.now; if (!n) return { note: null, text: '' }; let since = '';

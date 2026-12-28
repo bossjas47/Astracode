@@ -38,6 +38,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: desktop
         run: node --test --test-force-exit --test-timeout=240000 test/win/app.win.test.js
+      - name: The real app doing three OpenDex jobs at once (fake site and model)
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node --test --test-force-exit --test-timeout=200000 test/win/dex.app.test.js
       - name: Unit tests
         if: ${{ !cancelled() }}
         working-directory: desktop

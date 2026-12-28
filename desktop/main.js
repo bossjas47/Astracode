@@ -610,11 +610,12 @@ setInterval(async () => {
 async function dexSetup(on) {
   if (!on) { settings.dex = { ...settings.dex, on: false }; save(); return dexState(); }
   if (!settings.key) { await dialog.showMessageBox(web, { type: 'info', message: 'เปิด Agent ในแอปนี้สักครั้งก่อน', detail: 'OpenDex ใช้บัญชีและ key เดียวกับ Agent ในแอป', noLink: true }); return dexState(); }
-  const c = await dialog.showMessageBox(web, { type: 'warning', title: 'ให้ OpenDex ใช้เครื่องนี้?', message: 'ให้ Dex ทำงานบนเครื่องนี้เมื่อคุณกดอนุมัติบนเว็บ?', detail: 'ทุกงานต้องกดอนุมัติในหน้า OpenDex ก่อน · Agent ทำได้เฉพาะในโฟลเดอร์ที่เลือกต่อจากนี้ · แก้ไฟล์และรันคำสั่งเองได้ (คำสั่งอันตรายยังถาม) · ปิดได้ที่ไอคอนถาด', buttons: ['เลือกโฟลเดอร์', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
+  const c = await dialog.showMessageBox(web, { type: 'warning', title: 'ให้ OpenDex ใช้เครื่องนี้?', message: 'ให้ Dex ทำงานบนเครื่องนี้เมื่อคุณกดอนุมัติบนเว็บ?', detail: 'ทุกงานต้องกดอนุมัติในหน้า OpenDex ก่อน · Agent ทำได้เฉพาะในโฟลเดอร์ที่เลือกต่อจากนี้ · แก้ไฟล์และรันคำสั่งเองได้ (คำสั่งอันตรายยังถาม) · หลายงานทำพร้อมกันได้ แต่ละงานมีสำเนาของโฟลเดอร์ในเครื่องนี้ · ตอนเปิดกระดานงานบนเว็บ ภาพย่อของเบราว์เซอร์ที่ Dex ใช้จะขึ้นให้คุณเห็น · ปิดได้ที่ไอคอนถาด', buttons: ['เลือกโฟลเดอร์', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
   if (c.response !== 0) return dexState();
   const r = await dialog.showOpenDialog(web, { title: 'โฟลเดอร์ที่ OpenDex ใช้ได้', properties: ['openDirectory', 'createDirectory'] });
   const dir = r.filePaths?.[0]; if (r.canceled || !dir) return dexState();
   if (path.dirname(dir) === dir || dir === app.getPath('home')) { await dialog.showMessageBox(web, { type: 'warning', message: 'เลือกทั้งไดรฟ์หรือโฟลเดอร์ผู้ใช้ทั้งหมดไม่ได้', detail: 'เลือกโฟลเดอร์โปรเจกต์โฟลเดอร์เดียว', noLink: true }); return dexState(); }
+  await browseTermsOk(); // ถามตอนที่ลูกค้านั่งอยู่ ไม่ใช่กลางงานตอนไม่มีใครกด
   settings.links = { ...settings.links, dex: dir }; settings.dex = { ...settings.dex, on: true }; save(); dexJobs.poll().catch(() => {}); return dexState();
 }
 const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({ error: 'net' }));
