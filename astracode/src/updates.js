@@ -9,7 +9,7 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
-  { v: '1.1', at: Date.parse('2026-12-28T14:40:00+07:00'),
+  { v: '1.1', at: Date.parse('2026-12-28T15:00:00+07:00'),
     t: { th: 'เครื่องมืองานเอกสาร 18 อย่าง เครื่องมือเขียนโค้ดใหม่ 8 อย่าง และแอป Android รุ่นทดลอง', en: '18 tools for office work, 8 new coding tools, and an Android app in beta' },
     h: { th: 'ทำงานเอกสารให้คุณได้แล้ว', en: 'does your office work' },
     s: { th: 'แนบไฟล์ในแชตแล้วบอกว่าอยากได้อะไร Kyber แก้ให้แล้วส่งไฟล์กลับมาใช้ต่อได้เลย', en: 'Attach a file in Chat, say what you need, and get the finished file back.' },
