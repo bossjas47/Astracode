@@ -1,6 +1,7 @@
 // แผนที่โค้ด เปลี่ยนทั้งโปรเจกต์ เทสต์เฉพาะที่เกี่ยว และการอ่านซ้ำเฉพาะที่เปลี่ยน ในแอปคอมและ Kyber Cloud
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('fs/promises'), os = require('os'), path = require('path');
 const { Workspace, AGENT_TOOLS, KIND, READ_ONLY, SUB_TOOLS } = require('../agenttools'), { again } = require('../agent');
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = require('fs').mkdtempSync(path.join(os.tmpdir(), 'wt-tmp-')); // ไฟล์เทสต์รันพร้อมกันหลายไฟล์: แยกโฟลเดอร์ชั่วคราว จะได้นับสำเนาที่ค้างเฉพาะของไฟล์นี้
 const FILES = {
   'package.json': '{"type":"module","scripts":{"test":"node --test"}}\n', 'src/price.js': 'export const price = x => x.p * x.n;\nexport const old = () => 1;\n', 'src/cart.js': "import { price } from './price.js';\nexport function total(items) {\n  return items.reduce((s, x) => s + price(x), 0);\n}\n",
   'tests/cart.test.js': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { total } from '../src/cart.js';\ntest('adds up', () => assert.equal(total([{ p: 2, n: 3 }]), 6));\ntest('broken since long ago', () => assert.equal(1, 2));\n",

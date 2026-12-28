@@ -477,7 +477,7 @@ function failuresOf(raw) {
 function newFailures(before, after) { const was = new Set(before.map(x => x.name)); const now = new Set(after.map(x => x.name)); return { fresh: after.filter(x => !was.has(x.name)), old: after.filter(x => was.has(x.name)), fixed: before.filter(x => !now.has(x.name)).map(x => x.name) }; }
 /** นิยามเครื่องมือ code_map: แชต หน้า Code และแอปคอมใช้ข้อความเดียวกัน */
 const MAP_TOOL = { type: 'function', function: { name: 'code_map', description: 'Find your way in the code without opening files. find = a function, class, route or CSS class: where it is defined (with its code), every place that uses it and in which function. path = a file: its outline with line numbers, what it imports and who imports it; a folder: its files and what they hold. Nothing = the whole project. Use it before reading big files and before changing something others call.', parameters: { type: 'object', properties: { find: { type: 'string', description: 'Name to look for' }, path: { type: 'string', description: 'File or folder (narrows find)' } }, required: [] } } };
-module.exports = { kindOf, wordRe, codeOnly, readCode, readAll, resolveImport, importers, usesOf, codeMap, changeAll, lineDiff, reread, isTest, testsFor, testsNear, testCommands, failuresOf, newFailures, MAP_TOOL };
+module.exports = { kindOf, wordRe, codeOnly, readCode, readAll, resolveImport, importers, usesOf, codeMap, changeAll, lineDiff, reread, isTest, testRanks, testsFor, testsNear, testCommands, failuresOf, newFailures, MAP_TOOL };
 };
 
 parts['./apikit'] = (module, exports, require) => {
@@ -580,6 +580,8 @@ const WORK_TOOLS = {
   find_break: def('find_break', 'Find the commit that broke something: runs a command that fails now on older versions in a separate copy (the project is not touched), halving the range each time, and shows the change that broke it. Use it when something worked before and the cause is not plain. Test files named in the command are used as they are now.', { command: S('Fails now, passed before, e.g. "node --test tests/cart.test.js"'), good: S('A commit, tag or date when it still worked. Found by itself when left out'), timeout_s: N('For each run, default 120') }, ['command']),
   race_check: def('race_check', 'Send the same request many times at the same moment to the server of this project, the way many users would, and check what must still hold: finds double payments, double bookings, stock below zero and lost updates. Runs only against a server on this computer. Use it after writing code that takes money, stock, seats, coupons or counters.', { before: L('Set-up, sent one by one. {{round}} is the round number', REQ), together: L('Sent at the same moment. {{i}} is 1, 2, 3 …', { type: 'object', properties: { method: S('GET when left out'), path: S('e.g. /api/seats/{{id}}/book'), headers: { type: 'object' }, body: { description: 'JSON or text' }, times: N('How many (default 20, up to 200)'), max_ok: N('How many may succeed, e.g. 1 for one seat') }, required: ['path'] }), after: L('Sent afterwards, same shape as before, with expect for what must hold', { type: 'object' }), rounds: N('Default 3'), start: S('Command that starts the server; it gets the port in PORT. Found by itself when left out'), url: S('Use a server that already runs here, e.g. http://localhost:3000'), port: N('Only when the server cannot take PORT') }, ['together']),
   try_ways: def('try_ways', 'Try 2 to 4 different fixes at once, each in its own copy of the project, run the same command on each and keep the one that passes. Only when the user asked for several ways, or typed /ways: every way costs tokens. Make the ways really different, not one idea in three versions.', { command: S('Passes when the fix is right, e.g. the failing test'), ways: L('2 to 4', { type: 'object', properties: { name: S('The idea in a few words'), edits: L('Changes of this way', { type: 'object', properties: { path: S('File'), old_string: S('Exact text now, once in the file'), new_string: S('Replacement'), content: S('Whole new file instead') }, required: ['path'] }) }, required: ['name', 'edits'] }), keep: B('false = only compare, change nothing') }, ['command', 'ways']),
+  test_gaps: def('test_gaps', 'Tests where there are none. action find: runs the tests of this project, records which code ran, and lists the functions and branches no test reaches, the most important first. action break: proves tests: puts small mistakes into the files you name, one at a time in copies of the project (> becomes >=, a check is skipped, a wrong value comes back), and shows each mistake the tests did not notice. To add tests: find, write them from what the code should do, then break. The project itself is not touched. Works with node --test, vitest, jest, mocha, pytest and go test.', { action: { type: 'string', enum: ['find', 'break'] }, files: L('find: only these files or folders. break: the source files to prove'), tests: L('break: test files to use. Found through the imports when left out'), command: S('Command that runs the tests, when it is an unusual one'), max: N('find: how many places to list (12). break: how many mistakes (40)'), timeout_s: N('Default 240') }, ['action']),
+  upgrade_packages: def('upgrade_packages', 'Upgrade the packages of this project one at a time: tries each in a separate copy, runs the tests, type check and build after it, keeps what passes and rolls back what breaks, with the reason and the place in the code. Packages that need each other go together. Use it instead of npm update, npm install x@latest or editing versions by hand. npm, pnpm, yarn, bun, requirements.txt and go.mod.', { packages: L('Only these. Default: all'), to: { type: 'string', enum: ['minor', 'latest'], description: 'minor (default) = newest inside the same major version, latest = new major versions too' }, look: B('Only list what is out of date, change nothing'), keep_broken: B('Put the named package in although it breaks something, so that you can change the code for it'), command: S('Command that must pass, instead of the tests found by itself'), path: S('Folder with package.json, when not the working folder'), timeout_s: N('Default 540') }),
   project_notes: def('project_notes', 'The work notebook of this project, shared by every program with Kyber tools on this computer: a new chat, or another program, starts from it. save: before you stop with something left, when the user wants to go on elsewhere, and at the end of long work that has a next part. A small job that is finished needs no note. Send the whole state each time, short; decided is added to what is there. read: what was saved.', { action: { type: 'string', enum: ['save', 'read'] }, goal: S('What the user wants in the end'), done: L('Finished, with the files'), left: L('What is left, next step first'), decided: L('Decisions with their reason'), know: L('Facts that cost time to find: commands that work, traps') }, ['action']),
 };
 
@@ -660,11 +662,14 @@ const THREE_TOOLS = {
 const THREE_IN = /from\s*['"]three(?:\/|['"])|\bthree@|\bnew\s+THREE\.|['"]three['"]\s*:/; const THREE_SAY = /three\.?js|webgl|\b3\s?-?d\b(?!\s*secure)|\.glb\b|\bgltf\b|(?:3|สาม)\s*มิติ|โมเดล\s*3/i, PRINT_SAY = /\b3\s?-?d\s*-?print|\.stl\b|\b3mf\b|\bstl\b.{0,30}(?:file|print|ไฟล์|พิมพ์)|(?:file|ไฟล์|print|พิมพ์).{0,14}\bstl\b|(?:พิมพ์|ปริ้น\S{0,3}|เครื่องพิมพ์)\s*(?:3|สาม)\s*(?:มิติ|d\b)/i;
 const threeKit = ({ code = '', asked = '', names = [] }) => { const on = THREE_IN.test(code) || THREE_SAY.test(asked); return [...(on ? ['check_scene', 'find_model'] : []), ...(names.some(n => /\.(?:glb|gltf)$/i.test(n)) || /\.(?:glb|gltf)\b/i.test(asked) ? ['shrink_model'] : []), ...(PRINT_SAY.test(asked) ? ['print_file'] : [])]; };
 function waysOf(text) { const t = String(text || ''), m = /^\s*\/ways(?=\s|$)\s*/i.exec(t); return m ? { on: true, cmd: true, text: t.slice(m[0].length) } : { on: /ลอง(?:ทำ|แก้)?\s*(?:หลาย|\d)\s*(?:ทาง|วิธี|แบบ)|(?:try|test|compare)\s+(?:several|multiple|different|\d|two|three|four)\s+(?:different\s+)?(?:ways|approaches|fixes|solutions)/i.test(t), cmd: false, text: t }; }
+/** ผู้ใช้พูดถึงเทสต์ / การอัปเกรดแพ็กเกจ: ให้เครื่องมือเฉพาะตอนนั้น (รายการเครื่องมือสั้นไว้) */
+const wantsTests = t => /เทส(?!ลา)|เทสต์|\btest(?:s|ing|ed)?\b|\bcoverage\b|\bspecs?\b/i.test(String(t || ''));
+const wantsUpgrade = t => /(?:อัป|อัพ)เกรด|(?:อัปเดต|อัพเดต|อัปเดท|อัพเดท).{0,24}(?:แพ็ก|แพค|แพ็ค|ไลบรารี|เวอร์ชัน|เวอร์ชั่น|dep|package|npm)|(?:แพ็กเกจ|แพคเกจ|แพ็คเกจ|ไลบรารี).{0,24}(?:เก่า|ใหม่|ล่าสุด|เวอร์)|\bupgrad(?:e|es|ing)\b|\boutdated\b|\b(?:update|bump|newer|latest)\b.{0,40}\b(?:packages?|dependenc|deps|librar|versions?)|\bnpm (?:update|audit)\b|\bvulnerab/i.test(String(t || ''));
 const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
 const CROWD = /พร้อมกัน|จองซ้ำ|ตัดเงินซ้ำ|จ่ายซ้ำ|ซื้อซ้ำ|กดซ้ำ|race condition|concurren|double[- ](?:pay|book|charge|spend|submit)|oversell|load test/i;
 /** คำขอมีหลายข้อพอที่ควรตรวจให้ครบก่อนจบไหม · ข้อความยาวมาก (วาง log หรือโค้ดมา) ไม่นับ */
 function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) return []; const l = pointsOf(t); return l.length >= 5 && l.length <= 15 ? l : []; }
-module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, THREE_TOOLS, THREE_IN, threeKit, waysOf, WAYS_NOTE, CROWD, manyPoints };
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, THREE_TOOLS, THREE_IN, threeKit, waysOf, wantsTests, wantsUpgrade, WAYS_NOTE, CROWD, manyPoints };
 };
 
 parts['./worktools'] = (module, exports, require) => {
@@ -673,7 +678,7 @@ parts['./worktools'] = (module, exports, require) => {
 const fs = require('fs/promises'), path = require('path'), os = require('os'), net = require('net');
 const { execFile, spawn } = require('child_process');
 const kit = require('./codekit'), api = require('./apikit');
-const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:Dockerfile|Makefile|Procfile|\.env\.example)$/i;
+const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:go\.mod|requirements\.in|Dockerfile|Makefile|Procfile|\.env\.example)$/i;
 const LINKED = ['node_modules', '.venv', 'venv', 'vendor'], fwd = p => p.split(path.sep).join('/');
 
 /** ไฟล์ข้อความทั้งโปรเจกต์ Map(พาธ → เนื้อหา) · อ่านซ้ำเฉพาะไฟล์ที่เปลี่ยน · bin = ใส่ไฟล์อื่น (รูป ฟอนต์) เป็นตัวแทน 'data:' ด้วย ใช้ตอนย้ายโฟลเดอร์ */
@@ -714,13 +719,17 @@ async function changesOf(ws) {
   const g = await run('git', ['status', '--porcelain', '-uall', '--no-renames', '-z'], { cwd: ws.root, timeout: 15e3 }); if (g.code) return m; const top = (await run('git', ['rev-parse', '--show-prefix'], { cwd: ws.root, timeout: 5e3 })).out.trim();
   for (const l of g.out.split('\0').filter(Boolean).slice(0, 200)) { const p = l.slice(3); if (!p.startsWith(top)) continue; const b = l.startsWith('??') ? null : await new Promise(ok => execFile('git', ['show', 'HEAD:' + p], { cwd: ws.root, encoding: 'buffer', maxBuffer: 5e6 }, (e, o) => ok(e ? null : o))); m.set(p.slice(top.length), b); } return m;
 }
+/** ตัวเลือกที่โปรเจกต์ใส่ให้ตัวรันเทสต์ในสคริปต์ test (mocha --import=tsx, jest --config x): รันเฉพาะไฟล์ก็ต้องใช้ชุดเดียวกัน */
+function flagsIn(t, name) {
+  const m = new RegExp(`(?:^|[\\s/])${name}\\s+([^&|;]*)`).exec(t), out = [], w = (m?.[1] || '').match(/"[^"]*"|'[^']*'|\S+/g) || []; for (let i = 0; i < w.length; i++) { if (!w[i].startsWith('-') || /^--(?:watch\w*|coverage\S*|bail\S*|passWithNoTests|run|ui|silent|update\S*)$|^-(?:w|u|b)$/.test(w[i])) continue; out.push(w[i].replace(/["']/g, '')); if (/^(?:-r|-c|-R|--(?:require|import|config|loader|project|env|environment|extension|spec|selectProjects|preset|ui|timeout|root|dir|pool|reporter|experimental-loader))$/.test(w[i]) && w[i + 1] && !w[i + 1].startsWith('-')) out.push(w[++i].replace(/["']/g, '')); } return out;
+}
 /** คำสั่งรันเทสต์ของโปรเจกต์: [[โปรแกรม, อาร์กิวเมนต์, ป้าย], …] */
 function commandsFor(files, list, all) {
   let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const t = String(pkg.scripts?.test || ''), dep = { ...pkg.dependencies, ...pkg.devDependencies }, by = re => list.filter(p => re.test(p)), js = by(/\.[cm]?[jt]sx?$/), out = [], npx = (x, ...a) => out.push(['npx', ['--no-install', x, ...a], `${x} ${a.join(' ')}`]);
   if (js.length || (all && t && !/no test specified/.test(t))) {
     const play = js.filter(p => /@playwright\/test/.test(files.get(p) || '')), unit = js.filter(p => !play.includes(p)), nodeT = unit.every(p => /["']node:test["']/.test(files.get(p) || ''));
-    if (all) out.push(['npm', ['test', '--silent'], 'npm test']); else if (!unit.length) { /* มีแต่ playwright */ } else if (/vitest/.test(t) || (dep.vitest && !nodeT)) npx('vitest', 'run', ...unit); else if (/react-scripts/.test(t)) npx('react-scripts', 'test', '--watchAll=false', ...unit); else if (/\bjest\b/.test(t) || (dep.jest && !nodeT)) npx('jest', ...unit); else if (/\bmocha\b/.test(t) || (dep.mocha && !nodeT)) npx('mocha', ...unit); else if (/\bava\b/.test(t)) npx('ava', ...unit);
-    else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
+    if (all) out.push(['npm', ['test', '--silent'], 'npm test']); else if (!unit.length) { /* มีแต่ playwright */ } else if (/vitest/.test(t) || (dep.vitest && !nodeT)) npx('vitest', 'run', ...flagsIn(t, 'vitest(?:\\s+run)?'), ...unit); else if (/react-scripts/.test(t)) npx('react-scripts', 'test', '--watchAll=false', ...unit); else if (/\bjest\b/.test(t) || (dep.jest && !nodeT)) { if (/NODE_OPTIONS=/.test(t) && !/&&|\||;/.test(t)) out.push(['npm', ['test', '--silent', '--', ...unit], `npm test -- ${unit.join(' ')}`]); else npx('jest', ...flagsIn(t, 'jest'), ...unit); } else if (/\bmocha\b/.test(t) || (dep.mocha && !nodeT)) npx('mocha', ...flagsIn(t, 'mocha'), ...unit); else if (/\bava\b/.test(t)) npx('ava', ...unit);
+    else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x) && !/coverage/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
     if (!all && play.length) npx('playwright', 'test', ...play);
   }
   const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push([PY, ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
@@ -731,7 +740,7 @@ function commandsFor(files, list, all) {
 async function oldCopy(ws, changed) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kyber-before-')), links = []; let n = 0, size = 0, big = false;
   await ws.walk(ws.root, async (f, isDir) => { if (isDir || big) return !big; const st = await fs.stat(f).catch(() => null); if (!st) return; if (++n > 8000 || (size += st.size) > 1.5e8) { big = true; return false; } const to = path.join(dir, path.relative(ws.root, f)); await fs.mkdir(path.dirname(to), { recursive: true }); await fs.copyFile(f, to).catch(() => {}); });
-  const end = async () => { for (const l of links) await fs.unlink(l).catch(() => fs.rmdir(l).catch(() => {})); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }; if (big) { await end(); return null; }
+  const end = async () => { for (const l of links) await fs.unlink(l).catch(() => fs.rmdir(l).catch(() => {})); await fs.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 }).catch(() => {}); /* Windows: โปรแกรมที่เพิ่งจบยังจับไฟล์อยู่ครู่หนึ่ง */ }; if (big) { await end(); return null; }
   for (const x of LINKED) if (await fs.stat(path.join(ws.root, x)).then(s => s.isDirectory(), () => false)) { const l = path.join(dir, x); await fs.symlink(path.join(ws.root, x), l, 'junction').then(() => links.push(l), () => {}); }
   for (const f of await fs.readdir(ws.root).catch(() => [])) if (/^\.(?!git$|kyber-tmp$)[\w.-]+$/.test(f)) { const st = await fs.stat(path.join(ws.root, f)).catch(() => null); if (st?.isFile() && st.size < 1e6) await fs.copyFile(path.join(ws.root, f), path.join(dir, f)).catch(() => {}); }
   for (const [p, b] of changed) { const to = path.join(dir, p); if (b === null) await fs.rm(to, { force: true }); else { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.writeFile(to, b); } } return { dir, end };
@@ -823,7 +832,7 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
+module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
 };
 
 parts['./probe'] = (module, exports, require) => {
@@ -1054,6 +1063,388 @@ async function report(root, rows, { output = '', watch = [], failed = false } = 
 module.exports = { probe, watchOf, splitTop, pick, report, HIDE };
 };
 
+parts['./cover'] = (module, exports, require) => {
+// โค้ดบรรทัดไหนไม่เคยถูกเทสต์: รันเทสต์ของโปรเจกต์ตามปกติแล้วจดว่าอะไรถูกรันบ้าง ไม่ต้องติดตั้งแพ็กเกจ coverage และไม่แก้ไฟล์ของผู้ใช้
+// JavaScript/TypeScript: ตัวจดถูกโหลดก่อนโปรแกรม (NODE_OPTIONS --require) ใช้ตัวนับของ V8 ในโปรเซสเดียวกัน จึงใช้ได้กับ node --test, vitest, jest, mocha, tsx · Python: ปลั๊กอินของ pytest · Go: -coverprofile ของมันเอง
+const fs = require('fs/promises'), path = require('path'), os = require('os'), crypto = require('crypto');
+const kit = require('./codekit'), fwd = p => String(p).split(path.sep).join('/');
+
+const NODE_SIDE = `'use strict';
+(() => { let cfg, s, T; const fs = require('fs'), path = require('path');
+try { cfg = JSON.parse(process.env.KYBER_COVER || ''); T = require('worker_threads'); s = new (require('inspector').Session)(); s.connect(); } catch { return; }
+const ask = (m, p) => { let r = null; s.post(m, p, (e, x) => { r = e ? null : x; }); return r; }, info = new Map(), told = new Set(), me = process.pid + '-' + T.threadId;
+const fileOf = u => { try { return u.startsWith('file:') ? require('url').fileURLToPath(u.replace(/[?#].*$/, '')) : u.replace(/\\?.*$/, ''); } catch { return u; } };
+const relOf = f => { if (!path.isAbsolute(f)) return ''; const r = path.relative(cfg.root, f); return !r || r.startsWith('..') || path.isAbsolute(r) || /(?:^|[\\\\/])node_modules[\\\\/]/.test(r) ? '' : r.split(path.sep).join('/'); };
+const out = o => { try { fs.appendFileSync(path.join(cfg.dir, me + '.jsonl'), JSON.stringify(o) + '\\n'); } catch { /* ปลายทางหาย */ } };
+s.on('Debugger.scriptParsed', ({ params: p }) => { if (p.url && p.sourceMapURL) info.set(p.scriptId, p.sourceMapURL); });
+ask('Debugger.enable'); ask('Debugger.setPauseOnExceptions', { state: 'none' }); ask('Debugger.setSkipAllPauses', { skip: true }); ask('Profiler.enable'); ask('Profiler.startPreciseCoverage', { callCount: false, detailed: true });
+let last = 0; const flush = () => { const r = ask('Profiler.takePreciseCoverage'); last = Date.now(); for (const x of r ? r.result : []) { const file = x.url && relOf(fileOf(x.url)); if (!file) continue; const f = x.functions.map(g => [g.functionName, ...g.ranges.flatMap(q => [q.startOffset, q.endOffset, q.count ? 1 : 0])]); if (!f.some(g => g.some((v, i) => i && i % 3 === 0 && v))) continue;
+  if (!told.has(x.scriptId)) { told.add(x.scriptId); const src = (ask('Debugger.getScriptSource', { scriptId: x.scriptId }) || {}).scriptSource || ''; if (src.length > 3e6) continue; out({ s: x.scriptId, file, src, map: info.get(x.scriptId) || '' }); } out({ c: x.scriptId, f }); } };
+process.on('exit', flush); const later = () => { if (Date.now() - last > 250) flush(); };
+if (!T.isMainThread) { const P = T.MessagePort.prototype, post = P.postMessage; P.postMessage = function (...a) { try { flush(); } catch { /* จดไม่ได้: ปล่อยผ่าน */ } return post.apply(this, a); }; setInterval(later, 60).unref(); } // ตัวรันเทสต์ปิดเธรดทิ้งโดยไม่มีเหตุการณ์ exit
+else if (process.send) { const send = process.send; process.send = function (...a) { try { later(); } catch { /* เหมือนกัน */ } return send.apply(this, a); }; process.on('SIGTERM', () => { flush(); if (process.listenerCount('SIGTERM') < 2) process.exit(143); }); }
+})();
+`;
+const PY_SIDE = `'''Kyber cover. PYTEST_DONT_REWRITE'''
+import atexit, json, os, sys, threading
+CFG = json.loads(os.environ.get('KYBER_COVER') or 'null')
+SEEN, KNOWN = {}, {}
+def rel(f):
+    if f in KNOWN: return KNOWN[f]
+    r = ''
+    if not f.startswith('<'):
+        p, root = os.path.realpath(f), os.path.realpath(CFG['root'])
+        if p.startswith(root + os.sep):
+            r = p[len(root) + 1:].replace(os.sep, '/')
+            if 'site-packages/' in r or r.startswith(('.', 'venv/')): r = ''
+    KNOWN[f] = r
+    return r
+def save():
+    try:
+        with open(os.path.join(CFG['dir'], 'py-%d.json' % os.getpid()), 'w', encoding='utf-8') as h: json.dump({k: sorted(v) for k, v in SEEN.items()}, h)
+    except OSError: pass
+if CFG:
+    M = getattr(sys, 'monitoring', None)
+    free = [i for i in (3, 4, 1) if M and M.get_tool(i) is None]
+    if free:
+        def line(code, n):
+            r = rel(code.co_filename)
+            if r: SEEN.setdefault(r, set()).add(n)
+            return M.DISABLE
+        M.use_tool_id(free[0], 'kyber'); M.register_callback(free[0], M.events.LINE, line); M.set_events(free[0], M.events.LINE)
+    else:
+        def local(f, e, a):
+            if e == 'line': SEEN[KNOWN[f.f_code.co_filename]].add(f.f_lineno)
+            return local
+        def tracer(f, e, a):
+            r = rel(f.f_code.co_filename)
+            if not r: return None
+            SEEN.setdefault(r, set()).add(f.f_lineno)
+            return local
+        threading.settrace(tracer); sys.settrace(tracer)
+    atexit.register(save)
+`;
+const PY_LINES = `import json, sys
+out = {}
+def walk(c, s):
+    s.update(l for _, _, l in c.co_lines() if l) if hasattr(c, 'co_lines') else s.update(l for _, l in __import__('dis').findlinestarts(c) if l)
+    for k in c.co_consts:
+        if hasattr(k, 'co_code'): walk(k, s)
+for f in json.load(open(sys.argv[1], encoding='utf-8')):
+    try:
+        with open(f, encoding='utf-8') as h: c = compile(h.read(), f, 'exec', dont_inherit=True)
+        s = set(); walk(c, s); out[f] = sorted(s)
+    except (OSError, SyntaxError, ValueError): pass
+print(json.dumps(out))
+`;
+
+// ---------- จากโค้ดที่รันจริงกลับไปหาบรรทัดในไฟล์ ----------
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+/** source map ที่ฝังมากับโค้ด → แถวละ [[คอลัมน์, บรรทัดเดิม], …] */
+function rowsOf(url) {
+  const d = /^data:application\/json[^,]*,([^]*)$/.exec(url || ''); if (!d) return null; let j; try { j = JSON.parse(/;base64/.test(url.slice(0, 80)) ? Buffer.from(d[1], 'base64').toString() : decodeURIComponent(d[1])); } catch { return null; }
+  if (!j.mappings || (j.sources || []).length > 1) return null; const rows = []; let line = 0;
+  for (const l of String(j.mappings).split(';')) { let col = 0; const row = []; for (const seg of l.split(',')) { if (!seg) continue; const v = []; let n = 0, sh = 0; for (const ch of seg) { const x = B64.indexOf(ch); n |= (x & 31) << sh; if (x & 32) sh += 5; else { v.push(n & 1 ? -(n >> 1) : n >> 1); n = 0; sh = 0; } } col += v[0]; if (v.length > 3) { line += v[2]; row.push([col, line]); } else row.push([col, -1]); } rows.push(row); } return rows;
+}
+const words = l => l.replace(/__vite_ssr_\w+__\.?/g, '').match(/[A-Za-z_$][\w$]*|\d+(?:\.\d+)?|[^\s\w;,(){}]+/g) || [];
+/** ไม่มี source map และโค้ดที่รันไม่ตรงกับไฟล์: จับคู่ทีละบรรทัดจากคำที่เหมือนกัน ตามลำดับเดิม */
+function pairLines(gen, orig) {
+  const G = gen.map(words), O = orig.map(l => { const m = new Map(), w = words(l); for (const x of w) m.set(x, (m.get(x) || 0) + 1); return [m, w.length]; }); if (G.length * O.length > 6e6) return null; const back = []; let prev = new Float64Array(O.length + 1);
+  for (const w of G) { const cur = new Float64Array(O.length + 1), b = new Int32Array(O.length + 1); let best = 0, at = 0; for (let k = 0; k < O.length; k++) { if (prev[k] > best) { best = prev[k]; at = k; } const [m, n] = O[k], left = new Map(); let same = 0; for (const x of w) { const u = left.get(x) || 0; if (u < (m.get(x) || 0)) { same++; left.set(x, u + 1); } } cur[k] = best + (w.length + n ? 2 * same / (w.length + n) : 0); b[k] = at; } back.push(b); prev = cur; }
+  let k = 0; for (let x = 0; x < O.length; x++) if (prev[x] > prev[k]) k = x; const r = []; for (let i = G.length - 1; i >= 0; i--) { r[i] = k; k = back[i][k]; } return r;
+}
+const linesAt = t => { const l = [0]; for (let i = t.indexOf('\n'); i >= 0; i = t.indexOf('\n', i + 1)) l.push(i + 1); return l; };
+/** สคริปต์หนึ่งตัวที่ถูกรัน → { lines: Map(บรรทัด → [คำที่ถูกรัน, คำที่ไม่ถูกรัน]), fns: Map('บรรทัด:ชื่อ' → เคยถูกเรียก), bits: Map(บรรทัด → ท่อนที่ไม่ถูกรัน) } */
+function readScript(src, map, takes, orig) {
+  const n = src.length, on = new Uint8Array(n), ran = new Map();
+  for (const f of takes) { const t = new Uint8Array(n), all = []; for (const [name, ...r] of f) { for (let i = 0; i < r.length; i += 3) all.push([r[i], r[i + 1], r[i + 2]]); const k = r[0] + '\u0000' + name; ran.set(k, (ran.get(k) || 0) | r[2]); } all.sort((a, b) => b[1] - b[0] - (a[1] - a[0])); for (const [a, b, c] of all) t.fill(c, a, b); for (let i = 0; i < n; i++) on[i] |= t[i]; }
+  const L = linesAt(src), rows = rowsOf(map), same = !rows && src.length === orig.length, pair = rows || same ? null : pairLines(src.split('\n'), orig.split('\n')), lines = new Map(), fns = new Map(), bits = new Map();
+  const place = (li, col) => { if (!rows) return pair ? pair[li] ?? -1 : li; let b = null; for (const g of rows[li] || []) { if (g[0] > col) break; b = g; } return b ? b[1] : -1; };
+  const code = kit.codeOnly(src, 'js'); let li = 0; for (const m of code.matchAll(/[\w$]+|[<>=!&|?+*/%-]+/g)) { while (li + 1 < L.length && L[li + 1] <= m.index) li++; if (/^(?:function|async|get|set|static|else|const|let|var|export|exports|import|from|void|undefined|use|strict|Object|defineProperty|value|__esModule|0)$/.test(m[0]) && rows) continue; const o = place(li, m.index - L[li]); if (o < 0) continue; const x = lines.get(o + 1) || [0, 0]; x[on[m.index] ? 0 : 1]++; lines.set(o + 1, x); if (!on[m.index]) { const b = bits.get(o + 1); if (!b) bits.set(o + 1, [m.index, m.index + m[0].length, li]); else if (b[2] === li) b[1] = m.index + m[0].length; } }
+  for (const [k, v] of ran) { const [a, name] = k.split('\u0000'); if (!name) continue; let i = 0; for (let lo = 0, hi = L.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (L[m] <= +a) { i = m; lo = m + 1; } else hi = m - 1; } const o = place(i, +a - L[i]); if (o < 0) continue; const id = `${o + 1}:${name.replace(/^.*\./, '')}`; fns.set(id, fns.get(id) || !!v); }
+  return { lines, fns, bits: new Map([...bits].map(([l, [a, b]]) => [l, src.slice(a, b).replace(/__vite_ssr_\w+__\.?/g, '')])) };
+}
+
+/** ปิดตัววัด coverage ที่ตั้งไว้ในไฟล์ตั้งค่า: เกณฑ์ของทั้งโปรเจกต์ใช้กับบางไฟล์ไม่ได้ และใช้ตัวนับเดียวกับเรา */
+const noCov = files => { const on = [...files].some(([f, t]) => /(?:^|\/)(?:package\.json|(?:jest|vitest|vite)\.config\.\w+)$/.test(f) && /coverage/i.test(t)); return s => (!on ? '' : /\bvitest\b/.test(s) ? '--coverage.enabled=false' : /\bjest\b/.test(s) ? '--coverage=false' : ''); };
+const scriptOf = files => { try { return String(JSON.parse(files.get('package.json') || '{}').scripts?.test || ''); } catch { return ''; } };
+/** รันคำสั่งเทสต์พร้อมจด · run(prog, args, { cwd, env }) → { code, out, ms } · cmds = [[โปรแกรม, อาร์กิวเมนต์, ป้าย], …] */
+async function cover(root, files, cmds, run) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kyber-cover-')), js = path.join(dir, 'cover.cjs'), pyp = process.env.PYTHONPATH, got = new Map(), runs = []; root = await fs.realpath(root).catch(() => root);
+  const add = (file, line, y, n) => { let f = got.get(file); if (!f) got.set(file, f = { lines: new Map(), fns: new Map(), bits: new Map() }); const o = f.lines.get(line); f.lines.set(line, o ? [Math.max(o[0], y), Math.min(o[1], n)] : [y, n]); return f; };
+  try {
+    await fs.writeFile(js, NODE_SIDE); await fs.writeFile(path.join(dir, 'kyber_cover.py'), PY_SIDE);
+    const env = { KYBER_COVER: JSON.stringify({ root, dir }), NODE_OPTIONS: `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + ' ' : ''}--require "${fwd(js)}"`, PYTHONPATH: dir + (pyp ? path.delimiter + pyp : ''), PYTEST_PLUGINS: 'kyber_cover' + (process.env.PYTEST_PLUGINS ? ',' + process.env.PYTEST_PLUGINS : ''), PYTHONDONTWRITEBYTECODE: '1' }, gof = path.join(dir, 'go.out');
+    const own = scriptOf(files), off = noCov(files), NO = /NODE_OPTIONS=("[^"]*"|'[^']*'|\S+)/; // สคริปต์ที่ตั้ง NODE_OPTIONS เองจะทับของเรา: เติมของเราเข้าไปในค่านั้น
+    const COV = /(?:\bnpx\s+)?\b(?:c8|nyc)\s+(?:--?[\w-]+(?:=\S+)?\s+)*|\s--(?:coverage|experimental-test-coverage|collectCoverage)(?:[.=]\S+)?(?=\s|$)/g, bin = path.join(root, 'node_modules', '.bin') + path.delimiter + (process.env.PATH || process.env.Path || ''); // ตัววัด coverage ของโปรเจกต์ใช้ตัวนับเดียวกัน วัดพร้อมกันแล้วเลขผิดทั้งคู่
+    for (let [c, a, label] of cmds) { if (c === 'npm' && a[0] === 'test' && !a.includes('--') && !NO.test(own) && (own.search(COV) >= 0 || off(own))) { const t = (own.replace(COV, ' ').trim() + ' ' + off(own)).trim(); [c, a] = process.platform === 'win32' ? ['cmd', ['/d', '/s', '/c', t]] : ['sh', ['-c', t]]; env.PATH = bin; }
+      if (c === 'npm' && NO.test(own) && process.platform !== 'win32') { a = ['-c', own.replace(COV, ' ').replace(NO, (_, v) => `NODE_OPTIONS="--require ${fwd(js)} ${v.replace(/["']/g, '')}"`) + ' ' + off(own) + a.slice(a.includes('--') ? a.indexOf('--') + 1 : a.length).map(x => ` '${x}'`).join('')]; c = 'sh'; env.PATH = bin; } runs.push({ label, ...await run(c, c === 'go' ? [a[0], '-coverpkg=./...', '-coverprofile=' + gof, ...a.slice(1)] : a, { cwd: root, env }) }); }
+    const scripts = new Map(); for (const f of await fs.readdir(dir)) { if (f.endsWith('.jsonl')) { const own = new Map(); for (const l of (await fs.readFile(path.join(dir, f), 'utf8')).split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; } if (o.s) { const k = o.file + '\u0000' + crypto.createHash('md5').update(o.src).digest('hex'); own.set(o.s, k); if (!scripts.has(k)) scripts.set(k, { file: o.file, src: o.src, map: o.map, takes: [] }); } else if (own.has(o.c)) scripts.get(own.get(o.c)).takes.push(o.f); } } }
+    for (const x of scripts.values()) { const orig = files.get(x.file); if (orig == null) continue; const r = readScript(x.src, x.map, x.takes, orig); for (const [l, [y, n]] of r.lines) add(x.file, l, y, n); const f = got.get(x.file); if (f) { for (const [k, v] of r.fns) f.fns.set(k, f.fns.get(k) || v); for (const [k, v] of r.bits) f.bits.set(k, v); } }
+    if (cmds.some(c => /pytest/.test(c[2]))) {
+      const seen = {}; for (const f of await fs.readdir(dir)) if (/^py-\d+\.json$/.test(f)) for (const [k, v] of Object.entries(JSON.parse(await fs.readFile(path.join(dir, f), 'utf8').catch(() => '{}')))) (seen[k] ||= new Set()), v.forEach(n => seen[k].add(n));
+      await fs.writeFile(path.join(dir, 'list.json'), JSON.stringify([...files.keys()].filter(f => f.endsWith('.py') && !kit.isTest(f)))); const r = await run(cmds.find(c => /pytest/.test(c[2]))[0], ['-c', PY_LINES, path.join(dir, 'list.json')], { cwd: root }); let all = {}; try { all = JSON.parse(r.out.split('\n')[0]); } catch { /* ไม่มี python */ }
+      for (const [f, ls] of Object.entries(all)) if (seen[f]) for (const l of ls) add(f, l, seen[f].has(l) ? 1 : 0, seen[f].has(l) ? 0 : 1);
+    }
+    const g = await fs.readFile(gof, 'utf8').catch(() => ''); if (g) { const mod = /^module\s+(\S+)/m.exec(await fs.readFile(path.join(root, 'go.mod'), 'utf8').catch(() => ''))?.[1] || ''; for (const m of g.matchAll(/^(\S+?):(\d+)\.(\d+),(\d+)\.(\d+) \d+ (\d+)$/gm)) { const f = m[1].startsWith(mod + '/') ? m[1].slice(mod.length + 1) : m[1], L = (files.get(f) || '').split('\n'); for (let l = +m[2]; l <= +m[4]; l++) { const s = (L[l - 1] || '').slice(l === +m[2] ? +m[3] - 1 : 0, l === +m[4] ? +m[5] - 1 : undefined); if (/\w/.test(s)) add(f, l, +m[6] ? 1 : 0, +m[6] ? 0 : 1); } } }
+  } finally { await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); }
+  return { files: got, runs };
+}
+module.exports = { cover, noCov, readScript, rowsOf, pairLines };
+};
+
+parts['./testgaps'] = (module, exports, require) => {
+// test_gaps: หาโค้ดที่ไม่มีเทสต์ไหนรันถึง แล้วพิสูจน์เทสต์ที่เขียนใหม่ด้วยการใส่ข้อผิดเล็ก ๆ ทีละจุดในสำเนาของโปรเจกต์ (ไฟล์ของผู้ใช้ไม่ถูกแตะ)
+// find: รันเทสต์ทั้งชุดพร้อมจด (cover.js) แล้วเรียงฟังก์ชันที่ควรมีเทสต์ก่อน · break: เปลี่ยน > เป็น >= ตัด throw สลับ && กับ || … แล้วดูว่าเทสต์รู้ตัวไหม
+const os = require('os'), path = require('path'), fs = require('fs/promises');
+const kit = require('./codekit'), W = require('./worktools'), { cover, noCov } = require('./cover');
+const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s), secs = ms => (ms / 1000).toFixed(1) + ' s', plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const LANG = /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|php|rb|rs)$/i, NOT = /(?:^|\/)(?:\.|dist|build|out|coverage|vendor|migrations?|fixtures?|__mocks__|mocks?|examples?|node_modules|e2e|tests?|specs?|__tests__)\/|(?:^|\/)(?:[\w.-]*\.config|\.\w+rc|conftest|setup|manage|gulpfile|gruntfile)\.\w+$|\.d\.[cm]?ts$|\.min\.js$|\.(?:stories|bench|spec|test)\.\w+$/i;
+const own = (files, at = '') => [...files.keys()].filter(f => LANG.test(f) && !kit.isTest(f) && !NOT.test(f) && (!at || f === at || f.startsWith(at.replace(/\/$/, '') + '/')));
+const shell = c => (process.platform === 'win32' ? ['cmd', ['/d', '/s', '/c', c], c] : ['sh', ['-c', c], c]);
+const listOf = v => (Array.isArray(v) ? v : v ? [v] : []);
+const WEIGHTY = /pay|price|total|amount|refund|discount|coupon|tax|vat|balance|wallet|stock|order|invoice|auth|login|password|permission|role|token|session|sign|verify|valid|delete|remove|expire|limit|quota|encrypt|parse|convert|date|time/i;
+
+/** คำสั่งที่จะรัน (ขออนุญาตก่อน) → { error } | { cmds, targets, tests, files, say } */
+async function gapsPlan(ws, a) {
+  const files = await W.projectFiles(ws), brk = a.action === 'break', all = [...files.keys()].filter(kit.isTest), asked = listOf(a.files).map(f => W.relOf(ws, f)).filter(Boolean); if (asked.some(f => f.startsWith('..'))) return { error: 'files must be inside the working folder' };
+  if (!brk) { const at = asked[0] || '', src = own(files).filter(f => !asked.length || asked.some(x => f === x || f.startsWith(x.replace(/\/$/, '') + '/'))); if (!src.length) return { error: at ? `no source code found in ${asked.join(', ')}` : 'no source code was found in this project' }; const cmds = a.command ? [shell(String(a.command))] : all.length ? W.commandsFor(files, all, true) : []; return { files, src, all, cmds, say: cmds.map(c => c[2]) }; }
+  const targets = asked.filter(f => files.has(f) && !kit.isTest(f)), tests = [...new Set([...listOf(a.tests).map(f => W.relOf(ws, f)).filter(f => files.has(f)), ...asked.filter(f => kit.isTest(f) && files.has(f))])]; if (!targets.length) return { error: asked.length ? `${asked.join(', ')}: no such source file` : 'give files: the source files whose tests you want to prove, e.g. ["src/cart.js"]' };
+  const ranks = kit.testRanks(files, targets), close = ranks.filter(x => x[0] <= Math.max(1, ranks[0][0])).slice(0, 8).map(x => x[1]), use = tests.length ? tests : close, far = tests.length ? 0 : ranks.length - close.length, cmds = a.command ? [shell(String(a.command))] : W.commandsFor(files, use, false); if (!cmds.length) return { error: `no test belongs to ${targets.join(', ')} yet. Write one first, or name it in tests` }; return { files, targets, tests: use, far, cmds, say: cmds.map(c => c[2]) };
+}
+
+// ---------- โค้ดที่ไม่เคยถูกรัน ----------
+const FN = d => (d.kind === 'function' || d.kind === 'method') && !/^(?:constructor|render|__repr__|__str__)$/.test(d.name);
+const spans = l => { const o = []; for (const n of l) { const x = o.at(-1); if (x && n <= x[1] + 1) x[1] = n; else o.push([n, n]); } return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(', '); };
+const codeLines = r => r.code.split('\n').map(l => /\w/.test(l));
+/** ฟังก์ชันทุกตัวของไฟล์พร้อมสถานะ · x = ผลจาก cover (ไม่มี = ไม่มีเทสต์ไหนเปิดไฟล์นี้) */
+function funcsOf(rel, text, x) {
+  const r = kit.readCode(rel, text), C = codeLines(r), out = [], code = r.code.split('\n'), defs = r.defs.filter(FN);
+  for (const d of defs) { if (defs.some(o => o !== d && o.line <= d.line && o.end >= d.end && (o.line < d.line || o.end > d.end) && FN(o) && !d.in)) continue; // ฟังก์ชันย่อยข้างในนับรวมกับตัวนอก
+    const body = []; for (let l = d.line + (d.end > d.line ? 1 : 0); l <= d.end; l++) if (C[l - 1]) body.push(l); const miss = body.filter(l => { const s = x?.lines.get(l); return x ? s && !s[0] && s[1] : true; }), known = x ? body.filter(l => x.lines.has(l)) : body, part = x ? body.filter(l => { const s = x.lines.get(l); return s && s[0] && s[1] && x.bits.has(l); }) : [], fn = x?.fns.get(`${d.line}:${d.name}`), never = !x || fn === false || (fn === undefined && known.length > 0 && miss.length === known.length), src = code.slice(d.line - 1, d.end).join('\n');
+    if (never || miss.length || part.length) out.push({ file: rel, d, miss, part, never, size: Math.max(1, known.length), branches: (src.match(/\b(?:if|elif|else if|case|catch|except|unless|when)\b|&&|\|\||\band\b|\bor\b|\?(?![.?:])/g) || []).length, src, text: r.raw, bits: x?.bits });
+  } return { list: out, all: defs.length, lines: x ? [...x.lines.values()].filter(s => s[0]).length : 0, of: x ? x.lines.size : C.filter(Boolean).length };
+}
+/** ตัวอย่างเทสต์ของโปรเจกต์นี้: วางไว้ที่ไหน ใช้อะไร */
+function houseStyle(files, all, src) {
+  const near = [...all].sort((p, q) => (path.posix.dirname(p) === path.posix.dirname(src) ? 0 : 1) - (path.posix.dirname(q) === path.posix.dirname(src) ? 0 : 1))[0]; if (!near) return ''; const t = files.get(near) || '', lib = /["']node:test["']/.test(t) ? 'node:test' : /["']vitest["']/.test(t) ? 'vitest' : /@playwright\/test/.test(t) ? 'Playwright' : /\bpytest\b|^def test_/m.test(t) ? 'pytest' : /testing\.T\b/.test(t) ? 'go test' : /\b(?:describe|it|test)\s*\(/.test(t) ? 'jest style (describe, it, expect)' : ''; return `Tests here use ${lib || 'their own style'}: see ${near}${all.length > 1 ? ` (${plural(all.length, 'test file')} in all)` : ''}.`;
+}
+async function testGaps(ws, a, plan) {
+  const { files, src, all, cmds } = plan, t0 = Date.now(); let got = new Map(), head = '', fails = [], ran = false;
+  if (cmds.length) {
+    const r = await cover(ws.root, files, cmds, (c, args, o) => W.run(c, args, { ...o, signal: ws.signal, timeout: Math.min(600, +a.timeout_s || 300) * 1e3 })); got = r.files; const gone = r.runs.filter(x => x.code === 127 || /could not determine executable|No module named pytest|command not found|npm error canceled/i.test(x.out) && x.code);
+    if (gone.length === r.runs.length) return `Error: the test program is not installed (${cmds.map(c => c[2].split(' ')[0]).join(', ')}). Install the packages of the project first.`; fails = r.runs.flatMap(x => kit.failuresOf(x.out)); ran = got.size > 0; const bad = r.runs.filter(x => x.code);
+    head = `Ran ${r.runs.map(x => cut(x.label, 80)).join(', ')} (${secs(r.runs.reduce((s, x) => s + x.ms, 0))}${bad.length ? `; it ended with exit ${bad[0].code}${bad.some(x => x.late) ? ', stopped because it took too long' : ''}${fails.length ? `, failing now: ${fails.slice(0, 5).map(f => cut(f.name, 80)).join(' · ')}` : ''}` : ''}).`; if (bad.length && !ran) return `Error: the tests did not run, so nothing could be measured.\n${bad[0].out.trim().slice(-1500)}`;
+  } else head = 'This project has no tests yet.';
+  if (cmds.length && !ran) head += ' This test program does not tell which lines ran, so the list below comes from reading the code: functions whose name is in no test file.';
+  const words = !ran && all.length ? all.map(t => files.get(t) || '').join('\n') : '', by = kit.importers(files), out = []; let lines = 0, of = 0, fns = 0, open = 0; const closed = [], pkgs = new Set(src.map(f => /\.\w+$/.exec(f)[0]));
+  for (const f of src) { const x = got.get(f) || (ran && f.endsWith('.go') && [...got.keys()].some(k => k.endsWith('.go')) ? { lines: new Map(), fns: new Map(), bits: new Map() } : undefined), r = funcsOf(f, files.get(f), x); lines += r.lines; of += r.of; fns += r.all; let l = r.list; if (!ran && words) l = l.filter(q => !kit.wordRe(q.d.name).test(words)); if (ran && !x && r.all) { closed.push([f, r.all]); } open += l.filter(q => q.never).length; out.push(...l); }
+  if (!out.length) return `${head}\nEvery function of ${src.length === 1 ? src[0] : `these ${src.length} files`} is run by a test${ran ? ` (${lines} of ${of} code lines)` : ''}. That does not prove the tests would notice a mistake: call this again with action "break" and the files that matter.`;
+  const g = await W.run('git', ['log', '--since=30.days', '--name-only', '--format='], { cwd: ws.root, timeout: 10e3 }).catch(() => ({ code: 1, out: '' })), hot = new Set(g.code ? [] : g.out.split('\n').map(l => l.trim()).filter(Boolean)), users = new Map();
+  for (const q of out) { const u = users.get(q.file) ?? users.set(q.file, [...new Set((by.get(q.file) || []).map(b => b.by).filter(p => !kit.isTest(p)))]).get(q.file); q.users = u; const missed = q.never ? q.size : q.miss.length + q.part.length * .5, part = q.never ? 1 : Math.min(.8, missed / q.size); q.score = Math.min(40, missed) + part * (3 * Math.min(12, q.branches) + 4 * Math.min(5, u.length) + (WEIGHTY.test(q.d.name) ? 22 : WEIGHTY.test(q.file) || WEIGHTY.test(q.src) ? 9 : 0)) + ([...hot].some(h => h === q.file || h.endsWith('/' + q.file)) ? 8 : 0) - (q.size < 2 && !q.branches ? 25 : 0); }
+  out.sort((x, y) => y.score - x.score); const max = Math.max(3, Math.min(30, +a.max || 12)), row = (q, i) => { const at = `${q.file}:${q.d.line}${q.d.end > q.d.line ? '-' + q.d.end : ''} ${q.d.in ? q.d.in + '.' : ''}${q.d.name}`, facts = [q.never ? `never run, ${plural(q.size, 'line')}` : `not run: ${[q.miss.length && `line ${spans(q.miss)} (${cut((files.get(q.file).split('\n')[q.miss[0] - 1] || '').trim(), 60)})`, ...q.part.slice(0, 3).map(l => `${l} (${cut(String(q.bits.get(l)).replace(/\s+/g, ' ').trim(), 60)})`)].filter(Boolean).join('; ')}`, q.branches && plural(q.branches, 'branch').replace('branchs', 'branches'), q.users.length && `its file is used by ${q.users.slice(0, 2).join(', ')}${q.users.length > 2 ? ` and ${q.users.length - 2} more` : ''}`]; return `${i + 1}. ${at}: ${facts.filter(Boolean).join(', ')}`; };
+  const none = !all.length ? `No test program is set up. ${pkgs.has('.py') ? 'For Python use pytest (tests/test_<name>.py).' : pkgs.has('.go') ? 'Go has one built in: <name>_test.go next to the file.' : /"vite"/.test(files.get('package.json') || '') ? 'This project uses Vite, so vitest fits (npm i -D vitest).' : 'Node has one built in: import test from "node:test", run with node --test.'}` : houseStyle(files, all, out[0].file);
+  return [`${head}${ran ? ` ${fns - open} of ${plural(fns, 'function')} are run by a test, ${lines} of ${of} code lines (${Math.round(100 * lines / Math.max(1, of))}%).` : ` ${plural(open, 'function')} without a test.`}`,
+    `Most worth a test first:\n${out.slice(0, max).map(row).join('\n')}${out.length > max ? `\n…and ${out.length - max} more${asOf(a)}.` : ''}`, closed.length ? `No test opens these files: ${closed.sort((x, y) => y[1] - x[1]).slice(0, 12).map(([f, n]) => `${f} (${n})`).join(', ')}${closed.length > 12 ? ` and ${closed.length - 12} more` : ''}` : '',
+    none, 'Write each expected value from what the code should do (its callers, comments, the request of the user), not from what it returns now: a test copied from the output also keeps a mistake. When the code turns out to be wrong, tell the user. Then prove the tests: action "break" with the same source files.'].filter(Boolean).join('\n\n') + (Date.now() - t0 > 6e4 ? '\n(Give files to measure only a part of the project.)' : '');
+}
+const asOf = a => (a.max ? '' : ' (max shows more)');
+
+// ---------- ทำโค้ดพังโดยตั้งใจ ----------
+const near = (s, i, d) => { for (let k = i + d; k >= 0 && k < s.length; k += d) if (!/\s/.test(s[k])) return s[k]; return ''; };
+const SWAPS = [ // [ลำดับความสำคัญ, หา, แทนด้วย, ภาษา]
+  [1, /(?<=[\w)\]'"`] ?)(?<![=!<>])>=(?!=)/g, '>'], [1, /(?<=[\w)\]'"`] ?)(?<![=!<>-])<=(?![=>])/g, '<'], [1, /(?<=[\w)\]'"`] )>(?= [\w('"`-])/g, '>='], [1, /(?<=[\w)\]'"`] )<(?= [\w('"`-])/g, '<='],
+  [2, /(?<![=!<>])===(?!=)/g, '!=='], [2, /!==(?!=)/g, '==='], [2, /(?<![=!<>])==(?!=)/g, '!='], [2, /(?<!=)!=(?!=)/g, '=='], [2, /&&(?!=)/g, '||'], [2, /\|\|(?!=)/g, '&&'], [2, /(?<= )and(?= )/g, 'or', 'py rb'], [2, /(?<= )or(?= )/g, 'and', 'py rb'], [3, /(?<![\w.])not (?!in\b)(?<!is not )/g, '', 'py rb'], [3, /(?<![\w)\]=!])!(?=[\w(])/g, '', 'js go php rs rb'],
+  [4, /(?<=[\w)\]] )\+(?= [\w(-])/g, '-'], [4, /(?<=[\w)\]] )-(?= [\w(])/g, '+'], [4, /(?<=[\w)\]] ?)(?<!\*)\*(?![*=/])(?= ?[\w(])/g, '/'], [4, /(?<=[\w)\]] )\/(?= [\w(])/g, '*'], [4, /(?<=[\w)\]] )%(?= [\w(])/g, '*'], [4, /\+=/g, '-='], [4, /-=/g, '+='], [5, /\bMath\.min\b/g, 'Math.max'], [5, /\bMath\.max\b/g, 'Math.min'], [5, /\.some(?=\()/g, '.every', 'js'], [5, /\.every(?=\()/g, '.some', 'js'],
+  [6, /(?<![\w$.])true(?![\w$:])/g, 'false', 'js go php rs rb'], [6, /(?<![\w$.])false(?![\w$:])/g, 'true', 'js go php rs rb'], [6, /\bTrue\b/g, 'False', 'py'], [6, /\bFalse\b/g, 'True', 'py'],
+];
+const NOISE = /^\s*(?:import|from|export \{|export \*|package|use |require|include|console\.|logger?\.|log\.|print\(|fmt\.Print|debug|interface |type |declare |@|#|assert )|^\s*(?:export\s+)?(?:interface|type|enum|declare)\b/;
+/** จุดที่ทำให้พังได้ของไฟล์ → [{ at, end, to, line, fn, w }] */
+function faults(rel, text) {
+  const r = kit.readCode(rel, text), kind = r.kind === 'html' ? 'js' : r.kind, code = r.code, C = code.split('\n'), out = [], defs = r.defs.filter(d => d.kind === 'function' || d.kind === 'method'), had = new Set(); let li = 0;
+  const lineOf = i => { let lo = 0, hi = r.L.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (r.L[m] <= i) lo = m; else hi = m - 1; } return lo + 1; }, fnOf = l => { let b = null; for (const d of defs) if (d.line <= l && d.end >= l && (!b || d.end - d.line < b.end - b.line)) b = d; return b; };
+  const put = (w, at, end, to) => { const line = lineOf(at); if (NOISE.test(r.raw[line - 1] || '') || had.has(at)) return; had.add(at); const d = fnOf(line); out.push({ w, at, end, to, line, fn: d ? (d.in ? d.in + '.' : '') + d.name : '' }); };
+  for (const [w, re, to, langs] of SWAPS) if (!langs || langs.split(' ').includes(kind)) for (const m of code.matchAll(re)) { const L = C[lineOf(m.index) - 1]; if (w === 4 && /^[+]=?$/.test(m[0]) && /["'`]/.test(near(text, m.index, -1) + near(text, m.index + m[0].length - 1, 1))) continue; if (/^[<>]=?$/.test(m[0]) && kind === 'js' && /\.tsx?$/.test(rel) && /\b(?:Promise|Record|Array|Map|Set|Partial)\s*$/.test(code.slice(Math.max(0, m.index - 12), m.index))) continue; if (w === 6 && /while\s*\(?\s*$|for\b/.test(L.slice(0, m.index - r.L[lineOf(m.index) - 1]))) continue; put(w, m.index, m.index + m[0].length, to); }
+  for (; li < C.length; li++) { const l = C[li], at = r.L[li]; let m;
+    if ((m = kind === 'py' ? /\braise\b.*$/.exec(l) : ['js', 'php'].includes(kind) ? /\bthrow\s+(?:new\s+)?[\w$.\\]+\s*\(.*\)\s*;?(?=\s*\}?\s*$)|\bthrow\s+[\w$.]+;/.exec(l) : null) && !/^\s*raise\s*$/.test(l)) put(2.5, at + m.index, at + m.index + m[0].trimEnd().length, kind === 'py' ? 'pass' : ';');
+    if ((m = kind === 'py' ? /\breturn\s+(\S.*)$/.exec(l) : ['js', 'php'].includes(kind) ? /\breturn\s+([^\s;][^;]*);/.exec(l) : null) && !/[([{,\\]\s*$/.test(m[1]) && !/^(?:None|null|undefined|void 0|true|false|True|False)$/.test(m[1].trim())) { const s = at + m.index + m[0].indexOf(m[1], 6); if (![...had].some(h => h === s)) put(3.5, s, s + m[1].trimEnd().length, kind === 'js' ? 'undefined' : kind === 'py' ? 'None' : 'null'); }
+    if ((m = /^\s*(?:await\s+)?(?!super\b|return\b|if\b|for\b|while\b|switch\b|else\b|function\b|describe\b|def\b|class\b)[\w$]+(?:\.[\w$]+)*\(.*\)(;?)\s*$/.exec(l)) && (kind === 'js' ? m[1] : kind === 'py') && balanced(l)) { const s = at + l.length - l.trimStart().length; put(4.5, s, at + l.trimEnd().length, kind === 'py' ? 'pass' : ';'); }
+    for (const n of l.matchAll(/(?<![\w.$[-])(\d+)(?![\w.\]])/g)) if (+n[1] > 1 && +n[1] < 1e9 && !/[<>=!]=?\s*$/.test(l.slice(0, n.index)) && !/^\s*[<>=!]=?/.test(l.slice(n.index + n[1].length)) && /[*/+%-]|return|Math/.test(l) && !/\b(?:case|enum)\b/.test(l)) put(5.5, at + n.index, at + n.index + n[1].length, String(+n[1] + 1)); }
+  return out;
+}
+const balanced = l => { let d = 0; for (const c of l) { if (c === '(' || c === '{' || c === '[') d++; else if (c === ')' || c === '}' || c === ']') d--; if (d < 0) return false; } return !d; };
+/** เลือกให้กระจายทุกฟังก์ชัน ข้อที่ทำให้พลาดบ่อยก่อน · บรรทัดละไม่เกิน 3 */
+function chosen(all, max) {
+  const g = new Map(), per = new Map(), out = []; for (const f of [...all].sort((x, y) => x.w - y.w || x.at - y.at)) { const k = f.rel + '\u0000' + f.fn; g.has(k) ? g.get(k).push(f) : g.set(k, [f]); }
+  for (let more = true; more && out.length < max;) { more = false; for (const l of g.values()) { while (l.length) { const f = l.shift(), k = f.rel + ':' + f.line, n = per.get(k) || 0; if (n >= 3) continue; per.set(k, n + 1); out.push(f); more = true; break; } if (out.length >= max) break; } } return out;
+}
+const sayOf = (f, text) => { const a = text.lastIndexOf('\n', f.at - 1) + 1, e = text.indexOf('\n', f.at), l = text.slice(a, e < 0 ? undefined : e), i = f.at - a, j = Math.min(l.length, f.end - a); let s = 0, t = l.length; if (l.trim().length > 90) { s = Math.max(0, i - 30); t = Math.min(l.length, j + 30); while (s > 0 && /[\w$]/.test(l[s - 1])) s--; while (t < l.length && /[\w$]/.test(l[t])) t++; } const now = l.slice(s, i) + f.to + l.slice(j, t); return `${cut(l.slice(s, t).trim(), 170)}  →  ${cut(now.trim(), 170) || '(removed)'}`; };
+const BROKEN = /SyntaxError|Transform failed|\[build failed\]|\[setup failed\]|error TS\d+|IndentationError|Unexpected token|Parse error|could not compile/;
+const quick = ([c, args, label]) => { const x = args[1]; return [c, x === 'vitest' ? [...args, '--bail=1'] : x === 'jest' || x === 'mocha' ? [...args, '--bail'] : /pytest/.test(label) && args[1] === 'pytest' ? [...args, '-x'] : args, label]; };
+async function breakCode(ws, a, plan) {
+  const { files, targets, tests, far } = plan, off = noCov(files), cmds = plan.cmds.map(([c, x, l]) => (c === 'npx' && off(x[1]) ? [c, [...x, off(x[1])], l] : [c, x, l])),
+    t0 = Date.now(), stopAt = t0 + Math.min(540, +a.timeout_s || 240) * 1e3, cpus = os.availableParallelism?.() || os.cpus().length;
+  const c = await cover(ws.root, files, cmds, (x, args, o) => W.run(x, args, { ...o, signal: ws.signal, timeout: 200e3 })), bad = c.runs.filter(x => x.code); if (bad.length) { const f = bad.flatMap(x => kit.failuresOf(x.out)); return `The tests must pass before the code is broken on purpose, and now they do not:\n${f.length ? f.slice(0, 6).map(x => cut(x.why || x.name, 700)).join('\n\n') : bad[0].out.trim().slice(-1500)}\n\nFix that first. When the code is wrong and the test is right, say so to the user.`; }
+  const base = c.runs.reduce((s, x) => s + x.ms, 0), dark = [], pool = []; for (const f of targets) { const text = files.get(f), x = c.files.get(f), all = faults(f, text).map(o => ({ ...o, rel: f })); if (x) { const no = new Set([...x.lines].filter(([, s]) => !s[0] && s[1]).map(([l]) => l)); if (no.size) dark.push(`${f}: ${spans([...no].sort((p, q) => p - q))}`); pool.push(...all.filter(o => !no.has(o.line))); } else if (c.files.size) dark.push(`${f}: the whole file`); else pool.push(...all); }
+  const max = Math.max(5, Math.min(150, +a.max || 40)), was = ws.kept?.faults || ws.faults || new Map(), key = o => `${o.rel}\u0000${o.fn}\u0000${sayOf(o, files.get(o.rel))}`, first = pool.filter(o => was.has(key(o))), pick = [...first, ...chosen(pool.filter(o => !first.includes(o)), Math.max(0, max - first.length))];
+  if (!pick.length) return dark.length ? `No test runs this code yet, so there is nothing to prove: ${dark.join('; ')}` : `Nothing in ${targets.join(', ')} can be broken in a small way (no conditions, sums or returned values).`;
+  const each = Math.max(8e3, base * 4 + 3e3), workers = Math.max(1, Math.min(4, cpus - 1, pick.length)), copies = (await Promise.all(Array.from({ length: workers }, () => W.oldCopy(ws, [])))); if (copies.some(x => !x)) { for (const x of copies) await x?.end(); return 'Error: The project is too big to copy (over 8,000 files or 150 MB).'; }
+  const left = [], odd = []; let done = 0, seen = 0, i = 0; const fast = cmds.map(quick);
+  const work = async copy => { while (i < pick.length && Date.now() < stopAt && !ws.signal?.aborted) { const o = pick[i++], text = files.get(o.rel), to = path.join(copy.dir, o.rel); await fs.writeFile(to, text.slice(0, o.at) + o.to + text.slice(o.end)); let r = null; for (const [x, args] of fast) { r = await W.run(x, args, { cwd: copy.dir, timeout: each, signal: ws.signal, env: { PYTHONDONTWRITEBYTECODE: '1' } }); if (r.code) break; } await fs.writeFile(to, text); if (ws.signal?.aborted) return; if (r.code && !r.late && BROKEN.test(r.out)) { odd.push(o); continue; } done++; if (r.code) seen++; else left.push(o); } };
+  try { await Promise.all(copies.map(work)); } finally { await Promise.all(copies.map(x => x.end())); }
+  if (ws.signal?.aborted) return 'Error: stopped.'; const keep = new Map(left.map(o => [key(o), 1])); if (ws.kept) ws.kept.faults = keep; else ws.faults = keep; const rest = pick.length - done - odd.length, more = pool.length - pick.length;
+  left.sort((x, y) => (x.rel < y.rel ? -1 : x.rel > y.rel ? 1 : x.line - y.line)); const what = `${plural(done, 'small mistake')} put into ${targets.join(', ')} one at a time, in copies of the project`;
+  return [!done ? 'No change could be tried: every one of them stopped the code from starting.' : left.length ? `${what}: the tests noticed ${seen}, and missed ${left.length} (${tests.slice(0, 6).join(', ')}, ${secs(Date.now() - t0)}).` : `${what}: the tests noticed every one (${tests.slice(0, 6).join(', ')}, ${secs(Date.now() - t0)}).`,
+    left.length ? `NOT NOTICED:\n${left.slice(0, 25).map(o => `${o.rel}:${o.line}${o.fn ? ' ' + o.fn : ''}: ${sayOf(o, files.get(o.rel))}`).join('\n')}${left.length > 25 ? `\n…and ${left.length - 25} more` : ''}` : '', dark.length ? `No test runs these lines, so a mistake there cannot be noticed: ${dark.join('; ')}` : '',
+    rest > 0 ? `${rest} more were chosen but there was no time left: call it again, or name fewer files.` : more > 0 && !left.length ? `${more} further places were not tried (max sets how many).` : '',
+    far > 0 && left.length ? `Only the closest tests were used. ${plural(far, 'more test file')} reach this code through other files: name them in tests to count them too.` : '',
+    left.length || dark.length ? 'For each one add a check whose result is different with that change, for example the exact limit value, or the case where only one side is true. If a change really makes no difference to anyone, leave it and say so. Then call this again with the same files: what was missed is tried first.' : ''].filter(Boolean).join('\n\n');
+}
+module.exports = { gapsPlan, testGaps: (ws, a, plan) => (a.action === 'break' ? breakCode : testGaps)(ws, a, plan), faults, chosen, sayOf, funcsOf };
+};
+
+parts['./upgrade'] = (module, exports, require) => {
+// upgrade_packages: อัปเกรดแพ็กเกจทีละตัวในสำเนาของโปรเจกต์ รันเทสต์หลังแต่ละตัว ตัวไหนทำพังถอยกลับแล้วบอกว่าพังเพราะอะไร สุดท้ายจึงเขียนตัวที่ผ่านลงโปรเจกต์จริง
+// npm, pnpm, yarn, bun · Python: requirements*.txt ที่ล็อกเวอร์ชันไว้ · Go modules · เวอร์ชันที่ออกไม่ถึง 3 วันยังไม่เอา (แพ็กเกจที่ถูกแฮกมักถูกถอดภายในไม่กี่วัน)
+const fs = require('fs/promises'), path = require('path'), os = require('os');
+const kit = require('./codekit'), W = require('./worktools');
+const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s), span = ms => (ms < 6e4 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 6e4)} min ${Math.round(ms % 6e4 / 1000)} s`), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, listOf = v => (Array.isArray(v) ? v : v ? [v] : []).map(String), read = p => fs.readFile(p, 'utf8').catch(() => null);
+const parse = v => { const m = /^[v=\s]*(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?/.exec(String(v)); return m ? [+m[1], +m[2], +m[3], m[4] || ''] : null; }, cmp = (a, b) => { const x = parse(a) || [0, 0, 0, ''], y = parse(b) || [0, 0, 0, '']; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (x[3] === y[3] ? 0 : !x[3] ? 1 : !y[3] ? -1 : x[3] < y[3] ? -1 : 1); };
+/** เวอร์ชันนี้อยู่ในช่วงที่เขียนไว้ไหม (^ ~ >= || 1.x 1 - 2) · อ่านช่วงไม่ออก (git, workspace, latest) = ถือว่าได้ */
+function sat(v, range) {
+  const V = parse(v), r = String(range ?? '').trim(); if (!V || !r || /^(?:latest|next|\*|x)$/i.test(r) || /[:/]/.test(r)) return true; const c = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  return r.split('||').some(p => { p = p.trim().replace(/^(\S+)\s+-\s+(\S+)$/, '>=$1 <=$2').replace(/([<>=~^]+)\s+/g, '$1'); if (!p) return true; return p.split(/\s+/).every(t => { const m = /^([<>=~^]*)v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?/.exec(t); if (!m) return true; const n = [m[2], m[3], m[4]].map(x => (x == null || /[xX*]/.test(x) ? null : +x)); if (n[0] == null) return true; const lo = n.map(x => x ?? 0), next = i => lo.map((x, k) => (k < i ? x : k === i ? x + 1 : 0)), top = n[1] == null ? 0 : n[2] == null ? 1 : 2;
+    if (m[1] === '^') return c(V, lo) >= 0 && c(V, next(lo[0] || n[1] == null ? 0 : lo[1] || n[2] == null ? 1 : 2)) < 0; if (m[1].startsWith('~')) return c(V, lo) >= 0 && c(V, next(n[1] == null ? 0 : 1)) < 0; if (m[1] === '>') return top < 2 ? c(V, next(top)) >= 0 : c(V, lo) > 0; if (m[1] === '>=') return c(V, lo) >= 0; if (m[1] === '<') return c(V, lo) < 0; if (m[1] === '<=') return top < 2 ? c(V, next(top)) < 0 : c(V, lo) <= 0; return top < 2 ? c(V, lo) >= 0 && c(V, next(top)) < 0 : c(V, lo) === 0; }); });
+}
+const line = v => { const p = parse(v) || [0, 0, 0]; return p[0] ? `${p[0]}` : p[1] ? `0.${p[1]}` : `0.0.${p[2]}`; }, isBig = (a, b) => line(a) !== line(b); // 0.x ขยับเลขกลาง = อาจพังเหมือนขึ้นเลขหน้า
+const newSpec = (old, v) => { const s = String(old).trim(); if (/^\d+$/.test(s)) return v.split('.')[0]; if (/^\d+\.[xX*]$/.test(s)) return v.split('.')[0] + '.x'; const m = /^([~^=]|>=)?\s*v?\d+(?:\.\d+){0,2}[\w.-]*$/.exec(s); return m ? (m[1] || '') + v : '^' + v; };
+const YOUNG = 3 * 864e5, jsonOf = t => { const i = t.search(/[[{"]/); return JSON.parse(t[i] === '"' ? t.slice(i).split('\n')[0] : t.slice(i, Math.max(t.lastIndexOf('}'), t.lastIndexOf(']')) + 1)); }; // คำเตือนของโปรแกรมต่อท้ายมาในข้อความเดียวกัน
+
+// ---------- npm, pnpm, yarn, bun ----------
+const LOCKS = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun', 'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm' }, KINDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+async function nodeSide(ws, files, base) {
+  const at = p => path.join(ws.root, base, p), locks = []; for (const l in LOCKS) if (await fs.access(at(l)).then(() => true, () => false)) locks.push(l); const root = JSON.parse(files.get(path.posix.join(base, 'package.json'))), pm = locks.length ? LOCKS[locks[0]] : /^(npm|pnpm|yarn|bun)@/.exec(root.packageManager || '')?.[1] || 'npm', berry = pm === 'yarn' && await fs.access(at('.yarnrc.yml')).then(() => true, () => false), many = root.workspaces || files.has(path.posix.join(base, 'pnpm-workspace.yaml'));
+  const mans = [...files.keys()].filter(f => f === path.posix.join(base, 'package.json') || (many && /(?:^|\/)package\.json$/.test(f) && (!base || f.startsWith(base + '/')))), args = { npm: ['install', '--no-audit', '--no-fund', '--loglevel=error'], pnpm: ['install', '--no-frozen-lockfile'], yarn: berry ? ['install'] : ['install', '--non-interactive'], bun: ['install'] }[pm], env = berry ? { YARN_ENABLE_IMMUTABLE_INSTALLS: 'false' } : {};
+  const all = JSON.parse(JSON.stringify(Object.fromEntries(mans.map(f => [f, files.get(f)])))), specs = new Map(); for (const f of mans) { let j; try { j = JSON.parse(all[f]); } catch { continue; } for (const k of KINDS) for (const [n, s] of Object.entries(j[k] || {})) if (typeof s === 'string') { if (!specs.has(n)) specs.set(n, []); specs.get(n).push([f, k, s]); } }
+  const S = { pm, lang: 'node', files: [...mans, ...locks.map(l => path.posix.join(base, l))], locks, installSay: `${pm} install`, usual: specs, run: (dir, a, o = {}) => W.run(pm, a, { cwd: path.join(dir, base), signal: ws.signal, timeout: 3e5, ...o, env: { ...env, ...o.env } }),
+    async first(dir) { await fs.unlink(path.join(dir, base, 'node_modules')).catch(() => {}); for (const l of locks) await fs.copyFile(at(l), path.join(dir, base, l)); let r = pm === 'npm' && locks.length ? await S.run(dir, ['ci', ...args.slice(1)]) : null; if (!r || r.code) r = await S.run(dir, args); return r; },
+    installed: async (dir, n) => { for (const f of [base, ...(specs.get(n) || []).map(x => path.posix.dirname(x[0]))]) { const j = await read(path.join(dir, f, 'node_modules', n, 'package.json')); if (j) try { const p = JSON.parse(j); return { version: p.version, peers: p.peerDependencies || {}, bin: Object.keys(typeof p.bin === 'string' ? { [n.split('/').pop()]: 1 } : p.bin || {}) }; } catch { /* ลองที่อื่น */ } } return null; },
+    async find(dir, want, safe) {
+      const npm = a => W.run('npm', a, { cwd: path.join(dir, base), signal: ws.signal, timeout: 6e4 }), names = want.length ? want : [...specs.keys()], out = [], same = [], skipped = [], have = new Map(); for (const n of specs.keys()) { const i = await S.installed(dir, n); if (i) have.set(n, i); }
+      const bad = new Map(); if (pm === 'npm') { const r = await npm(['audit', '--json']); try { const j = jsonOf(r.out); for (const [n, v] of Object.entries(j.vulnerabilities || {})) if (v.isDirect) bad.set(n, v.severity); } catch { /* ทะเบียนนี้ตรวจให้ไม่ได้ */ } }
+      let i = 0; const one = async () => { while (i < names.length) { const n = names[i++], h = have.get(n), sp = specs.get(n); if (!sp) { skipped.push(`${n} is not in package.json`); continue; } if (sp.every(x => /^(?:workspace|file|link|portal|git|github|https?|npm|patch|catalog):|^[\w-]+\/[\w.-]+|^(?:latest|\*|)$/.test(x[2]))) { if (want.length) skipped.push(`${n}: "${sp[0][2]}" is not a version from the registry`); continue; } if (!h) { skipped.push(`${n} is not installed`); continue; }
+        const [t, l] = await Promise.all([npm(['view', n, 'dist-tags', 'time', 'repository.url', '--json']), npm(['view', process.platform === 'win32' ? `"${n}@>=${h.version}"` : `${n}@>=${h.version}`, /* cmd.exe อ่าน > เป็นการเขียนลงไฟล์ · ต้องขอ name ด้วย: ถ้ารุ่นแรกมีช่องเดียว npm จะตัดช่องอื่นของทุกรุ่นทิ้ง */ 'name', 'version', 'engines', 'peerDependencies', 'deprecated', '--json'])]); let T, L; try { T = jsonOf(t.out); L = [].concat(jsonOf(l.out)); } catch { skipped.push(`${n}: the registry did not answer (${cut(t.out.trim().split('\n')[0] || 'no text', 120)})`); continue; } L = L.map(x => (typeof x === 'string' ? { version: x } : x)); const top = T['dist-tags']?.latest || '9999.0.0', good = L.filter(x => x.version && !parse(x.version)?.[3] && cmp(x.version, h.version) > 0 && !x.deprecated && (cmp(x.version, top) <= 0 || !isBig(h.version, x.version))).sort((x, y) => cmp(y.version, x.version)), node = parse(process.versions.node), ours = parse((await W.run('node', ['--version'], { cwd: dir, timeout: 5e3 })).out.trim()) || node, runs = x => sat(ours.slice(0, 3).join('.'), x.engines?.node);
+        let c = good.filter(x => runs(x) && (!T.time?.[x.version] || Date.now() - Date.parse(T.time[x.version]) > YOUNG)), note = ''; if (n === '@types/node') c = c.filter(x => parse(x.version)[0] <= ours[0]); const major = c.find(x => isBig(h.version, x.version)), near = c.filter(x => !isBig(h.version, x.version)); if (good[0] && c[0]?.version !== good[0].version) note = !runs(good[0]) ? `${good[0].version} needs Node ${good[0].engines.node}, here ${ours.slice(0, 3).join('.')}` : n === '@types/node' ? '' : `${good[0].version} came out less than 3 days ago`;
+        const pick = safe ? near : c; if (!pick.length) { if (safe && major) same.push(`${n} ${h.version} (${major.version} is a new major version)`); else if (note) skipped.push(`${n}: ${note}`); continue; } out.push({ name: n, from: h.version, list: pick, to: pick[0].version, later: safe && major ? major.version : '', note, risk: bad.get(n) || '', repo: String(T['repository.url'] || '').replace(/^git\+|\.git$/g, '').replace(/^(?:git|ssh):\/\/(?:git@)?/, 'https://') }); } };
+      await Promise.all(Array.from({ length: 6 }, one)); return tidy({ out, same, skipped, have });
+    },
+    async set(dir, items) { // เขียนเลขใหม่ลง package.json (รูปแบบเดิม) แล้วติดตั้ง
+      const put = async exact => { const texts = {}; for (const f of mans) texts[f] = await fs.readFile(path.join(dir, f), 'utf8'); for (const it of items) for (const [f, k, s] of specs.get(it.name)) { const j = JSON.parse(texts[f]); if (typeof j[k]?.[it.name] !== 'string') continue; texts[f] = withSpec(texts[f], k, it.name, exact ? it.to : newSpec(s, it.to)); } for (const f of mans) await fs.writeFile(path.join(dir, f), texts[f]); };
+      const loose = items.some(it => it.list[0].version !== it.to || it.note); if (loose) { await put(true); const r = await S.run(dir, args); if (r.code) return r; } await put(false); return S.run(dir, args); // รุ่นใหม่กว่าที่เลี่ยงไว้อยู่ในช่วง ^ เดียวกัน: ล็อกเลขตรง ๆ ก่อน
+    },
+    again: dir => S.run(dir, args), finish: () => S.run(ws.root, locks.length || pm !== 'npm' ? args : [...args, '--no-package-lock']), usesRe: n => new RegExp(`(?:from\\s*|require\\(\\s*|import\\s*\\(?\\s*)["']${n.replace(/^@types\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/[^"']*)?["']`) };
+  return S;
+}
+/** เปลี่ยนเลขของแพ็กเกจเดียวในข้อความ package.json โดยไม่จัดรูปแบบใหม่ */
+function withSpec(text, kind, name, spec) { const q = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), m = new RegExp(`"${kind}"\\s*:\\s*\\{[^{}]*?"${q(name)}"\\s*:\\s*"([^"]*)"`).exec(text); if (!m) return text; const end = m.index + m[0].length - 1; return text.slice(0, end - m[1].length) + spec + text.slice(end); }
+
+// ---------- Python ----------
+async function pySide(ws, files, base) {
+  const reqs = [...files.keys()].filter(f => /(?:^|\/)requirements[\w.-]*\.(?:txt|in)$|(?:^|\/)requirements\/[\w.-]+\.txt$/.test(f) && (!base || f.startsWith(base + '/'))), PIN = /^(\s*)([A-Za-z0-9][\w.-]*)(\[[^\]]*\])?\s*(==|>=|~=)\s*([\d.]+)(?=\s*(?:[;#,]|$))/, norm = n => n.toLowerCase().replace(/[_.]+/g, '-'), pins = new Map(); for (const f of reqs) for (const l of files.get(f).split('\n')) { const m = PIN.exec(l); if (m) pins.set(norm(m[2]), { name: m[2], op: m[4], v: m[5] }); }
+  const env = path.join(os.tmpdir(), 'kyber-venv-' + process.pid + '-' + Date.now()), py = path.join(env, ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python'])), pip = (a, o = {}) => W.run(py, ['-m', 'pip', '--disable-pip-version-check', ...(a[0] === 'install' ? ['-q'] : []), ...a], { cwd: ws.root, signal: ws.signal, timeout: 3e5, ...o }), full = v => { const p = String(v).split('.'); while (p.length < 3) p.push('0'); return p.slice(0, 3).join('.'); };
+  const S = { pm: 'pip', lang: 'python', files: reqs, locks: [], installSay: 'pip install in a separate environment', usual: pins, py, end: () => fs.rm(env, { recursive: true, force: true }).catch(() => {}),
+    async first() { let r = await W.run(W.PY, ['-m', 'venv', env], { cwd: ws.root, timeout: 6e4 }); if (r.code) return r; r = await pip(['install', ...reqs.flatMap(f => ['-r', path.join(ws.root, f)])]); if (!r.code && !pins.has('pytest') && [...files.keys()].some(kit.isTest)) await pip(['install', 'pytest']); return r; },
+    async find(dir, want, safe) {
+      const l = await pip(['list', '--format', 'json']); let have = []; try { have = jsonOf(l.out); } catch { /* ว่าง */ } const now = new Map(have.map(x => [norm(x.name), x.version])), names = want.length ? want.map(norm) : [...pins.keys()], out = [], same = [], skipped = [], v3 = (await W.run(py, ['-c', 'import sys;print("%d.%d.%d"%sys.version_info[:3])'], { cwd: dir })).out.trim(); let i = 0;
+      const one = async () => { while (i < names.length) { const n = names[i++], p = pins.get(n); if (!p) { skipped.push(`${n} has no version in ${reqs.join(', ')}`); continue; } const from = now.get(n); if (!from) continue; let j; try { const r = await fetch(`https://pypi.org/pypi/${encodeURIComponent(n)}/json`, { signal: AbortSignal.timeout(2e4) }); if (!r.ok) throw new Error(r.status); j = await r.json(); } catch (e) { skipped.push(`${n}: PyPI did not answer (${cut(String(e.message), 60)})`); continue; }
+        const c = Object.entries(j.releases || {}).filter(([v, f]) => /^\d+(?:\.\d+)*$/.test(v) && f.length && f.some(x => !x.yanked) && cmp(full(v), full(from)) > 0 && f.some(x => !x.requires_python || sat(v3, x.requires_python.replace(/,/g, ' ').replace(/!=\S+/g, '').trim())) && Date.now() - Date.parse(f[0].upload_time_iso_8601) > YOUNG).map(([v]) => ({ version: v })).sort((a, b) => cmp(full(b.version), full(a.version))), pick = safe ? c.filter(x => !isBig(full(from), full(x.version))) : c; if (!pick.length) { if (c.length) same.push(`${n} ${from} (${c[0].version} is a new major version)`); continue; } const u = j.info?.project_urls || {}; out.push({ name: p.name, key: n, from, list: pick, to: pick[0].version, later: safe && c[0] !== pick[0] ? c[0].version : '', note: '', risk: (j.vulnerabilities || []).length ? 'known' : '', repo: u.Changelog || u.Source || u.Homepage || '' }); } };
+      await Promise.all(Array.from({ length: 6 }, one)); return tidy({ out, same, skipped, have: new Map() });
+    },
+    async set(dir, items) { for (const f of reqs) { const p = path.join(dir, f); await fs.writeFile(p, (await fs.readFile(p, 'utf8')).split('\n').map(l => { const m = PIN.exec(l), it = m && items.find(x => x.key === norm(m[2])); return it ? l.replace(PIN, `${m[1]}${m[2]}${m[3] || ''}${m[4]}${it.to}`) : l; }).join('\n')); } return S.again(dir); },
+    async again(dir) { const r = await pip(['install', ...reqs.flatMap(f => ['-r', path.join(dir, f)])], { cwd: dir }); if (r.code) return r; const c = await pip(['check']); return c.code ? { ...c, out: c.out.trim() } : r; },
+    async finish() { for (const v of ['.venv', 'venv']) { const p = path.join(ws.root, v, ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python'])); if (await fs.access(p).then(() => true, () => false)) return W.run(p, ['-m', 'pip', '-q', 'install', ...reqs.flatMap(f => ['-r', f])], { cwd: ws.root, signal: ws.signal, timeout: 3e5 }); } return { code: 0, out: '', none: `Install them where the project runs: pip install -r ${reqs[0]}` }; },
+    usesRe: n => { const m = { pyyaml: 'yaml', pillow: 'PIL', 'beautifulsoup4': 'bs4', 'opencv-python': 'cv2', 'scikit-learn': 'sklearn', 'python-dotenv': 'dotenv', 'python-dateutil': 'dateutil' }[n.toLowerCase()] || n.replace(/-/g, '_'); return new RegExp(`^\\s*(?:from|import)\\s+${m}\\b`, 'im'); } };
+  return S;
+}
+
+// ---------- Go ----------
+async function goSide(ws, files, base) {
+  const go = (dir, a) => W.run('go', a, { cwd: path.join(dir, base), signal: ws.signal, timeout: 3e5, env: { GOFLAGS: '-mod=mod' } }), direct = [...files.get(path.posix.join(base, 'go.mod')).matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/\S+)\s+v(\S+)\s*$/gm)].map(m => m[1]);
+  const S = { pm: 'go', lang: 'go', files: [path.posix.join(base, 'go.mod'), path.posix.join(base, 'go.sum')], locks: ['go.sum'], installSay: 'go get', usual: new Map(direct.map(n => [n, 1])),
+    first: async dir => { await fs.copyFile(path.join(ws.root, base, 'go.sum'), path.join(dir, base, 'go.sum')).catch(() => {}); return go(dir, ['mod', 'download']); },
+    async find(dir, want) { const out = [], skipped = [], r = await go(dir, ['list', '-m', '-u', '-json', ...(want.length ? want : direct)]); if (r.code && !/"Path"/.test(r.out)) return { out, same: [], skipped: [cut(r.out.trim(), 300)], have: new Map() }; for (const s of r.out.split(/^\}$/m)) { let j; try { j = JSON.parse(s.slice(s.indexOf('{')) + '}'); } catch { continue; } if (!j.Update) continue; const v = j.Update.Version.replace(/^v/, ''); if (/-/.test(v)) continue; if (Date.now() - Date.parse(j.Update.Time || 0) < YOUNG) { skipped.push(`${j.Path}: ${v} came out less than 3 days ago`); continue; } out.push({ name: j.Path, from: j.Version.replace(/^v/, ''), list: [{ version: v }], to: v, later: '', note: '', risk: '', repo: 'https://' + j.Path }); } return { out, same: [], skipped, have: new Map() }; },
+    async set(dir, items) { const r = await go(dir, ['get', ...items.map(x => `${x.name}@v${x.to}`)]); return r.code ? r : go(dir, ['mod', 'tidy']); }, again: async () => ({ code: 0, out: '' }), finish: async () => ({ code: 0, out: '' }), usesRe: n => new RegExp(`"${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/[^"]*)?"`) };
+  return S;
+}
+
+// ---------- ตัวไหนต้องไปด้วยกัน ----------
+/** items + have (ที่ติดตั้งอยู่) → { groups: [[item, …], …], held: ['ชื่อ: เหตุผล', …] } */
+/** ถามทะเบียนหลายตัวพร้อมกัน ใครตอบก่อนอยู่ก่อน: เรียงตามชื่อ ผลและลำดับที่อัปเกรดจึงเหมือนเดิมทุกครั้ง */
+const tidy = r => { const by = (a, b) => (a < b ? -1 : a > b ? 1 : 0); r.out.sort((a, b) => by(a.name, b.name)); r.same.sort(by); r.skipped.sort(by); return r; };
+function together(items, have) {
+  let list = [...items]; const held = [], peersOf = it => it.list.find(x => x.version === it.to)?.peerDependencies || {};
+  for (let round = 0; round < 12; round++) {
+    const by = new Map(list.map(x => [x.name, x])), up = new Map(list.map(x => [x.name, x.name])), root = n => { while (up.get(n) !== n) n = up.get(n); return n; }, join = (a, b) => up.set(root(a), root(b)); let bad = null;
+    for (const a of list) {
+      for (const [p, range] of Object.entries(peersOf(a))) { const cur = have.get(p)?.version, t = by.get(p); if (!cur || sat(cur, range)) { if (t && cur && !sat(t.to, range)) bad ||= [t, `${a.name} ${a.to} only works with ${p} ${range}`]; continue; } if (t && sat(t.to, range)) join(a.name, p); else bad ||= [a, `${a.to} needs ${p} ${range}, this project has ${t ? t.to : cur}`, p]; }
+      for (const [z, h] of have) { const range = h.peers?.[a.name]; if (!range || sat(a.to, range) || !sat(a.from, range)) continue; const t = by.get(z); if (t && sat(a.to, peersOf(t)[a.name] || '*')) join(a.name, z); else bad ||= [a, `${z} ${t ? t.to : h.version} only works with ${a.name} ${range}`, z]; }
+      const ty = by.get('@types/' + a.name.replace(/^@([^/]+)\//, '$1__')); if (ty) join(ty.name, a.name); const sc = /^@[^/]+\//.exec(a.name)?.[0]; if (sc && sc !== '@types/') for (const b of list) if (b !== a && b.name.startsWith(sc) && b.from === a.from && b.to === a.to) join(a.name, b.name);
+    }
+    if (!bad) { const g = new Map(); for (const a of list) { const r = root(a.name); g.has(r) ? g.get(r).push(a) : g.set(r, [a]); } return { groups: [...g.values()], held }; }
+    const [x, why, other] = bad, lower = x.list.findIndex(c => c.version === x.to) + 1; held.push({ name: x.name, to: x.to, why, other }); if (lower < x.list.length) { x.to = x.list[lower].version; if (held.filter(h => h.name === x.name).length > 5) list = list.filter(y => y !== x); } else list = list.filter(y => y !== x);
+  } return { groups: list.map(x => [x]), held };
+}
+
+// ---------- แผน (ขออนุญาตก่อนรัน) ----------
+async function upgradePlan(ws, a) {
+  const files = await W.projectFiles(ws), base = a.path ? W.relOf(ws, a.path).replace(/\/?(?:package\.json|go\.mod|requirements[\w.-]*\.txt)$/, '') : ''; if (base.startsWith('..')) return { error: 'path must be inside the working folder' }; const has = f => files.has(path.posix.join(base, f)), pkgText = files.get(path.posix.join(base, 'package.json')); let pkg = {}; if (pkgText) try { pkg = JSON.parse(pkgText); } catch { return { error: 'package.json cannot be read: ' + 'it is not valid JSON' }; }
+  const side = has('package.json') && KINDS.some(k => pkg[k] || pkg.workspaces) ? await nodeSide(ws, files, base) : [...files.keys()].some(f => /(?:^|\/)requirements[\w.-]*\.txt$/.test(f)) ? await pySide(ws, files, base) : has('go.mod') ? await goSide(ws, files, base) : null; if (!side) return { error: has('package.json') ? 'package.json lists no packages' : 'this works with package.json, requirements.txt and go.mod, and none was found' + (base ? ' in ' + base : '. When it is in a subfolder give path') };
+  const want = listOf(a.packages).map(s => s.replace(/(?<=.)@.*$/, '').trim()).filter(Boolean), deps = { ...pkg.dependencies, ...pkg.devDependencies }; if (deps.expo && !want.length) return { error: 'this is an Expo project: the versions belong to the Expo SDK. Run "npx expo install --check" (and "npx expo install expo@latest" for a new SDK), or name the packages you want here' };
+  const all = [...files.keys()].filter(kit.isTest), checks = []; if (a.command) checks.push([...(process.platform === 'win32' ? ['cmd', ['/d', '/s', '/c', String(a.command)]] : ['sh', ['-c', String(a.command)]]), String(a.command)]); else {
+    const sub = new Map([...files].filter(([f]) => !base || f.startsWith(base + '/')).map(([f, t]) => [base ? f.slice(base.length + 1) : f, t])); if (all.length || (pkg.scripts?.test && !/no test specified/.test(pkg.scripts.test))) checks.push(...W.commandsFor(sub, [...sub.keys()].filter(kit.isTest), true).filter(c => (side.lang === 'node' ? !/pytest|^go$/.test(c[2] + c[0]) : side.lang === 'go' ? c[0] === 'go' : /pytest/.test(c[2]))));
+    if (side.lang === 'node') { if (has('tsconfig.json') && deps.typescript) checks.push(['npx', ['--no-install', 'tsc', '--noEmit', '--pretty', 'false'], 'tsc --noEmit']); if (pkg.scripts?.build) checks.push([side.pm, ['run', 'build'], `${side.pm} run build`]); if (pkg.scripts?.lint && Object.keys(deps).some(n => /eslint|prettier|stylelint|biome/.test(n) && (!want.length || want.includes(n)))) checks.push([side.pm, ['run', 'lint'], `${side.pm} run lint`]); } if (side.lang === 'go') checks.unshift(['go', ['vet', './...'], 'go vet ./...']); }
+  if (!checks.length && !a.look && !a.keep_broken) return { error: 'this project has no tests, type check or build, so nothing would show that an upgrade broke it. Write a first test (test_gaps shows where), or give command with something that fails when the project is broken' };
+  return { files, base, side, want, checks, say: a.look ? [`look up new versions with ${side.pm}`] : [side.installSay, ...checks.map(c => c[2])] };
+}
+
+const failing = r => { const l = kit.failuresOf(r.out), ts = [...r.out.matchAll(/^(\S+?\.\w+)(?:\((\d+),\d+\)|:(\d+):\d+)(?:: | - )error (TS\d+: .+)$/gm)].map(m => ({ name: `${m[1]} ${m[4]}`, why: `${m[1]}:${m[2] || m[3]} ${m[4]}` })); return [...l, ...ts]; };
+const npmWhy = out => { const l = out.split('\n').map(x => x.replace(/^npm (?:error|ERR!)\s?/, '').trimEnd()).filter(x => x.trim() && !/^(?:A complete log|code |\s*at |For a full report|Fix the upstream|this command with|to accept an incorrect|npm warn)/i.test(x.trim())); return cut(l.slice(0, 9).join('\n'), 900); };
+async function upgrade(ws, a, plan) {
+  const { files, base, side: S, want, checks } = plan, t0 = Date.now(), end = t0 + Math.min(1500, +a.timeout_s || 540) * 1e3, safe = a.to !== 'latest' && !(a.keep_broken && !a.to), broken = !!a.keep_broken, src = [...files].filter(([f]) => /\.(?:[cm]?[jt]sx?|vue|svelte|py|go)$/.test(f)); if (broken && !want.length) return 'Error: keep_broken needs packages: name the one you want to go on with.';
+  const copy = await W.oldCopy(ws, []); if (!copy) return 'Error: The project is too big to copy (over 8,000 files or 150 MB).'; const dir = copy.dir, at = f => path.join(dir, f);
+  const usedIn = n => { const re = S.usesRe(n); return src.flatMap(([f, t]) => { const m = re.exec(t); return m ? [`${f}:${t.slice(0, m.index + m[0].search(/\S/)).split('\n').length}`] : []; }); };
+  const check = async (skip = new Set(), limit) => { const out = []; for (const c of checks) { if (skip.has(c[2])) continue; const r = await W.run(S.py && c[0] === W.PY ? S.py : c[0], c[1], { cwd: path.join(dir, base), signal: ws.signal, timeout: limit || 24e4 }); out.push({ label: c[2], ...r, fails: r.code ? failing(r) : [] }); } return out; };
+  try {
+    let r = await S.first(dir); if (r.code) return `Error: the packages of today cannot even be installed in a fresh copy, so there is nothing to compare with.\n${npmWhy(r.out)}`;
+    const found = await S.find(dir, want, safe); if (ws.signal?.aborted) return 'Error: stopped.'; let { groups, held } = together(found.out, found.have);
+    for (let k = 0; k < 2 && want.length; k++) { const more = [...new Set(held.map(h => h.other).filter(n => n && !found.out.some(x => x.name === n)))]; if (!more.length) break; const f = await S.find(dir, more, safe); if (!f.out.length) break; found.out.push(...f.out); ({ groups, held } = together(found.out.map(x => ({ ...x, to: x.list[0].version })), found.have)); } // ขอตัวเดียวแต่อีกตัวต้องไปด้วย (react กับ react-dom)
+    const known = it => (it.risk ? `, fixes a known security hole${it.risk === 'known' ? '' : ` (${it.risk})`}` : ''), later = [...new Set([...found.same, ...found.out.filter(x => x.later).map(x => `${x.name} (${x.later} is a new major version)`)])], notes = [held.length && `Held back:\n${[...new Map(held.map(h => [h.name, h])).values()].map(h => { const it = groups.flat().find(x => x.name === h.name); return `- ${h.name}: ${h.why}${it ? `, so ${it.to} was taken` : ', so it stays'}`; }).join('\n')}`, found.skipped.length && `Left alone: ${found.skipped.slice(0, 12).join('; ')}`, found.out.some(x => x.note) && `Not the very newest: ${found.out.filter(x => x.note).slice(0, 8).map(x => `${x.name} (${x.note})`).join('; ')}`, later.length && `Bigger steps are there too (to="latest", best one at a time): ${later.slice(0, 15).join(', ')}${later.length > 15 ? ` and ${later.length - 15} more` : ''}`].filter(Boolean);
+    if (!groups.length) return [`Everything is up to date${safe ? ' within the same major versions' : ''}${want.length ? `: ${want.join(', ')}` : ''}.`, ...notes].join('\n\n'); const big = g => g.some(x => isBig(x.from, x.to)), rank = g => (g.some(x => x.risk) ? 0 : 1) + (big(g) ? 2 : 0); groups.sort((x, y) => rank(x) - rank(y) || x.length - y.length);
+    const show = it => `${it.name} ${it.from} → ${it.to}${isBig(it.from, it.to) ? ' (new major version)' : ''}`; if (a.look) return [`${plural(groups.flat().length, 'package')} can be upgraded:\n${groups.map(g => `- ${g.map(x => show(x) + known(x)).join(' + ')}${g.length > 1 ? ' (belong together)' : ''}`).join('\n')}`, ...notes].join('\n\n');
+    const texts = new Map(); for (const f of S.files) texts.set(f, await fs.readFile(at(f)).catch(() => null)); const orig = new Map(); for (const f of S.files) orig.set(f, await fs.readFile(path.join(ws.root, f)).catch(() => null)); let saved = texts;
+    const save = async () => { saved = new Map(); for (const f of S.files) saved.set(f, await fs.readFile(at(f)).catch(() => null)); }, back = async () => { for (const [f, b] of saved) b ? await fs.writeFile(at(f), b) : await fs.rm(at(f), { force: true }); return S.again(dir); };
+    const first = broken ? [] : await check(), off = first.filter(x => x.code && !x.fails.length), dropped = new Set(off.map(x => x.label)), was = first.flatMap(x => x.fails), each = Math.max(6e4, Math.max(0, ...first.map(x => x.ms)) * 4); if (!broken && first.length && off.length === first.length) return `Error: the project is broken before any upgrade, so nothing could be compared. ${off[0].label} ended with exit ${off[0].code}:\n${off[0].out.trim().slice(-1200)}`;
+    const kept = [], pairs = [], rolled = [], quiet = [], plain = t => t.split(dir + path.sep).join('').split(dir + '/').join('').split(dir).join('.'); let i = 0, spent = [], bundled = 0;
+    const attempt = async items => { const t = Date.now(); let r = await S.set(dir, items), why = '', fresh = []; if (r.code) why = `it could not be installed:\n${npmWhy(plain(r.out))}`; else if (!broken) { const c = await check(dropped, each); if (ws.signal?.aborted) return null; fresh = kit.newFailures(was, c.flatMap(x => x.fails)).fresh; const mute = c.filter(x => x.code && !x.fails.length); if (fresh.length) why = `${plural(fresh.length, 'new failure')} in ${c.filter(x => x.fails.some(f => fresh.includes(f))).map(x => x.label).join(', ')}:\n${fresh.slice(0, 4).map(f => '  ' + cut(plain(f.why || f.name).replace(/^\s*(?:failureType|code|name|duration_ms|type|location):.*\n/gm, '').replace(/\n/g, '\n  '), 420)).join('\n')}${fresh.length > 4 ? `\n  …and ${fresh.length - 4} more` : ''}`; else if (mute.length) why = `${mute[0].label} ${mute[0].late ? 'did not finish any more' : `ended with exit ${mute[0].code}`}:\n  ${plain(mute[0].out).trim().slice(-700).replace(/\n/g, '\n  ')}`; }
+      spent.push(Date.now() - t); return why; };
+    const go = async gs => { const items = gs.flat(), why = await attempt(items); if (why === null) return; if (!why) { await save(); kept.push(...items); pairs.push(...gs.map(g => g.map(x => x.name)).filter(g => g.length > 1)); return; } await back(); if (gs.length === 1) { rolled.push({ items: items.map(x => ({ ...x })), why }); const it = items[0], near = items.length === 1 && isBig(it.from, it.to) && it.list.find(x => !isBig(it.from, x.version)); if (near && Date.now() < end) { it.to = near.version; if (!await attempt(items)) { await save(); kept.push(it); } else await back(); } return; } /* เลขใหญ่ไม่ผ่าน: ยังขึ้นรุ่นล่าสุดของเลขเดิมได้ */ const h = gs.length >> 1; await go(gs.slice(0, h)); await go(gs.slice(h)); }; // หลายตัวพร้อมกันแล้วพัง: แบ่งครึ่งหาตัวที่ทำพัง
+    while (i < groups.length && !ws.signal?.aborted) { const avg = spent.length ? spent.reduce((x, y) => x + y, 0) / spent.length : 0, left = end - Date.now(); if (spent.length && left < avg * 1.2) break; const small = groups.slice(i).findIndex(big), room = small < 0 ? groups.length - i : small; const n = big(groups[i]) || !avg ? 1 : Math.max(1, Math.min(room, Math.ceil((groups.length - i) * avg / Math.max(1, left * .6)))); if (n > 1) bundled = Math.max(bundled, n); await go(groups.slice(i, i + n)); i += n; }
+    if (ws.signal?.aborted) return 'Error: stopped. Nothing was changed.'; const rest = groups.slice(i).flat(), out = []; let wrote = '';
+    if (broken && rolled.length) return `${rolled[0].items.map(show).join(' + ')} cannot be installed, so nothing was changed.\n${rolled[0].why}`;
+    if (kept.length) {
+      for (const f of S.files) { const now = await fs.readFile(path.join(ws.root, f)).catch(() => null), o = orig.get(f); if (String(now) !== String(o)) return `The upgrades passed, but ${f} was changed by someone else in the meantime. Nothing was written. Call it again.\n${kept.map(x => '- ' + show(x)).join('\n')}`; }
+      const put = []; for (const f of S.files) { const n = saved.get(f), full = path.join(ws.root, f); if (!n || (!orig.get(f) && !S.locks.length) || String(n) === String(orig.get(f))) continue; await ws.keep(full); await fs.writeFile(full, n); ws.seen?.set(full, await ws.mtime(full)); put.push(f); }
+      const e = await S.finish(); wrote = e.code ? `\nThe files are written, but "${S.installSay}" failed in the project folder. Run it yourself:\n${npmWhy(e.out)}` : e.none ? '\n' + e.none + '.' : ''; for (const it of kept) { const u = usedIn(it.name), t = u.length ? kit.testRanks(files, u.map(x => x.replace(/:\d+$/, ''))) : [], bin = found.have.get(it.name)?.bin || [], by = checks.filter(c => !dropped.has(c[2])).map(c => c[2]).join(' '), run = [by, ...['test', 'build', 'lint'].filter(k => new RegExp(`\\b(?:run )?${k}\\b`).test(by)).map(k => { try { return JSON.parse(files.get(path.posix.join(base, 'package.json'))).scripts?.[k] || ''; } catch { return ''; } })].join(' '); if (!broken && !t.length && !(checks.some(c => /build|tsc/.test(c[2])) && u.length) && !bin.some(b => run.includes(b)) && !/^@types\//.test(it.name)) quiet.push(`${it.name}${u.length ? ` (used in ${u.slice(0, 3).join(', ')})` : ''}`); }
+      out.push(broken ? `${kept.map(show).join(' + ')} is now in the project (${put.join(', ')}), without a check. Now change the code that uses it${kept.map(x => usedIn(x.name)).flat().length ? `: ${kept.flatMap(x => usedIn(x.name)).slice(0, 10).join(', ')}` : ''}, and run the tests until they pass.${wrote}` : `${plural(kept.length, 'package')} upgraded${rolled.length ? `, ${rolled.length} rolled back` : ''}${rest.length ? `, ${rest.length} not tried yet` : ''}, ${bundled > 1 ? `small steps up to ${bundled} at a time because of the time,` : 'one at a time,'} each checked with ${checks.filter(c => !dropped.has(c[2])).map(c => c[2]).join(' + ')} (${span(Date.now() - t0)}). ${put.join(', ')} ${put.length > 1 ? 'are' : 'is'} updated${e.code || e.none ? '' : ' and installed'}.${wrote}`, broken ? '' : `UPGRADED:\n${kept.map(x => `- ${show(x)}${known(x)}`).join('\n')}${pairs.length ? `\nTogether, because one needs the other: ${pairs.map(p => p.join(' + ')).join('; ')}` : ''}`);
+    } else out.push(`No package was upgraded; the project is as it was (${span(Date.now() - t0)}).`);
+    for (const x of rolled) { const u = x.items.flatMap(it => usedIn(it.name)); out.push(`ROLLED BACK: ${x.items.map(show).join(' + ')}, because ${x.why}\n${[u.length && `Used in ${u.slice(0, 6).join(', ')}${u.length > 6 ? ` and ${u.length - 6} more` : ''}.`, x.items[0].repo && `What changed: ${x.items[0].repo}${/github\.com/.test(x.items[0].repo) ? '/releases' : ''}`].filter(Boolean).join(' ')}`); }
+    if (rolled.length) out.push('To go on with one that was rolled back: read what changed between the two versions, call this again with packages=[it], to="latest" and keep_broken=true, then change the code until the tests pass.'); if (was.length) out.push(`These failed before the upgrades too: ${was.slice(0, 5).map(x => cut(x.name, 100)).join(' · ')}`); if (dropped.size) out.push(`Not used as a check, because it already failed before: ${[...dropped].join(', ')}`); if (quiet.length) out.push(`Nothing that was run uses these, so look at them yourself: ${quiet.slice(0, 12).join(', ')}`); if (rest.length) out.push(`No time left for ${rest.slice(0, 20).map(x => x.name).join(', ')}. Call it again with packages=[these].`);
+    return [...out, ...notes].filter(Boolean).join('\n\n');
+  } finally { await copy.end(); await S.end?.(); }
+}
+module.exports = { upgradePlan, upgradePackages: upgrade, sat, cmp, newSpec, withSpec, together };
+};
+
 parts['./deeptools'] = (module, exports, require) => {
 // เครื่องมือชุด "ทำให้จบจริง" ของแอปคอม Kyber Cloud และชุดเครื่องมือในเครื่องลูกค้า (localmcp.js) · นิยามและส่วนที่คิดล้วน ๆ อยู่ใน workkit.js
 // debug_run: ค่าตัวแปรจริงตรงจุดพัง · check_done: ทำครบตามสั่งไหม มีหลักฐานทุกข้อ · find_break: พังตั้งแต่ commit ไหน · race_check: คนกดพร้อมกันเยอะ ๆ · try_ways: ลองหลายทางเก็บทางที่ผ่าน · project_notes: สมุดงานข้ามโปรแกรม
@@ -1213,7 +1604,7 @@ async function projectNotes(ws, a, by = '') {
 }
 
 const NAMES = Object.keys(work.WORK_TOOLS);
-module.exports = { NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
+module.exports = { ...require('./testgaps'), ...require('./upgrade'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
 };
 
 parts['./localmcp'] = (module, exports, require) => {
@@ -1240,6 +1631,8 @@ const LOCAL_MORE = {
   find_break: { ...work.WORK_TOOLS.find_break, line: 'find the commit that broke something: runs a command that fails now on older versions, in a separate copy' },
   race_check: { ...work.WORK_TOOLS.race_check, line: 'send the same request many times at the same moment: finds double payments, double bookings, stock below zero' },
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
+  test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
+  upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
 const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
@@ -1318,6 +1711,7 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     if (name === 'change_all') { const p = await W.changePlan(w, a); return p.error ? 'Error: ' + p.error : W.changeAll(w, p); }
     if (name === 'try_api') { const p = await W.apiPlan(w, a); return p.error ? 'Error: ' + p.error : W.tryApi(w, a, p); }
     if (name === 'race_check' || name === 'try_ways') { const p = await (name === 'race_check' ? D.racePlan : D.waysPlan)(w, a); return p.error ? 'Error: ' + p.error : (name === 'race_check' ? D.raceCheck : D.tryWays)(w, a, p); }
+    if (name === 'test_gaps' || name === 'upgrade_packages') { const t = name === 'test_gaps', p = await (t ? D.gapsPlan : D.upgradePlan)(w, a); return p.error ? 'Error: ' + p.error : (t ? D.testGaps : D.upgradePackages)(w, a, p); }
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {
