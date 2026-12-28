@@ -50,7 +50,7 @@ test('a copy starts from before the unfinished edits of the job in the real fold
 /** เครื่องจำลอง: เว็บ (api) + Agent ปลอมที่ทำตามคำสั่งในงาน */
 function world(t, { ram = 16, work, queue }) {
   const d = tmp(t), root = path.join(d, 'project'), agents = new Map(), sent = [], stops = [], said = []; put(root, { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n' }); let look = false; const gates = new Map();
-  const jobs = createDexJobs({ agents, folder: () => root, on: () => true, want: () => 0, ram: ram * 2 ** 30, lanes: path.join(d, 'copies'), version: '1', desk: 'pc1', retry: 5, run: async () => ({ code: 0, out: '' }), said: (j, ok) => said.push([j.id, ok]), report: e => { throw e; }, shot: async sid => 'data:image/jpeg;base64,' + sid,
+  const jobs = createDexJobs({ agents, folder: () => root, on: () => true, want: () => 0, ram: ram * 2 ** 30, lanes: path.join(d, 'copies'), version: '1', desk: 'pc1', retry: 5, run: async () => ({ code: 0, out: '' }), said: (j, ok) => said.push([j.id, ok]), report: e => { if (e.message !== 'gone') throw e; }, shot: async sid => 'data:image/jpeg;base64,' + sid,
     api: async (p, b) => { sent.push([p, b]); if (p === 'next') return { stop: stops.splice(0), runs: queue.splice(0, b.free), look }; return { ok: true }; },
     runTask: async (o, lane) => { const cwd = lane ? lane.dir : root, id = +o.sid.slice(3), a = { messages: [], ac: { abort: () => gates.get(id)?.() }, ws: { root: cwd, hist: [], step: 2, stopAll() {}, changed() { return this.hist.map(h => path.relative(cwd, h.a)); } }, lane, text: o.text }; agents.set(o.sid, a);
       const write = (f, s) => { a.ws.hist.push({ a: path.join(cwd, f), buf: fs.existsSync(path.join(cwd, f)) ? fs.readFileSync(path.join(cwd, f)) : null }); fs.writeFileSync(path.join(cwd, f), s); };
@@ -77,6 +77,29 @@ test('jobs that need git wait for the real folder, stop works for running and wa
   w.gates.get(3)(); await w.until(() => w.done(3)); assert.equal(read(w.root, 'c.txt'), 'c\n'); assert.deepEqual([w.done(3).ok, w.done(3).unfinished, w.done(3).kept, w.done(3).where], [false, true, ['c.txt'], '.kyber/dex-3']); assert.match(w.done(3).final, /HTTP 402/); assert.equal(read(w.root, '.kyber/dex-3/c.txt'), 'by 3\n');
   w.gates.get(1)(); await w.until(() => w.gates.has(2)); assert.equal(w.jobs.state().jobs[0].place, 'folder'); w.stops.push(2); await w.jobs.poll(); await w.until(() => w.jobs.size() === 0); assert.equal(w.done(2).stopped, true);
   const v = world(t, { ram: 4, queue: [run(1), run(2)], work: async () => {} }); await v.jobs.poll(); await v.until(() => v.done(1)); assert.equal(v.sent[0][1].free, 1, 'a small computer takes one at a time'); assert.equal(v.done(2), undefined);
+});
+
+test('two jobs change the same line: the later one puts its change into the latest file itself; what it does not put in is kept and told', async t => {
+  const two = async second => {
+    const turns = []; const w = world(t, { queue: [run(1), run(2)], work: async (id, x) => {
+      if (id === 1) { x.write('a.txt', 'by 1\n'); return x.gate(); }
+      turns.push(x.a.text); if (turns.length === 1) { x.write('a.txt', 'by 2\n'); x.write('b.txt', 'b2\n'); return x.gate(); } return second(x, w);
+    } });
+    await w.jobs.poll(); await w.until(() => w.gates.size === 2); w.gates.get(1)(); await w.until(() => w.done(1)); w.gates.get(2)(); await w.until(() => w.done(2)); await w.until(() => w.jobs.size() === 0); return { w, turns, d: w.done(2) };
+  };
+  let r = await two(async x => { assert.equal(read(x.cwd, 'a.txt'), 'by 1\n', 'starts from the latest file'); assert.equal(read(x.cwd, '.kyber/dex-2/a.txt'), 'by 2\n'); x.write('a.txt', 'by 1 and 2\n'); });
+  assert.equal(r.turns.length, 2); assert.match(r.turns[1], /another job changed the same lines of these files in the real folder: a\.txt\./); assert.equal(read(r.w.root, 'a.txt'), 'by 1 and 2\n'); assert.equal(read(r.w.root, 'b.txt'), 'b2\n');
+  assert.deepEqual([r.d.ok, r.d.joined, r.d.kept, r.d.changed.sort()], [true, ['a.txt'], undefined, ['a.txt', 'b.txt']]); assert.ok(!fs.existsSync(path.join(r.w.root, '.kyber/dex-2'))); assert.match(r.d.final, /Summary: done 2/);
+  for (const second of [async () => {}, async x => { x.a.failed = 'HTTP 402'; }, async () => { throw new Error('gone'); }]) {
+    r = await two(second);
+    assert.equal(read(r.w.root, 'a.txt'), 'by 1\n'); assert.equal(read(r.w.root, '.kyber/dex-2/a.txt'), 'by 2\n'); assert.deepEqual([r.d.ok, r.d.joined, r.d.kept, r.d.where], [true, undefined, ['a.txt'], '.kyber/dex-2']);
+  }
+});
+
+test('refresh: the copy takes over what changed in the folder and drops what was deleted there, its own other files stay', async t => {
+  const d = tmp(t), root = path.join(d, 'p'); put(root, { 'a.txt': 'a\n', 'gone.txt': 'x\n', 'same.txt': 's\n' }); const lane = await L.openLane(root, path.join(d, 'c')); put(lane.dir, { 'mine.txt': 'm\n', 'same.txt': 'my edit\n' });
+  put(root, { 'a.txt': 'new\n', 'more.txt': '+\n' }); fs.rmSync(path.join(root, 'gone.txt')); await L.refresh(lane, 1); assert.deepEqual(fs.readdirSync(lane.dir).sort(), ['a.txt', 'mine.txt', 'more.txt', 'same.txt']); assert.equal(read(lane.dir, 'a.txt'), 'new\n'); assert.equal(read(lane.dir, 'same.txt'), 'my edit\n');
+  const r = await L.bring(lane, 1); assert.deepEqual([r.wrote.sort(), r.kept], [['mine.txt', 'same.txt'], []]); await L.drop(lane);
 });
 
 test('small pictures are sent only while the board is open, and only when they change', async t => {

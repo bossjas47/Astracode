@@ -33,6 +33,7 @@ export const opened = (env, uid, cid) => quiet((async () => { await ensureWorkSt
 
 const clean = t => String(t || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').trim();
 const ORDER = { ask: 0, fail: 1, done: 1, run: 2 };
+const OVER = new Set(['done', 'failed']);
 
 /** รายการทั้งหมด: รอคุณก่อน แล้วเสร็จหรือไม่สำเร็จ แล้วกำลังทำ · { items: [{ k, src, st, at, title, project, url, note, chat_id }] } */
 export async function workList(env, u, waiting) {
@@ -45,7 +46,7 @@ export async function workList(env, u, waiting) {
     all("SELECT a.id, a.status, a.prompt, a.created_at, a.finished_at, a.chat_id cid, a.project_id pid, p.name project FROM agent_jobs a LEFT JOIN projects p ON p.id=a.project_id WHERE a.user_id=?1 AND a.parent_id IS NULL AND (a.status IN ('queued','running','team','reviewing','plan') OR (a.status IN ('done','failed') AND a.finished_at>?2)) ORDER BY a.id DESC LIMIT 20", u.id, now - KEEP),
     all("SELECT id, title, status, updated_at at FROM cowork_tasks WHERE user_id=?1 AND (status IN ('running','queued') OR (status IN ('idle','error') AND updated_at>?2)) ORDER BY updated_at DESC LIMIT 20", u.id, now - KEEP),
     all("SELECT id, thread, title, status, created_at, done_at FROM dex_jobs WHERE user_id=?1 AND (status='running' OR (status='done' AND done_at>?2)) ORDER BY id DESC LIMIT 20", u.id, now - KEEP),
-    all("SELECT i.id, i.dex_id, i.title, i.status, i.created_at, i.done_at, d.name dex FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.user_id=?1 AND i.kind='task' AND i.job_id IS NULL AND d.role<>'character' AND (i.status IN ('queued','working') OR (i.status IN ('done','failed') AND i.done_at>?2)) ORDER BY i.id DESC LIMIT 20", u.id, now - KEEP),
+    all("SELECT i.id, i.dex_id, i.title, i.status, i.created_at, i.done_at, d.name dex FROM dex_items i JOIN dexes d ON d.id=i.dex_id WHERE i.user_id=?1 AND i.kind='task' AND i.job_id IS NULL AND d.role<>'character' AND (i.status IN ('queued','working') OR (i.status IN ('done','failed') AND i.done_at>?2) OR (i.status='waiting' AND EXISTS (SELECT 1 FROM dex_runs r WHERE r.task_id=i.id AND r.user_id=i.user_id AND r.status IN ('queued','running')))) ORDER BY i.id DESC LIMIT 20", u.id, now - KEEP), // waiting = คอมหรือเครื่องคลาวด์กำลังทำอยู่ · ระหว่างรออนุมัติมีแถว "รอคุณ" แทน
     Promise.resolve(waiting).catch(() => [])]);
   const own = new Map(rows.filter(r => r.k[0] !== 'c').map(r => [r.k, r])), out = new Map();
   const put = x => { const had = out.get(x.k); if (!had || ORDER[x.st] < ORDER[had.st]) out.set(x.k, { ...had, ...x }); };
@@ -63,7 +64,7 @@ export async function workList(env, u, waiting) {
   }
   for (const t of cloud) if (['running', 'queued'].includes(t.status) || fresh('w' + t.id, t.at)) put({ k: 'w' + t.id, src: 'cloud', st: t.status === 'idle' ? 'done' : t.status === 'error' ? 'fail' : 'run', at: t.at, title: clean(t.title), url: '/chat?mode=cowork&task=' + t.id });
   for (const j of jobs) if (j.status === 'running' || fresh('j' + j.id, j.done_at)) put({ k: 'j' + j.id, src: 'dex', st: j.status === 'running' ? 'run' : 'done', at: j.done_at || j.created_at, title: clean(j.title), url: '/dex?id=' + j.thread });
-  for (const t of solo) if (!t.done_at || fresh('d' + t.id, t.done_at)) put({ k: 'd' + t.id, src: 'dex', st: t.done_at ? (t.status === 'done' ? 'done' : 'fail') : 'run', at: t.done_at || t.created_at, title: clean(t.title), project: t.dex, url: '/dex?id=' + t.dex_id });
+  for (const t of solo) if (!OVER.has(t.status) || fresh('d' + t.id, t.done_at)) put({ k: 'd' + t.id, src: 'dex', st: !OVER.has(t.status) ? 'run' : t.status === 'done' ? 'done' : 'fail', at: OVER.has(t.status) ? t.done_at : t.created_at, title: clean(t.title), project: t.dex, url: '/dex?id=' + t.dex_id });
   for (const a of await asks || []) { // กล่องรวม (appapi.js): คำขออนุญาตของแชตเปลี่ยนแถวของแชตนั้น · เรื่องของ Dex มีแถวของตัวเอง
     if (a.kind === 'dex' && a.remember) continue; // Dex ขอจำเรื่องหนึ่ง: ไม่เร่ง ดูในหน้า OpenDex ได้
     if (a.chat_id) { const k = 'c' + a.chat_id, had = out.get(k); out.set(k, { ...(had || { k, src: 'chat', title: clean(a.from), url: a.url, chat_id: a.chat_id }), st: 'ask', at: a.at, note: 'ok:' + String(a.app || '').slice(0, 40) }); }

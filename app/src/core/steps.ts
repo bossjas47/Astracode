@@ -14,6 +14,8 @@ export type Step = {
   app?: string;
   /** ถามที่ปรึกษา: จ่ายไปเท่าไร (บาท หรือ % ของลิมิต) · full = ถามครบแล้ว ไม่ได้ถามจริง */
   b?: number; pct?: number; full?: number;
+  /** ตรวจงาน: รอบที่ตรวจซ้ำหลังแก้ */
+  again?: number;
   /** เช็กแพ็กเกจ: ต้องแก้กี่ตัว เช็กไม่ได้กี่ตัว */
   bad?: number; err?: number;
   /** วัดรูป: ข้อความกี่บรรทัด · ลองใช้หน้าเว็บ: มีกี่ขั้น ติดที่ขั้นไหน หรือหยุดก่อนขั้นไหนเพราะจ่ายเงินหรือลบจริง */
@@ -62,6 +64,8 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   ask: { icon: 'users', doing: ['กำลังถามหลายโมเดลพร้อมกัน', 'Asking several models'], done: ['ถามหลายโมเดลพร้อมกัน', 'Asked several models'] },
   swap: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'The model failed, changed to'] },
   adv: { icon: 'bulb', doing: ['กำลังถามที่ปรึกษา', 'Asking the advisor'], done: ['ถามที่ปรึกษา', 'Asked the advisor'], many: ['ถามที่ปรึกษา # ครั้ง', 'asked the advisor # times'] },
+  chk: { icon: 'shield', doing: ['กำลังตรวจงาน', 'Checking the work'], done: ['ตรวจงาน', 'Checked the work'], many: ['ตรวจงาน # ครั้ง', 'checked the work # times'] },
+  mend: { icon: 'pen', doing: ['กำลังแก้จุดที่ตรวจเจอ', 'Fixing what the check found'], done: ['แก้จุดที่ตรวจเจอ', 'Fixed what the check found'] },
   see: { icon: 'monitor', doing: ['กำลังเปิดเว็บดูหน้าจอจริง', 'Opening the site to look at it'], done: ['เปิดเว็บดูหน้าจอจริง', 'Looked at the site'], many: ['เปิดดูเว็บ # หน้า', 'looked at # pages'] },
   pkg: { icon: 'layers', doing: ['กำลังเช็กแพ็กเกจ', 'Checking packages'], done: ['เช็กแพ็กเกจ', 'Checked packages'], many: ['เช็กแพ็กเกจ # ครั้ง', 'checked packages # times'] },
   fix: { icon: 'search', doing: ['กำลังหาวิธีแก้ error นี้', 'Looking up this error'], done: ['หาวิธีแก้ error', 'Looked up the error'], many: ['หาวิธีแก้ # ครั้ง', 'looked up # errors'] },
@@ -182,6 +186,7 @@ export function span(ms: number, lang: Lang): string {
 export function word(s: Step, lang: Lang, run = s.st === 'run'): string {
   if (s.k === 'app' && s.app) return lang === 'th' ? (run ? `กำลังใช้ ${s.app}` : `ใช้ ${s.app}`) : (run ? `Using ${s.app}` : `Used ${s.app}`);
   if (s.k === 'adv' && s.app) return lang === 'th' ? (run ? `กำลังถาม ${s.app}` : `ถาม ${s.app}`) : (run ? `Asking ${s.app}` : `Asked ${s.app}`);
+  if (s.k === 'chk' && s.app) return lang === 'th' ? `${s.app} ${run ? 'กำลังตรวจ' : 'ตรวจ'}${s.again ? 'ซ้ำ' : 'งาน'}` : run ? `${s.app} is checking ${s.again ? 'again' : 'the work'}` : `${s.app} checked ${s.again ? 'again' : 'the work'}`;
   const k = kindOf(s);
   return pick(run ? k.doing : k.done, lang);
 }
@@ -200,6 +205,8 @@ export function info(s: Step, lang: Lang): string {
     else if (s.st === 'ok' && s.n != null) o.push(`${th ? `เจอ ${n} หน้า` : `${n} ${n === 1 ? 'page' : 'pages'}`}${hosts ? ': ' + hosts : ''}`);
   } else if (s.k === 'test' && !run) o.push(n ? (th ? `เจอจุดผิด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? (th ? 'ไม่เจอจุดผิด' : 'No errors') : '');
   else if (s.k === 'adv' && !run) o.push(s.full ? (th ? 'ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง' : 'All questions used, so the model decided alone') : s.st === 'bad' ? (th ? 'ไม่ได้คำแนะนำ โมเดลทำต่อเอง' : 'No advice this time, the model went on alone') : '', money(s, lang));
+  else if (s.k === 'chk' && !run && s.st !== 'off') o.push(s.st === 'bad' ? (th ? 'ตรวจไม่สำเร็จ' : 'The check did not work') : n ? (th ? `พบ ${n} จุด` : `Found ${n} ${n === 1 ? 'fault' : 'faults'}`) : th ? 'ไม่พบจุดผิด' : 'No faults found', money(s, lang));
+  else if (s.k === 'mend' && s.st === 'ok') o.push(n ? (th ? `แก้ ${n} แห่ง` : `${n} ${n === 1 ? 'place' : 'places'} changed`) : th ? 'ยังแก้ไม่ได้' : 'Could not fix it', s.app ? (th ? `โดย ${s.app}` : `By ${s.app}`) : '', s.app ? money(s, lang) : '');
   else if (s.k === 'see' && s.st === 'ok') o.push(n ? (th ? `หน้านี้มีข้อผิดพลาด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} on the page`) : '');
   else if (s.k === 'pkg' && s.st === 'ok') o.push(s.err ? (th ? `เช็กไม่ได้ ${s.err} ตัว` : `${s.err} could not be checked`) : s.bad ? (th ? `ต้องแก้ ${s.bad} ตัว` : `${s.bad} to fix`) : th ? 'ใช้ได้ทุกตัว' : 'All good');
   else if (s.k === 'map' && s.st === 'ok' && s.n != null) o.push(th ? `ใช้อยู่ ${n} จุด` : `used in ${n} ${n === 1 ? 'place' : 'places'}`);
@@ -255,7 +262,7 @@ export function summary(list: Step[], lang: Lang): string {
     return k === 'app' && new Set(l.map(s => s.app)).size === 1 ? word(l[0]!, lang, false) : pick(w.done, lang) + (/^(?:swap|pass)$/.test(k) && l.at(-1)!.q ? ' ' + l.at(-1)!.q : ''); // "เปลี่ยนไปใช้" ต้องบอกว่าไปใช้ตัวไหน
   });
   const more = out.length - 4;
-  return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0]!.toLowerCase() + t.slice(1) : t).join(' · ') + (more > 0 ? (lang === 'th' ? ` และอีก ${more} อย่าง` : ` and ${more} more`) : '');
+  return out.slice(0, 4).map((t, i) => i && !by.has('app') ? t[0]!.toLowerCase() + t.slice(1) : i ? t : t[0]!.toUpperCase() + t.slice(1)).join(' · ') + (more > 0 ? (lang === 'th' ? ` และอีก ${more} อย่าง` : ` and ${more} more`) : '');
 }
 /** เวลาทั้งช่วง */
 export const spanOf = (list: Step[]): number => list.length ? Math.max(...list.map(s => s.at + (s.ms ?? 0))) - Math.min(...list.map(s => s.at)) : 0;

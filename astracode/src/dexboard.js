@@ -12,7 +12,7 @@ export async function boardView(env, uid, done = false, now = Date.now()) {
     DB.prepare(`SELECT l.task_id, l.idx, l.status, l.chars, l.updated_at, l.started_at, CASE WHEN l.idx>=-1 THEN l.tail END tail, CASE WHEN l.idx=-1 THEN l.task END note,
       ${JSON_OK} json_extract(l.text,'$[#-1]') END step, ${JSON_OK} (SELECT json_extract(value,'$.p') FROM json_each(l.text) WHERE json_extract(value,'$.p') IS NOT NULL ORDER BY key DESC LIMIT 1) END pics
       FROM dex_lanes l WHERE l.task_id IN (SELECT id FROM dex_items WHERE user_id=?1 AND kind='task' AND status='working' ORDER BY id DESC LIMIT 12) ORDER BY l.task_id, l.idx`).bind(uid).all(),
-    DB.prepare("SELECT id, task_id, dex_id, place, status, progress, started_at, shot_at FROM dex_runs WHERE user_id=? AND status IN ('queued','running') ORDER BY id DESC LIMIT 12").bind(uid).all(),
+    DB.prepare("SELECT id, task_id, dex_id, place, status, progress, started_at, shot_at, CASE WHEN task_id IS NULL THEN substr(task,1,120) END title FROM dex_runs WHERE user_id=? AND status IN ('queued','running') ORDER BY id DESC LIMIT 12").bind(uid).all(),
     done ? DB.prepare(`SELECT l.task_id, (SELECT json_extract(value,'$.p') FROM json_each(l.text) WHERE json_extract(value,'$.p') IS NOT NULL ORDER BY key DESC LIMIT 1) pics,
       (SELECT json_extract(value,'$.app') FROM json_each(l.text) WHERE json_extract(value,'$.k')='chk' AND json_extract(value,'$.st')='ok' ORDER BY key DESC LIMIT 1) chk
       FROM dex_lanes l WHERE l.idx=-2 AND json_valid(l.text) AND l.task_id IN (SELECT id FROM dex_items WHERE user_id=? AND kind='task' AND status='done' AND done_at>? ORDER BY id DESC LIMIT 24)`).bind(uid, now - 3 * 864e5).all() : { results: [] }]);

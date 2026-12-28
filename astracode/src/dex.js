@@ -562,7 +562,8 @@ async function work(env, d, u, x) {
   for (const a of approvals) if (await addCard(env, d, { key: 'approve:' + a.id, sev: 'fix', title: clip(a.label, 90) || 'Action waiting for approval', body: clip(p.summary, 600), approval_id: a.id, step_id: step }, x.thread)) { out.cards++; out.held = true; }
   if (x.revision) return out; // งานแก้ไฟล์ไม่สั่งเครื่อง แก้ไซต์ หรือส่งต่อทีม
   for (const c of p.cards) if (await addCard(env, d, { sev: c.sev, title: c.title, body: c.evidence, next: c.next }, x.thread)) out.cards++;
-  if (mc && p.computer && await askComputer(env, d, u, mc, p.computer.task, x.thread, step)) { out.cards++; out.held = true; }
+  const waits = step || (p.handoff || (lead && p.plan.length) ? null : x.task_id || null); // งานเดี่ยวก็รอผลจากเครื่องเหมือนขั้นของทีม: การ์ดบนกระดานและรายการข้างต้องยังเป็น "กำลังทำ" จนเครื่องทำเสร็จ
+  if (mc && p.computer && await askComputer(env, d, u, mc, p.computer.task, x.thread, waits, step)) { out.cards++; out.held = true; out.waits = !!waits; }
   if (!r.denied.includes('publish') && page != null && p.edits.length && await runNative(env, dexPolicy, 'edit_preview', { edits: p.edits }, () => editPage(env, d, site, p.edits, x.thread)).catch(e => { console.log('dex page', e.message); return 0; })) out.cards++;
   if (lead && p.plan.length) out.job = await runNative(env, dexPolicy, 'plan', { plan: p.plan }, () => makePlan(env, d, u, p, x));
   else if (p.handoff) out.handoff = await runNative(env, dexPolicy, 'handoff', p.handoff, () => handoff(env, d, u, p.handoff, x));
@@ -681,10 +682,10 @@ async function runTask(env, t, u, until = 0) {
   if (item) await DB.prepare('UPDATE dex_items SET status=?, done_at=?, report=? WHERE id=?').bind(r.status === 'ok' ? 'done' : 'failed', Date.now(), clip(r.status === 'ok' ? r.summary || 'Done.' : r.error, 1500), item.id).run();
   const live = { task_id: t.id, user_id: u.id, dex_id: d.id };
   if (r.status !== 'ok') { await say(env, u.id, thread, d.id, 'note', 'This run failed: ' + r.error, { task_id: t.id }); await end('failed', r.error, r.cost, null, null, r.keep); await stage(env, live, 'failed', clip(r.error, 200)); }
-  else { await end(r.held && job ? 'waiting' : 'done', r.summary || 'Done.', r.cost, r.files, r.work); await stage(env, live, 'done'); } // ขั้นที่ขออนุมัติ/ใช้เครื่อง: รอจนผู้ใช้ตัดสินและงานบนเครื่องจบ แล้วทีมค่อยทำต่อ
+  else { await end(r.held && job || r.waits ? 'waiting' : 'done', r.summary || 'Done.', r.cost, r.files, r.work); await stage(env, live, 'done'); } // ขั้นที่ขออนุมัติ/ใช้เครื่อง: รอจนผู้ใช้ตัดสินและงานบนเครื่องจบ แล้วทีมค่อยทำต่อ
   if (!job && !r.job && !r.handoff && !r.held && d.role !== 'character') await notify(env, u.id, r.status === 'ok' ? 'finished' : 'failed', { dexId: thread, taskId: t.id, title: d.name + (r.status === 'ok' ? ' finished' : ' failed'), body: r.error || (await quietDex(env, d) ? QUIET : r.work ? `${r.work.title}: ${r.work.summary}` : opening(r.summary, 200) || t.title) });
   if (!summary && !isWriter(d) && autoRetro(d)) await runRetro(env, u, t.id).catch(e => console.log('dex retro', e.message)); // Studio เปิด "ทบทวนทุกงาน": เสนอกฎใหม่หลังจบงาน (เงินนับเข้างบของ Dex)
-  if (r.held && job) return stepSettle(env, t.id, u.id); // ตัดสินไปก่อนสถานะเป็น waiting = ปิดขั้นเลย
+  if (r.held && job || r.waits) return stepSettle(env, t.id, u.id); // ตัดสินไปก่อนสถานะเป็น waiting = ปิดขั้นเลย
 }
 async function capStop(env, job, t, stop) {
   if (!(await env.DB.prepare("UPDATE dex_jobs SET status='stopped', note='cap' WHERE id=? AND status='running' RETURNING id").bind(job.id).first())) return stop('The job was stopped.'); // ผู้ใช้กดหยุดก่อนพอดี
@@ -706,7 +707,7 @@ async function advance(env, jid, u) {
   // มีขั้นที่ทำใหม่สำเร็จหลังสรุปครั้งก่อน: Lead สรุปใหม่ (ทำใหม่แล้วยังไม่สำเร็จ = ไม่สรุปซ้ำ ไม่เสียค่าโมเดล)
   if (lead && sum && await DB.prepare("SELECT 1 FROM dex_items WHERE job_id=? AND kind='task' AND status='done' AND id<>? AND done_at>? LIMIT 1").bind(jid, sum.id, sum.done_at || 0).first()) {
     await bookSpent(env, 'id=?', sum.id);
-    await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE id=? AND status NOT IN ('queued','working')").bind(sum.id).run();
+    await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, sev=NULL, done_at=NULL, hold_until=NULL WHERE id=? AND status NOT IN ('queued','working')").bind(sum.id).run();
     return;
   }
   if (!await DB.prepare("UPDATE dex_jobs SET status='done', done_at=? WHERE id=? AND status='running' RETURNING id").bind(Date.now(), jid).first()) return;
@@ -819,10 +820,10 @@ async function editPage(env, d, site, edits, thread) {
   await previewCard(env, d, site, thread, `${d.name} made ${n} change${n > 1 ? 's' : ''} to the page.`);
   return n;
 }
-async function askComputer(env, d, u, mc, task, thread, taskId = null) {
+async function askComputer(env, d, u, mc, task, thread, taskId = null, step = null) { // step = ขั้นของงานทีม (นโยบายตรวจว่างานทีมยังเดินอยู่)
   const open = (await env.DB.prepare("SELECT task FROM dex_runs WHERE user_id=? AND dex_id=? AND status IN ('ask','queued','running')").bind(d.user_id,d.id).all()).results;
   if (open.length >= RUN_MAX || open.some(r => r.task === task)) return false; // ค้างได้ไม่เกิน 3 งานต่อ Dex · งานเดิมซ้ำ = ไม่ขอซ้อน
-  return manualRequest(env, d, 'computer', { task, place: mc.place, project: mc.project_id || null }, taskId, async () => {
+  return manualRequest(env, d, 'computer', { task, place: mc.place, project: mc.project_id || null }, step, async () => {
     const run = await env.DB.prepare('INSERT INTO dex_runs (user_id,dex_id,thread,place,project_id,task,task_id,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id').bind(u.id, d.id, thread, mc.place, mc.project_id || null, task, taskId, Date.now()).first();
     const id = await addCard(env, d, { key: 'computer:' + run.id, sev: 'fix', title: `Use ${PLACES[mc.place]}: ${short(task, 64)}`, body: task, approval_id: -run.id }, thread);
     if (id) await env.DB.prepare('UPDATE dex_runs SET item_id=? WHERE id=? AND user_id=?').bind(id, run.id, u.id).run();
@@ -849,25 +850,27 @@ export function brief(s, n = 320) {
 }
 // ขั้นใน job ที่รออยู่ (คำขออนุมัติ/งานบนเครื่อง) ได้ผลหนึ่งเรื่อง: ต่อท้ายรายงานของขั้น · ไม่มีอะไรค้างแล้ว = ปิดขั้น แล้วให้ job เดินต่อ
 // ok อย่างน้อยหนึ่งเรื่อง = done · ไม่ได้รับอนุมัติ/ล้มเหลวทั้งหมด = stopped (ขั้นถัดไปยังเห็นรายงาน)
-export async function stepUpdate(env, stepId, uid, ok, note) {
+export async function stepUpdate(env, stepId, uid, ok, note, failed = false) {
   if (!stepId) return;
   // ขั้นที่เขียนรายงานยาว: ขั้นถัดไปอ่านสรุปใน work ไม่ใช่ report จึงต้องต่อผลการตัดสินไว้ทั้งสองที่
-  if (!await env.DB.prepare("UPDATE dex_items SET report=substr(TRIM(COALESCE(report,'')||' '||?1),1,3000), sev=CASE WHEN ?2=1 THEN 'ok' ELSE sev END, work=CASE WHEN json_valid(work) THEN json_set(work,'$.summary',TRIM(COALESCE(json_extract(work,'$.summary'),'')||' '||?1)) ELSE work END WHERE id=?3 AND user_id=?4 AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
-  await stepSettle(env, stepId, uid);
+  if (!await env.DB.prepare("UPDATE dex_items SET report=CASE WHEN job_id IS NULL THEN substr(TRIM(?1||char(10,10)||COALESCE(report,'')),1,3000) ELSE substr(TRIM(COALESCE(report,'')||' '||?1),1,3000) END, sev=CASE WHEN ?2=1 THEN 'ok' ELSE sev END, work=CASE WHEN json_valid(work) THEN json_set(work,'$.summary',TRIM(COALESCE(json_extract(work,'$.summary'),'')||' '||?1)) ELSE work END WHERE id=?3 AND user_id=?4 AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
+  await stepSettle(env, stepId, uid, failed);
 }
-async function stepSettle(env, stepId, uid) {
+async function stepSettle(env, stepId, uid, failed = false) {
   const DB = env.DB;
   if (await DB.prepare("SELECT 1 FROM dex_items WHERE step_id=?1 AND user_id=?2 AND kind='card' AND status='new' UNION ALL SELECT 1 FROM dex_runs WHERE task_id=?1 AND user_id=?2 AND status IN ('ask','queued','running') LIMIT 1").bind(stepId, uid).first()) return;
-  const t = await DB.prepare("UPDATE dex_items SET status=CASE WHEN sev='ok' THEN 'done' ELSE 'stopped' END, done_at=COALESCE(done_at,?) WHERE id=? AND user_id=? AND status='waiting' RETURNING job_id").bind(Date.now(), stepId, uid).first();
+  await bookSpent(env, "id=? AND user_id=? AND status='waiting' AND job_id IS NULL", stepId, uid); // done_at เลื่อนเป็นตอนเครื่องทำเสร็จ แต่เงินอยู่วันที่ใช้
+  const t = await DB.prepare("UPDATE dex_items SET status=CASE WHEN sev='ok' THEN 'done' WHEN ?4=1 AND job_id IS NULL THEN 'failed' ELSE 'stopped' END, done_at=CASE WHEN job_id IS NULL THEN ?1 ELSE COALESCE(done_at,?1) END WHERE id=?2 AND user_id=?3 AND status='waiting' RETURNING job_id").bind(Date.now(), stepId, uid, failed ? 1 : 0).first();
   if (!t?.job_id) return;
   await advance(env, t.job_id, { id: uid }); await kick(env, uid).catch(() => {});
 }
 // งานที่ทำในสำเนาของโฟลเดอร์ (desktop/lanes.js): ไฟล์ที่ไม่ได้เอากลับเข้าโฟลเดอร์จริงต้องบอกในรายงานเสมอ
 const shotKey = r => `dexshot/${r.user_id}/${r.id}.jpg`;
 function laneNote(x) {
-  const kept = (Array.isArray(x.kept) ? x.kept : []).map(f => clip(f, 120)).filter(Boolean), names = kept.slice(0, 3).join(', ') + (kept.length > 3 ? ` and ${kept.length - 3} more` : ''), where = clip(x.where, 80), out = [];
+  const list = v => (Array.isArray(v) ? v : []).map(f => clip(f, 120)).filter(Boolean), few = a => a.slice(0, 3).join(', ') + (a.length > 3 ? ` and ${a.length - 3} more` : ''), kept = list(x.kept), joined = list(x.joined), names = few(kept), where = clip(x.where, 80), out = [];
   if (x.unfinished) out.push(kept.length ? `Your folder was not changed. The unfinished files are in ${where}.` : 'Your folder was not changed.');
   else if (kept.length) out.push(`${names} ${kept.length > 1 ? 'were' : 'was'} also changed by someone else meanwhile, so your version stays and this job's version is in ${where}.`);
+  if (joined.length) out.push(`${few(joined)} ${joined.length > 1 ? 'were' : 'was'} also changed by another job meanwhile, and both changes are in now.`);
   if (+x.gone) out.push('Most of the files disappeared from the working copy, so nothing was deleted in your folder.');
   if (x.install) out.push(`New packages: run ${clip(x.install, 60)} in the folder.`);
   return out.join(' ');
@@ -882,7 +885,7 @@ export async function finishRun(env, run, ok, final, changed = [], extra = {}) {
   await say(env, run.user_id, run.thread, d.id, 'report', `${st === 'done' ? 'Finished on' : st === 'stopped' ? 'Stopped on' : 'Failed on'} ${where}${n ? ` · ${n} file${n > 1 ? 's' : ''} changed` : ''}. ${told}`, { run_id: run.id });
   await addLog(env, d, `${st === 'done' ? 'Finished' : st === 'stopped' ? 'Stopped' : 'Failed'} on ${where}: ${clip(run.task, 80)}`);
   if (st === 'done' && n && run.place === 'cloud') await sitePreviewCard(env, d, run).catch(e => console.log('dex preview', e.message)); // ก่อนขั้นถัดไป: Lead สรุปได้ว่ามีพรีวิวรอเผยแพร่
-  await stepUpdate(env, run.task_id, run.user_id, st === 'done', `${st === 'done' ? 'Finished' : st === 'stopped' ? 'Stopped' : 'Failed'} on ${where}${n ? ` (${n} file${n > 1 ? 's' : ''} changed)` : ''}. ${brief(final, 1200)}${aside ? ' ' + aside : ''}`);
+  await stepUpdate(env, run.task_id, run.user_id, st === 'done', `${st === 'done' ? 'Finished' : st === 'stopped' ? 'Stopped' : 'Failed'} on ${where}${n ? ` (${n} file${n > 1 ? 's' : ''} changed)` : ''}. ${brief(final, 1200)}${aside ? ' ' + aside : ''}`, st === 'failed');
   if (st !== 'stopped') await notify(env, run.user_id, ok ? 'finished' : 'failed', { dexId: run.thread || d.id, taskId: run.task_id, title: `${d.name} ${st === 'done' ? 'finished' : 'failed'} on ${where}`, body: clip(final, 140) });
   return true;
 }
@@ -1026,7 +1029,7 @@ async function approvalOne(env, u, i) {
       const r = await DB.prepare('SELECT * FROM dex_runs WHERE id=? AND user_id=?').bind(-i.approval_id, u.id).first();
       if (!r || r.status !== 'ask' || Date.now() - r.created_at > 864e5) { if (r?.status === 'ask') { await DB.prepare("UPDATE dex_runs SET status='denied', done_at=? WHERE id=?").bind(Date.now(), r.id).run(); await stepUpdate(env, r.task_id, r.user_id, false, 'The computer run was not approved within a day.'); } await DB.prepare("UPDATE dex_items SET status='done', done_at=?, report=? WHERE id=?").bind(Date.now(), r?.status === 'ask' || !r ? 'Expired after one day.' : 'Decided.', i.id).run(); return null; }
       const p = r.project_id ? await DB.prepare('SELECT name FROM projects WHERE id=?').bind(r.project_id).first() : null;
-      return { ...cardOut(i), server: 'Computer', tool: PLACES[r.place], args: { task: r.task, ...(p ? { project: p.name } : {}) }, run_id: r.id, place: r.place };
+      return { ...cardOut(i), server: 'Computer', tool: PLACES[r.place], args: { task: r.task, ...(p ? { project: p.name } : {}) }, run_id: r.id, place: r.place, task_id: r.task_id || null };
     }
     const a = await DB.prepare('SELECT id, server, tool, args_json, status, created_at FROM tool_approvals WHERE id=? AND user_id=?').bind(i.approval_id, u.id).first().catch(() => null);
     if (a?.status === 'running') return null;
@@ -1304,7 +1307,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
       if (i.job_id) { const job = await DB.prepare('SELECT * FROM dex_jobs WHERE id=? AND user_id=?').bind(i.job_id, u.id).first(); if (!job) return err('ไม่พบงาน', 404); return await redoSteps(env, u, job, i) || started(env, u, i.id); }
       const [, , key, max] = takes(d); if (await limited(env, key + u.id, max, 3600e3)) return err('สั่งงานถี่เกินไป รออีกสักครู่', 429);
       await bookSpent(env, 'id=?', i.id);
-      await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, done_at=NULL, hold_until=NULL WHERE id=?").bind(i.id).run();
+      await DB.prepare("UPDATE dex_items SET status='queued', report=NULL, sev=NULL, done_at=NULL, hold_until=NULL WHERE id=?").bind(i.id).run();
       return started(env, u, i.id, d.role === 'character');
     }
     if (/^mem:/.test(i.key || '') && ['approve', 'discard'].includes(b.action)) { // ให้ Kyber จำเรื่องที่ Dex เสนอ (คีย์ mem:<เรื่องเดิมที่จะแก้>:<หมวด>:<ลายนิ้วมือ>)

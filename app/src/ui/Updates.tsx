@@ -47,7 +47,7 @@ function Screen({ x, older, close, closing }: { x: UpdateFull; older: UpdateFull
       <ScrollView key={pick ? 'pick' : 'main'} style={s.fill} contentContainerStyle={[s.body, bare && { paddingTop: inset.top + 18 }]}>
         {pick ? <>
           <Txt kind="title" accessibilityRole="header" style={{ paddingRight: 52 }}>{L('What can we help with?', 'อยากให้ช่วยงานไหน')}</Txt>
-          <Txt tone="muted" style={s.sub}>{L('Your message will be waiting in the box. Change it before you send.', 'เลือกแล้วข้อความจะรออยู่ในช่องพิมพ์ แก้ก่อนส่งได้')}</Txt>
+          <Txt tone="muted" style={s.sub}>{jobs.some(g => g.l.some(j => j.say)) ? L('Your message will be waiting in the box. Change it before you send.', 'เลือกแล้วข้อความจะรออยู่ในช่องพิมพ์ แก้ก่อนส่งได้') : L('Each one opens the page where you use it.', 'กดแล้วเปิดหน้าที่ใช้ได้เลย')}</Txt>
           {jobs.map((g, i) => <View key={i} style={s.group}><Txt kind="small" tone="muted" accessibilityRole="header" style={{ marginBottom: 4 }}>{L(g.t.en, g.t.th)}</Txt>
             {g.l.map((j, k) => <Press key={k} label={L(j.en, j.th)} onPress={() => start(j)} testID={`updates-job-${i}-${k}`} style={[s.job, k > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>{icon(j.i, 22, c.muted)}<Txt kind="row" style={s.fill}>{L(j.en, j.th)}</Txt>{j.file ? <Txt kind="small" tone="muted">{j.file}</Txt> : <Icon name="right" size={18} color={c.muted} />}</Press>)}</View>)}
         </> : <>
