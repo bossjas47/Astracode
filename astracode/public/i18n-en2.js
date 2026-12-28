@@ -2129,5 +2129,5 @@ window.I18N_WHOLE = {
 "Tab หรือแตะเพื่อใช้":"Tab or tap to use it",
 "# · คลาวด์":"# · cloud",
 "# · คลาวด์ · แก้ # ไฟล์: # (ย้อนได้ที่ ประวัติโปรเจกต์)":"# · cloud · # files changed: # (can be undone in Project history)",
-  'ดูรายการไฟล์': 'Listed files', 'ข้อความใหม่': 'After', 'รายละเอียดงาน': 'Details', 'ถึงบรรทัด': 'To line', 'จำนวนบรรทัด': 'Lines',
+  'ดูรายการไฟล์': 'Listed files', 'ข้อความใหม่': 'After', 'รายละเอียดงาน': 'Details', 'รวมไฟล์ Excel': 'Joined the spreadsheets', 'ถึงบรรทัด': 'To line', 'จำนวนบรรทัด': 'Lines',
 };
