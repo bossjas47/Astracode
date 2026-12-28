@@ -7,6 +7,7 @@ import { origin } from './billing.js';
 import { safeNext } from './move.js';
 import { adoptPush } from './push.js';
 import { ensureFb } from './ai.js';
+import { opened } from './workstate.js';
 
 export const APP_ID = 'dev.hypatir.kyber';
 // ลายนิ้วมือใบรับรองที่เซ็นแอป (ข้อมูลสาธารณะ อ่านได้จาก APK) ต้องตรงกับ CERT ใน app/tools/sign.sh · ขึ้น Google Play แล้วเพิ่มใบของ Play App Signing ด้วย
@@ -140,7 +141,7 @@ async function chat(env, u, id, q) { // หน้าล่าสุดก่อ�
   const limit = num(q.get('limit'), 30, 100), before = num(q.get('before'), 9e15, 9e15);
   const c = await env.DB.prepare(`SELECT ${chatCols},c.summary_upto FROM chats c WHERE c.id=?2 AND ${MINE} AND c.deleted_at IS NULL`).bind(u.id, id).first();
   if (!c) return fail('not_found', 'ไม่พบแชต', 404);
-  await ensureFb(env);
+  await Promise.all([ensureFb(env), before > 8e15 && opened(env, u.id, id)]);
   const rows = (await env.DB.prepare('SELECT m.id,m.role,m.content,m.thinking,m.sources,m.tin,m.tout,m.starred,m.created_at,m.work,md.name model,(SELECT vote FROM feedback f WHERE f.message_id=m.id AND f.user_id=?1) vote FROM messages m LEFT JOIN models md ON md.id=m.model_id WHERE m.chat_id=?2 AND m.id<?3 ORDER BY m.id DESC LIMIT ?4').bind(u.id, id, before, limit + 1).all()).results;
   return json({ chat: { ...chatOut(c), sum: c.summary_upto || 0 }, items: rows.slice(0, limit).reverse().map(msgOut), more: rows.length > limit });
 }
@@ -151,7 +152,7 @@ async function chat(env, u, id, q) { // หน้าล่าสุดก่อ�
 // คำสั่งตัดที่ 1,500 ตัว · ส่วนต่างของไฟล์ตัดที่ 40 บรรทัด
 const unseen = ({ cut, detail }) => { const all = String(detail || ''), d = all.replace(/^โฟลเดอร์งาน: [^\n]*\n\n/, ''), at = d.indexOf('\n\n'), run = d.startsWith('รันคำสั่ง (ใน '); return !!cut || all.length >= 3000 || (at > 0 && (run ? d.length - at - 2 >= 1500 : d.slice(at + 2).split('\n').length >= 40)); };
 const ASK_LIVE = 60e3; // แอปคอมส่งคำถามซ้ำทุก 3 วินาทีระหว่างรอ: เงียบเกินนี้ = คอมปิดหรือหลุดไปแล้ว ตอบไปก็ไม่ถึง
-async function inbox(env, u) {
+export async function waitingItems(env, u) {
   const now = Date.now(), none = () => ({ results: [] });
   const [tools, asks, dex] = await Promise.all([
     env.DB.prepare("SELECT a.id,a.chat_id,a.server_id,a.server,a.tool,a.args_json,a.created_at,c.title FROM tool_approvals a LEFT JOIN chats c ON c.id=a.chat_id AND c.user_id=a.user_id AND c.deleted_at IS NULL WHERE a.user_id=? AND a.status='pending' AND a.created_at>? AND (a.chat_id IS NULL OR c.id IS NOT NULL) ORDER BY a.id DESC LIMIT 50").bind(u.id, now - DAY).all().catch(none),
@@ -171,8 +172,9 @@ async function inbox(env, u) {
       allow: { path: '/api/dex/item/' + a.id, body: { action: 'approve' } }, deny: { path: '/api/dex/item/' + a.id, body: { action: 'discard' } } })),
     ...dex.jobs.map(j => ({ id: 'plan:' + j.id, kind: j.status === 'planned' ? 'plan' : 'cap', from: j.dex, app: 'OpenDex', action: j.title, chat_id: null, url: `/dex?id=${j.thread}`, at: j.created_at, expires: null, deny: { path: '/api/dex/job/' + j.id, body: { action: 'stop' } } })), // แผนและงบ: ต้องเปิดดูขั้นตอนกับค่าใช้จ่ายก่อนเริ่ม
   ].sort((a, b) => b.at - a.at);
-  return json({ count: items.length, items }, 200, NO_STORE);
+  return items;
 }
+async function inbox(env, u) { const items = await waitingItems(env, u); return json({ count: items.length, items }, 200, NO_STORE); }
 
 // ---------- สถิติการใช้แอป: ยอดรวมต่อวัน ไม่มีรหัสผู้ใช้ ไม่มีเนื้อหา ----------
 // แอปนับในเครื่องแล้วส่งวันละครั้ง ปิดได้ในแอป (ฉัน › เครื่องนี้) · ใช้ดูว่ารุ่นไหนล้มบ่อย: crash / open

@@ -46,6 +46,7 @@ import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
 import { admin } from './admin.js';
+import { begin as workOn, finish as workOff } from './workstate.js';
 import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, answering, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, dryModels, guardOn, noteBroke, outOfCredit } from './supply.js';
 import { slug, slugIs, v1 } from './api.js';
@@ -1278,7 +1279,8 @@ export async function chat(req, env, u, ctx) {
   const send = async o => { if (st.gone) return; try { await w.write(enc.encode('data: ' + JSON.stringify(o) + '\n\n')); } catch { st.gone = true; } };
   const ping = setInterval(() => { if (!st.gone) w.write(enc.encode(': ping\n\n')).catch(() => { st.gone = true; }); }, +env.SSE_PING_MS || 15e3); // ช่วงคิดนานไม่มี event: กันการเชื่อมต่อถูกตัดเพราะเงียบ (เหมือน ChatRun)
   const live = cid && liveChat(cid);
-  ctx.waitUntil(runChat(env, J, send, st).catch(() => unlimit(env, lock)).finally(() => { clearInterval(ping); if (live) live(); }).then(() => w.close().catch(() => {})).then(() => needsAfter(J, st) && afterRun(env, J, st)));
+  let bad = false; const tell = o => { if (o.error) bad = true; return send(o); };
+  ctx.waitUntil(runChat(env, J, tell, st).catch(() => unlimit(env, lock)).finally(() => workOff(env, J, { failed: bad, seen: !st.gone })).finally(() => { clearInterval(ping); if (live) live(); }).then(() => w.close().catch(() => {})).then(() => needsAfter(J, st) && afterRun(env, J, st)));
   return new Response(readable, SSE);
   } catch (e) { if (turn) await endTurn(env, cid); if (told.length) await env.DB.prepare(`UPDATE bg_tasks SET told=0 WHERE id IN (${told.map(t => t.id).join(',')})`).run().catch(() => {}); await unlimit(env, lock); throw e; }
 }
@@ -1298,6 +1300,7 @@ const RUN_SOFT = 11.5 * 60e3, RUN_HARD = 14 * 60e3, LIKE_MS = 9 * 60e3; // LIKE_
 export async function runChat(env, J, send, st) {
   const { u, plan, m, hist, cid, pid, effort, overflow, lock } = J;
   if (J.bg) send = watchRun(env, J, send, st);
+  workOn(env, J); // แถบข้างบอกว่าแชตนี้กำลังทำ (workstate.js) · ปิดแถวตอนจบที่ผู้เรียก เพราะผู้เรียกรู้ว่ามีคนอ่านอยู่ไหม
   let imgs0 = J.images, aud = J.audio || []; const model0 = m, fbTried = new Set(); // ตัวสำรอง: เทียบราคากับตัวที่ผู้ใช้เลือก · กันวน
   let out = '', think = '', usage = null, model = m; const tStart = Date.now(); let ttft = 0; // เวลาจนได้ตัวอักษรแรก/ความคิดแรก (สุขภาพโมเดล)
   // Cloudflare ตัดงานเบื้องหลังที่นานถึง 15 นาทีทันที คำตอบไม่ถูกบันทึกและไม่ถูกคิดเงิน: หลัง RUN_SOFT ไม่ใช้เครื่องมือเพิ่ม ให้สรุป · ถึง RUN_HARD ตัดโมเดลแล้วบันทึกเท่าที่มี (งานเบื้องหลังมีนาฬิกาของตัวเองใน bg.js)

@@ -431,3 +431,6 @@ CREATE TABLE IF NOT EXISTS bg_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_
 CREATE INDEX IF NOT EXISTS bg_user ON bg_tasks(user_id, status);
 CREATE INDEX IF NOT EXISTS bg_chat ON bg_tasks(chat_id, id);
 CREATE INDEX IF NOT EXISTS bg_told ON bg_tasks(told, chat_id);
+
+-- สถานะของแต่ละแชตในแถบข้าง "งานของคุณ" (src/workstate.js): k = c<แชต> run|done|fail · a/w/j/d<id> = งานเสร็จที่ผู้ใช้เอาออกแล้ว · เปิดดูแล้วลบแถว
+CREATE TABLE IF NOT EXISTS work_state (user_id INTEGER NOT NULL, k TEXT NOT NULL, st TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, k)) WITHOUT ROWID;

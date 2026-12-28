@@ -40,7 +40,7 @@ for (const [k, t] of Object.entries({ setUrl: typeof setUrl, go: typeof go, qs: 
 let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ครั้งเดียว กันวนไม่จบ
 // กดหยุด = สั่งเซิร์ฟเวอร์หยุดตอบจริง (แค่ปิดจอหรือหลุดเน็ต AI จะตอบต่อเบื้องหลัง)
 // สลับไปแชตอื่นระหว่างที่ AI ตอบ: ไม่หยุดคำตอบ (ตอบพร้อมกันได้ 3 แชต) แค่เลิกดูสตรีมนี้ · เซิร์ฟเวอร์ตอบจนจบแล้วบันทึกเอง
-function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
+function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.id && chat.busy) Work.touch('c' + chat.id, true); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
 function openChat(id, space = null) { window.V1P?.libClose?.(); mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
@@ -253,6 +253,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
         ${sideQuick(true)}
+        <section class="yw" data-work data-notr hidden></section>
         <div class="side-sec k4-sec"><span>${L4('แชต', 'Chats')}</span><span class="side-sec-b"><button type="button" class="selb" id="selb" aria-label="Select chats" title="Select chats"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Select</span></button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
         <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red" aria-label="Delete" title="Delete">${ic('trash', 'sm')}</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
@@ -260,6 +261,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
         <a class="side-new" href="/code">${ic('plus', 'sm')}<span>${L4('โปรเจกต์ใหม่', 'New project')}</span></a>
         <nav class="side-nav"><button type="button" id="allp">${ic('folder')}<span>${L4('โปรเจกต์ทั้งหมด', 'All projects')}</span></button></nav>
+        <section class="yw" data-work data-notr hidden></section>
         <div class="side-sec"><span>${L4('โปรเจกต์', 'Projects')}</span></div>
         <div class="list" id="plist"><p class="muted" style="padding:8px 12px">Loading…</p></div>
       </div>
@@ -860,7 +862,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); Work.start(); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -989,14 +991,14 @@ function useRail(el, a, tps, live) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
-  const box = $('#plist'); if (!box) return;
+  const box = $('#plist'); if (!box) return; Work.paint();
   if (!cached || !chat.projects) chat.projects = await api('/projects').catch(() => null);
   if (!$('#plist')) return;
   const q = ($('#search')?.value || '').toLowerCase(), ps = (chat.projects || []).filter(p => p.name.toLowerCase().includes(q));
   const cur = curMode() === 'code' ? +qs().get('p') : 0, ss = cur ? (chat.sessions ||= {})[cur] : null;
   if (cur && !ss) api('/chats?project=' + cur).then(l => { chat.sessions[cur] = l; drawProjects(true); }).catch(() => {});
   const act = +qs().get('s') || (typeof IDE !== 'undefined' && IDE.pid === cur ? IDE.chatId : 0) || (qs().get('s') ? 0 : ss?.[0]?.id);
-  const sessHTML = pid => `<div class="sess"><a class="sess-new" href="/code?p=${pid}&s=new">${ic('plus', 'sm')}<span>New session</span></a>${(ss || []).slice(0, 15).map(c => `<a class="sess-i${c.id === act ? ' on' : ''}" href="/code?p=${pid}&s=${c.id}"><span>${esc(String(c.title || 'Untitled').replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span></a>`).join('')}</div>`; // session ของโปรเจกต์ที่เปิดอยู่
+  const sessHTML = pid => `<div class="sess"><a class="sess-new" href="/code?p=${pid}&s=new">${ic('plus', 'sm')}<span>New session</span></a>${(ss || []).slice(0, 15).map(c => `<a class="sess-i${c.id === act ? ' on' : ''}" href="/code?p=${pid}&s=${c.id}"><span>${esc(String(c.title || 'Untitled').replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span>${Work.light('c' + c.id)}</a>`).join('')}</div>`; // session ของโปรเจกต์ที่เปิดอยู่
   box.innerHTML = !chat.projects ? '<p class="muted" style="padding:8px 12px">Could not load projects</p>'
     : ps.length ? ps.map(p => `<div class="item${p.id === cur ? ' on' : ''}"><a href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'sm ci')}<span class="pi"><b>${esc(p.name)}</b><small>${when(p.updated_at)} · ${nFiles(p.files)}${p.shared ? L4(' · แชร์กับฉัน', ' · shared with me') : ''}</small></span></a></div>${p.id === cur ? sessHTML(p.id) : ''}`).join('')
     : `<p class="muted" style="padding:8px 12px">${q ? L4('ไม่พบโปรเจกต์', 'No projects found') : L4('ยังไม่มีโปรเจกต์ กดโปรเจกต์ใหม่เพื่อเริ่ม', 'No projects yet · tap New project')}</p>`;
@@ -1170,18 +1172,17 @@ const chatActs = window.chatActs = {
 async function chatCompact(id) { try { const r = await api(`/chats/${id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok && chat.id === id) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); }
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
-  const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
+  const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return; Work.paint();
   const inCw = curMode() === 'cowork', cwId = inCw && typeof CW === 'object' ? CW.id : null; // งานบน Kyber Cloud อยู่ในรายการเดียวกับแชต (ไอคอนเมฆ) เรียงตามเวลา
   const item = c => c.cw ? `<div class="item ${c.id === cwId ? 'on' : ''}"><a href="/chat?mode=cowork&task=${c.id}" data-cwt="${c.id}">${c.status === 'running' ? '<span class="cw-dot"></span>' : ic('cloud', 'sm ci')}<span>${esc(c.title)}</span></a></div>` : `<div class="item ${c.id === chat.id && !inCw ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
     <button data-cmenu="${c.id}" aria-label="Chat options">${ic('more')}</button></div>`;
   const shown = [...chat.chats, ...(chat.cw || []).map(t => ({ ...t, cw: 1, created_at: t.updated_at }))].filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.created_at || 0) - (a.created_at || 0)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
   const inSpace = c => !q && chat.folders.some(f => f.id === c.folder_id); // แชตใน Space แสดงเฉพาะในหน้า Spaces (ค้นหายังเจอ)
-  const running = shown.filter(c => c.cw ? c.status === 'running' : AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
-  const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isRun(c));
-  const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isRun(c));
-  list.innerHTML = (running.length ? `<div class="side-sub run">กำลังทำงาน</div>${running.map(c => item(c).replace('class="item ', 'class="item running ')).join('')}` : '')
-    + (pinned.length ? `<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>Pinned</div>${pinned.map(item).join('')}` : '')
-    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
+  const isUp = c => !q && !SEL && Work.has((c.cw ? 'w' : 'c') + c.id); // อยู่ใน "งานของคุณ" ข้างบนแล้ว (work.js) · ตอนค้นหาหรือเลือกหลายแชต แสดงครบในรายการเดียว
+  const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isUp(c));
+  const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isUp(c));
+  list.innerHTML = (pinned.length ? `<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>Pinned</div>${pinned.map(item).join('')}` : '')
+    + (recent.length && pinned.length ? '<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
   const items = [...list.querySelectorAll('.item:not(.hit)')], bar = $('#selbar');
   list.classList.toggle('selecting', !!SEL); items.forEach(it => it.classList.toggle('picked', !!SEL?.has(selKey(it))));
@@ -1675,12 +1676,12 @@ function chatWorkTick() {
   el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && qHas(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
 let cqN = 0; const CQ = new Map(), cqKey = () => chat.id || (chat.qk ||= 'new' + ++cqN);
-function setChatId(id) { const k = cqKey(), q = CQ.get(k); chat.id = id; if (q) { CQ.delete(k); CQ.set(id, [...(CQ.get(id) || []), ...q]); qDraw(); } }
+function setChatId(id) { const k = cqKey(), q = CQ.get(k); chat.id = id; if (q) { CQ.delete(k); CQ.set(id, [...(CQ.get(id) || []), ...q]); qDraw(); } if (chat.busy) Work.touch('c' + id, true); }
 function qDraw() {
   const el = $('#queue'); if (!el) return; const q = CQ.get(cqKey()) || []; el.hidden = !q.length; if (!q.length) { el.innerHTML = ''; return; }
   el.innerHTML = q.map((t, i) => `<div class="cq-item"><span class="cq-n">คิว ${i + 1}</span><span class="cq-t">${esc(t.text.slice(0, 160))}${t.images?.length ? ` <small class="muted">+ รูป ${t.images.length}</small>` : ''}${t.files?.length ? ` <small class="muted">+ ${esc(t.files.map(f => f.name).join(', ').slice(0, 80))}</small>` : ''}</span><button type="button" data-cqedit="${i}" title="แก้ไขข้อความในคิว" aria-label="แก้ไขคิว ${i + 1}">${ic('pen', 'sm')}</button>${chat.agentBusy ? `<button type="button" data-cqnow="${i}" title="ส่งเข้างานที่กำลังทำ ให้ Agent เห็นก่อนขั้นถัดไป">แทรกเลย</button>` : ''}<button type="button" data-cqdel="${i}" aria-label="ลบออกจากคิว">${ic('x', 'sm')}</button></div>`).join('') + `<small class="muted">${chat.busy ? 'จะส่งให้เองทีละข้อเมื่องานปัจจุบันเสร็จ' : 'รอส่ง'}</small>`;
@@ -2268,7 +2269,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const did = ai.steps.filter(s => !['info', 'sub'].includes(s.name)), sum = did.length ? `> Agent ${did.length} ขั้นตอน: ${[...new Set(did.map(s => s.name))].join(', ')}${ai.changed?.length ? ' · แก้ ' + ai.changed.slice(0, 10).join(', ') : ''}\n\n` : '';
   api('/chats/append', { method: 'POST', body: { chat_id: cid, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});
   if (chat.id === cid) { setBusy(false); chat.agentBusy = false; chat.ctrl = null; renderAll(); }
-  else { drawSide(); } if (chat.id !== cid) toast(`Agent ในแชต "${String(text0).slice(0, 30)}" ${ai.error ? 'หยุดแล้ว' : 'ทำงานเสร็จแล้ว'} · แตะเพื่อเปิด`, ai.error ? 'bad' : 'ok', { ms: 15000, onClick: () => openChat(cid) });
+  else { Work.touch('c' + cid, false); if (!userStop) api('/work/mark', { method: 'POST', body: { chat_id: cid, st: ai.error ? 'fail' : 'done' } }).catch(() => {}); } if (chat.id !== cid) toast(`Agent ในแชต "${String(text0).slice(0, 30)}" ${ai.error ? 'หยุดแล้ว' : 'ทำงานเสร็จแล้ว'} · แตะเพื่อเปิด`, ai.error ? 'bad' : 'ok', { ms: 15000, onClick: () => openChat(cid) });
   api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {});
   if (Date.now() - t0 > 15000) PCD.notify('Agent ทำงานเสร็จแล้ว', (ai.content || ai.error || '').replace(/[#*`>]/g, '').slice(0, 140));
   if (!ai.error && !userStop) setTimeout(() => qNext(cid), 800); else if (chat.id === cid) qDraw(); // งานเสร็จ: ส่งข้อความถัดไปในคิว (หยุด/ผิดพลาด = คิวรอไว้ให้ลูกค้าตัดสินใจ)

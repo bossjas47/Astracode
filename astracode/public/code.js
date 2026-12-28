@@ -1376,7 +1376,7 @@ async function cloudSend(job, own) {
     if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
-  IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
+  IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; Work.touch('', true); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
   let fails = 0;
   for (;;) {
     const j = await api('/cloud-agent/' + job.id).catch(() => null); if (IDE.gen !== g) return;
@@ -1384,7 +1384,7 @@ async function cloudSend(job, own) {
     else if (++fails > 20) { ai.streaming = false; ai.error = 'ติดต่อเซิร์ฟเวอร์ไม่ได้ · งานยังทำต่อบนคลาวด์ ดูได้ที่ ประวัติงานบนคลาวด์'; break; }
     await new Promise(ok => setTimeout(ok, 2500));
   }
-  IDE.busy = false; IDE.cloudJob = null; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
+  IDE.busy = false; Work.seen(['a' + IDE.cloudJob]); IDE.cloudJob = null; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   if (ai.changed?.length && !IDE.busy) reloadFiles().catch(() => {});
 }
 function cloudSheet() {
@@ -1865,7 +1865,7 @@ async function openSession(s) {
   const id = s === 'new' ? null : +s || null;
   if (id && id === IDE.chatId) return;
   if (IDE.busy) codeStop();
-  mwReset(); IDE.chatId = id; IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
+  mwReset(); IDE.chatId = id; Work.look(); IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
   if (isPhone()) setPane('ai');
 }
 const sessionsChanged = () => { if (typeof refreshSessions === 'function') refreshSessions(IDE.pid); };
@@ -2081,7 +2081,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   $('#ce').textContent = '';
   if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto, look: auto?.look });
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
-  IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
+  IDE.busy = true; if (IDE.chatId) Work.touch('c' + IDE.chatId, true); IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
     const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, lane: laneOf(m) || undefined, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
@@ -2098,7 +2098,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
         if (!line.startsWith('data: ')) continue;
         let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
         if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
-        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
+        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { Work.touch('c' + d.chat_id, true); lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.forgot) (ai.forgot ||= []).push(d.forgot);
         if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d, !!auto);
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
@@ -2143,7 +2143,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
     return;
   }
   if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); cqNext(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
-  IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
+  IDE.busy = false; if (IDE.chatId) Work.touch('c' + IDE.chatId, false); $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   // โหมดอัตโนมัติ: ใช้การแก้ไขทันที แล้วให้ AI ดูผลลัพธ์เอง (สูงสุด 3 รอบ)
   // Auto-apply: ใช้การแก้ไขทันที (และรันคำสั่งที่ AI ขอ) · ตรวจผลเอง: ใช้การแก้ไข แล้วรัน + จับภาพให้ AI ดู (สูงสุด 3 รอบ)
   const runs = ai.content ? runsOf(ai.content) : [], ch = ai.content && !ai.live ? changesOf(ai.content, undefined, activeRef()) : [], autoOn = (IDE.perm || 'auto') === 'auto' && (IDE.autoApply || IDE.autoMode || barAuto() || IDE.applyNext), imgs = ai.content ? imagesOf(ai.content) : [];
@@ -2604,7 +2604,7 @@ async function codeView(id, prompt, files) {
   const chats = await api('/chats?project=' + IDE.pid).catch(() => []); if (left()) return; // เปิดแชตล่าสุดของโปรเจกต์
   ctxMeter();
   const want = qs().get('s'), sess = want === 'new' ? null : chats.find(c => c.id === +want) || (want ? null : chats[0]); // ?s= เลือก session · new = เริ่มใหม่
-  if (sess) { IDE.chatId = sess.id; const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
+  if (sess) { IDE.chatId = sess.id; Work.look(); const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
   else if (prompt && IDE.pid === d.id) { // มาจากหน้าเริ่มโปรเจกต์: AI เริ่มทำตามที่พิมพ์ทันที
     openAI(true); const t = $('#ct'); t.value = prompt; t.dispatchEvent(new Event('input')); if (files?.length) { IDE.att = { images: [], files: [...files] }; drawAtt(); } codeSend();
   }

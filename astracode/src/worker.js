@@ -12,6 +12,7 @@ import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
 import { bgApi, dropTasks } from './bg.js';
+import { workApi } from './workstate.js';
 import { toolsApi } from './mytools.js';
 import { clarifyApi } from './clarify.js';
 import { contextApi, estimateApi, modelStatsApi } from './context.js';
@@ -465,6 +466,7 @@ export async function route(req, env, ctx, url, path, M) {
         const pj = url.searchParams.get('project');
         return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code,COALESCE(team_shared,0) team_shared FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND title NOT LIKE '◆ %' AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
       }
+      if (path === '/api/work' || path.startsWith('/api/work/')) return await workApi(req, env, u, path) || err('ไม่พบหน้านี้', 404); // กำลังทำ รอคุณ เสร็จแล้ว ของทุกโหมดในรายการเดียว
       if (path === '/api/tasks' || path.startsWith('/api/tasks/')) return await bgApi(req, env, u, path, url, ctx); // งานเบื้องหลังของแชตและ Code
       if (path === '/api/tools' || path.startsWith('/api/tools/')) return await toolsApi(req, env, u, path, M) || err('ไม่พบหน้านี้', 404); // เครื่องมือที่ลูกค้าให้ AI สร้าง
       if (path.startsWith('/api/projects')) return await projects(req, env, u, path, url);
