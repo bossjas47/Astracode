@@ -97,7 +97,7 @@ export function decide(ctx, meta, args) {
   const allow = rules.find(r => r.effect === 'allow' && r.server === meta.server && r.tool === operation && r.channel === args.channel && r.binding && r.binding === meta.binding);
   if (allow && meta.verified && meta.public === false && operation === 'post_message' && typeof args.text === 'string' &&
       Object.keys(args).every(k => ['text','channel'].includes(k))) return result('allow', 'Verified private channel', allow);
-  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','try_page','try_api','try_sql','ask_advisor','save_memory','run_steps','start_helper'].includes(operation)) return result('allow', 'Built-in action');
+  if (meta.kind === 'native' && ['plan','handoff','generate_image','edit_preview','use_page','try_page','try_api','try_sql','try_migration','api_docs','ask_advisor','save_memory','run_steps','start_helper'].includes(operation)) return result('allow', 'Built-in action');
   return meta.read === true ? result('allow', 'Verified read') : result('ask', 'Unverified effect');
 }
 

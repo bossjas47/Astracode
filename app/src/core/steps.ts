@@ -24,6 +24,8 @@ export type Step = {
   font?: string; cols?: string[];
   /** งานเอกสาร: ช่องที่ยังว่าง · ข้อที่เพิ่ม · รอบนี้ถาม ตรวจ หรือสรุป · จุดที่แก้แล้ว · จำนวนขนาดของรูป */
   left?: number; add?: number; what?: string; done?: number; sizes?: number; gone?: number; size?: string; files?: number; charts?: number; fix?: number; none?: number;
+  /** เหลือที่ยังไม่ตรงหรือคำสั่งที่จะพัง · สถานการณ์ที่หน้าเว็บพัง · ข้อมูลที่จะหาย · เส้นทางที่ได้คำตอบจริง · ที่อยู่รับ webhook */
+  fail?: number; broke?: number; lost?: number; good?: number; url?: string;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
@@ -96,6 +98,14 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   word: { icon: 'pen', doing: ['กำลังแก้ในไฟล์ Word', 'Editing the Word file'], done: ['แก้ไฟล์ Word', 'Edited the Word file'], many: ['แก้ไฟล์ Word # รอบ', 'edited the Word file # times'] },
   dash: { icon: 'trend', doing: ['กำลังทำแดชบอร์ด', 'Building the dashboard'], done: ['ทำแดชบอร์ด', 'Built the dashboard'], many: ['ทำแดชบอร์ด # รอบ', 'built dashboards # times'] },
   refs: { icon: 'book', doing: ['กำลังตรวจบรรณานุกรม', 'Checking the references'], done: ['ตรวจบรรณานุกรม', 'Checked the references'], many: ['ตรวจบรรณานุกรม # รอบ', 'checked references # times'] },
+  merge: { icon: 'copy', doing: ['กำลังออกเอกสารทีละคน', 'Making a document for each person'], done: ['ออกเอกสารตามรายชื่อ', 'Made a document for each person'], many: ['ออกเอกสารตามรายชื่อ # รอบ', 'made documents from a list # times'] },
+  stats: { icon: 'trend', doing: ['กำลังคำนวณสถิติแบบสอบถาม', 'Computing the survey statistics'], done: ['คำนวณสถิติแบบสอบถาม', 'Computed the survey statistics'], many: ['คำนวณสถิติแบบสอบถาม # รอบ', 'computed survey statistics # times'] },
+  join: { icon: 'sheet', doing: ['กำลังรวมไฟล์ Excel', 'Joining the spreadsheets'], done: ['รวมไฟล์ Excel', 'Joined the spreadsheets'], many: ['รวมไฟล์ Excel # รอบ', 'joined spreadsheets # times'] },
+  thesis: { icon: 'book', doing: ['กำลังเทียบเล่มกับคู่มือ', 'Checking the book against the manual'], done: ['จัดเล่ม', 'Formatted the book'], many: ['จัดเล่ม # รอบ', 'worked on the book # times'] },
+  stress: { icon: 'alert', doing: ['กำลังลองหน้าเว็บตอนมีปัญหา', 'Trying the page when things go wrong'], done: ['ลองหน้าเว็บตอนมีปัญหา', 'Tried the page when things go wrong'], many: ['ลองหน้าเว็บตอนมีปัญหา # รอบ', 'tried the page with problems # times'] },
+  hook: { icon: 'inbox', doing: ['กำลังเปิดกล่องรับ webhook', 'Working on the webhook box'], done: ['กล่องรับ webhook', 'Webhook box'], many: ['กล่องรับ webhook # ครั้ง', 'used the webhook box # times'] },
+  mig: { icon: 'server', doing: ['กำลังซ้อมเปลี่ยนฐานข้อมูล', 'Rehearsing the database change'], done: ['ซ้อมเปลี่ยนฐานข้อมูล', 'Rehearsed the database change'], many: ['ซ้อมเปลี่ยนฐานข้อมูล # รอบ', 'rehearsed the database change # times'] },
+  manual: { icon: 'book', doing: ['กำลังเรียกทุกเส้นทางเพื่อเขียนคู่มือ API', 'Calling every route for the API manual'], done: ['เขียนคู่มือ API', 'Wrote the API manual'], many: ['เขียนคู่มือ API # รอบ', 'wrote the API manual # times'] },
   pdf: { icon: 'filetext', doing: ['กำลังจัดการ PDF', 'Working on the PDF'], done: ['จัดการ PDF', 'Worked on the PDF'], many: ['จัดการ PDF # รอบ', 'worked on PDFs # times'] },
   photo: { icon: 'image', doing: ['กำลังลบพื้นหลังและจัดรูป', 'Cutting out the background'], done: ['ทำรูปสินค้า', 'Product pictures'], many: ['ทำรูปสินค้า # ชุด', '# sets of product pictures'] },
   rota: { icon: 'clock', doing: ['กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'Looking for a schedule that fits'], done: ['จัดตาราง', 'Made the schedule'], many: ['จัดตาราง # รอบ', 'made the schedule # times'] },
@@ -209,6 +219,14 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'deck' && s.st === 'ok') o.push(th ? `${s.n} สไลด์` : `${s.n} slides`, !s.bad ? (th ? 'ไม่พบจุดผิด' : 'nothing wrong') : s.done ? (th ? `แก้ ${s.done} จาก ${s.bad} จุด` : `${s.done} of ${s.bad} fixed`) : th ? `${s.bad} จุดที่ควรดู` : `${s.bad} to look at`);
   else if (s.k === 'word' && s.st === 'ok' && s.n) o.push(th ? `${s.n} จุด รอคุณกดรับหรือไม่รับใน Word` : `${s.n} ${s.n === 1 ? 'change' : 'changes'} to accept or reject in Word`);
   else if (s.k === 'dash' && s.st === 'ok') o.push(s.n ? (th ? `${s.n} จุดที่ควรตรวจดู` : `${s.n} ${s.n === 1 ? 'thing' : 'things'} worth checking`) : (th ? `${s.charts ?? 1} กราฟ` : `${s.charts ?? 1} ${(s.charts ?? 1) > 1 ? 'charts' : 'chart'}`));
+  else if (s.k === 'merge' && s.st === 'ok') o.push(s.n ? (th ? `${s.n} ฉบับ` : `${s.n} ${s.n === 1 ? 'document' : 'documents'}`) : (th ? 'ยังไม่ได้ทำ รอบอกว่าช่องไหนใช้ข้อมูลอะไร' : 'Not made yet: it needs to know what goes where'));
+  else if (s.k === 'stats' && s.st === 'ok') o.push((th ? `${s.n} ตาราง` : `${s.n} ${s.n === 1 ? 'table' : 'tables'}`));
+  else if (s.k === 'join' && s.st === 'ok') o.push((th ? `${s.n} แถว` : `${s.n} rows`));
+  else if (s.k === 'thesis' && s.st === 'ok') o.push(s.of ? (th ? `แก้แล้ว เหลือ ${s.fail} จาก ${s.of} เรื่อง` : `Fixed, ${s.fail} of ${s.of} points left`) : s.fail ? (th ? `ไม่ตรง ${s.fail} เรื่อง` : `${s.fail} ${s.fail === 1 ? 'point differs' : 'points differ'}`) : (th ? 'ตรงทุกข้อที่ตรวจ' : 'Everything checked is right'));
+  else if (s.k === 'stress' && s.st === 'ok') o.push(s.broke ? (th ? `มีปัญหา ${s.broke} จาก ${s.of} สถานการณ์` : `${s.broke} of ${s.of} situations go wrong`) : (th ? `ผ่านครบ ${s.of} สถานการณ์` : `All ${s.of} situations are fine`));
+  else if (s.k === 'hook' && s.st === 'ok') o.push(s.n ? (th ? `${s.n} คำขอ` : `${s.n} ${s.n === 1 ? 'request' : 'requests'}`) : s.url ? (th ? 'เปิดที่อยู่ให้แล้ว' : 'The address is open') : '');
+  else if (s.k === 'mig' && s.st === 'ok') o.push(s.fail ? (th ? `คำสั่งที่จะพัง ${s.fail} จุด` : `${s.fail} ${s.fail === 1 ? 'statement fails' : 'statements fail'}`) : s.lost ? (th ? `ข้อมูลจะหาย ${s.lost} จุด` : `Data would be lost in ${s.lost} ${s.lost === 1 ? 'place' : 'places'}`) : (th ? 'ขึ้นและถอยกลับได้ ข้อมูลอยู่ครบ' : 'Works both ways, no data lost'));
+  else if (s.k === 'manual' && s.st === 'ok') o.push((th ? `${s.of} เส้นทาง ได้คำตอบจริง ${s.good}` : `${s.of} routes, ${s.good} with a real answer`));
   else if (s.k === 'refs' && s.st === 'ok') o.push(th ? `${n} รายการ` : `${n} ${n === 1 ? 'entry' : 'entries'}`, s.fix ? (th ? `ต้องแก้ ${s.fix}` : `${s.fix} to correct`) : '', s.none ? (th ? `หาไม่พบ ${s.none}` : `${s.none} not found`) : '');
   else if (s.k === 'pdf' && s.st === 'ok') o.push(s.gone ? (th ? `ลบข้อมูลส่วนตัว ${s.gone} จุด` : `${s.gone} personal ${s.gone === 1 ? 'detail' : 'details'} taken out`) : s.size ? s.size : (s.files ?? 0) > 1 ? (th ? `${s.files} ไฟล์` : `${s.files} files`) : '');
   else if (s.k === 'photo' && s.st === 'ok') o.push(th ? `${s.n} รูป · ${s.sizes} ขนาด` : `${s.n} photo${n > 1 ? 's' : ''} · ${s.sizes} size${(s.sizes ?? 0) > 1 ? 's' : ''}`, s.bad ? (th ? `มี ${s.bad} จุดที่ควรดู` : `${s.bad} to look at`) : '');

@@ -18,8 +18,12 @@ import { pdfKit } from './pdfkit.js';
 import { editWordTool } from './worddoc.js';
 import { thaiLaw } from './thailaw.js';
 import { thaiMoney } from './thaimoney.js';
+import { joinSheets } from './joinsheets.js';
+import { mailMerge } from './mailmerge.js';
+import { surveyStats } from './surveystat.js';
+import { formatThesis } from './thesis.js';
 
-export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard, check_refs: checkRefs };
+export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard, check_refs: checkRefs, mail_merge: mailMerge, survey_stats: surveyStats, join_sheets: joinSheets, format_thesis: formatThesis };
 export * from './officetools.js';
 
 // ---------- จำต่อคน ----------
@@ -32,7 +36,7 @@ export async function remember(env, uid, kind, key, value) { // value = null: �
 }
 
 // ---------- ไฟล์ต้นฉบับที่แนบมา (แบบฟอร์ม สไลด์) เก็บ 30 วัน ----------
-export const ORIG_MAX = 6e6, DECK_MAX = 12e6, PDF_MAX = 20e6, ORIG_DAYS = 30, ORIG_TYPE = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+export const ORIG_MAX = 6e6, DECK_MAX = 12e6, PDF_MAX = 20e6, DOC_MAX = 20e6, ORIG_DAYS = 30, ORIG_TYPE = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 const HEAD = /^(?:\[(?:ไฟล์นี้บันทึกในบัญชีแล้ว|ไฟล์ต้นฉบับ)[^\n]*\]\n)+/, ORIG_REF = /([0-9a-f]{16})\.(pdf|docx|pptx)/;
 /** เก็บต้นฉบับ → "<id>.<ชนิด>" · ตรวจหัวไฟล์จริง ไม่เชื่อนามสกุล */
 export async function keepOrig(env, uid, buf) {
@@ -83,7 +87,7 @@ export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, tem
       const h = env.SLIPS.head ? await env.SLIPS.head(f.key) : await env.SLIPS.get(f.key); return h ? { ...f, size: h.size || 0 } : { gone: true, name: f.name };
     },
     /** เหมือนกันแต่โหลดเนื้อไฟล์มาด้วย (base64) · ไฟล์ใหญ่เกินที่ Worker ถือไหวบอก big */
-    async origFile(ref, types) { const f = await this.origRef(ref, types); if (!f || f.gone) return f; if (f.size > (f.ext === 'pptx' ? DECK_MAX : ORIG_MAX)) return { ...f, big: true }; const o = await env.SLIPS.get(f.key); return { ...f, b64: b64of(o.arrayBuffer ? await o.arrayBuffer() : await new Response(o.body).arrayBuffer()) }; },
+    async origFile(ref, types, most = ORIG_MAX) { const f = await this.origRef(ref, types); if (!f || f.gone) return f; if (f.size > (f.ext === 'pptx' ? DECK_MAX : f.ext === 'docx' ? most : ORIG_MAX)) return { ...f, big: true }; const o = await env.SLIPS.get(f.key); return { ...f, b64: b64of(o.arrayBuffer ? await o.arrayBuffer() : await new Response(o.body).arrayBuffer()) }; },
     /** ให้เบราว์เซอร์บนเซิร์ฟเวอร์หยิบไฟล์และส่งผลกลับเอง (handoff.js) */
     handoff: !env.SLIPS ? undefined : keys => openHandoff(env, u.id, keys),
     keptFile: async (id, name, { thumb } = {}) => { const pic = thumb && put ? await put(env, u.id, 'image/jpeg', thumb).catch(() => '') : ''; made.set('gf:' + name, id); return { id, emit: madeMarker(id, name, pic) }; },
