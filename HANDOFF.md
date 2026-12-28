@@ -281,7 +281,11 @@ Worker       src/worker.js (router, CSP, cron)
   - `remove_unused` (`src/unusedkit.js` หา, `desktop/deadcode.js` ลบ): ต้องมีเทสต์ที่ผ่านอยู่ก่อนจึงลบ ทีละชุด พังแล้วใส่กลับ `undo` คืนได้ทั้งหมด
   - `mail_merge` (`src/mailmerge.js`) ไม่เกิน 1,000 ฉบับต่อครั้ง · `join_sheets` (`src/joinsheets.js`) แถวที่จับคู่ไม่ได้แยกแผ่น ไม่เดา · `format_thesis` (`src/thesis*.js`) แก้ใน XML ของไฟล์เดิม
   - `survey_stats` (`src/surveystat.js`, สูตรใน `src/stats.js`): ตัวเลขเทียบกับ scipy และ statsmodels แล้ว แก้สูตรต้องเทียบใหม่ · ไฟล์ Word มาจาก `mdDocx` (`public/app.js`) ซึ่งใช้แบบอักษรเล่มรายงานเมื่อหัวเรื่องขึ้นต้นว่า "บทที่ N"
+  - **ค่าที่โมเดลใส่ผิดชนิด** (ข้อความ JSON แทนรายการ, `start: true` ในช่องข้อความ) แก้ที่ `fitArgs` ใน `src/workkit.js` จุดเดียว ใช้ทั้งเว็บ แอปคอม และชุดในเครื่อง · ช่องของ `webhook_box` ชื่อ `route` เพราะโมเดลใส่โฟลเดอร์โปรเจกต์ลงใน `path`
+  - `api_docs` เรียกเส้นทางที่เปลี่ยนข้อมูลเองเฉพาะเซิร์ฟเวอร์ที่เก็บทุกอย่างในหน่วยความจำ (`inMemory`) นอกนั้นต้องให้ผู้ใช้อนุญาต
+- **ไฟล์ Excel ที่แนบ (`wbRead`, `wbBook`, `bookXlsx` ใน `public/chat.js`):** วันที่เก็บเป็นเลขของ Excel พร้อมรูปแบบต่อคอลัมน์ใน `fmt` แล้วแสดงเป็นวันที่ทั้งบนหน้าและในข้อความที่ AI อ่าน (`isDay`, `dayTxt`, `daySer` ใน `src/files.js`) · ไฟล์ที่แนบก่อน 28 ธ.ค. 2026 ไม่มี `fmt` จึงยังเห็นเป็นเลข ต้องแนบใหม่
 - **ชุดเครื่องมือในเครื่องลูกค้า (Claude Code, Codex, OpenCode):** `desktop/localmcp.js` เป็นเซิร์ฟเวอร์ MCP แบบ stdio ใช้แค่ Node · ตัวติดตั้ง `desktop/toolsetup.js` · รวมเป็น `public/tools/{kyber-tools.js, kyber-tools.json, install.js}` ด้วย `node test/shared.test.js write` ใน `desktop/` ห้ามแก้ไฟล์ใน `public/tools/` ตรง ๆ
+  - ตัวติดตั้งเปิดชุดเครื่องมือหนึ่งครั้งด้วย key ที่พบ เพื่อเก็บรายการฝั่งเว็บไว้ก่อน (`~/.kyber/remote.json`) ไม่งั้นการเปิดครั้งแรกตอบรายการช้า แล้ว Codex เริ่มงานโดยไม่เห็นเครื่องมือเลย
   - งานกับไฟล์ทำในเครื่องลูกค้า ส่งขึ้นมาเฉพาะเครื่องมือที่ต้องใช้เบราว์เซอร์ของเรา (`site_check`) · รายการฝั่งเว็บมาจาก `kyber/local` ใน `src/apisearch.js`
   - นิยามเต็มมีแค่ตัวที่ใช้บ่อย ที่เหลืออยู่ใต้ `run_check`, `lookup`, `site_check` เพราะโปรแกรมส่งนิยามซ้ำทุกคำขอและลูกค้าเป็นคนจ่าย · ชุดนี้อัปเดตตัวเองหลังเทียบ sha256 ปิดได้ด้วย `KYBER_NO_UPDATE=1`
   - ตัวติดตั้งเขียนค่าของโปรแกรมที่ใช้ Kyber อยู่แล้วเท่านั้น สำรองไฟล์เดิมเป็น `.kyber.bak` และถอดได้ด้วย `KYBER_REMOVE=1`
