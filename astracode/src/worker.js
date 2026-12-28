@@ -286,6 +286,7 @@ export async function route(req, env, ctx, url, path, M) {
         const mine = me0 ? new Set((await env.DB.prepare('SELECT item_id FROM roadmap_votes WHERE user_id=?').bind(me0.id).all()).results.map(x => x.item_id)) : new Set();
         return json(rows.map(r => ({ ...r, mine: mine.has(r.id) })));
       }
+      if (path === '/api/updates') return json(UPDATES.slice(0, 8), 200, { 'cache-control': 'public, max-age=300' }); // หน้าต่างประกาศอัปเดต (public/updates-ui.js) และแอปมือถือ
       if (path === '/api/changelog') return json([...UPDATES.map(x => ({ v: x.v, t: x.t, d: x.d, created_at: x.at })), ...(await env.DB.prepare('SELECT slug,title,summary,body,created_at FROM posts WHERE published=1 AND changelog=1 ORDER BY created_at DESC LIMIT 30').all()).results].sort((a, b) => b.created_at - a.created_at)); // เวอร์ชันจาก updates.js + โพสต์ที่ติ๊ก changelog
       if (path === '/api/blog') return json((await env.DB.prepare('SELECT slug,title,summary,cover,created_at FROM posts WHERE published=1 ORDER BY created_at DESC LIMIT 100').all()).results);
       if (path.startsWith('/api/blog/')) { const p = await env.DB.prepare('SELECT slug,title,summary,body,cover,created_at FROM posts WHERE slug=? AND published=1').bind(path.slice(10)).first(); return p ? json(p) : err('ไม่พบบทความ', 404); }

@@ -24,7 +24,7 @@ export function Banner({ fresh, typing }: { fresh: boolean; /** มีข้อ�
   useEffect(() => { if (!site.popup || prefs.get('popup') === site.popup) return; const t = setTimeout(() => { if (!covered() && prefs.get('popup') !== site.popup) openPopup(); }, 1800); return () => clearTimeout(t); }, [site.popup]);
   const free = () => !covered() && !typing() && !Keyboard.isVisible(); // แตะช่องพิมพ์แล้วแต่ยังไม่ทันพิมพ์ ก็ไม่เปิดแผ่นทับ (ขึ้นตอนเปิดหน้านี้ครั้งถัดไป)
   const ended = fresh ? me?.first?.why?.end : 0; useEffect(() => { if (!ended) return; const t = setTimeout(() => { if (free()) openWhy(); }, 1500); return () => clearTimeout(t); }, [ended]);
-  const fresher = me?.updates?.[0]?.v; useEffect(() => { if (!fresher) return; const t = setTimeout(() => { if (free()) openUpdates(); }, 2200); return () => clearTimeout(t); }, [fresher]);
+  const fresher = me?.updates?.[0]?.v; useEffect(() => { if (!fresher) return; const t = setTimeout(() => { if (free()) openUpdates(free); }, 2200); return () => clearTimeout(t); }, [fresher]);
   if (!b) return null;
   const close = () => { prefs.set('shut', { ...prefs.get('shut'), [b.id]: b.key }); if (b.off) void kyber.api('/api/first-week', { method: 'PUT', body: { off: b.off } }).catch(() => {}); };
   const go = (a: Act) => {
