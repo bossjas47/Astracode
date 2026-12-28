@@ -833,3 +833,34 @@ test('team browser: every agent gets its own window and they load at the same ti
   assert.equal(new Set(wins.map(w => w.part)).size, 1 + MAX_AGENT_WINDOWS, 'extra agents share the lead window');
   b.close(); assert.ok(wins.filter(w => w.url).every(w => w.dead)); assert.equal(await b.live(), null);
 });
+
+// ---------- /check: ตรวจงานก่อนส่ง โดยโมเดลอีกค่าย ----------
+const { makeChecker, rulesText: sayRules } = require('../agenttools');
+test('check: runs even when the tests passed, sends the faults back once, looks again, and replaces the ordinary reviewer', async () => {
+  const edit = n => ({ calls: [['edit_file', { path: 'a.js', old_string: 'a' + n, new_string: 'b' + n }]] });
+  const s = script([edit(1), { calls: [['bash', { command: 'npm test' }]] }, { text: 'Done, the total is 40' }, edit(2), { calls: [['bash', { command: 'npm test' }]] }, { text: 'Fixed' }]), asked = [];
+  const review = Object.assign(async x => { asked.push(x); return asked.length === 1 ? { ok: false, faults: '1. a.js: the total is wrong', n: 1, rule: 'Every total includes VAT', usage: { prompt_tokens: 900, astra: { charge_thb: 0.12, week_pct: 0 } } } : { ok: true, faults: '', n: 0, rule: '' }; }, { check: 'Test Sol' });
+  const r = await run(s, { callTool: async n => n === 'bash' ? 'exit code: 0\nok' : 'ok', review }), c = r.ev.filter(e => e.type === 'check');
+  assert.equal(asked.length, 2); assert.equal(asked[0].final, 'Done, the total is 40'); assert.equal(asked[1].before, '1. a.js: the total is wrong'); assert.equal(s.seen.length, 6); assert.equal(r.stats.reviewed, undefined);
+  assert.match(r.messages.find(m => /\[Kyber Harness · check\]/.test(m.content || '')).content, /\[Check by Test Sol\][\s\S]*the total is wrong[\s\S]*Correct every point/);
+  assert.deepEqual(c.map(e => [e.st, e.n, e.again, e.rule, e.b]), [['run', undefined, undefined, undefined, undefined], ['ok', 1, undefined, 'Every total includes VAT', 0.12], ['run', undefined, 1, undefined, undefined], ['ok', 0, 1, undefined, undefined]]);
+  assert.ok(r.ev.some(e => e.type === 'usage' && e.agent?.role === 'checker'), 'its use is counted with the job');
+});
+test('check: stops after the second look, is not run again when nothing was changed, and a broken check never stops the work', async () => {
+  const edit = { calls: [['edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }]] }, bad = () => ({ ok: false, faults: '1. a.js: wrong', n: 1, rule: '' });
+  let n = 0; const r = await run(script([edit, { text: 'A' }, edit, { text: 'B' }, { text: 'never' }]), { callTool: async () => 'ok', verifyGate: false, review: Object.assign(async () => { n++; return bad(); }, { check: 'X' }) }); assert.equal(n, 2); assert.equal(r.messages.at(-1).content, 'B');
+  n = 0; const s2 = script([edit, { text: 'A' }, { text: 'The point is wrong because a is right' }]); await run(s2, { callTool: async () => 'ok', verifyGate: false, review: Object.assign(async () => { n++; return bad(); }, { check: 'X' }) }); assert.equal(n, 1); assert.equal(s2.seen.length, 3);
+  const r3 = await run(script([edit, { text: 'A' }]), { callTool: async () => 'ok', verifyGate: false, review: Object.assign(async () => { throw new Error('down'); }, { check: 'X' }) }); assert.deepEqual(r3.ev.filter(e => e.type === 'check').map(e => e.st), ['run', 'bad']);
+  n = 0; const r4 = await run(script([{ text: 'Only talk' }]), { callTool: async () => 'ok', review: Object.assign(async () => { n++; return bad(); }, { check: 'X' }) }); assert.equal(n, 0); assert.equal(r4.ev.some(e => e.type === 'check'), false);
+});
+test('check: the checker reads the request, every changed file (not only code), files a script made, and the saved rules', async () => {
+  const d = tmp(); fs.writeFileSync(path.join(d, 'notes.md'), 'price 100\n'); const since = Date.now() - 1, ws = new Workspace(d); ws.step = 1; ws.runFrom = 1;
+  await ws.call('read_file', { path: 'notes.md' }); await ws.call('edit_file', { path: 'notes.md', old_string: 'price 100', new_string: 'price 170' }); fs.writeFileSync(path.join(d, 'sum.csv'), 'item,price\nA,170\n'); fs.writeFileSync(path.join(d, 'bill.pdf'), '%PDF'); fs.mkdirSync(path.join(d, 'node_modules')); fs.writeFileSync(path.join(d, 'node_modules', 'x.js'), 'secret');
+  let sent; const reply = t => async body => { sent = body; return { ok: true, json: async () => ({ choices: [{ message: { content: t } }], usage: { prompt_tokens: 5 } }) }; }, mk = (t, o = {}) => makeChecker({ ws, post: reply(t), model: 'sol', name: 'Sol', task: 'Raise the price to 107', rules: ['Every price includes VAT'], since, read: async () => 'Bill 170', ...o });
+  const v = await mk('FIX\n1. notes.md: 170 -> 107\nRULE: Work prices out again before writing them')({ final: 'Price is 170' }), q = sent.messages[1].content;
+  assert.deepEqual([v.ok, v.n, v.rule, v.usage.prompt_tokens], [false, 1, 'Work prices out again before writing them', 5]); assert.equal(sent.stream, false); assert.match(sent.messages[0].content, /last check on finished work/);
+  for (const re of [/Raise the price to 107/, /=== notes\.md\n[\s\S]*- price 100\n\+ price 170/, /=== sum\.csv\nitem,price/, /=== bill\.pdf\nBill 170/, /Price is 170/, /- Every price includes VAT/]) assert.match(q, re); assert.doesNotMatch(q, /secret/);
+  assert.equal((await mk('OK')({ before: '1. x' })).ok, true); assert.match(sent.messages[1].content, /second look[\s\S]*1\. x/);
+  assert.equal(await mk('I am not sure')({}), null); assert.equal(await makeChecker({ ws, post: async () => ({ ok: false }), model: 'm' })({}), null); assert.equal(await makeChecker({ ws, post: () => new Promise(() => {}), model: 'm', ms: 20 })({}), null);
+  const e = tmp(), w2 = new Workspace(e); w2.step = 1; w2.runFrom = 1; assert.equal(await makeChecker({ ws: w2, post: reply('OK'), model: 'm' })({ final: 'x' }), undefined); assert.equal(sayRules([]), '');
+});

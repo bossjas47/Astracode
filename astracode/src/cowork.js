@@ -5,6 +5,7 @@
 import { err, json, limited, plainErr, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting, sideErr } from './billing.js';
+import { checkRun } from './checker.js';
 import { linkIn, memMode, memoryFor, remember, sensitiveIn } from './memory.js';
 
 export const CW_MAX_MS = 8 * 3600e3, CW_RUNNING = 15, CW_ROUNDS = 2000, // งานยาวบนคลาวด์: ได้ถึง 8 ชม. ต่องาน (ไม่ต้องเปิดคอม) · Agent ย่อบริบทเองเมื่อยาว · ลิมิตแพลนหมด = หยุดเอง
@@ -101,7 +102,7 @@ export async function finishCowork(env, id, res) {
 }
 
 // เริ่มรอบใหม่ (งานใหม่ หรือข้อความต่อ) ในเครื่องของงานนั้น
-async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
+async function startTurn(env, u, t, prompt, m, follow, fromQueue = false, check = null) { // check = { id } เมื่อผู้ใช้เปิด "ตรวจงานก่อนส่ง" (checker.js)
   const key = 'sk-astra-' + rand(24), now = Date.now();
   const kid = (await env.DB.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at,expires_at) VALUES (?,?,?,?,?,?) RETURNING id').bind(u.id, 'Cloud Agent', await sha(key), key.slice(0, 14), now, now + CW_MAX_MS + 10 * 60e3).first()).id;
   const hist = JSON.parse(t.history || '[]');
@@ -113,8 +114,8 @@ async function startTurn(env, u, t, prompt, m, follow, fromQueue = false) {
   if (env.SLIPS) for (const f of JSON.parse(t.files || '[]').slice(0, CW_FILES)) { if (f.big || f.size > CW_BIG) { files.push({ path: f.path, url: siteUrl(env) + '/v1/cowork/file?path=' + encodeURIComponent(f.path), size: f.size }); continue; } if ((total += f.size || 0) > CW_IN_MAX) break; const o = await env.SLIPS.get(r2key(t, f.path)); if (!o) continue; const buf = await o.arrayBuffer(); files.push({ path: f.path, content: /^(text|application\/json)/.test(mimeOf(f.path)) ? new TextDecoder().decode(buf) : 'data:application/octet-stream;base64,' + toB64(buf) }); }
   const skills = (await env.DB.prepare('SELECT name, content FROM skills WHERE user_id=? AND enabled=1 ORDER BY id LIMIT 20').bind(u.id).all().catch(() => ({ results: [] }))).results.map(s => `## ${s.name}\n${s.content}`).join('\n\n').slice(0, 30000); // Skills ของลูกค้าใช้ใน Kyber Harness ด้วย
   const memory = await memoryFor(env, u.id, 4000).catch(() => ''); // ความจำชุดเดียวกับแชต (memory.js)
-  const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
-  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', uid: u.id, run: { cowork: true, adult: await import('./redhot.js').then(R => R.rhEligible(m) && R.rhConf(env)).then(c => !!c?.enabled).catch(() => false), follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, await planOf(env, u), m) } }) });
+  const plan = await planOf(env, u), stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('cw:' + t.id));
+  const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id: t.id, kind: 'cowork', uid: u.id, run: { cowork: true, adult: await import('./redhot.js').then(R => R.rhEligible(m) && R.rhConf(env)).then(c => !!c?.enabled).catch(() => false), follow, site: siteUrl(env), key, model: slug(m), prompt, files, skills, memory, history: hist.slice(-30), maxRounds: CW_ROUNDS, effort: null, advisor: await advisorSlug(env, plan, m), ...await checkRun(env, u, plan, m, check).catch(() => null) } }) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
 }
 
@@ -136,7 +137,7 @@ export async function coworkApi(req, env, u, path, M, url) {
   let b0 = {};
   // เครื่องเต็ม: เข้าคิว (เริ่มเองเมื่อมีเครื่องว่าง) แทนการให้ลองใหม่
   const full = async () => (await DB.prepare("SELECT COUNT(*) n FROM cowork_tasks WHERE status='running' AND updated_at>?").bind(Date.now() - CW_MAX_MS - 120e3).first()).n >= await cwCap(env);
-  const enqueue = async (t, prompt, m, follow) => { await DB.prepare("UPDATE cowork_tasks SET status='queued', pending=?, model_id=?, updated_at=? WHERE id=?").bind(JSON.stringify({ prompt, follow }), m.id, Date.now(), t.id).run(); await appendEvents(env, t.id, [{ type: 'user', text: prompt.slice(0, 20000), t: Date.now() }, { type: 'info', text: 'เครื่องเต็มชั่วคราว เข้าคิวไว้แล้ว จะเริ่มเองทันทีที่มีเครื่องว่าง (ปิดหน้านี้ได้)', t: Date.now() }]); return queuePos(env, t.id); };
+  const enqueue = async (t, prompt, m, follow, check) => { await DB.prepare("UPDATE cowork_tasks SET status='queued', pending=?, model_id=?, updated_at=? WHERE id=?").bind(JSON.stringify({ prompt, follow, check }), m.id, Date.now(), t.id).run(); await appendEvents(env, t.id, [{ type: 'user', text: prompt.slice(0, 20000), t: Date.now() }, { type: 'info', text: 'เครื่องเต็มชั่วคราว เข้าคิวไว้แล้ว จะเริ่มเองทันทีที่มีเครื่องว่าง (ปิดหน้านี้ได้)', t: Date.now() }]); return queuePos(env, t.id); };
   // ไฟล์ที่ลูกค้าแนบ: [{ name, data (base64 หรือข้อความ), text? }] → R2
   const putInputs = async (t, list) => {
     const files = JSON.parse(t.files || '[]'), map = new Map(files.map(f => [f.path, f])), ups = []; let total = 0;
@@ -160,8 +161,8 @@ export async function coworkApi(req, env, u, path, M, url) {
     const b = b0 = await req.json().catch(() => ({})), prompt = String(b.prompt || '').trim().slice(0, 20000); if (!prompt) return err('พิมพ์งานที่ต้องการก่อน');
     const m = await gate(); if (m instanceof Response) return m;
     const now = Date.now(), t = await DB.prepare("INSERT INTO cowork_tasks (user_id,title,status,events,files,history,created_at,updated_at,model_id) VALUES (?,?,'idle','[]','[]','[]',?,?,?) RETURNING *").bind(u.id, prompt.replace(/\s+/g, ' ').slice(0, 80), now, now, m.id).first();
-    if (await full()) { try { await putInputs(t, b.files); } catch (e) { await DB.prepare('DELETE FROM cowork_tasks WHERE id=?').bind(t.id).run(); return err(e.message, 413); } return json({ id: t.id, queued: await enqueue(t, prompt, m, false) }); }
-    try { await putInputs(t, b.files); await startTurn(env, u, t, prompt, m, false); }
+    if (await full()) { try { await putInputs(t, b.files); } catch (e) { await DB.prepare('DELETE FROM cowork_tasks WHERE id=?').bind(t.id).run(); return err(e.message, 413); } return json({ id: t.id, queued: await enqueue(t, prompt, m, false, b.check) }); }
+    try { await putInputs(t, b.files); await startTurn(env, u, t, prompt, m, false, false, b.check); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
   }
@@ -251,8 +252,8 @@ export async function coworkApi(req, env, u, path, M, url) {
     if (t.status === 'running' || t.status === 'queued') return err('งานกำลังทำอยู่ รอให้จบหรือกดหยุดก่อน แล้วส่งใหม่', 409); // shortcut: กันข้อความซ้อนด้วยสถานะ (ไม่ atomic) ถ้าเจอซ้อนจริงค่อยย้ายไปล็อกใน DO
     const m = await gate(); if (m instanceof Response) return m;
     try { await putInputs(t, b.files); } catch (e) { return err(e.message, 413); } // ไฟล์แนบมีปัญหา: ไม่ทำให้งานเดิมกลายเป็น error
-    if (await full()) return json({ ok: true, queued: await enqueue(t, prompt, m, true) });
-    try { if (m.id !== t.model_id) await DB.prepare('UPDATE cowork_tasks SET model_id=? WHERE id=?').bind(m.id, t.id).run(); await startTurn(env, u, t, prompt, m, true); }
+    if (await full()) return json({ ok: true, queued: await enqueue(t, prompt, m, true, b.check) });
+    try { if (m.id !== t.model_id) await DB.prepare('UPDATE cowork_tasks SET model_id=? WHERE id=?').bind(m.id, t.id).run(); await startTurn(env, u, t, prompt, m, true, false, b.check); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'ส่งข้อความไม่สำเร็จ: ' + e.message }); return err('ส่งข้อความไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ ok: true });
   }
@@ -289,7 +290,7 @@ export async function dispatchCowork(env) {
     if (!m || !p.prompt) { await DB.prepare("UPDATE cowork_tasks SET status='error', pending=NULL, error=? WHERE id=?").bind('เริ่มงานจากคิวไม่ได้ (แพลนหรือโมเดลไม่พร้อม)', t.id).run(); continue; }
     await DB.prepare('UPDATE cowork_tasks SET pending=NULL WHERE id=?').bind(t.id).run();
     // ข้อความผู้ใช้ถูกบันทึกตอนเข้าคิวแล้ว: startTurn จะเพิ่มซ้ำ จึงลบตัวสุดท้ายที่ซ้ำออก
-    try { await startTurn(env, u, { ...t, status: 'idle' }, p.prompt, m, !!p.follow, true); }
+    try { await startTurn(env, u, { ...t, status: 'idle' }, p.prompt, m, !!p.follow, true, p.check); }
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานจากคิวไม่สำเร็จ: ' + e.message }).catch(() => {}); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานจากคิวไม่สำเร็จ', t.id).run(); }
   }
 }

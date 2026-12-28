@@ -6,7 +6,7 @@ const path = require('path');
 const lib = process.env.AGENT_LIB || path.join(__dirname, 'app');
 const { runAgent } = require(path.join(lib, 'agent'));
 const { parseSwarm, runSwarm } = require(path.join(lib, 'swarm'));
-const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, projectMap, makeReviewer } = require(path.join(lib, 'agenttools'));
+const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, projectMap, makeReviewer, makeChecker, rulesText } = require(path.join(lib, 'agenttools'));
 const { scanFolder } = require(path.join(lib, 'localfs'));
 const { CONNECTORS_TOOL, makeHub } = require(path.join(lib, 'hub'));
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginPrompt, pluginSummary } = require(path.join(lib, 'plugmake'));
@@ -80,7 +80,7 @@ async function turn(o, before) {
   const thTimer = setInterval(flushTh, o.cowork ? 15000 : 4000); // Harness เก็บเหตุการณ์แบบต่อท้ายอย่างเดียว (มีเพดานจำนวน) จึงส่งห่างกว่า ac.signal.addEventListener('abort', () => clearInterval(thTimer));
   const onEvent = e => { if (e.type === 'think') { th += e.text; return; } flushTh();
     if (e.type === 'draft') { open.add(e.id); events.push({ type: 'tool', id: e.id, name: e.name, args: { path: e.arg }, t: Date.now() }); return; }
-    if (e.type === 'tool') open.delete(e.id); if (e.type === 'delta') { text += e.text; return; } if (e.type === 'text_end' && text) { events.push({ type: 'text', text: text.slice(0, 4000), t: Date.now() }); job.final = text; text = ''; return; } if (['tool', 'tool_result', 'todos', 'usage', 'info'].includes(e.type)) events.push({ ...e, preview: e.preview?.slice(0, 1500), t: Date.now() }); };
+    if (e.type === 'tool') open.delete(e.id); if (e.type === 'delta') { text += e.text; return; } if (e.type === 'text_end' && text) { events.push({ type: 'text', text: text.slice(0, 4000), t: Date.now() }); job.final = text; text = ''; return; } if (['tool', 'tool_result', 'todos', 'usage', 'info', 'check'].includes(e.type)) events.push({ ...e, preview: e.preview?.slice(0, 1500), t: Date.now() }); };
   // ผู้ช่วย (sub-agent): งานค้น/อ่านแยกบทสนทนา อ่านอย่างเดียว ทำพร้อมกันได้หลายตัว (เรียก task หลายครั้งในคำตอบเดียว)
   let helperId = null, strongId = null, summaryId = null, hasConn = false; const hub = makeHub({ site: o.site, key: o.key }); // โมเดลประหยัดสำหรับงานเสริม (ผู้ช่วยค้น, ย่อบทสนทนา, บทเรียนโปรเจกต์)
   const subagent = o.cowork ? async (title, prompt, type = 'explore') => {
@@ -107,8 +107,10 @@ async function turn(o, before) {
   const sysText = String(messages[0]?.content || '');
   const ways = waysOf(o.prompt), fit = await toolFit(ROOT, String(o.prompt || ''), session?.fit).catch(() => session?.fit || {}); // /ways <งาน>: ลองหลายทางแล้วเก็บทางที่ผ่าน
   messages.push({ role: 'user', content: (ways.cmd ? ways.text + '\n\n' + WAYS_NOTE : String(o.prompt || '')).slice(0, 100000) + (o.follow && THREE_RE.test(String(o.prompt || '')) && !sysText.includes('Skill: Three.js') && !messages.some(m => String(m.content || '').includes('Skill: Three.js')) ? '\n\n[Kyber skill]\n' + THREE_SKILL : '') });
+  const t0 = Date.now(), rules = Array.isArray(o.rules) ? o.rules.map(String).slice(0, 40) : [], said = rulesText(rules), saidWas = o.follow && session?.messages === messages ? session.rulesSaid || '' : ''; // กฎที่ผู้ใช้เก็บไว้ (workrules.js): บอกครั้งแรกและเมื่อเปลี่ยน
+  if (said !== saidWas) messages.at(-1).content += '\n\n[Kyber rules]' + (said || '\nThe user removed all saved rules. Do not follow the earlier ones.');
   const android = !!session?.android || await wantsAndroid(ROOT, o.prompt).catch(() => false); // android_tools เฉพาะงาน Android
-  if (o.cowork) session = { messages, ws, android, fit };
+  if (o.cowork) session = { messages, ws, android, fit, rulesSaid: said };
   const api = (p, init = {}) => fetch(o.site + p, { ...init, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key, ...(init.headers || {}) } });
   if (o.cowork) upload = async (rel, abs, size) => { const r = await fetch(o.site + '/v1/cowork/file?path=' + encodeURIComponent(rel), { method: 'PUT', headers: { authorization: 'Bearer ' + o.key, 'content-length': String(size) }, body: require('fs').createReadStream(abs), duplex: 'half' }); return r.ok || null; };
   let conn = []; // Connectors ที่ลูกค้าเชื่อมไว้บนเว็บ (Gmail, Drive, Sheets, Calendar, MCP อื่น ๆ) ผ่าน /v1/mcp · token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่องนี้
@@ -215,7 +217,7 @@ async function turn(o, before) {
   };
   Promise.all([api('/v1/plugins').then(r => r.json()).then(d => { const t = pluginPrompt(d.plugins || []); if (t && messages[0]?.role === 'system') messages[0].content += t; }).catch(() => {}), api('/v1/models').then(r => r.json()).then(d => { helperId = pickHelper(d.data || [], o.model); strongId = pickStrong(d.data || [], o.model); summaryId = pickStrong(d.data || [], o.model, true); }).catch(() => {}), hub.has().then(h => { hasConn = h; }).catch(() => {})]).then(swarmStep).then(() => runAgent({ drafts: true, notices: () => ws.drainNotices(), helperModel: helperId, summaryModel: summaryId, advisor: advisorModel ? makeAdvisor({ post, model: advisorModel }) : null, pinned: () => ws.pinnedNotes(), base: o.site + '/v1', key: o.key, model: o.model, messages, tools: toolList(), callTool: call, onEvent, signal: ac.signal, maxRounds: Math.min(o.cowork ? 2000 : 150, +o.maxRounds || 80), onStep: () => ++ws.step, effort: o.effort || null, spill: (t, i) => ws.spill(t, i),
     visualReview: o.review !== false && !o.cowork && strongId && strongId !== o.model && VISUAL_RE.test(String(o.prompt || '')) ? makeVisualReviewer({ post, model: strongId }) : null,
-    checks: pmap.checks, review: o.review === false ? null : makeReviewer({ ws, model: advisorModel || strongId || o.model, task: String(o.prompt || '').slice(0, 4000), post: body => api('/v1/chat/completions', { method: 'POST', signal: ac.signal, body: JSON.stringify(body) }) }) }))
+    checks: pmap.checks, review: o.checker?.model ? makeChecker({ ws, post, model: o.checker.model, name: o.checker.name, task: String(o.prompt || ''), rules, since: t0 }) : o.review === false ? null : makeReviewer({ ws, model: advisorModel || strongId || o.model, task: String(o.prompt || '').slice(0, 4000), post: body => api('/v1/chat/completions', { method: 'POST', signal: ac.signal, body: JSON.stringify(body) }) }) }))
     .then(async () => { if (text) { events.push({ type: 'text', text: text.slice(0, 4000), t: Date.now() }); job.final = text; } if (!o.cowork && o.memory !== false && ws.changed().length) { const l = await memoryLearn({ post, model: helperId || o.model, root: ROOT, task: String(o.prompt || ''), messages }).catch(() => null); if (l?.length) events.push({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)`, t: Date.now() }); } await replay(); job.status = 'done'; })
     .catch(async e => { job.error = ac.signal.aborted ? 'หยุดแล้ว' : String(e.message).slice(0, 500); await replay(); job.status = 'error'; })
     .finally(() => { clearInterval(thTimer); closeDrafts(); if (!o.cowork) ws.stopAll(); });

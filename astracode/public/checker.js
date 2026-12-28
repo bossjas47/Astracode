@@ -1,6 +1,6 @@
 // ตรวจงานก่อนจบ (/check): เปิดแล้วโมเดลอีกค่ายอ่านคำขอกับงานที่เสร็จ เจอจุดผิด = โมเดลที่เลือกแก้แล้วให้ตรวจซ้ำ · ฝั่งเซิร์ฟเวอร์: src/checker.js
 // จุดที่น่าจะเกิดซ้ำเสนอเป็นกฎใต้คำตอบ เก็บแล้ว AI อ่านทุกครั้ง แม้ปิดการตรวจงาน (src/workrules.js)
-/* global me, L4, api, esc, ic, sheet, toast, vendorLogo, SLASH_BUILTIN, isUncen, advGet, advSet, advMoney, advPaint, WK_REG, wkNo, wkLog, wkOf, send, codeSend, IDE, chat */
+/* global me, L4, api, esc, ic, sheet, toast, vendorLogo, SLASH_BUILTIN, isUncen, advGet, advSet, advMoney, advPaint, WK_REG, wkNo, wkLog, wkOf, send, codeSend, cwSend, cwChips, vslug, md, IDE, chat */
 const CHK = { off: '', used: 0, list: null, rules: null, no: [], max: 40, wait: null, edit: null };
 const chkOn = () => advGet('chk') === '1';
 /** กฎเดียวกับ RANK · familyOf · canCheck ใน src/checker.js (tests/checker.test.mjs เทียบให้) */
@@ -24,7 +24,8 @@ function chkBar(m) {
   const t = off ? (CHK_WHY[off] || (() => L4('ตอนนี้ไม่มีโมเดลมาตรวจ', 'No model can check right now')))() : auto ? L4('ตรวจงานก่อนส่ง', 'Check before finishing') : L4(`ตรวจโดย <b data-notr>${esc(a.name)}</b>`, `Checked by <b data-notr>${esc(a.name)}</b>`);
   return `<span class="chkb" data-st="${off ? 'off' : 'on'}"><button type="button" class="chkb-m" data-chk="open" aria-haspopup="dialog">${ic('shield', 'sm')}<span>${t}</span></button><button type="button" class="chkb-x" data-chk="off" aria-label="${L4('ปิดการตรวจงาน', 'Turn the check off')}">${ic('x', 'sm')}</button></span>`;
 }
-function chkTurn(on, quiet) { advSet('chk', on ? '1' : '0'); CHK.off = ''; advPaint(); if (!quiet) toast(on ? L4('เปิดตรวจงานแล้ว งานถัดไปจะมีโมเดลอีกตัวตรวจก่อนส่งให้คุณ', 'Check is on. A second model reads the next piece of work before you get it') : L4('ปิดการตรวจงานแล้ว', 'Check is off'), on ? 'ok' : ''); }
+const chkPaint = () => { advPaint(); if (typeof cwChips === 'function') cwChips(); }; // ปุ่มเหนือช่องพิมพ์ของ Chat, Code และ Kyber Cloud
+function chkTurn(on, quiet) { advSet('chk', on ? '1' : '0'); CHK.off = ''; chkPaint(); if (!quiet) toast(on ? L4('เปิดตรวจงานแล้ว งานถัดไปจะมีโมเดลอีกตัวตรวจก่อนส่งให้คุณ', 'Check is on. A second model reads the next piece of work before you get it') : L4('ปิดการตรวจงานแล้ว', 'Check is off'), on ? 'ok' : ''); }
 function chkCmd() { if (chkOn()) return chkSheet(); if (!chkSorted().length) return toast(CHK_WHY.plan(), 'bad'); chkTurn(true); }
 /** ข้อความที่กำลังจะส่งเป็นคำสั่ง /check (ทำให้แล้ว ไม่ต้องส่ง) */
 function chkTake(text) { const x = /^\/check(?:\s+(on|off|เปิด|ปิด))?$/i.exec(String(text || '').trim()); if (!x) return false; if (/^(?:off|ปิด)$/i.test(x[1] || '')) chkTurn(false); else chkCmd(); return true; }
@@ -35,7 +36,15 @@ function chkEvent(d) {
 }
 
 // ---------- การ์ดใต้คำตอบ ----------
-const chkSteps = m => (wkOf(m) || []).filter(s => s.k === 'chk' && s.st !== 'run' && s.st !== 'off');
+/** งานของ Agent (แอปคอม · Kyber Cloud) เก็บขั้นตอนอีกแบบ: ผลตรวจเป็นขั้น name 'check' (desktop/agent.js) */
+const chkAg = m => !!(m.agent || m.cloud || m.cw), chkWork = m => !chkAg(m) ? wkOf(m) || [] : (m.steps || []).map(s => s.name === 'check' ? { ...s, k: 'chk' } : /^(?:edit_file|write_file|multi_edit|apply_patch|change_all|make_document|bash|script)$/.test(s.name) ? { k: 'edit', st: s.st } : null).filter(Boolean);
+/** เหตุการณ์ type 'check' จาก Agent → ขั้นตอนใน list (รอบเดียวกันแทนตัวที่กำลังตรวจ) */
+const chkRow = d => ({ name: 'check', id: d.id, st: d.st, app: d.app, n: d.n, again: d.again, rule: d.rule, r: d.r, b: d.b, pct: d.pct });
+function chkStep(list, d) { const s = chkRow(d), i = list.findLastIndex(x => x.name === 'check' && x.id === d.id && x.st === 'run'); if (i < 0) list.push(s); else if (d.st === 'off') list.splice(i, 1); else list[i] = s; }
+const chkSay = s => s.st === 'run' ? L4(`${s.app} กำลังตรวจงาน${s.again ? 'ซ้ำ' : ''}…`, `${s.app} is checking the work${s.again ? ' again' : ''}…`) : s.st === 'bad' ? L4(`${s.app} ตรวจไม่สำเร็จ`, `${s.app}: the check did not work`) : s.n ? L4(`${s.app} ตรวจพบ ${s.n} จุด`, `${s.app} found ${s.n} ${s.n === 1 ? 'fault' : 'faults'}`) : L4(`${s.app} ตรวจแล้ว ไม่พบจุดผิด`, `${s.app} found no faults`);
+/** ส่งไปกับงานของแอปคอม: ใครตรวจ และกฎที่เก็บไว้ (โหลดไม่ได้ = ทำงานต่อโดยไม่มีกฎ) */
+async function chkAgent(m) { if (isUncen(m)) return {}; const a = chkOn() ? chkPick(m) : null, r = await chkRules().catch(() => []); return { ...(a && { checker: { model: vslug(a), name: a.name } }), rules: r.filter(x => !x.pid).map(x => x.text) }; }
+const chkSteps = m => chkWork(m).filter(s => s.k === 'chk' && s.st !== 'run' && s.st !== 'off');
 const chkKey = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 const chkPid = () => typeof IDE === 'object' && IDE?.pid && document.querySelector('#cmsgs') ? IDE.pid : null;
 /** กฎที่ยังไม่ได้ตอบ: เคยเก็บหรือเคยบอกว่าไม่ต้อง = ไม่ถามอีก */
@@ -47,18 +56,21 @@ function chkOffer(m) {
 function chkCard(m) {
   const l = chkSteps(m); if (!l.length) return '';
   const good = l.filter(s => s.st === 'ok'), first = good[0], last = good.at(-1), tail = l.at(-1), n = last?.n || 0, twice = good.length > 1, sum = k => l.reduce((a, s) => a + (s[k] || 0), 0), pts = k => L4(`${k} จุด`, `${k} ${k === 1 ? 'fault' : 'faults'}`);
-  const w = wkOf(m), mended = !!n && w.slice(w.indexOf(last) + 1).some(s => s.k === 'mend' ? s.n : /^(?:edit|write|page|file|del|all)$/.test(s.k) && s.st === 'ok'); // แก้หลังการตรวจครั้งสุดท้ายหรือยัง
+  const w = chkWork(m), mended = !!n && w.slice(w.findIndex(s => s.k === 'chk' && s.id === last.id) + 1).some(s => s.k === 'mend' ? s.n : /^(?:edit|write|page|file|del|all)$/.test(s.k) && s.st === 'ok'); // แก้หลังการตรวจครั้งสุดท้ายหรือยัง
   const st = !last || mended ? 'none' : n ? 'left' : 'ok';
   const say = !last ? L4('ตรวจไม่สำเร็จ งานนี้ยังไม่ได้ตรวจ', 'The check did not work, so this was not checked') : mended ? L4(`พบ ${pts(n)} แก้แล้ว แต่ยังไม่ได้ตรวจซ้ำ`, `Found ${pts(n)} and fixed, not checked again yet`)
     : !n ? twice && first.n ? L4(`พบ ${pts(first.n)} แก้ครบแล้ว`, `Found ${pts(first.n)}, all fixed`) : L4('ตรวจแล้ว ไม่พบจุดผิด', 'Checked, no faults found') : twice ? L4(`แก้แล้ว ยังเหลือ ${pts(n)}`, `Fixed, ${pts(n)} left`) : L4(`พบ ${pts(n)} ยังไม่ได้แก้`, `Found ${pts(n)}, not fixed yet`);
   const by = L4(`โดย ${esc(tail.app || '')}`, `By ${esc(tail.app || '')}`), cost = advMoney({ b: sum('b'), pct: sum('pct') }), rule = chkOffer(m), no = wkNo(m);
-  return `<div class="chkc" data-m="${no}" data-st="${st}"><button type="button" class="wk-adv" data-wk="${no}" data-wks="${tail.id}"><span class="advb-i">${ic(st === 'ok' ? 'shield' : 'alert', 'sm')}</span><span class="wk-m"><b>${say}</b><small data-notr>${[by, cost].filter(Boolean).join(' · ')}</small></span>${ic('right', 'sm')}</button>${st === 'left' ? `<div class="chkc-a"><button type="button" class="v-btn" data-chk="fix">${L4('แก้จุดที่เหลือ', 'Fix what is left')}</button></div>` : ''}${rule ? chkAsk(rule) : ''}</div>`;
+  return `<div class="chkc" data-m="${no}" data-st="${st}"><button type="button" class="wk-adv" ${chkAg(m) ? 'data-chk="see"' : `data-wk="${no}" data-wks="${tail.id}"`}><span class="advb-i">${ic(st === 'ok' ? 'shield' : 'alert', 'sm')}</span><span class="wk-m"><b>${say}</b><small data-notr>${[by, cost].filter(Boolean).join(' · ')}</small></span>${ic('right', 'sm')}</button>${st === 'left' ? `<div class="chkc-a"><button type="button" class="v-btn" data-chk="fix">${L4('แก้จุดที่เหลือ', 'Fix what is left')}</button></div>` : ''}${rule ? chkAsk(rule) : ''}</div>`;
 }
 const chkAsk = r => `<div class="chkc-r" role="group" aria-label="${L4('เสนอกฎ', 'Suggested rule')}"><p>${L4('ครั้งหน้าให้ AI จำไว้ไหม', 'Should the AI remember this next time?')}</p><p class="chkc-q" data-notr>${esc(r)}</p><div class="chkc-a"><button type="button" class="v-btn ink" data-chk="keep">${L4('จำไว้', 'Remember')}</button><button type="button" class="v-btn" data-chk="word">${L4('แก้คำก่อน', 'Edit first')}</button><button type="button" class="v-btn" data-chk="skip">${L4('ไม่ต้อง', 'No')}</button></div></div>`;
 function chkRedraw(el, m) { const t = document.createElement('template'); t.innerHTML = chkCard(m); if (t.content.firstElementChild) el.replaceWith(t.content.firstElementChild); }
+/** สิ่งที่ผู้ตรวจเขียนไว้ในงานของ Agent (แชตปกติเปิดในแผ่นขั้นตอนของคำตอบ) */
+const chkSee = m => sheet(L4('ผลการตรวจ', 'What the check found'), '<div class="advs">' + chkSteps(m).map(s => `<section class="chks-s"><h4>${esc(chkSay(s))}</h4>${s.n && s.r ? `<div class="msg"><div class="b" data-notr>${md(s.r)}</div></div>` : ''}</section>`).join('') + '</div>');
 async function chkFix(m) { // ส่งจุดที่ยังเหลือกลับให้โมเดลแก้ต่อ เป็นข้อความที่ผู้ใช้เห็น
-  await wkLog(m); const s = chkSteps(m).at(-1), r = s?.r || m._log?.[s?.id]?.r; if (!r) return toast(L4('โหลดรายการที่ตรวจพบไม่ได้ ลองใหม่อีกครั้ง', 'Could not load what the check found. Try again'), 'bad');
-  const own = { own: true, text: `${L4('แก้จุดที่ผู้ตรวจยังพบอยู่', 'Fix what the check still finds')}\n\n${r}`, block: '' }; return chkPid() ? codeSend(own) : send({ own });
+  if (!chkAg(m)) await wkLog(m); const s = chkSteps(m).at(-1), r = s?.r || m._log?.[s?.id]?.r; if (!r) return toast(L4('โหลดรายการที่ตรวจพบไม่ได้ ลองใหม่อีกครั้ง', 'Could not load what the check found. Try again'), 'bad');
+  const own = { own: true, text: `${L4('แก้จุดที่ผู้ตรวจยังพบอยู่', 'Fix what the check still finds')}\n\n${r}`, block: '' }; if (m.agent || m.cw) { const t = document.querySelector(m.cw ? '#cwt' : '#t'); if (!t) return; t.value = own.text; return m.cw ? cwSend() : send(); }
+  return chkPid() ? codeSend(own) : send({ own });
 }
 
 // ---------- กฎที่เก็บไว้ ----------
@@ -97,7 +109,7 @@ function chkSheet() {
     box.addEventListener('change', e => { if (e.target.matches('[data-on]')) { chkTurn(e.target.checked, true); keep('[data-on]'); } });
     box.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.m) { advSet('chkM', b.dataset.m); advPaint(); return keep(`[data-m="${b.dataset.m}"]`); }
+      if (b.dataset.m) { advSet('chkM', b.dataset.m); chkPaint(); return keep(`[data-m="${b.dataset.m}"]`); }
       const id = +b.closest('[data-id]')?.dataset.id; if (b.dataset.r === 'edit') { CHK.edit = id; draw(); const t = box.querySelector('.chks-l textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
       if (b.dataset.r === 'stop') { CHK.edit = null; keep(`[data-id="${id}"] [data-r=edit]`); }
       if (b.dataset.r === 'del') { b.disabled = true; try { chkGot(await api('/rules/' + id, { method: 'DELETE' })); toast(L4('ลบกฎแล้ว', 'Rule deleted'), 'ok'); keep('.chks-a input'); } catch (x) { b.disabled = false; toast(x.message, 'bad'); } }
@@ -112,7 +124,7 @@ function chkSheet() {
 SLASH_BUILTIN.push({ name: 'check', get description() { return chkOn() ? L4('เปิดอยู่: เลือกโมเดลที่ตรวจ ดูกฎที่เก็บไว้ หรือปิด', 'On: choose the checking model, see saved rules, or turn it off') : L4('ให้โมเดลอีกตัวตรวจงานก่อนส่งให้คุณ', 'Let a second model check the work before you get it'); }, run: chkCmd });
 document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-chk]'); if (!b) return; e.preventDefault(); const act = b.dataset.chk;
-  if (act === 'off') { chkTurn(false); return document.querySelector('#t,#ct,#nt')?.focus({ preventScroll: true }); } if (act === 'open') return chkSheet();
-  const m = WK_REG.get(+b.closest('.chkc')?.dataset.m); if (!m) return; if (act === 'fix') chkFix(m); else chkAnswer(b, m, act);
+  if (act === 'off') { chkTurn(false); return document.querySelector('#t,#ct,#nt,#cwt')?.focus({ preventScroll: true }); } if (act === 'open') return chkSheet();
+  const m = WK_REG.get(+b.closest('.chkc')?.dataset.m); if (!m) return; if (act === 'fix') chkFix(m); else if (act === 'see') chkSee(m); else chkAnswer(b, m, act);
 });
 document.addEventListener('submit', e => { const f = e.target.closest?.('.chkc .chkc-f'); if (!f) return; e.preventDefault(); const m = WK_REG.get(+f.closest('.chkc').dataset.m); if (m) chkAnswer(f.querySelector('button:not([type])'), m, 'form'); });

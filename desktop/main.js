@@ -20,7 +20,7 @@ const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE } = require('./agenttools');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -475,6 +475,8 @@ async function runTask(o = {}, sender) {
   if (o.style === 'bar') text += BAR_NOTE;
   if (mode === 'plan') text += '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง: สำรวจโค้ดด้วยเครื่องมืออ่าน แล้วเขียนแผนเป็นขั้นตอนชัดเจน (ไฟล์ที่จะแก้ แก้อะไร ตรวจผลอย่างไร) ให้ผู้ใช้อนุมัติก่อนลงมือ';
   const imgs = (Array.isArray(o.images) ? o.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length < 4e6).slice(0, 4);
+  const rules = oldRules(model) || !Array.isArray(o.rules) ? [] : o.rules.filter(r => typeof r === 'string' && r.trim()).slice(0, 40).map(r => r.slice(0, 200)), said = rulesText(rules); // กฎที่ผู้ใช้เก็บไว้บนเว็บ: บอกครั้งแรกและเมื่อเปลี่ยน
+  if (said !== (a.rulesSaid || '')) { a.rulesSaid = said; text += '\n\n[Kyber rules]' + (said || '\nThe user removed all saved rules. Do not follow the earlier ones.'); }
   a.messages.push({ role: 'user', content: imgs.length ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text });
   const ac = a.ac = new AbortController(); a.ws.signal = ac.signal; let ended; a.running = new Promise(ok => { ended = ok; });
   a.lastOpts = { ...o, text: '', images: [], history: [] }; // งานจากมือถือใช้ค่าเดียวกับงานล่าสุดบนคอม (โมเดล โหมด โฟลเดอร์)
@@ -525,6 +527,7 @@ async function runTask(o = {}, sender) {
   let sc = null; const screenCtx = async () => sc ||= await modelList().then(ms => { const me = ms.find(m => m.id === model); const seeing = me ? me.vision !== false : true; return { seeing, eyes: seeing ? null : pickEyes(ms), post, goal: String(o.text || '').slice(0, 600) }; }).catch(() => ({ seeing: true }));
   // ที่ปรึกษาโมเดลแรง (หน้าเว็บส่งชื่อโมเดลมา เมื่อผู้ใช้เปิดไว้และแพลนมีโมเดลนั้น) · ไม่ส่ง = ปิด
   const advisorModel = typeof o.advisor === 'string' && o.advisor && o.advisor !== model && mode !== 'plan' ? o.advisor.slice(0, 120) : null, advisor = advisorModel ? makeAdvisor({ post, model: advisorModel }) : null;
+  const checker = o.checker && typeof o.checker.model === 'string' && o.checker.model !== model && !oldRules(model) && !oldRules(o.checker.model) ? { model: o.checker.model.slice(0, 120), name: String(o.checker.name || o.checker.model).slice(0, 80) } : null; // /check: ตรวจงานก่อนส่ง
   try {
     const seeImages = (await screenCtx()).seeing !== false, ms0 = await modelList().catch(() => []), helperModel = pickHelper(ms0, model), strongModel = pickStrong(ms0, model), summaryModel = pickStrong(ms0, model, true); a.helper = helperModel; a.strong = strongModel && strongModel !== model ? strongModel : null; // strong = ผู้ตรวจรอบสองเมื่อตัวหลักเป็นรุ่นเล็ก · summary = ผู้สรุปตอนย่อบทสนทนา (Sonnet Eco)
     a.steer = {};
@@ -540,7 +543,7 @@ async function runTask(o = {}, sender) {
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง
-      review: o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || strongModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
+      review: checker && mode !== 'plan' ? makeChecker({ ws: a.ws, post, model: checker.model, name: checker.name, task: String(o.text || ''), rules, since: t0 }) : o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || strongModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
         post: body => fetch(SITE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body) }) }),
       onCheckpoint: () => { if (Date.now() - (a.savedAt || 0) > 5000) { a.savedAt = Date.now(); agentSave(a); } }, ...segOpts }); // บันทึกระหว่างทำ (ทุก ≥5 วินาที): แอปปิด/ค้างกลางงาน เปิดใหม่ทำต่อได้
     // งานยาว (ตั้งได้ถึง 24 ชม.): ครบรอบของช่วงแล้วไม่หยุด ต่อช่วงใหม่เองจนงานเสร็จ / ครบเวลา / ลิมิตหรือเพดานเงินหมด / ไม่คืบหน้า 2 ช่วงติด

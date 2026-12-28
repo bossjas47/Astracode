@@ -1328,7 +1328,7 @@ async function bgAgentSheet() {
       const typed = box.querySelector('#agp').value.trim(); if (typed.length < 10) return toast('อธิบายงานให้ละเอียดขึ้นอีกหน่อย', 'bad');
       e.target.disabled = true; const prompt = (await clarifyRun(box.querySelector('.sheet-form'), 'agent', typed, { project_id: IDE.pid }))?.slice(0, 4000); if (prompt == null) { e.target.disabled = false; return; } if (box.querySelector('#agpush')?.checked) pushState().then(on => on || enablePush()).catch(x => toast(x.message, 'bad')); await saveNow();
       const team = box.querySelector('#agteam')?.checked, lead = team ? +box.querySelector('#aglead').value : +m; // ระดับความคิดตามโมเดลที่ทำงานจริง: หัวหน้าทีมอาจไม่ใช่โมเดลที่เปิดอยู่
-      try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: lead, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: effortFor(me.models.find(x => x.id === lead), $('#ceffort')?.value || ''), prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
+      try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: lead, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: effortFor(me.models.find(x => x.id === lead), $('#ceffort')?.value || ''), prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked, check: chkBody() } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
     });
     const est = async () => { const el = box.querySelector('#agest'); if (!el) return; const team = box.querySelector('#agteam').checked; const r = await api('/agent/estimate', { method: 'POST', body: { project_id: IDE.pid, team, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null } }).catch(() => null); el.textContent = r?.ok ? `ประเมินคร่าวๆ: ใช้ประมาณ ${r.low}–${r.high}% ของลิมิตเดือน (ขึ้นกับความยากของงาน)` : ''; };
     const tg = box.querySelector('#agteam'); if (tg) { tg.onchange = () => { box.querySelector('#agms').hidden = !tg.checked; est(); }; box.querySelector('#aglead').onchange = box.querySelector('#agwork').onchange = est; est(); } // เปิดทีม = เลือกโมเดลหัวหน้า/ลูกทีมได้
@@ -1355,17 +1355,18 @@ function cloudApply(m, j) {
     else if (e.type === 'tool') steps.set(e.id, { name: e.name, args: e.args || {}, st: 'run' });
     else if (e.type === 'tool_result' && steps.has(e.id)) Object.assign(steps.get(e.id), { st: e.ok ? 'ok' : 'bad', out: e.preview });
     else if (e.type === 'info') steps.set('i' + steps.size, { name: 'info', text: e.text });
+    else if (e.type === 'check') { if (e.st === 'off') steps.delete(e.id); else steps.set(e.id, chkRow(e)); } // ผลตรวจแทนแถวที่กำลังตรวจ
   }
   Object.assign(m, { use: (j.events || []).filter(e => e.type === 'usage'), thinking: th, content: txt.join('\n\n') || j.final || '', steps: [...steps.values()], todos, status: j.status, error: j.error, changed: j.changed || [], streaming: j.status === 'running', model: j.model || m.model });
 }
 function cloudMsgHTML(m) {
   const arg = a => a.command || a.path || a.pattern || a.url || a.query || '';
   const st = s => s.st === 'run' ? '<span class="agsp" aria-label="กำลังทำ"></span>' : s.st === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>';
-  const steps = (m.steps || []).map(s => s.name === 'info' ? `<div class="agstep muted">${esc(s.text)}</div>` : `<details class="agstep"><summary>${st(s)} <b>${esc(s.name)}</b> <code>${esc(String(arg(s.args)).slice(0, 140))}</code></summary>${s.out ? `<pre>${esc(s.out)}</pre>` : ''}</details>`).join('');
+  const steps = (m.steps || []).map(s => s.name === 'check' ? `<div class="agstep">${s.st === 'run' ? st(s) : ic('shield', 'sm')} ${esc(chkSay(s))}</div>` : s.name === 'info' ? `<div class="agstep muted">${esc(s.text)}</div>` : `<details class="agstep"><summary>${st(s)} <b>${esc(s.name)}</b> <code>${esc(String(arg(s.args)).slice(0, 140))}</code></summary>${s.out ? `<pre>${esc(s.out)}</pre>` : ''}</details>`).join('');
   const todos = m.todos?.length ? `<div class="agtodo">${m.todos.map(t => `<div class="${t.status}">${t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '▶' : '☐'} ${esc(t.content)}</div>`).join('')}</div>` : '';
-  const n = (m.steps || []).filter(s => s.name !== 'info').length;
+  const n = (m.steps || []).filter(s => !['info', 'check'].includes(s.name)).length;
   return `<div class="msg ai">${thinkHTML(m)}<div class="agent">${todos}${steps ? `<details class="agsteps" ${m.streaming ? 'open' : ''}><summary>${ic('terminal', 'sm')} Agent บนคลาวด์ ${n} ขั้นตอน</summary>${steps}</details>` : m.streaming ? `<div class="agstep muted"><span class="agsp"></span> กำลังเปิดเครื่องบนคลาวด์ (ครั้งแรก ~20 วินาที)…</div>` : ''}</div>
-    <div class="b">${m.content ? md(m.content) : ''}</div>${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
+    <div class="b">${m.content ? md(m.content) : ''}</div>${m.streaming ? '' : chkCard(m)}${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
     ${m.streaming ? '' : `<div class="acts"><span class="muted">${esc(m.model || '')} · คลาวด์${m.changed?.length ? ` · แก้ ${m.changed.length} ไฟล์: ${m.changed.slice(0, 6).map(esc).join(', ')} (ย้อนได้ที่ ประวัติโปรเจกต์)` : ''}</span></div>`}</div>`;
 }
 async function cloudSend(job, own) {
@@ -1373,7 +1374,7 @@ async function cloudSend(job, own) {
   if (!job && !own && IDE.att?.images.length) toast(L4('Agent บนคลาวด์ยังไม่รับรูปแนบ อัปโหลดรูปเข้าโปรเจกต์แล้วบอกชื่อไฟล์แทน', 'The cloud agent does not take attached pictures yet. Upload them to the project and name the file.')); // เดิมรูปหายไปเฉย ๆ
   const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
-    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
+    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null, check: chkBody() } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
   IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; Work.touch('', true); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();

@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const { runCmd, isDanger } = require('./tools');
 const { androidTools } = require('./android');
 const { SCRIPT_TOOL } = require('./script');
-const { MAP_TOOL } = require('./codekit'), W = require('./worktools'), { fitArgs, WORK_TOOLS, HOST_TOOLS, SITE_TOOLS, THREE_TOOLS, DOCS, HOOK, MIGRATE, TROUBLE, threeKit, waysOf, WAYS_NOTE, CROWD, wantsStyle, wantsTests, wantsUpgrade, wantsSetup, wantsUnused } = require('./workkit');
+const { MAP_TOOL } = require('./codekit'), W = require('./worktools'), { fitArgs, WORK_TOOLS, HOST_TOOLS, SITE_TOOLS, THREE_TOOLS, DOCS, HOOK, MIGRATE, TROUBLE, threeKit, waysOf, WAYS_NOTE, CROWD, wantsStyle, wantsTests, wantsUpgrade, wantsSetup, wantsUnused, AGAIN, CHECK_SYS, readCheck, rulesText } = require('./workkit');
 
 const SKIP = /^(node_modules|\.git|dist|build|out|coverage|\.next|\.nuxt|\.venv|venv|__pycache__|\.cache|target|vendor)$/i;
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -187,7 +187,7 @@ class Workspace {
     let out = '';
     for (const [a, buf] of first) {
       const now = await fs.readFile(a, 'utf8').catch(() => null), before = buf === null ? '' : buf.toString('utf8');
-      if (now === before) continue;
+      if (now === before) continue; if (/\0/.test((now || '').slice(0, 4000) + before.slice(0, 4000))) { out += `\n=== ${this.rel(a)}${buf === null ? ' (new file)' : ''}\n(a binary file, not shown: do not report on its contents)\n`; continue; }
       out += `\n=== ${this.rel(a)}${buf === null ? ' (new file)' : now === null ? ' (deleted)' : ''}\n${diffLines(before, now ?? '', 3, 400)}\n`;
       if (out.length > max) { out = out.slice(0, max) + '\n…(ตัด)'; break; }
     }
@@ -544,6 +544,36 @@ function makeReviewer({ ws, post, model, task = '' }) {
   };
 }
 
+const DOC_FILE = /\.(docx|xlsx|pdf)$/i, TEXT_FILE = /\.(txt|md|csv|tsv|json|ya?ml|xml|srt|vtt|tex|ini|toml)$/i, NOT_OURS = /^(\..*|node_modules|dist|build|vendor|venv|__pycache__|target|coverage)$/;
+/** ไฟล์ที่คำสั่งหรือสคริปต์สร้าง (เช่น Python ทำ Excel) ไม่อยู่ในประวัติการแก้: หาไฟล์ที่ใหม่กว่าตอนเริ่มงาน อ่านเป็นข้อความ [[ชื่อ, เนื้อหา]] ล่าสุดก่อน */
+async function madeSince(ws, since, read = require('./office').readDocument) {
+  const had = new Set(ws.hist.filter(h => h.step >= ws.runFrom).map(h => h.a)), found = [], dirs = [ws.root]; let seen = 0;
+  while (dirs.length && seen < 4000) {
+    const d = dirs.shift();
+    for (const e of await fs.readdir(d, { withFileTypes: true }).catch(() => [])) {
+      seen++; const a = path.join(d, e.name); if (NOT_OURS.test(e.name)) continue; if (e.isDirectory()) { dirs.push(a); continue; }
+      if (!e.isFile() || !(DOC_FILE.test(a) || !had.has(a) && (TEXT_FILE.test(a) || CODE_FILE.test(a)))) continue;
+      const st = await fs.stat(a).catch(() => null); if (st && st.mtimeMs >= since && st.size < 15e6) found.push([st.mtimeMs, a]);
+    }
+  }
+  const out = []; for (const [, a] of found.sort((x, y) => y[0] - x[0]).slice(0, 6)) { const t = await (DOC_FILE.test(a) ? read(a) : fs.readFile(a, 'utf8')).catch(() => ''); if (String(t).trim()) out.push([ws.rel(a), String(t).slice(0, 15000)]); }
+  return out;
+}
+/** ผู้ใช้เปิด "ตรวจงานก่อนส่ง" (/check): โมเดลอีกค่ายอ่านคำขอเทียบกับทุกอย่างที่งานนี้แก้หรือสร้าง ไม่ใช่แค่โค้ด
+ *  คืน { ok, faults, n, rule, usage } · null = ตรวจไม่สำเร็จ · undefined = ไม่มีอะไรให้อ่าน */
+function makeChecker({ ws, post, model, name = model, task = '', rules = [], ms = 180e3, since = Date.now(), read }) {
+  const check = async ({ final = '', before = '' }) => {
+    const [diff, made] = [await ws.diffSince(ws.runFrom, 60000), await madeSince(ws, since, read).catch(() => [])]; if (!diff && !made.length) return undefined; let timer;
+    const ask = [`<request>\n${String(task).slice(0, 12000)}\n</request>`, diff && `<changes>\nFiles this work edited (- old line, + new line, a few unchanged lines around them):\n${diff}\n</changes>`, made.length && `<files>\nFiles this work made, as text:\n${made.map(([p, t]) => `=== ${p}\n${t}`).join('\n\n')}\n</files>`,
+      final && `<result>\nWhat the user is told:\n${String(final).slice(0, 6000)}\n</result>`, rules.length && `<rules>\n${rules.map(r => '- ' + r).join('\n')}\n</rules>`, before ? AGAIN(before) : 'The work is finished. Check it.'].filter(Boolean).join('\n\n');
+    try {
+      const r = await Promise.race([post({ model, stream: false, max_tokens: 5000, reasoning_effort: 'medium', messages: [{ role: 'system', content: CHECK_SYS }, { role: 'user', content: ask }] }), new Promise(ok => { timer = setTimeout(() => ok(null), ms); })]);
+      if (!r?.ok) return null; const d = await r.json(), v = readCheck(d.choices?.[0]?.message?.content); return v && { ...v, usage: d.usage || null };
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
+  return Object.assign(check, { check: name });
+}
+
 // ข้อความเฉพาะรุ่น: Opus = วางแผน+ตรวจละเอียด · Sonnet = ทำเร็วตรงไปตรงมา · GPT = ทำให้จบไม่หยุดถาม · Gemini = แก้เท่าที่จำเป็น · โมเดลเปิด = JSON เครื่องมือให้ถูก (ไม่รู้จัก = ไม่เติม)
 const modelNote = model => /opus|fable/i.test(String(model || '')) ? '\n- Model note: you are the strongest model in this setup. For work across several files, write a short todo plan first, then go step by step and verify each part properly; think hard on tricky logic, but do not re-check what already passed.'
   : /sonnet/i.test(String(model || '')) ? '\n- Model note: work fast and direct. Act on clear requests right away, keep your reasoning short, batch independent tool calls, and stop to ask only for a real blocker.'
@@ -622,4 +652,4 @@ function cleanPlugin(m) {
 const { validateArgs } = require('./agent');
 const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { oldRules, SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, toolRegistry };
+module.exports = { oldRules, SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, makeChecker, madeSince, rulesText, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, toolRegistry };

@@ -9,6 +9,7 @@ import { slug } from './api.js';
 import { event, siteUrl, getSettings } from './billing.js';
 import { b64 } from './projects.js';
 import { ATT_BYTES, FILES_MAX } from './attach.js';
+import { checkRun } from './checker.js';
 import { coworkEvents, finishCowork, CW_MAX_MS, advisorSlug, mergeUsage, keepUsage, trimEvents } from './cowork.js';
 
 const METER_MS = 5 * 60e3;
@@ -247,7 +248,7 @@ export async function cloudApi(req, env, u, path, M) {
     const id = (await DB.prepare("INSERT INTO cloud_jobs (user_id,project_id,key_id,status,prompt,model,events,created_at) VALUES (?,?,?,'running',?,?,'[]',?) RETURNING id").bind(u.id, pid, kid, prompt, m.name, now).first()).id;
     try {
       const stub = env.AGENTBOX.get(env.AGENTBOX.idFromName('job:' + id));
-      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, uid: u.id, run: { site: siteUrl(env), key, model: slug(m), prompt: prompt + attachedNote(att), files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), memory: b.memory !== false } }) });
+      const r = await stub.fetch('https://box/start', { method: 'POST', body: JSON.stringify({ id, uid: u.id, run: { site: siteUrl(env), key, model: slug(m), prompt: prompt + attachedNote(att), files, maxRounds: Math.min(150, +b.max_rounds || 80), effort: b.effort || null, advisor: await advisorSlug(env, plan, m, b.advisor === false), ...await checkRun(env, u, plan, m, b.check, pid).catch(() => null), memory: b.memory !== false } }) });
       if (!r.ok) throw new Error(await r.text());
     } catch (e) { await finishJob(env, id, { status: 'error', error: 'เปิดเครื่องบนคลาวด์ไม่สำเร็จ: ' + String(e.message).slice(0, 300), changed: [], deleted: [] }); return err('เปิดเครื่องบนคลาวด์ไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
     return json({ id });

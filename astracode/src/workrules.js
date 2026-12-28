@@ -3,6 +3,7 @@
 // ไม่ใส่ให้โมเดล Uncen (ข้อความของโมเดลกลุ่มนั้นคงเดิม)
 import { err, json, limited, schemaOnce } from './core.js';
 import { secretIn } from './memory.js';
+import { rulesText } from './workkit.js';
 
 export const RULES_MAX = 40, RULE_LEN = 200;
 const SQL = "CREATE TABLE IF NOT EXISTS work_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, scope TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, st TEXT NOT NULL DEFAULT 'on', created_at INTEGER NOT NULL)";
@@ -19,7 +20,7 @@ export async function rulesFor(env, uid, pid = null) {
   const l = await rows(env, uid).catch(() => []), on = l.filter(r => r.st === 'on' && near(r, pid));
   return { list: on.map(r => r.text), offer: t => { const c = cleanRule(t); return c.length >= 8 && !secretIn(c) && !l.some(r => near(r, pid) && alike(r.text, c)) && l.filter(r => r.st === 'on').length < RULES_MAX ? c : ''; } };
 }
-export const rulesText = list => list.length ? `\n\nRules this user keeps from earlier mistakes. Follow them in every job they fit, without mentioning them:\n${list.map(t => '- ' + t).join('\n')}` : '';
+export { rulesText };
 
 export async function rulesApi(req, env, u, path, M) {
   const DB = env.DB, one = /^\/api\/rules\/(\d+)$/.exec(path);

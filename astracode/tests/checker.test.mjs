@@ -126,6 +126,28 @@ function page({ ls = {}, models = [] } = {}) {
   c.window = c; vm.createContext(c); vm.runInContext(pageSrc + '\n;Object.assign(globalThis, { CHK, CHK_RANK, chkBody, chkBar, chkCan, chkPick, chkCard, chkEvent, chkTake, chkFam });', c); return { c, store };
 }
 const NAMES = ['ChatGPT 6.2 Sol', 'ChatGPT 6.1 Sol', 'ChatGPT 6.2 Astra', 'ChatGPT Luna', 'Claude Sonnet 5.6', 'Claude Opus 5.6', 'Claude Haiku 5.5', 'DeepSeek 4.1 Flash 1214', 'DeepSeek 4.1 Flash Fast', 'Gemini 4 Neon', 'Grok 4.7', 'DeepSeek Uncen 1214', 'Qwen 4 Lite'];
+// ---------- งานนอกแชต: Agent บนเซิร์ฟเวอร์ · Kyber Cloud · แอปคอม ใช้ผู้ตรวจและกฎชุดเดียวกัน ----------
+test('the Agent on the server: the checker reads what the job changed, the faults go back, the new files are read again, and it takes the place of the ordinary reviewer', async () => {
+  let n = 0, ordinary = 0; const looks = []; const seen = [], fm = await fakeModel((q, res, b) => {
+    const all = JSON.stringify(b); if (all.includes('strict second reviewer')) { ordinary++; return fm.sse(res, 'LGTM'); }
+    if (starts(b, CHECK_SYS)) { looks.push(b); return fm.sse(res, looks.length === 1 ? 'FIX\n1. price.js: 41 -> 42\nRULE: Work out every total again' : 'OK'); }
+    seen.push(b); n++; fm.sse(res, n === 1 ? 'READ path=price.js' : n === 2 ? '```js path=price.js\nexport const total = 41;\n```' : n === 3 ? 'Done: the total is in price.js' : n === 4 ? '```js path=price.js\nexport const total = 42;\n```' : 'Done: corrected to 42');
+  });
+  const w = await world(() => {}), db = w.db; db.prepare('UPDATE models SET base_url=?').run(fm.url); const pid = w.project(); db.prepare('INSERT INTO project_files (project_id,path,content,updated_at) VALUES (?,?,?,1)').run(pid, 'price.js', 'export const total = 0;'); await w.rules('POST', { text: 'Every price includes VAT' });
+  const go = async body => { const r = await w.t.json('/api/agent', { method: 'POST', cookie: w.u.cookie, body: { project_id: pid, model_id: w.m.id, prompt: 'Set the total of 40 and 2 in price.js please', ...body } }); assert.equal(r.status, 200, JSON.stringify(r.data)); await Promise.all(w.t.ctx.pending || []); return db.prepare('SELECT * FROM agent_jobs WHERE id=?').get(r.data.id); };
+  const J = await go({ check: {} }); assert.equal(J.status, 'done', J.log); assert.equal(looks.length, 2); assert.equal(ordinary, 0);
+  assert.equal(db.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').get(pid, 'price.js').content.trim(), 'export const total = 42;'); assert.match(J.log, /ChatGPT 6\.2 Sol ตรวจพบ 1 จุด[\s\S]*price\.js: 41 -> 42[\s\S]*ChatGPT 6\.2 Sol ตรวจซ้ำแล้ว ไม่พบจุดผิด/);
+  assert.match(asked(looks[0]), /Set the total of 40 and 2[\s\S]*total = 41[\s\S]*Every price includes VAT/); assert.match(asked(looks[1]), /second look[\s\S]*41 -> 42/); assert.match(JSON.stringify(seen[3].messages), /\[Check by ChatGPT 6\.2 Sol\]/); assert.match(JSON.stringify(seen[0].messages), /Every price includes VAT/, 'the rules are used while working');
+  n = 0; looks.length = 0; const K = await go({}); assert.equal(K.status, 'done'); assert.equal(looks.length, 0, 'off unless the user turned it on'); assert.equal(ordinary, 1);
+});
+test('Kyber Cloud: the machine is told who checks and which rules to follow, also for a job that waited in line; Uncen gets neither', async () => {
+  const { checkRun } = await import('../src/checker.js'), w = await world(() => {}), pid = w.project(); await w.rules('POST', { text: 'Every price includes VAT' }); await w.rules('POST', { text: 'Use tabs here', project: pid });
+  const plan = { id: w.db.prepare('SELECT plan_id FROM users WHERE id=?').get(w.u.id).plan_id }, u = w.db.prepare('SELECT * FROM users WHERE id=?').get(w.u.id), full = w.db.prepare('SELECT * FROM plans WHERE id=?').get(plan.id);
+  const on = await checkRun(w.t.env, u, full, w.m, {}); assert.deepEqual([on.checker.id, on.checker.name], [w.a.id, 'ChatGPT 6.2 Sol']); assert.match(on.checker.model, /^chatgpt-6\.2-sol$/); assert.deepEqual(on.rules, ['Every price includes VAT']);
+  assert.deepEqual((await checkRun(w.t.env, u, full, w.m, null, pid)).rules.sort(), ['Every price includes VAT', 'Use tabs here']); assert.equal((await checkRun(w.t.env, u, full, w.m, null)).checker, null);
+  assert.deepEqual(await checkRun(w.t.env, u, full, { ...w.m, name: 'DeepSeek Uncen 1214' }, {}), { checker: null, rules: [] });
+  const src = readFileSync(new URL('../src/cowork.js', import.meta.url), 'utf8'); for (const re of [/enqueue\([^\n]*b0?\.check/, /startTurn\([^\n]*p\.check/]) assert.match(src, re);
+});
 test('the page picks the same checker as the server, for every main model', () => {
   const l = NAMES.map((name, i) => ({ id: i + 1, name, provider: 'openai' })), { c } = page({ models: l });
   for (const main of l) { assert.equal(c.chkFam(main), familyOf(main)); for (const m of l) assert.equal(c.chkCan(m, main), canCheck(m, main), `${m.name} for ${main.name}`); if (!/uncen/i.test(main.name)) assert.equal(c.chkPick(main)?.name, pickChecker([...l], 0, main)?.name, main.name); }
