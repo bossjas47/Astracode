@@ -1,6 +1,6 @@
-// ตรวจงานก่อนจบ (/check): โมเดลอีกค่ายอ่านคำขอกับงานที่เสร็จแล้วหาจุดผิด · เจอ = โมเดลหลักแก้หนึ่งรอบ แล้วตรวจซ้ำว่าแก้จริง
+// ตรวจงานก่อนจบ (/check): โมเดลอีกตัวอ่านคำขอกับงานที่เสร็จแล้วหาจุดผิด · เจอ = โมเดลหลักแก้หนึ่งรอบ แล้วตรวจซ้ำว่าแก้จริง
 // ผู้ใช้เปิดเองเท่านั้น จ่ายเท่ากับใช้โมเดลที่ตรวจเอง (หักลิมิตแพลนหรือ Wallet) · ผู้ตรวจเป็นโมเดลทั่วไปเสมอ และไม่รับงานจากตระกูล Uncen
-// คนละค่ายกับตัวที่ทำงาน เพราะโมเดลค่ายเดียวกันมักพลาดที่เดียวกัน · จุดผิดที่น่าจะเกิดซ้ำมากับ RULE ให้ผู้ใช้เลือกเก็บเป็นกฎ (workrules.js)
+// คนละค่ายกับตัวที่ทำงาน ยกเว้นตัวหลักเป็นตัวเล็กที่ไม่อยู่ใน RANK: ตัวใหญ่ของค่ายเดียวกันตรวจได้ (วัดจริง: 6.2 Sol ตรวจงานของ 6 Luna แก้จนผ่าน 10/10 ทั้งสามรอบ ผู้ตรวจต่างค่ายได้ 7-9) · จุดผิดที่น่าจะเกิดซ้ำมากับ RULE ให้ผู้ใช้เลือกเก็บเป็นกฎ (workrules.js)
 import { advisorBrief, advisorFor, advisorList } from './advisor.js';
 import { isUncenAny } from './ai.js';
 import { allowedModels } from './core.js';
@@ -20,7 +20,7 @@ export const familyOf = m => FAMILY.find(([, re]) => re.test(m?.name || ''))?.[0
 const RANK = [/\b6\.2 sol\b/i, /\bhaiku 5\.5\b/i, /\bsonnet 5\.6\b/i, /\bdeepseek\b.*1214/i, /\bsol\b/i, /\bsonnet\b/i, /\bopus\b|\bastra\b/i, /\bgemini\b/i, /\bgrok\b/i];
 const rank = m => { const i = RANK.findIndex(re => re.test(m.name)); return i < 0 ? RANK.length : i; };
 /** ตรวจงานของ main ได้ไหม (main = null: ตรวจได้โดยทั่วไป) */
-export const canCheck = (m, main = null) => !!m && CHAT(m) && !isUncenAny(m) && rank(m) < RANK.length && !/\b(?:lite|fast)\b/i.test(m.name) && (!main || familyOf(m) !== familyOf(main));
+export const canCheck = (m, main = null) => !!m && CHAT(m) && !isUncenAny(m) && rank(m) < RANK.length && !/\b(?:lite|fast)\b/i.test(m.name) && (!main || familyOf(m) !== familyOf(main) || rank(main) === RANK.length);
 export const chkSkip = m => isUncenAny(m) ? 'uncen' : !CHAT(m) ? 'kind' : '';
 export const pickChecker = (list, want, main) => { const l = list.filter(m => canCheck(m, main)); return l.find(m => m.id === want) || l.sort((a, b) => rank(a) - rank(b))[0] || null; };
 /** ผู้ตรวจของคำตอบนี้ รูปเดียวกับ advisorFor: { m, name, next, pay, max } หรือ { off } */
