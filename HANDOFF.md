@@ -279,7 +279,7 @@ Worker       src/worker.js (router, CSP, cron)
   - `webhook_box` (`src/webhookbox.js`): รับที่ `/in/<24 hex>` เก็บไม่เกิน 100 รายการ ลบทั้งกล่องใน 24 ชั่วโมง (cron ทุก 5 นาที) · แบบในเครื่องดึงของดิบมาส่งเข้า localhost ไบต์ต่อไบต์ ลายเซ็นจึงยังตรวจผ่าน · **ห้ามอ่านตาราง `hook_hits` ของลูกค้า**
   - `setup_project` (`desktop/setupproj.js`): หารุ่นภาษา ติดตั้ง ทำ `.env` ด้วยค่าปลอดภัย PostgreSQL ส่วนตัวใน `~/.kyber/` แล้วเปิดหน้าจริง · เจอสคริปต์ติดตั้งที่น่าสงสัยจะหยุด (`nasty`) ห้ามผ่อนข้อนี้
   - `remove_unused` (`src/unusedkit.js` หา, `desktop/deadcode.js` ลบ): ต้องมีเทสต์ที่ผ่านอยู่ก่อนจึงลบ ทีละชุด พังแล้วใส่กลับ `undo` คืนได้ทั้งหมด
-  - `mail_merge` (`src/mailmerge.js`) ไม่เกิน 1,000 ฉบับต่อครั้ง · `join_sheets` (`src/joinsheets.js`) แถวที่จับคู่ไม่ได้แยกแผ่น ไม่เดา · `format_thesis` (`src/thesis*.js`) แก้ใน XML ของไฟล์เดิม
+  - `mail_merge` (`src/mailmerge.js`) ไม่เกิน 1,000 ฉบับต่อครั้ง · `join_sheets` (`src/joinsheets.js`) แถวที่จับคู่ไม่ได้แยกแผ่น ไม่เดา `calc` = คอลัมน์คิดเอง (ค้าง = สั่ง - จ่าย) เป็นสูตรจริง ยอดรวมในผลมาจากโค้ด · `format_thesis` (`src/thesis*.js`) แก้ใน XML ของไฟล์เดิม
   - `survey_stats` (`src/surveystat.js`, สูตรใน `src/stats.js`): ตัวเลขเทียบกับ scipy และ statsmodels แล้ว แก้สูตรต้องเทียบใหม่ · ไฟล์ Word มาจาก `mdDocx` (`public/app.js`) ซึ่งใช้แบบอักษรเล่มรายงานเมื่อหัวเรื่องขึ้นต้นว่า "บทที่ N"
   - **ค่าที่โมเดลใส่ผิดชนิด** (ข้อความ JSON แทนรายการ, `start: true` ในช่องข้อความ) แก้ที่ `fitArgs` ใน `src/workkit.js` จุดเดียว ใช้ทั้งเว็บ แอปคอม และชุดในเครื่อง · ช่องของ `webhook_box` ชื่อ `route` เพราะโมเดลใส่โฟลเดอร์โปรเจกต์ลงใน `path`
   - `api_docs` เรียกเส้นทางที่เปลี่ยนข้อมูลเองเฉพาะเซิร์ฟเวอร์ที่เก็บทุกอย่างในหน่วยความจำ (`inMemory`) นอกนั้นต้องให้ผู้ใช้อนุญาต
