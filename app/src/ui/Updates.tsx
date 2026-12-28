@@ -30,7 +30,7 @@ export function openUpdates(free: () => boolean): void {
 
 const W = 612, H = 640;
 function Screen({ x, older, close, closing }: { x: UpdateFull; older: UpdateFull[]; close: () => void; closing: boolean }) {
-  const { c } = useTheme(), { width, height } = useWindowDimensions(), inset = useSafeAreaInsets(), calm = useReducedMotion(), [pick, setPick] = useState(false), jobs = jobsOf(x), low = height < 720;
+  const { c } = useTheme(), { width, height } = useWindowDimensions(), inset = useSafeAreaInsets(), calm = useReducedMotion(), [pick, setPick] = useState(false), jobs = jobsOf(x), low = height < 720, bare = pick || height < 480, k = Math.max(1, width / 560); // แท็บเล็ต: ขยายภาพให้เต็มความกว้าง · มือถือแนวนอน: ไม่มีที่ให้ภาพ เหลือข้อความกับปุ่ม
   const on = useSharedValue(calm ? 1 : 0), rise = useSharedValue(calm ? 0 : 230);
   useEffect(() => { on.value = withTiming(closing ? 0 : 1, { duration: closing ? 170 : 240, easing: Easing.out(Easing.cubic) }); }, [closing, on]);
   useEffect(() => { if (!calm) rise.value = withDelay(120, withTiming(0, { duration: 6500, easing: Easing.bezier(0.08, 0.82, 0.12, 1) })); }, [calm, rise]);
@@ -41,17 +41,17 @@ function Screen({ x, older, close, closing }: { x: UpdateFull; older: UpdateFull
   const icon = (n: string, size: number, color: string) => isIcon(n) ? <Icon name={n} size={size} color={color} /> : <View style={{ width: size }} />;
   return (
     <Animated.View testID="updates" style={[StyleSheet.absoluteFill, { backgroundColor: c.solid }, all]}>
-      {!pick && <View aria-hidden importantForAccessibility="no-hide-descendants" style={{ height: Math.round(height * (low ? 0.34 : 0.42)), backgroundColor: c.dark ? '#0b0c0a' : '#dcd9d0', overflow: 'hidden' }}>
-        {x.art?.length ? <Animated.View style={[{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: inset.top - 26 }, art]}><Image source={{ uri: `${BASE}/img/up/${x.v}-${lang()}.webp` }} style={s.fill} fadeDuration={160} /></Animated.View> : null}
+      {!bare && <View aria-hidden importantForAccessibility="no-hide-descendants" style={{ height: Math.round(height * (low ? 0.34 : 0.42)), backgroundColor: c.dark ? '#0b0c0a' : '#dcd9d0', overflow: 'hidden' }}>
+        {x.art?.length ? <Animated.View style={[{ position: 'absolute', width: W * k, height: H * k, left: (width - W * k) / 2, top: inset.top - 26 }, art]}><Image source={{ uri: `${BASE}/img/up/${x.v}-${lang()}.webp` }} style={s.fill} fadeDuration={160} /></Animated.View> : null}
       </View>}
-      <ScrollView key={pick ? 'pick' : 'main'} style={s.fill} contentContainerStyle={[s.body, pick && { paddingTop: inset.top + 18 }]}>
+      <ScrollView key={pick ? 'pick' : 'main'} style={s.fill} contentContainerStyle={[s.body, bare && { paddingTop: inset.top + 18 }]}>
         {pick ? <>
           <Txt kind="title" accessibilityRole="header" style={{ paddingRight: 52 }}>{L('What can we help with?', 'อยากให้ช่วยงานไหน')}</Txt>
           <Txt tone="muted" style={s.sub}>{L('Your message will be waiting in the box. Change it before you send.', 'เลือกแล้วข้อความจะรออยู่ในช่องพิมพ์ แก้ก่อนส่งได้')}</Txt>
           {jobs.map((g, i) => <View key={i} style={s.group}><Txt kind="small" tone="muted" accessibilityRole="header" style={{ marginBottom: 4 }}>{L(g.t.en, g.t.th)}</Txt>
             {g.l.map((j, k) => <Press key={k} label={L(j.en, j.th)} onPress={() => start(j)} testID={`updates-job-${i}-${k}`} style={[s.job, k > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>{icon(j.i, 22, c.muted)}<Txt kind="row" style={s.fill}>{L(j.en, j.th)}</Txt>{j.file ? <Txt kind="small" tone="muted">{j.file}</Txt> : <Icon name="right" size={18} color={c.muted} />}</Press>)}</View>)}
         </> : <>
-          <Txt kind="title" accessibilityRole="header">{`Kyber ${x.v}\n${L((x.h ?? x.t).en, (x.h ?? x.t).th)}`}</Txt>
+          <Txt kind="title" accessibilityRole="header" style={bare && { paddingRight: 52 }}>{`Kyber ${x.v}\n${L((x.h ?? x.t).en, (x.h ?? x.t).th)}`}</Txt>
           {x.s && <Txt tone="muted" textBreakStrategy="balanced" style={s.sub}>{L(x.s.en, x.s.th)}</Txt>}
           <View style={s.points}>{(x.hi ?? x.d.slice(0, 3).map(d => ({ ...d, i: 'check' }))).map((h, i) => <View key={i} style={s.point}>{icon(h.i, 24, c.body)}<Txt kind="row" style={s.fill}>{L(h.en, h.th)}</Txt></View>)}</View>
           {[x, ...older].map((o, i) => <Press key={o.v} label={'Kyber ' + o.v} onPress={whole} testID={'updates-all' + (i || '')} style={s.link}><Txt kind="small" tone="body" style={s.under}>{i ? `Kyber ${o.v} ${L((o.h ?? o.t).en, (o.h ?? o.t).th)}` : L(`Everything new in Kyber ${o.v}`, `Kyber ${o.v} มีอะไรใหม่ทั้งหมด`)}</Txt></Press>)}
@@ -63,7 +63,7 @@ function Screen({ x, older, close, closing }: { x: UpdateFull; older: UpdateFull
           <Button title={L('Not now', 'ไว้ก่อน')} onPress={close} testID="updates-ok" style={s.act} />
         </>}
       </View>
-      <View style={[s.x, { top: inset.top + 12, backgroundColor: pick ? c.fill : 'rgba(251,251,249,0.95)' }]}><IconButton name="x" label={L('Close', 'ปิด')} color={pick ? c.ink : '#191a18'} onPress={close} testID="updates-close" /></View>
+      <View style={[s.x, { top: inset.top + 12, backgroundColor: bare ? c.fill : 'rgba(251,251,249,0.95)' }]}><IconButton name="x" label={L('Close', 'ปิด')} color={bare ? c.ink : '#191a18'} onPress={close} testID="updates-close" /></View>
     </Animated.View>
   );
 }
