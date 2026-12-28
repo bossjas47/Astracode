@@ -1,6 +1,7 @@
 // หาโค้ดที่ไม่มีเทสต์ ทำโค้ดพังโดยตั้งใจ และอัปเกรดแพ็กเกจทีละตัว · ทะเบียน npm จำลองอยู่ในไฟล์นี้ ไม่ต่อเน็ต · รันบน Windows ในขั้นปล่อยแอปด้วย
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('fs/promises'), os = require('os'), path = require('path'), http = require('http'), zlib = require('zlib'), crypto = require('crypto');
 const { Workspace, KIND, READ_ONLY, toolsFor, toolFit } = require('../agenttools'), G = require('../testgaps'), U = require('../upgrade'), C = require('../cover'), W = require('../worktools');
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = require('fs').mkdtempSync(path.join(os.tmpdir(), 'gp-tmp-')); // ไฟล์เทสต์รันพร้อมกันหลายไฟล์: แยกโฟลเดอร์ชั่วคราว จะได้นับสำเนาที่ค้างเฉพาะของไฟล์นี้
 async function make(files) { const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'gp-'))); for (const [p, c] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }); await fs.writeFile(path.join(dir, p), c); } const asked = []; let yes = true; return { dir, asked, say: v => { yes = v; }, ws: new Workspace(dir, { ask: async r => { asked.push(r); return yes; } }), read: p => fs.readFile(path.join(dir, p), 'utf8'), end: () => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }; }
 const CART = `exports.total = (items, coupon) => {
   let sum = 0;
@@ -74,3 +75,4 @@ test('upgrade_packages: keeps what passes, rolls back what breaks with the reaso
   } finally { reg.end(); await x.end(); }
 });
 test('upgrade_packages: says no when nothing would show a breakage', async () => { const x = await make({ 'package.json': '{"dependencies":{"a":"1.0.0"}}', 'a.js': '1' }), y = await make({ 'a.js': '1' }); try { assert.match(await x.ws.call('upgrade_packages', {}), /^Error: this project has no tests, type check or build/); assert.match(await y.ws.call('upgrade_packages', {}), /^Error: this works with package\.json/); } finally { await x.end(); await y.end(); } });
+test('no copy, venv or note of ours is left in the temporary folder', async () => { assert.deepEqual((await fs.readdir(os.tmpdir())).filter(f => f.startsWith('kyber-')), []); await fs.rm(os.tmpdir(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}); });
