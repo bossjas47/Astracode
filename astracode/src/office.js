@@ -3,6 +3,7 @@
 // officeCtx = ของที่เครื่องมือเหล่านี้ใช้: ไฟล์ในบัญชี ไฟล์แนบ ไฟล์ที่ทำให้ (R2) และข้อมูลที่จำไว้ต่อคน (ตาราง work_data)
 import { rand, schemaOnce } from './core.js';
 import { makeDashboard } from './dash.js';
+import { checkRefs } from './refcheck.js';
 import { compareTool } from './doccompare.js';
 import { createAccountFile, getFile, kindOf, parseSheetContent, saveVer, sheetText, ufMarker } from './files.js';
 import { fillForm } from './formfill.js';
@@ -18,7 +19,7 @@ import { editWordTool } from './worddoc.js';
 import { thaiLaw } from './thailaw.js';
 import { thaiMoney } from './thaimoney.js';
 
-export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard };
+export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard, check_refs: checkRefs };
 export * from './officetools.js';
 
 // ---------- จำต่อคน ----------

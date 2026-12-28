@@ -172,7 +172,7 @@ test('which office tool a chat gets: nothing for ordinary talk, the right one fo
   for (const [s, n] of [['ช่วยออกข้อสอบจากไฟล์นี้ 10 ข้อ', 'quiz'], ['ติวสอบชีวะให้หน่อย', 'quiz'], ['ทำใบเสนอราคาให้ลูกค้า', 'make_bill'], ['คำนวณภาษีเงินได้ปีนี้', 'thai_money'], ['โดนเลิกจ้าง กฎหมายแรงงานว่ายังไง', 'thai_law'], ['จัดตารางเวรพยาบาลเดือนหน้า', 'make_schedule']]) assert.ok(f(s).includes(n), s + ' → ' + f(s));
   assert.deepEqual(f('สองฉบับนี้ต่างกันตรงไหน\n[[file:สัญญาเดิม.docx]]\nข้อ 9 ดอกเบี้ยผิดนัด บอกเลิกสัญญา ใบเสร็จ\n[[/file]]\n[[file:สัญญาใหม่.docx]]\nมาตรา ตารางงาน\n[[/file]]'), ['compare_docs']); // คำในไฟล์แนบไม่ใช่คำขอ
   assert.ok(f('ข้อต่อไป', 'ชุดก่อน [[qz:0123456789abcdef|ชีวะ|5]]').includes('quiz')); assert.deepEqual(DEX_OFFICE.filter(n => !OFFICE_NAMES.includes(n)), []); assert.deepEqual(fitDexOffice('สวัสดี', []), []); assert.ok(fitDexOffice('ค้นมาตราเรื่องค่าชดเชยเลิกจ้าง กฎหมายแรงงาน', []).includes('thai_law'));
-  const size = JSON.stringify(Object.values(OFFICE_TOOLS)).length; assert.ok(size < 15600, 'office tool descriptions are ' + size + ' characters'); for (const x of Object.values(OFFICE_TOOLS)) assert.equal(x.type, 'function');
+  const size = JSON.stringify(Object.values(OFFICE_TOOLS)).length; assert.ok(size < 16400, 'office tool descriptions are ' + size + ' characters'); for (const x of Object.values(OFFICE_TOOLS)) assert.equal(x.type, 'function');
 });
 test('work data and form originals go with the account', async () => {
   const { t, u, run } = await setup({ 'ชีว.pdf': DOC }); await run('quiz', { do: 'add', subject: 'ชีวะ', questions: [Q(0)] }); const n = () => t.DB.raw.prepare('SELECT COUNT(*) n FROM work_data WHERE user_id=?').get(u.id).n; assert.equal(n(), 2);
