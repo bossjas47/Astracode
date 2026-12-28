@@ -32,8 +32,9 @@ function codeOnly(t, kind) {
     if (kind === 'py' && (c === '"' || c === "'") && t.startsWith(c.repeat(3), i)) { let j = t.indexOf(c.repeat(3), i + 3); j = j < 0 ? n : j + 3; blank(i, j); i = j; continue; }
     if (js && c === '`') { i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; }
     if (kind === 'go' && c === '`') { let j = t.indexOf('`', i + 1); j = j < 0 ? n : j; blank(i + 1, j); i = j + 1; continue; }
+    if (js && c === "'" && /[A-Za-z]/.test(d || '') && /[A-Za-z]/.test(t[i - 1] || '') && !/(?:^|[^\w$.])(?:return|typeof|case|in|of|from|import|else|default|as|throw|yield|await|extends)$/.test(t.slice(Math.max(0, i - 12), i))) { i++; continue; } // Don't ในข้อความของ JSX ไม่ใช่ต้นข้อความ
     if (c === '"' || (c === "'" && kind !== 'rs')) { i = string(c); continue; }
-    if (js && c === '/' && RE_BEFORE.test(t.slice(Math.max(0, i - 40), i).replace(/\n/g, ' '))) { let j = i + 1, cls = false; while (j < n && t[j] !== '\n' && (cls || t[j] !== '/')) { if (t[j] === '\\') j++; else if (t[j] === '[') cls = true; else if (t[j] === ']') cls = false; j++; } if (t[j] === '/') { blank(i + 1, j); i = j + 1; continue; } }
+    if (js && c === '/' && t[i - 1] !== '<' && d !== '>' && RE_BEFORE.test(t.slice(Math.max(0, i - 40), i).replace(/\n/g, ' '))) { let j = i + 1, cls = false; while (j < n && t[j] !== '\n' && (cls || t[j] !== '/')) { if (t[j] === '\\') j++; else if (t[j] === '[') cls = true; else if (t[j] === ']') cls = false; j++; } if (t[j] === '/') { blank(i + 1, j); i = j + 1; continue; } }
     if (tpl.length) { if (c === '{') depth++; else if (c === '}') { if (depth-- === 0) { depth = tpl.pop(); i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; } } }
     i++;
   }
