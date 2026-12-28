@@ -695,6 +695,96 @@ background: radial-gradient(circle var(--cr) at 5px 5px, color-mix(in srgb, var(
 :host(.v1) label{font-size:14px;font-weight:600}
 :host(.v1) label:has(input[type=checkbox]){font-weight:400}
 :host(.v1) summary{font-size:15px}
+/* งานของคุณ: แชต Code และ Cloud ในแถบข้าง (ชุดเดียวกับหน้าอื่น style.css) */
+:host(.v1) .yw { flex: none; max-height: 46vh; overflow: auto; scrollbar-width: thin; padding: 0 8px 6px; } :host(.v1) .yw[hidden] { display: none; } :host(.v1) .list > .yw { max-height: none; padding: 0 0 6px; }
+:host(.v1) .yw-h { display: flex; align-items: center; min-height: 34px; padding: 0 4px 0 12px; } :host(.v1) .yw-h h2 { flex: 1; margin: 0; font: 600 13px/1.4 var(--v-sans); letter-spacing: 0; color: var(--v-quiet); }
+:host(.v1) .yw-h button, :host(.v1) .yw-more { min-height: 34px; padding: 0 8px; border: 0; border-radius: 12px; background: none; font: 500 13px/1.4 var(--v-sans); color: var(--v-quiet); cursor: pointer; } :host(.v1) .yw-more { width: 100%; padding: 0 12px; text-align: start; }
+:host(.v1) .yw-i { display: flex; align-items: center; border-radius: 16px; } :host(.v1) .yw-i.on { background: var(--v-fill2); }
+:host(.v1) .yw-i a { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 11px; min-height: 48px; padding: 5px 12px; box-sizing: border-box; color: var(--v-ink); text-decoration: none; }
+:host(.v1) .yw-i .tx { flex: 1; min-width: 0; } :host(.v1) .yw-i :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :host(.v1) .yw-i b { font: 500 14.5px/1.4 var(--v-sans); letter-spacing: 0; } :host(.v1) .yw-i small { font: 400 13px/1.4 var(--v-sans); color: var(--v-quiet); } :host(.v1) .yw-i em { font-style: normal; font-weight: 600; }
+:host(.v1) .yw-i[data-st=ask] em { color: var(--v-accent-text); } :host(.v1) .yw-i[data-st=fail] em { color: var(--v-red); } :host(.v1) .yw-i[data-st=done] b { font-weight: 600; }
+:host(.v1) .yw-i .tx > span { display: flex; align-items: baseline; gap: 8px; } :host(.v1) .yw-i .tx > span b { flex: 1; min-width: 0; } :host(.v1) .yw-i time { flex: none; font: 400 13px/1.4 var(--v-sans); color: var(--v-quiet); font-variant-numeric: tabular-nums; }
+:host(.v1) .yw-i:has(> button) a { padding-inline-end: 0; } :host(.v1) .yw-i button { flex: none; display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: 14px; background: none; color: var(--v-quiet); cursor: pointer; }
+:host(.v1) .yw-m { flex: none; display: inline-grid; grid-template: repeat(2, 4px) / repeat(2, 4px); gap: 2px; width: 10px; height: 10px; margin-top: 5px; } :host(.v1) .yw-m u { background: var(--v-dot); opacity: .24; animation: ywrun 1.2s linear infinite; }
+:host(.v1) .yw-m u:nth-child(2) { animation-delay: .3s; } :host(.v1) .yw-m u:nth-child(4) { animation-delay: .6s; } :host(.v1) .yw-m u:nth-child(3) { animation-delay: .9s; } @keyframes ywrun { 0%, 60%, 100% { opacity: .24; } 20% { opacity: 1; } }
+:host(.v1) .yw-m[data-st=ask] { background: var(--v-accent); } :host(.v1) .yw-m[data-st=done] { background: var(--v-ink); } :host(.v1) .yw-m[data-st=fail] { background: var(--v-red); }
+@media (hover: hover) { :host(.v1) .yw-i:not(.on):hover, :host(.v1) .yw :is(button):hover { background: var(--v-fill); } } @media (max-width: 899px) { :host(.v1) .yw-h button, :host(.v1) .yw-more { min-height: 44px; } :host(.v1) .yw-i button { width: 44px; } }
+@media (prefers-reduced-motion: reduce) { :host(.v1) .yw-m u { animation: none; opacity: .75; } }
+/* กระดานงาน: ห้าช่อง การ์ดย้ายช่องเอง */
+:host(.v1) .srOnly{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:host(.v1) .app.board:not(.talk) #scroll .wrap{max-width:none;margin:0;padding-left:calc(var(--dl) + 28px)}
+:host(.v1) .bdTop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 24px;margin-bottom:18px}
+:host(.v1) .bdTop :is(h1,.actions){margin:0}
+:host(.v1) .bdStrip{display:none}
+:host(.v1) .bd{display:flex;align-items:flex-start;gap:12px;margin:0 -10px;padding:0 10px 40px;overflow-x:auto;scrollbar-width:thin}
+:host(.v1) .bdCol{flex:1 1 220px;min-width:176px;scroll-margin-top:calc(140px + var(--v-st))}
+:host(.v1) .bdCol[data-n="0"]{flex:0 0 116px;min-width:0}
+:host(.v1) .bdCol h2{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:0 2px 9px;border-bottom:1px solid var(--v-line);font:600 14.5px/1.45 var(--v-sans);white-space:nowrap}
+:host(.v1) .bdCol h2 b{margin-inline-start:auto;font:500 14px/1.45 var(--v-sans);color:var(--v-quiet);font-variant-numeric:tabular-nums}
+:host(.v1) .bdCol[data-n="0"] h2{color:var(--v-quiet);font-weight:500}
+:host(.v1) .bdDot{flex:none;display:grid;grid-template:repeat(2,4px)/repeat(2,4px);gap:2px;width:10px;height:10px;box-sizing:border-box}
+:host(.v1) [data-col=todo] .bdDot{border:1.5px solid var(--v-quiet)}
+:host(.v1) [data-col=need]:not([data-n="0"]) .bdDot{background:var(--v-accent)}
+:host(.v1) [data-col=need][data-n="0"] .bdDot{border:1.5px solid var(--v-quiet)}
+:host(.v1) [data-col=done] .bdDot{background:var(--v-quiet)}
+:host(.v1) .bdDot u{background:var(--v-dot);opacity:.24}
+:host(.v1) .bdCol:not([data-n="0"]) .bdDot u{animation:ywrun 1.2s linear infinite}
+:host(.v1) .bdDot u:nth-child(2){animation-delay:.3s}
+:host(.v1) .bdDot u:nth-child(4){animation-delay:.6s}
+:host(.v1) .bdDot u:nth-child(3){animation-delay:.9s}
+:host(.v1) .bdBody{display:grid;gap:10px}
+:host(.v1) .bk{position:relative;display:block;margin:0;padding:13px 14px;border-radius:18px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 14px 30px -26px var(--v-drop);font-size:14px;line-height:1.55;min-width:0}
+:host(.v1) .bkOpen{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:100%;overflow:hidden;padding:0;border:0;background:none;font:600 14.5px/1.5 var(--v-sans);color:var(--v-ink);text-align:start;overflow-wrap:anywhere;cursor:pointer}
+:host(.v1) .bk:has(>.bkX)>:is(.bkOpen,.bkJob:first-child){width:calc(100% - 26px)}
+:host(.v1) .bkOpen::after{content:'';position:absolute;inset:0;border-radius:18px}
+:host(.v1) .bkOpen:focus-visible{outline:none}
+:host(.v1) .bkOpen:focus-visible::after{outline:2px solid var(--v-ink);outline-offset:2px}
+:host(.v1) .bkX{position:absolute;z-index:1;top:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--v-quiet);cursor:pointer}
+:host(.v1) .bkX svg{width:14px;height:14px}
+:host(.v1) .bk p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:5px 0 0;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}
+:host(.v1) .bk pre{max-height:88px;overflow:auto;margin:9px 0 0;padding:8px 10px;border-radius:10px;background:var(--v-fill);font:400 13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;position:relative;z-index:1}
+:host(.v1) .bkJob{display:block;overflow:hidden;margin-top:2px;font-size:13px;line-height:1.5;color:var(--v-quiet);text-overflow:ellipsis;white-space:nowrap}
+:host(.v1) .bkJob:first-child{margin:0}
+:host(.v1) .bkWho{display:flex;align-items:center;gap:7px;margin-top:11px;font-size:13px;line-height:1.4;color:var(--v-body)}
+:host(.v1) .bkWho>span:not(.mark){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:host(.v1) .bkWho :is(small,time){flex:none;font-size:13px;color:var(--v-quiet);font-variant-numeric:tabular-nums}
+:host(.v1) .bkWho .bad{color:var(--v-red)}
+:host(.v1) :is(.bkWho,.bkFaces) .mark{flex:none;width:22px;height:22px;border-radius:7px}
+:host(.v1) .bkFaces{display:flex;gap:4px;margin-top:10px}
+:host(.v1) .bk .actions{position:relative;z-index:1;gap:6px;margin-top:11px}
+:host(.v1) .bk .actions>button{min-height:44px;padding:0 14px;font-size:14px}
+:host(.v1) .bkSee{--h:112px;position:relative;display:flex;flex-direction:column-reverse;height:var(--h);margin-top:10px;overflow:hidden;border-radius:12px;background:var(--v-fill)}
+:host(.v1) .bkSee p{display:block;flex:none;margin:0 0 auto;padding:9px 11px;font-size:13px;line-height:1.5;color:var(--v-body);white-space:pre-wrap;-webkit-line-clamp:none}
+:host(.v1) .bkSee p.bkCode{font-family:var(--mono)}
+:host(.v1) .bkSee[data-long] p{-webkit-mask-image:linear-gradient(to top,#000 calc(var(--h) - 34px),transparent var(--h));mask-image:linear-gradient(to top,#000 calc(var(--h) - 34px),transparent var(--h))}
+:host(.v1) .bkSee img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+:host(.v1) .bkIdle{margin:auto}
+:host(.v1) .bkStep{display:block;overflow:hidden;margin-top:8px;font-size:13px;line-height:1.5;color:var(--v-quiet);text-overflow:ellipsis;white-space:nowrap}
+:host(.v1) .bkChk{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:13px;color:var(--v-body)}
+:host(.v1) .bkChk svg{width:15px;height:15px}
+:host(.v1) .bkBare{padding:0;background:none;box-shadow:none}
+:host(.v1) .bkMore{width:100%;min-height:44px;border:0;border-radius:14px;background:none;font:500 14px/1.4 var(--v-sans);color:var(--v-quiet);cursor:pointer}
+:host(.v1) .bdNone{max-width:46ch;margin:36px auto 0;text-align:center;color:var(--v-quiet)}
+:host(.v1) .bkFull .bkWho{margin:0 0 14px}
+@media(hover:hover){:host(.v1) .bk:has(>.bkOpen):hover{box-shadow:0 0 0 1px var(--v-fill2),0 18px 34px -24px var(--v-drop)}:host(.v1) :is(.bkMore,.bkX):hover{color:var(--v-ink)}}
+@media(max-width:960px){
+:host(.v1) .app.board:not(.talk) #scroll .wrap{padding-left:16px}
+:host(.v1) .bdTop{margin-bottom:12px}
+:host(.v1) .bdStrip{position:sticky;z-index:4;top:calc(58px + var(--v-st));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 -8px 18px;padding:4px;border-radius:18px;background:color-mix(in srgb,var(--v-ground) 92%,transparent);box-shadow:0 0 0 .5px var(--v-line);backdrop-filter:blur(14px)}
+:host(.v1) .bdStrip button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-width:0;min-height:52px;padding:5px 2px;border:0;border-radius:14px;background:none;font:500 13px/1.35 var(--v-sans);letter-spacing:-.02em;color:var(--v-quiet);white-space:nowrap;overflow:hidden}
+:host(.v1) .bdStrip b{display:block;font:600 17px/1.3 var(--v-sans);color:var(--v-ink);font-variant-numeric:tabular-nums}
+:host(.v1) .bdStrip [data-n="0"] b{color:var(--v-quiet);font-weight:500}
+:host(.v1) .bdStrip [data-to=need]:not([data-n="0"]) b{color:var(--v-accent-text)}
+:host(.v1) .bd{flex-direction:column;align-items:stretch;gap:26px;margin:0;padding:0;overflow:visible}
+:host(.v1) .bdCol{flex:none;min-width:0}
+:host(.v1) .bdCol[data-n="0"]{display:none}
+:host(.v1) [data-col=need]{order:1}:host(.v1) [data-col=check]{order:2}:host(.v1) [data-col=work]{order:3}:host(.v1) [data-col=todo]{order:4}:host(.v1) [data-col=done]{order:5}
+:host(.v1) .bkSee{--h:128px}
+:host(.v1) .bk .bkOpen{min-height:0}
+:host(.v1) .bdTop .actions{flex-wrap:nowrap;gap:5px;margin-inline:-6px}
+:host(.v1) .bdTop .actions>button{padding:0 12px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){:host(.v1) .bdCol:not([data-n="0"]) .bdDot u{animation:none;opacity:.75}}
 /* ผลงาน */
 :host(.v1) #files{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:14px}
 :host(.v1) #files>button{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0 0 12px;border-radius:22px;background:var(--v-solid);box-shadow:0 0 0 .5px var(--v-line),0 18px 40px -32px var(--v-drop);overflow:hidden;text-align:start;transition:translate .3s var(--v-spring)}
@@ -891,7 +981,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
 
   let writes = 0; const api = (p, o) => { if (o?.method && o.method !== 'GET') { dAt = 0; writes++; } return window.api(p, o).catch(x => { if (window.i18nText && x?.message) x.message = window.i18nText(x.message); throw x; }); }; // แก้ข้อมูลแล้ว: ห้ามใช้ D ที่จำไว้ต่อ (เช่นเพิ่งสร้างทีมแรก)
   let dAt = 0, D = { dexes: [], tasks: [], approvals: [], jobs: [] }; const first = api('/dex'); let cur = qs().has('id') ? +qs().get('id') : -1, tab = ['Chat', 'Tasks', 'Create', 'Computer', 'Schedule'].includes(qs().get('tab')) ? qs().get('tab') : 'Chat', pageV = qs().get('view') === 'spending' ? 'spending' : '';
-  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = (qs().get('text') || '').slice(0, 4000), taskView = 0, maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null, start = UI1 && !['id', 'tab', 'view', 'item', 'task'].some(k => qs().has(k));
+  let thread = { msgs: [], busy: false }, loading = false, making = null, made = null, comp = null, draft = (qs().get('text') || '').slice(0, 4000), taskView = (v => UI1 && !['0', '1', '2'].includes(v) ? 3 : +v || 0)((() => { try { return localStorage.getItem('dexview'); } catch { return null; } })()), maker = -1, query = '', timer = 0, editing = null, tpl = 1, sending = false, pe = null, start = UI1 && !['id', 'tab', 'view', 'item', 'task'].some(k => qs().has(k));
   const dexOf = id => D.dexes.find(d => d.id === id);
   const order = () => [...D.dexes].sort((a, b) => (b.role === 'lead') - (a.role === 'lead') || a.id - b.id);
   const name = id => id < 0 ? 'All Dexes' : esc(dexOf(id)?.name || 'Dex');
@@ -958,13 +1048,15 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const row = d => `<button type="button" class="v-it mate${d.id === cur && !pageV && !start ? ' on' : ''}" data-act="pick:${d.id}">${mark(d.id, moodOf(d))}<span class="tx">${name(d.id)}<small class="${hot(d) ? 'hot' : ''}">${stText(d)}</small></span>${busyDex(d) ? lights(d) : hot(d) ? '<i class="dot" aria-label="Needs you"></i>' : ''}</button>`;
     const trio = (t, i, l, b = '') => `<button type="button" class="${at(t) ? 'on' : ''}" data-act="team:${t}">${V1.icon(i)}${b}<span>${l}</span></button>`, some = D.dexes.length;
     once('aside', V1.plate(24) + `<div class="sidein"><div class="shead"><button type="button" class="v-rb" data-act="drawer" aria-label="${L4('ปิดเมนู', 'Close menu')}">${V1.icon('side')}</button><a href="/chat" aria-label="Kyber home">${logo}<b>Kyber</b></a><button type="button" class="v-rb" data-act="find" aria-label="${L4('ค้นหา', 'Search')}">${V1.icon('search')}</button></div>
-      <nav class="list"><a class="v-it" href="/chat">${V1.icon('msg')}<span class="tx">Chat</span></a><a class="v-it" href="/code">${V1.icon('code')}<span class="tx">Code</span></a><a class="v-it on" href="/dex" aria-current="page">${V1.icon('users')}<span class="tx">Dex</span></a><div class="v-sep"></div>
+      <nav class="list">${typeof Work === 'object' ? (h => h && `<div class="yw">${h}</div>`)(Work.html(r => r.src !== 'dex')) : ''}<a class="v-it" href="/chat">${V1.icon('msg')}<span class="tx">Chat</span></a><a class="v-it" href="/code">${V1.icon('code')}<span class="tx">Code</span></a><a class="v-it on" href="/dex" aria-current="page">${V1.icon('users')}<span class="tx">Dex</span></a><div class="v-sep"></div>
       ${some ? itm('start', 'plus', L4('งานใหม่', 'New job'), start && !pageV ? 'on' : '') + `<div class="trio">${trio('Tasks', 'check', L4('งาน', 'Tasks'), dot)}${trio('Create', 'layers', L4('ผลงาน', 'Created'))}${trio('Schedule', 'clock', L4('ตารางเวลา', 'Schedule'))}</div><h2 class="v-lbl">${L4('ทีม', 'Your Dexes')}</h2>` + order().map(row).join('') : ''}
       ${itm(some < D.max ? 'new' : 'newmax', 'plus', some < D.max ? L4('เพิ่ม Dex', 'New Dex') : `New Dex · ${some}/${D.max}`, pageV === 'new' ? 'on' : '')}<div class="v-sep"></div>
       ${some ? itm('pick:-1', 'msg', L4('ข้อความทั้งหมด', 'All Dexes'), at('Chat') ? 'on' : '') : ''}${itm('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Inbox'), pageV === 'inbox' ? 'on' : '', `<span id="needs">${n || ''}</span>`)}${itm('spending', 'wallet', L4('ค่าใช้จ่าย', 'Spending'), pageV === 'spending' ? 'on' : '')}${itm('team:Computer', 'laptop', L4('คอมพิวเตอร์', 'Computer'), at('Computer') ? 'on' : '')}${itm('replays', 'play', L4('ลิงก์ย้อนดูงาน', 'Shared replays'))}${itm('shareteam', 'share', L4('แชร์ทีม', 'Share team'))}</nav>
       <button type="button" class="v-it who" data-act="settings"><span class="v-av">${esc((me.name || me.email || '?').slice(0, 1).toUpperCase())}</span><span class="tx">${esc(me.name || me.email.split('@')[0])}<small>${esc(me.plan?.name || '')} · ${L4('ตั้งค่า OpenDex', 'OpenDex settings')}</small></span></button></div>`);
     DOTS.mount($w('aside'));
+    if (!workOn && !window.DEMO) { workOn = true; addEventListener('kyber-work', () => { if ($w('aside') && D?.allowed) sideV1(); }); (typeof Work === 'object' ? Promise.resolve() : loadJs('/work.js')).then(() => Work.start()).catch(() => {}); } // งานของคุณจากแชต Code และ Cloud
   }
+  let workOn = false;
   function headV1(d) { // แคปซูลบน = Dex ที่คุยอยู่ (แตะแล้วแผงของตัวนั้นงอกลงมา) · ปุ่มกลมขวา = ลิมิตและเรื่องของทีม
     once('#title', d && !['spending', 'inbox', 'usage', 'welcome', 'new'].includes(pageV) ? `<button type="button" class="v-isle v-cap2" data-act="mate" aria-label="${esc(d.name)}">${V1.plate()}${mark(d.id, moodOf(d))}<b>${name(d.id)}</b><span class="chip2">${esc(modelName(d.model))}</span></button>` : '');
     if (!$w('#dxring')) html('#hright', `<button type="button" id="dxring" class="v-isle v-rnd v-ring" data-act="ring" aria-label="${L4('ลิมิตและทีม', 'Limit and team')}">${V1.ringHTML()}</button>`);
@@ -980,7 +1072,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const figOf = d => `face:${d.glyph}:${d.color}`;
   function paintV1() { // หลังวาดหน้า: โฮโลแกรมของ Dex ฉากแสงจากช่องพิมพ์ และแผ่นแก้วใหม่
     const f = $w('#compose'), g = $w('.glow'), b = $w('#builder'), sample = $w('#sample'); let c = $w('#face'), d = dexOf(cur) || (pageV === 'inbox' && (D?.dexes?.find(x => x.role === 'lead') || D?.dexes?.[0])), key = d && figOf(d);
-    app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat');
+    app().classList.toggle('start', start && !pageV); app().classList.toggle('talk', !start && !pageV && tab === 'Chat'); app().classList.toggle('board', !start && !pageV && tab === 'Tasks' && taskView === 3);
     if (b && sample) { c = $w('#faceNew'); key = `face:${b.elements.glyph.value}:${b.elements.color.value}`; if (!c) { sample.insertAdjacentHTML('beforebegin', '<canvas id="faceNew" aria-hidden="true"></canvas>'); c = $w('#faceNew'); } }
     if (c && key) { if (hol?.cv !== c) hol = { cv: c, key, h: V1.holo(c, key, { get y() { return c.clientHeight * .5; }, get size() { return Math.min((c.clientHeight - 28) / 1.5 * .74, 190); }, power: .7, eyes }) }; else if (hol.key !== key) { hol.key = key; hol.h.show(key, way); } }
     if (start && !pageV && f && g) { if (lit !== f || !g.firstChild) { lit = f; V1.glow(g, f, [$w('#hi'), $w('.pills')], .62); } } else if (g?.firstChild) { g.innerHTML = ''; lit = null; }
@@ -1031,7 +1123,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     const spent = d ? d.spent : D.dexes.reduce((a, x) => a + x.spent, 0), cap = d ? d.budget : D.dexes.filter(x => x.active).reduce((a, x) => a + x.budget, 0);
     $w('#meter').hidden = UI1 || !!pageV || tab !== 'Chat';
     html('#meter', track(spent, cap) + money(spent) + ' of ' + money(cap) + ' today');
-    if (UI1 && start && !pageV) once('#page', startPage()); else { delete drawn['#page']; html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]()); }
+    if (UI1 && start && !pageV) once('#page', startPage()); else if (tab === 'Tasks' && taskView === 3 && !pageV) { if (drawn['#page'] !== 'board' + cur || !$w('#board')) { drawn['#page'] = 'board' + cur; bdAll = false; html('#page', boardShell()); } paintBoard(); if (!bdT) boardLook(); } else { delete drawn['#page']; html('#page', pageV ? { welcome, new: builder, usage, spending, studio, inbox }[pageV]() : { Chat: chat, Tasks: tasks, Create: create, Computer: computer, Schedule: schedulePage }[tab]()); }
     if (pageV === 'spending') loadCosts();
     DOTS.mount($w('#page'));
     if ($w('#studioConnections')) studioConnections($w('#studioConnections'));
@@ -1408,9 +1500,107 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     return (!d ? upcoming() : '') + (d && capped(d) ? `<div class="card" style="margin-bottom:20px">${L4('ถึงเพดานวันนี้แล้ว งานจะเริ่มใหม่ตอนเที่ยงคืน', 'Daily cap reached. Work resumes at midnight.')}</div>` : '') + '<div class="day">Recent</div>' + body;
   }
 
+  // ---------- กระดานงาน ----------
+  // ต้องทำ → กำลังทำ → กำลังตรวจ → รอคุณ → เสร็จแล้ว · การ์ดย้ายช่องเองตามสถานะจริง · จอเล็กถามเซิร์ฟเวอร์ทุก 2.5 วิ เฉพาะตอนเปิดดูอยู่และมีงานวิ่ง (src/dexboard.js)
+  const LANES = [['todo', L4('ต้องทำ', 'To do')], ['work', L4('กำลังทำ', 'Working')], ['check', L4('กำลังตรวจ', 'Checking')], ['need', L4('รอคุณ', 'Needs you')], ['done', L4('เสร็จแล้ว', 'Done')]];
+  const VIEWS = [[3, L4('กระดาน', 'Board')], [0, L4('รายการ', 'List')], [1, 'Mine'], [2, "Lead's plan"]].slice(UI1 ? 0 : 1);
+  const viewChips = () => `<div class="actions templates">${VIEWS.map(([n, t]) => btn('view:' + n, '', t, 'chip ' + (taskView === n ? 'on' : ''))).join('')}</div>`;
+  let bdata = { live: {}, runs: [], done: {} }, bdT = 0, bdAsk = false, bdTick = 0, bdDone = '', bdAll = false;
+  const boardOn = () => tab === 'Tasks' && taskView === 3 && !pageV && !start && !!$w('#board');
+  const boardShell = () => `<div class="bdTop"><h1>Tasks</h1>${viewChips()}</div>
+    <div class="bdStrip" role="group" aria-label="${L4('ไปที่ช่อง', 'Go to a column')}">${LANES.map(([k, t]) => `<button type="button" data-act="bdgo:${k}" data-to="${k}"><b>0</b>${t}</button>`).join('')}</div>
+    <div class="bd" id="board">${LANES.map(([k, t]) => `<section class="bdCol" data-col="${k}" data-n="0" aria-label="${t}"><h2><i class="bdDot" aria-hidden="true">${k === 'work' || k === 'check' ? '<u></u><u></u><u></u><u></u>' : ''}</i>${t}<b>0</b></h2><div class="bdBody"></div></section>`).join('')}</div>
+    <p class="bdNone" hidden>${L4('ยังไม่มีงาน สั่งงานที่ช่องด้านล่าง แล้วการ์ดจะย้ายช่องเองจนเสร็จ', 'No tasks yet. Give one below and its card moves by itself until it is done.')}</p><p class="srOnly" id="bdsay" role="status"></p>`;
+  const since = at => at ? `<time data-since="${at}">${elapsed(Date.now() - at)}</time>` : '';
+  const openBtn = (a, t) => `<button type="button" class="bkOpen" data-act="${a}">${esc(t)}</button>`;
+  const whoRow = (id, extra = '') => `<div class="bkWho">${mark(id)}<span>${name(id)}</span>${extra}</div>`;
+  /** การ์ดทุกใบกับช่องที่ควรอยู่ตอนนี้: คำขอและแผนที่รอตัดสิน งานทุกสถานะ และเรื่องที่ Dex แนะนำ */
+  function boardCards() {
+    const out = [], put = (col, k, h, more = {}) => out.push({ col, k, h, ...more }), jobs = D.jobs.filter(j => matches(j.lead_id ?? j.thread) || j.steps.some(s => matches(s.dex_id)));
+    for (const a of D.approvals.filter(a => matches(a.dex_id))) { // กดอนุมัติจากการ์ดได้ต่อเมื่อเห็นรายละเอียดครบบนการ์ดแล้ว ไม่งั้นต้องเปิดดูก่อน
+      const args = a.run_id ? '' : Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n'), body = a.publish ? String(a.body || '').replace(/\s*Preview: \S+/, '') : a.body || '', whole = body.length + args.length <= 170 && !a.preview;
+      const title = a.remember ? L4('ให้ Kyber จำเรื่องนี้ไหม', 'Should Kyber remember this?') : a.title, tool = a.remember || a.publish ? '' : [a.server, a.tool].filter(Boolean).join(' · ');
+      put('need', 'a' + a.id, `${openBtn('need:' + a.id, title)}${body ? `<p data-notr>${esc(body.slice(0, 170))}${body.length > 170 ? '…' : ''}</p>` : ''}${whole && (tool || args) ? `<pre data-notr>${esc([tool, args].filter(Boolean).join('\n'))}</pre>` : ''}${whoRow(a.dex_id)}<div class="actions">${whole ? btn('approve:' + a.id, 'check', a.remember ? L4('จำไว้', 'Remember') : a.publish ? 'Publish' : 'Approve', 'primary') : ''}${btn('need:' + a.id, '', whole ? L4('ดูเต็ม', 'Details') : L4('ดูแล้วตัดสิน', 'Review'), whole ? 'pill' : 'primary')}</div>`, { say: title });
+    }
+    for (const j of jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap'))) {
+      const n = j.steps.filter(s => !s.summary).length, cap = j.status !== 'planned';
+      put('need', 'j' + j.id, `${openBtn('needjob:' + j.id, j.title)}<p>${cap ? L4(`ถึงเพดาน ${money(j.cap)} ทีมจึงหยุดไว้`, `The team stopped at the cap of ${money(j.cap)}`) : L4(`แผน ${n} ขั้น · ประมาณ ${money(j.est)}`, `Plan of ${n} step${n === 1 ? '' : 's'} · about ${money(j.est)}`)}</p><div class="bkFaces">${[...new Set(j.steps.map(s => s.dex_id))].slice(0, 6).map(id => mark(id)).join('')}</div><div class="actions">${cap ? btn('jraise:' + j.id, 'bolt', 'Raise cap', 'primary') : btn('jstart:' + j.id, 'bolt', 'Start plan', 'primary')}${btn('needjob:' + j.id, '', L4('ดูแผน', 'See plan'), 'pill')}</div>`, { say: j.title });
+    }
+    const asked = new Set(D.approvals.map(a => a.run_id).filter(Boolean)), done = [], job = t => t.job_id && D.jobs.find(j => j.id === t.job_id), team = t => job(t) ? `<small class="bkJob">${esc(job(t).title)}</small>` : t.from_dex ? `<small class="bkJob">${L4('จาก ', 'from ') + name(t.from_dex)}</small>` : '';
+    for (const t of D.tasks.filter(t => matches(t.dex_id)).reverse()) {
+      const drop = !t.job_id && ['queued', 'working'].includes(t.status) ? btn('tstop:' + t.id, 'x', '', 'bkX', L4('หยุดงานนี้', 'Stop this task')) : '', more = { t, say: t.title };
+      if (t.status === 'queued') { if (job(t)?.status === 'stopped') continue; put('todo', 't' + t.id, `${openBtn('bkopen:' + t.id, t.title)}${drop}${team(t)}${whoRow(t.dex_id, `<small>${t.held ? L4('รองบของพรุ่งนี้', 'Waiting for budget') : waitsFor(t) ? L4('รอขั้นก่อนหน้า', 'After the step before') : L4('รอคิว', 'In line')}</small>`)}`, more); }
+      else if (t.status === 'working') { const l = bdata.live[t.id]; put(l?.stage === 'check' ? 'check' : 'work', 't' + t.id, `${openBtn('watch:' + t.id, t.title)}${drop}${team(t)}<div class="bkSee" aria-hidden="true"></div><small class="bkStep" data-notr></small>${whoRow(t.dex_id, since(l?.at))}`, { ...more, live: l || {} }); }
+      else if (t.status === 'waiting') { const r = bdata.runs.find(r => r.task_id === t.id); if (!r && !bdata.now || D.approvals.some(a => a.run_id && a.dex_id === t.dex_id) && !r) continue;
+        put('work', 't' + t.id, `${openBtn('bkopen:' + t.id, t.title)}${team(t)}<div class="bkSee" aria-hidden="true"></div><small class="bkStep" data-notr></small>${whoRow(t.dex_id, since(r?.started_at))}${r ? `<div class="actions">${btn('rstop:' + r.id, 'stop', L4('หยุด', 'Stop'), 'pill')}</div>` : ''}`, { ...more, run: r || {} }); }
+      else if (!t.summary && ['done', 'failed'].includes(t.status)) done.push(t);
+    }
+    const sug = D.items.filter(i => i.status === 'new' && matches(i.dex_id));
+    for (const i of sug.slice(0, 3)) put('todo', 's' + i.id, `<small class="bkJob">${L4('แนะนำ', 'Suggested')}</small>${openBtn('inspect:' + i.id, i.title)}${btn('dismiss:' + i.id, 'x', '', 'bkX', 'Dismiss')}${whoRow(i.dex_id)}<div class="actions">${btn('work:' + i.id, '', 'Start', 'pill')}</div>`);
+    if (sug.length > 3) put('todo', 'smore', btn('view:0', '', L4(`คำแนะนำอีก ${sug.length - 3} เรื่อง`, `${sug.length - 3} more suggestions`), 'bkMore'), { bare: true });
+    done.sort((a, b) => (b.done_at || b.at) - (a.done_at || a.at)); const some = bdAll ? done : done.slice(0, 5);
+    for (const t of some) {
+      const x = bdata.done?.[t.id], bad = t.status === 'failed', body = bad ? reason(t.report) : t.work ? workName(t.work) : t.report;
+      put('done', 't' + t.id, `${openBtn((t.work ? 'read:' : 'bkopen:') + t.id, t.title)}${team(t)}${x?.pic && !bad ? `<div class="bkSee"><img src="${esc(x.pic.u)}" loading="lazy" alt=""></div>` : body ? `<p data-notr>${esc(plainly(body).slice(0, 150))}</p>` : ''}${x?.chk ? `<small class="bkChk">${ic('shield')}${L4('ตรวจแล้ว', 'Checked')}</small>` : ''}${whoRow(t.dex_id, `<small${bad ? ' class="bad"' : ''}>${bad ? STAGE.failed : when(t.done_at || t.at)}</small>`)}${bad && redoBtn(t) ? `<div class="actions">${redoBtn(t)}</div>` : ''}`, { ...more1(t), bad });
+    }
+    if (done.length > some.length || bdAll && done.length > 5) put('done', 'dmore', btn('bdall', '', bdAll ? L4('ย่อรายการ', 'Show fewer') : L4(`ดูทั้งหมด ${done.length} งาน`, `Show all ${done.length}`), 'bkMore'), { bare: true });
+    return out;
+  }
+  const more1 = t => ({ t, say: t.title }), plainly = s => String(s || '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^\s*[#>|-]+\s*/gm, '').replace(/[*_`|]+/g, '').replace(/\s+/g, ' ').trim();
+  /** จอเล็กในการ์ด: รูปที่ Dex เห็นอยู่ หรือท้ายข้อความที่กำลังเขียน และบรรทัดบอกว่าทำขั้นไหน */
+  function boardScreen(e, c) {
+    const see = e.querySelector('.bkSee'), line = e.querySelector('.bkStep'); if (!see || !line) return; const l = c.live, r = c.run;
+    const pic = l ? (l.fresh || !l.tail) && l.pic?.u : r.shot_at ? `/api/dex/run/${r.id}/shot?t=${r.shot_at}` : '', text = l ? l.code ? String(l.tail || '') : String(l.tail || '').replace(/[*_`#|]+/g, '') : r.progress || '';
+    const h = pic ? `<img src="${esc(pic)}" alt="">` : text ? `<p class="${l?.code ? 'bkCode' : ''}">${esc(text)}</p>` : `<span class="bkIdle">${lights(dexOf(c.t.dex_id))}</span>`;
+    if (see._h !== h) { const was = see.querySelector('p'), now = text && !pic && was; if (now) now.textContent = text; else see.innerHTML = h; see._h = h; see.toggleAttribute('data-long', !pic && !!text && see.firstElementChild.offsetHeight > see.clientHeight); }
+    const s = l?.step, say = l ? s?.st === 'run' && typeof wkWord === 'function' && s.k !== 'think' ? wkWord(s) + (s.q ? ' ' + s.q : '') : l.help && l.help[0] < l.help[1] ? L4(`ผู้ช่วย ${l.help[1]} ตัวกำลังทำ เสร็จ ${l.help[0]}`, `${l.help[1]} helpers working, ${l.help[0]} done`) : l.chars && l.stage !== 'check' ? L4('กำลังเขียน…', 'Writing…') : DOING[l.stage] || DOING.think
+      : r.status === 'running' ? r.place === 'desktop' ? L4('กำลังทำบนคอมของคุณ', 'Working on your computer') : L4('กำลังทำบนเครื่องคลาวด์', 'Working on a cloud machine') : r.id ? r.place === 'desktop' ? L4('รอคอมของคุณว่าง', 'Waiting for your computer') : L4('รอเครื่องบนคลาวด์', 'Waiting for a cloud machine') : L4('รอผลจากเครื่อง', 'Waiting for the computer');
+    if (line.textContent !== say) line.textContent = say;
+  }
+  function paintBoard() {
+    const root = $w('#board'); if (!root) return; const first = !root.dataset.on, calm = first || matchMedia('(prefers-reduced-motion: reduce)').matches, cards = boardCards(), keys = new Set(cards.map(c => c.k));
+    const had = new Map([...root.querySelectorAll('.bk')].map(e => [e.dataset.k, e])), was = new Map(), focus = sr.activeElement?.closest?.('.bk') && sr.activeElement; root.dataset.on = 1;
+    if (!calm) for (const [k, e] of had) was.set(k, [e.getBoundingClientRect(), e.dataset.in]);
+    for (const [k, e] of had) if (!keys.has(k)) e.remove();
+    const said = [];
+    for (const [id, title] of LANES) {
+      const col = root.querySelector(`[data-col=${id}]`), box = col.querySelector('.bdBody'), mine = cards.filter(c => c.col === id), n = mine.filter(c => !c.bare).length + (id === 'done' && !bdAll ? Math.max(0, D.tasks.filter(t => matches(t.dex_id) && !t.summary && ['done', 'failed'].includes(t.status)).length - 5) : 0); let at = box.firstElementChild;
+      col.dataset.n = n; col.querySelector('h2 b').textContent = n; const tile = $w(`.bdStrip [data-to=${id}]`); tile.dataset.n = n; tile.querySelector('b').textContent = n;
+      for (const c of mine) {
+        let e = had.get(c.k); if (!e) { e = document.createElement('article'); e.className = 'bk' + (c.bare ? ' bkBare' : ''); e.dataset.k = c.k; }
+        if (e._h !== c.h) { e._h = c.h; e.innerHTML = c.h; DOTS.mount(e); }
+        if (e.dataset.in && e.dataset.in !== id && c.say) said.push(`${c.say}: ${title}`);
+        e.dataset.in = id; e.toggleAttribute('data-bad', !!c.bad); if (c.live || c.run) boardScreen(e, c);
+        if (e === at) at = at.nextElementSibling; else box.insertBefore(e, at);
+      }
+    }
+    $w('.bdNone').hidden = cards.length > 0; if (said.length) $w('#bdsay').textContent = said.join(' · '); if (focus?.isConnected && sr.activeElement !== focus) focus.focus({ preventScroll: true });
+    if (calm) return;
+    for (const e of root.querySelectorAll('.bk')) { // ย้ายช่อง = ลอยจากที่เดิมไปที่ใหม่ · ใบใหม่ค่อย ๆ ขึ้น
+      const [a, col] = was.get(e.dataset.k) || [], b = e.getBoundingClientRect(); if (!a) { e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); continue; }
+      const dx = a.left - b.left, dy = a.top - b.top, moved = col !== e.dataset.in; if (Math.abs(dx) + Math.abs(dy) < 1) continue;
+      if (moved) { e.style.zIndex = 3; e.animate([{ boxShadow: '0 0 0 2px var(--v-accent), 0 24px 50px -24px var(--v-drop)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1500, easing: 'ease-out' }); }
+      e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: moved ? 620 : 360, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.then(() => { e.style.zIndex = ''; }, () => {});
+    }
+  }
+  /** รอบถามของกระดาน: งานวิ่งอยู่เท่านั้น · งานเริ่มหรือจบแล้ว = โหลดหน้าใหม่ทันที ไม่รอรอบใหญ่ */
+  async function boardLook() {
+    clearTimeout(bdT); bdT = 0; if (!boardOn() || bdAsk) return; const run = () => D.tasks.some(t => ['working', 'waiting'].includes(t.status)), ends = D.tasks.filter(t => t.status === 'done').map(t => t.id).join(), want = ends !== bdDone;
+    clearInterval(bdTick); bdTick = setInterval(() => { if (!boardOn()) return clearInterval(bdTick); for (const x of sr.querySelectorAll('#board [data-since]')) x.textContent = elapsed(Date.now() - x.dataset.since); }, 1000);
+    if (!document.hidden && (run() || want)) {
+      bdAsk = true; const r = await api('/dex/board' + (want ? '?done=1' : '')).catch(() => null); bdAsk = false;
+      if (r?.live) { if (want) bdDone = ends; const skew = Date.now() - r.now; for (const l of Object.values(r.live)) l.at += skew; bdata = { ...r, done: r.done || bdata.done }; if (!boardOn()) return; paintBoard(); const now = Object.keys(r.live).sort().join(), had = D.tasks.filter(t => t.status === 'working').map(t => String(t.id)).sort().join(); if (now !== had && Date.now() - dAt > 1500) load(true); }
+    }
+    if (boardOn() && run()) bdT = setTimeout(boardLook, 2500);
+  }
+  function boardOpen(id) { // งานที่ยังไม่เริ่มหรือเสร็จแล้ว: คำสั่ง ผล และปุ่มของงาน
+    const t = D.tasks.find(t => t.id === id); if (!t) return; const bad = t.status === 'failed';
+    sheet(esc(t.title), `<div class="bkFull">${whoRow(t.dex_id, `<small>${STAGE[t.status] || esc(t.status)} · ${when(t.done_at || t.at)}${t.cost ? ' · ' + money(t.cost) : ''}</small>`)}${t.text && t.text !== t.title ? `<p class="small" data-notr>${text(t.text.slice(0, 600))}</p>` : ''}${t.report && finished(t) ? bad ? `<p>${text(reason(t.report))}</p>` : prose(t.report) : ''}${runActions(t, true)}<div class="actions">${btn('inthread:' + (t.thread || t.dex_id), 'chat', L4('เปิดในแชต', 'Open in chat'), 'pill')}</div></div>`);
+  }
+
   // ---------- Tasks ----------
   function tasks() {
-    const head = '<h1>Tasks</h1><div class="actions templates">' + ['All', 'Mine', "Lead's plan"].map((t, j) => btn('view:' + j, '', t, 'chip ' + (taskView === j ? 'on' : ''))).join('') + '</div>';
+    const head = '<h1>Tasks</h1>' + viewChips();
     const jobs = D.jobs.filter(j => matches(j.lead_id ?? j.thread) || j.steps.some(s => matches(s.dex_id)));
     if (taskView === 2) return head + (jobs.filter(j => j.lead_id).map(planCard).join('') || `<p>${L4('ยังไม่มีแผนของ Lead สั่งงานใหญ่ในแชตของ Lead ได้เลย', 'No plan yet. Ask Lead for something bigger in its chat.')}</p>`);
     const aps = D.approvals.filter(a => matches(a.dex_id)), stuck = jobs.filter(j => j.status === 'planned' || (j.status === 'stopped' && j.note === 'cap'));
@@ -2536,14 +2726,20 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'toggle': { const d = dexOf(i); if (!d.active && d.kind !== 'apps' && !d.watch) return show({ page: 'new', editing: i }); dlg().close(); return act(() => api('/dex/' + i, { method: 'PUT', body: { active: !d.active } }), d.active ? 'Paused' : 'Resumed'); }
       case 'check': dlg().close(); return act(() => api('/dex/' + i + '/run', { method: 'POST', body: {} }), 'Checked');
       case 'del': if (!confirm(L4('ลบ Dex ตัวนี้และประวัติทั้งหมด?', 'Delete this Dex and its history?'))) return; dlg().close(); await act(() => api('/dex/' + i, { method: 'DELETE' }), 'Deleted'); return show({ cur: -1 });
-      case 'view': taskView = i; render(true); return;
+      case 'view': taskView = i; try { localStorage.setItem('dexview', i); } catch { /* ไม่มีที่เก็บ */ } if (i === 3) { clearTimeout(bdT); bdT = 0; } render(true); return;
+      case 'bdgo': $w(`[data-col="${v}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return;
+      case 'bdall': bdAll = !bdAll; paintBoard(); return;
+      case 'bkopen': return boardOpen(i);
+      case 'need': { const x = D.approvals.find(x => x.id === i); if (x) sheet(L4('รอคุณ', 'Needs you'), approvalCard(x)); return; }
+      case 'needjob': { const j = D.jobs.find(j => j.id === i); if (j) sheet(L4('รอคุณ', 'Needs you'), planCard(j)); return; }
+      case 'tstop': if (D.tasks.find(t => t.id === i)?.status === 'working' && !confirm(L4('หยุดงานนี้? ส่วนที่ทำไปแล้วคิดตามที่ใช้จริง', 'Stop this task? You pay for the part already done.'))) return; b.disabled = true; return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'stop' } }), L4('หยุดแล้ว', 'Stopped'));
       case 'work': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'work' } }));
       case 'rule': return keepRule(b, i);
       case 'memundo': b.disabled = true; return act(async () => { await api('/memories/' + i + '/undo', { method: 'POST', body: { text: b.dataset.text } }); forgot.add(i); }, L4('เอาออกแล้ว', 'Removed'));
       case 'dismiss': return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: 'dismiss' } }));
-      case 'approve': case 'discard': b.disabled = true; return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: a } }), a === 'approve' ? 'Approved' : 'Discarded');
+      case 'approve': case 'discard': b.disabled = true; if (b.closest('dialog')) dlg().close(); return act(() => api('/dex/item/' + i, { method: 'POST', body: { action: a } }), a === 'approve' ? 'Approved' : 'Discarded');
       case 'jstart': case 'jraise': case 'jedit': { const j = D.jobs.find(j => j.id === i);
-        if (a === 'jstart') return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'start' } }), 'The team started');
+        if (a === 'jstart') { if (b.closest('dialog')) dlg().close(); return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'start' } }), 'The team started'); }
         sheet(a === 'jraise' ? 'Raise the job cap' : 'Job cap', `<form id="capf" data-id="${i}" data-act2="${a === 'jraise' ? 'raise' : 'start'}"><label>Cap for this job (฿)<input name="cap" type="number" min="${Math.max(1, Math.ceil(j.spent || 0) + 1)}" max="100000" value="${Math.max(j.cap, Math.ceil(j.est || 0), Math.ceil((j.spent || 0) * 1.5))}" required></label><p class="small">Estimate ${money(j.est)} · spent ${money(j.spent)}</p><button class="primary">${a === 'jraise' ? 'Raise and continue' : 'Start with this cap'}</button></form>`); return; }
       case 'sendback': sheet('Send back with a note', `<form id="note" data-id="${i}"><label>${L4('ควรแก้อะไร', 'What should change?')}<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Send note</button></form>`); return;
       case 'rstop': b.disabled = true; comp = null; return act(() => api('/dex/run/' + i, { method: 'POST', body: {} }), 'Stopped');
@@ -2555,7 +2751,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       case 'pmove': { readPlan(); const [k, dlt] = v.split(':').map(Number), n = k + dlt; if (n < 0 || n >= pe.steps.length) return; [pe.steps[k], pe.steps[n]] = [pe.steps[n], pe.steps[k]]; planEditor(); return; }
       case 'pdel': readPlan(); pe.steps.splice(i, 1); planEditor(); return;
       case 'padd': { readPlan(); const last = pe.steps.at(-1); pe.steps.push({ dex_id: last?.dex_id || order().find(d => d.role !== 'lead' && d.active)?.id, task: '', est: 5 }); planEditor(); $w('#planf')?.querySelectorAll('textarea')?.[pe.steps.length - 1]?.focus(); return; }
-      case 'jstop': return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'stop' } }), 'Stopped');
+      case 'jstop': if (b.closest('dialog')) dlg().close(); return act(() => api('/dex/job/' + i, { method: 'POST', body: { action: 'stop' } }), 'Stopped');
       case 'send': return tab === 'Tasks' && cur < 0 ? (draft.trim() ? pick() : null) : send();
       case 'to': { dlg().close(); const d = dexOf(i); if (!draft.trim()) { draft = '@' + d.name + ' '; render(true); box()?.focus(); return; } return send(i); }
       case 'mention': { const d = dexOf(i); draft = draft.slice(0, draft.lastIndexOf('@')) + '@' + d.name + ' '; render(true); const inp = box(); inp?.focus(); inp?.setSelectionRange(draft.length, draft.length); return; }

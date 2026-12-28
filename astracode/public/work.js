@@ -73,8 +73,8 @@ const Work = (() => {
   }
   quietly(() => { const c = JSON.parse(sessionStorage.getItem(CKEY) || 'null'); if (c && me && c.u === me.email && Date.now() - c.at < 6e5) { rows = c.rows; got = c.at; } });
   document.addEventListener('click', e => {
-    const go = e.target.closest?.('.yw-i:is([data-st=done], [data-st=fail]) a'); if (go) return setTimeout(seen, 0, [go.parentElement.dataset.yw]); // กดเปิดดู = เห็นแล้ว (หน้าอื่นเปลี่ยนหน้าทันที จึงใช้ keepalive)
-    const b = e.target.closest?.('[data-ywx], [data-ywall], [data-ywclear]'); if (!b) return; e.preventDefault();
+    const at = e.composedPath?.()[0] || e.target, go = at.closest?.('.yw-i:is([data-st=done], [data-st=fail]) a'); if (go) return setTimeout(seen, 0, [go.parentElement.dataset.yw]); // กดเปิดดู = เห็นแล้ว (หน้าอื่นเปลี่ยนหน้าทันที จึงใช้ keepalive)
+    const b = at.closest?.('[data-ywx], [data-ywall], [data-ywclear]'); if (!b) return; e.preventDefault();
     if (b.dataset.ywx) return seen([b.dataset.ywx]);
     if ('ywclear' in b.dataset) return seen(list().filter(r => r.st === 'done' || r.st === 'fail').map(r => r.k));
     all = !all; draw();

@@ -62,7 +62,7 @@ export function ticker(env, live, idx) {
 // ข้อความสดของ Dex หลัก (อยู่ใน tail ของแถวขั้น)
 // อักขระเสียที่โมเดลพิมพ์หลุดมา (U+FFFD) ไม่ใช่เนื้อความ · หลุดมาก่อนหัวข้อในบรรทัดแรก = ตัดทั้งเศษ ไม่งั้นหัวข้อไม่เป็นหัวข้อ
 export const unbroken = s => String(s ?? '').replace(/^[^\n]{0,20}?\ufffd+[ \t]*(?=#{1,3} )/, '').replace(/\ufffd+/g, '');
-const shownOf = raw => { const s = unbroken(raw), i = s.search(/```[ \t]*(?:dex|notes)\b/i); return i < 0 ? s : s.slice(0, i).trimEnd(); }; // บล็อกที่คุยกับระบบไม่ใช่ข้อความที่ผู้ใช้ควรเห็น · ตัดจากทั้งข้อความ: ท้าย 900 ตัวอาจเริ่มกลางบล็อกแล้วหาหัวบล็อกไม่เจอ
+export const shownOf = raw => { const s = unbroken(raw), i = s.search(/```[ \t]*(?:dex|notes)\b/i); return i < 0 ? s : s.slice(0, i).trimEnd(); }; // บล็อกที่คุยกับระบบไม่ใช่ข้อความที่ผู้ใช้ควรเห็น · ตัดจากทั้งข้อความ: ท้าย 900 ตัวอาจเริ่มกลางบล็อกแล้วหาหัวบล็อกไม่เจอ
 export function mainTicker(env, live, keep = TAIL) {
   if (!live?.task_id) return null;
   let last = 0, text = '';
@@ -93,7 +93,7 @@ export function recorder(env, live, lane = null) {
     async flush(end = false) { if (end) for (const s of all) if (s.st === 'run') { s.st = 'off'; dirty = true; } await busy; if (dirty && live?.task_id) { dirty = false; last = Date.now(); await save(); } },
   };
 }
-const lightStep = ({ r, a, l, ...s }) => ({ ...s, ...((r || a || l) && { more: 1 }) });
+export const lightStep = ({ r, a, l, ...s }) => ({ ...s, ...((r || a || l) && { more: 1 }) });
 export async function stepsOf(env, uid, taskId) { // รายละเอียดเต็มของทุกขั้น: หน้าเว็บขอเมื่อผู้ใช้เปิดดู
   await ensureLive(env); const rows = (await env.DB.prepare('SELECT idx,text FROM dex_lanes WHERE task_id=? AND user_id=? AND idx<-1').bind(taskId, uid).all()).results;
   return Object.fromEntries(rows.map(r => [r.idx === -2 ? 'main' : -r.idx - 3, parse(r.text, [])]));

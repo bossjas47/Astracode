@@ -1117,6 +1117,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
   if (path === '/api/dex/costs' && M === 'GET') return json(await dexCosts(env, u.id, new URL(req.url).searchParams.get('days'), now));
   if (path === '/api/dex/prefs' && (M === 'GET' || M === 'POST')) return prefsApi(req, env, u.id);
   if (path === '/api/dex/inbox' && M === 'GET') return inbox(env, u.id);
+  if (path === '/api/dex/board' && M === 'GET') return json(await (await import('./dexboard.js')).boardView(env, u.id, new URL(req.url).searchParams.get('done') === '1'));
   let m0 = path.match(/^\/api\/dex\/inbox\/(\d+)$/);
   if (m0 && M === 'GET') { // ลิงก์เก่าอาจอยู่นอก 20 ใบแรก · ตรวจสถานะจริงเหมือนหน้าเธรด
     const i = await DB.prepare("SELECT * FROM dex_items WHERE id=? AND user_id=? AND kind='card' AND status='new'").bind(+m0[1],u.id).first();
