@@ -2033,7 +2033,7 @@ export async function runChat(env, J, send, st) {
     const t = f.text + citeNote(f, askTh); let i = 0; while (i < t.length && t[i] === out[i]) i++; if (t !== out) { await send({ cut: out.length - i, t: t.slice(i) }); out = t; } if (r) await event(env, 'chatcheck', model.id, `cite:${r.wrong.length}:${f.fixed}:${r.dead.length}`).catch(() => {});
   }
   // ผู้ตรวจอ่านคำตอบที่เป็นข้อความหรือโค้ด: จุดที่ผิดจริงโมเดลหลักแก้เฉพาะตรงนั้นในคำตอบเดิม แล้วตรวจซ้ำ · งานที่เป็นไฟล์ในโปรเจกต์ หน้า Artifact และไฟล์ของบัญชีตรวจในลูปแล้ว
-  if (!chkN && !touched.size && canCheckNow() && roundsOut !== true && worthCheck(out) && !waitsForPage(out, !!pid)) {
+  if (!chkN && !touched.size && canCheckNow() && roundsOut !== true && worthCheck(out, kit?.check?.request || askAll) && !waitsForPage(out, !!pid)) {
     const turns = msgs.filter(x => x.role !== 'system').slice(-9).filter(x => !(x.role === 'assistant' && typeof x.content === 'string' && x.content.trim() && out.includes(x.content.trim())));
     for (let v; checkMore(v = await checkWork({ result: out.replace(/\u2063/g, ''), turns }));) {
       // โมเดลหลักแก้ก่อน · แก้แล้วยังผิด = ผู้ตรวจเขียนการแก้เอง (โมเดลเล็กพิมพ์ผิดซ้ำที่เดิมแม้บอกตรงจุด)
