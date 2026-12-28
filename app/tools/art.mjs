@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const web = f => readFileSync(new URL('../../astracode/public/' + f, import.meta.url), 'utf8');
-const NAMES = 'sheet compare cube news tag branch search globe web filetext folder pen filecode trash layers download py image play star msg wrench server monitor check bulb users refresh sidebar menu x plus up stop down right newchat more file clip camera sparkles code copy thumbup thumbdown volume bell pin share mic user inbox wallet alert clock shield lock logout hand eye settings activity key coupon palette expand book undo terminal rotate smartphone bank bookmark deep plug brush laptop archive flag bolt feather unlock'.split(' ');
+const NAMES = 'sheet compare cube news tag branch search globe web filetext folder pen filecode trash layers download py image play star msg wrench server monitor check bulb users refresh sidebar menu x plus up stop down right newchat more file clip camera sparkles code copy thumbup thumbdown volume bell pin share mic user inbox wallet alert clock shield lock logout hand eye settings activity key coupon palette expand book undo terminal rotate smartphone bank bookmark deep plug brush laptop archive flag bolt feather unlock dash'.split(' ');
 const ICONS = JSON.parse(web('app.js').match(/const ICONS = (\{.*?\});\n/s)[1]);
 const LANE = Object.fromEntries([...web('chat.js').match(/const LANES = (\[\[.*?\]\]);/s)[1].matchAll(/\['(\w+)', '[^']+', '([^']+)'\]/g)].map(m => [m[1], m[2]])); // ช่องพิเศษของโมเดล
 const attrs = s => Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));

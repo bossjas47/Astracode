@@ -1,0 +1,54 @@
+/* global L4, V1, DOTS, sheet, esc, me, go */
+/* หน้าต่างประกาศอัปเดต · โหลดเมื่อมีอัปเดตที่ยังไม่เห็นหรือแตะประกาศในกระดิ่ง (app.js: openUpdates) · ข้อมูลจาก src/updates.js
+   บน = ผลงานตัวอย่างของเครื่องมือที่ออกใหม่ (การ์ดใน TILE วาดด้วย HTML กับจุดไฟ) · ล่าง = หัวข้อ จุดเด่น 3 ข้อ แล้วเลือกงานลองได้เลย */
+const UPDW = (() => {
+  const L = L4, X = o => esc(L4(o.th, o.en));
+  /** จุดไฟเรียงเป็นตาราง: rows = แถวของตัวเลข 0-9 (ระดับสี), s = ระยะต่อจุด · แต่ละคอลัมน์ขึ้นไล่กัน */
+  const dots = (rows, s, cls = '', by = 'c') => { const w = rows[0].length, h = rows.length, g = {}; rows.forEach((r, y) => [...r].forEach((v, x) => { if (v !== '.') (g[by === 'c' ? x : y] ||= []).push(`<rect class="d${v}" x="${x * s}" y="${y * s}" width="${s - 2}" height="${s - 2}"/>`); }));
+    return `<svg class="v-uad ${cls}" width="${w * s - 2}" height="${h * s - 2}" viewBox="0 0 ${w * s - 2} ${h * s - 2}">${Object.entries(g).map(([i, a]) => `<g style="--i:${i}">${a.join('')}</g>`).join('')}</svg>`; };
+  /** กราฟแท่งจากจุด: ค่า 1-8 ต่อแท่ง แท่งละสองจุด · hot = แท่งที่ถูกแตะ */
+  const bars = (vals, hot) => dots(Array.from({ length: 8 }, (_, y) => vals.map((v, i) => (v >= 8 - y ? i === hot ? '22' : '11' : '00') + (i < vals.length - 1 ? '.' : '')).join('')), 8);
+  // ลาย QR สมมติ: มีมุมสามด้านให้รู้ว่าเป็น QR แต่ข้างในเป็นจุดคงที่ที่สแกนไม่ได้
+  const QR = ['111.1.111', '1.1.111.1', '111..1111', '..1.1..1.', '1.11.11.1', '.1..1.1..', '111.11.11', '1.1..1.1.', '111.1.1.1'];
+  const NUM = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111', '.': '00001' };
+  const digits = v => { const out = ['', '', '', '', '']; for (const c of v) { const g = NUM[c], w = g.length / 5; for (let y = 0; y < 5; y++) out[y] += g.slice(y * w, y * w + w).replace(/0/g, '0') + '.'; } return out.map(r => r.slice(0, -1)); };
+  const row = (k, t, v = '') => `<li class="${k}" style="--i:0">${t}${v ? `<i>${v}</i>` : ''}</li>`, rows = l => `<ul>${l.map((r, i) => row(...r).replace('--i:0', '--i:' + i)).join('')}</ul>`;
+  const ok = V1.icon('check', 15), back = V1.icon('undo', 15);
+  const bar = w => `<s style="width:${w}px"></s>`;
+  const TILE = {
+    dash: () => `<b>${L('ยอดขาย สาขาสยาม', 'Sales, Siam branch')}</b><strong>฿128,400</strong>${bars([3, 5, 4, 6, 8, 7], 4)}`,
+    word: () => `<b>${L('สัญญาเช่า.docx', 'Lease.docx')}</b><p>${L('แจ้งล่วงหน้า <del>30</del> <ins>60 วัน</ins> ก่อนย้ายออก', 'Give <del>30</del> <ins>60 days</ins> notice before leaving')}</p><p>${L('<del>ค่ามัดจำ</del> <ins>เงินประกัน</ins> 2 เดือน', '<del>Advance</del> <ins>Deposit</ins> of 2 months')}</p><span class="yes">${ok}${L('รับการแก้ไข', 'Accept')}</span>`,
+    pdf: () => `<b>${L('ใบสมัคร.pdf', 'Application.pdf')}</b>${rows([['', L('ชื่อ', 'Name'), '<u></u>'], ['', L('เลขบัตร', 'ID no.'), '<u></u>'], ['', L('โทร', 'Phone'), '<u></u>'], ['', L('ที่อยู่', 'Address'), '<u></u>']])}`,
+    refs: () => `<b>${L('บรรณานุกรม 24 รายการ', '24 references')}</b>${rows([['yes', ok + L('มีอยู่จริง', 'Exists'), '22'], ['yes', ok + L('แก้ปีให้', 'Year fixed'), '1'], ['no', V1.icon('search', 15) + L('ไม่พบ', 'Not found'), '1']])}`,
+    bill: () => `<b>${L('ใบเสนอราคา', 'Quotation')}</b><strong>฿18,725</strong><div>${dots(QR, 8, 'qr', 'r')}<small>${L('รวม VAT 7% แล้ว', 'VAT 7% included')}</small></div>`,
+    gaps: () => `<b>cart.ts</b>${rows([['yes', ok + 'total()'], ['yes', ok + 'discount()'], ['no', V1.icon('alert', 15) + 'refund()']])}<small>${L('refund ยังไม่มีเทสต์', 'refund has no test')}</small>`,
+    up: () => `<b>package.json</b>${rows([['yes', ok + 'react', '19'], ['yes', ok + 'nanoid', '6'], ['no', back + 'chalk', '4']])}<small>${L('ถอยตัวที่ทำพังกลับ', 'The one that broke is back')}</small>`,
+    rota: () => `<b>${L('ตารางเวร มกราคม', 'January rota')}</b>${dots(['1213121', '2131213', '3121312', '1312131', '2113213'], 21, 'big')}`,
+    app: () => `${DOTS.logo(64)}<b>${L('แอป Android', 'Android app')}</b><small>${L('รุ่นทดลอง', 'Beta')}</small>`,
+    quiz: () => `<b>${L('ข้อ 3 จาก 10', 'Question 3 of 10')}</b>${rows([['', L('ก', 'A'), bar(72)], ['yes', L('ข', 'B') + bar(88), ok], ['', L('ค', 'C'), bar(54)]])}`,
+    cells: () => `<b>${L('ยอดรวม.xlsx', 'Totals.xlsx')}</b>${dots(['111111', '111111', '111211', '111111'], 27, 'big')}<small>${L('D3 สูตรไม่นับแถวสุดท้าย', 'D3 leaves out the last row')}</small>`,
+    slide: () => `<b>${L('สไลด์ 4 จาก 12', 'Slide 4 of 12')}</b><div>${bars([4, 6, 5, 8], 3)}</div><small>${L('ตัวหนังสือล้น แก้แล้ว', 'Text overflow fixed')}</small>`,
+    ver: v => dots(digits(v), 26, 'big'),
+  };
+  const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
+  const name = x => `Kyber ${esc(x.v)}${x.h ? ' ' : ': '}${X(x.h || x.t)}`;
+  const ic = (n, s) => V1.icon(n, s);
+  /** l = เวอร์ชันที่จะแสดง ใหม่สุดก่อน · เนื้อเต็มของตัวใหม่สุด ที่เหลือเป็นบรรทัดสรุป */
+  function open(l) {
+    const x = l[0], hi = x.hi?.length ? x.hi : x.d.slice(0, 3), can = !!x.go?.length, in_ = `/login?next=`;
+    const task = (g, i, r, j) => `<li><button type="button" data-go="${i}.${j}">${ic(r.i, 22)}<span>${X(r)}</span>${r.file ? `<small>${esc(r.file)}</small>` : ic('right', 18)}</button></li>`;
+    sheet(L('อัปเดตใหม่ของ Kyber', 'What\u2019s new in Kyber'), `${art(x)}<div class="v-ub" data-notr>
+      <div class="v-u1"><h2>Kyber ${esc(x.v)}<br>${X(x.h || x.t)}</h2>${x.s ? `<p class="v-us">${X(x.s)}</p>` : ''}<ul class="v-uh">${hi.map(h => `<li>${h.i ? ic(h.i, 24) : '<i></i>'}<span>${X(h)}</span></li>`).join('')}</ul>
+        <p class="v-uv"><a href="/blog?c=1">${L(`Kyber ${esc(x.v)} มีอะไรใหม่ทั้งหมด`, `Everything new in Kyber ${esc(x.v)}`)}</a></p>${l.slice(1).map(o => `<p class="v-uv"><a href="/blog?c=1">${name(o)}</a></p>`).join('')}</div>
+      ${can ? `<div class="v-u2" hidden><h2 tabindex="-1">${L('อยากให้ช่วยงานไหน', 'What can we help with?')}</h2><p class="v-us">${L('เลือกแล้วข้อความจะรออยู่ในช่องพิมพ์ แก้ก่อนส่งได้', 'Your message will be waiting in the box. Change it before you send.')}</p>${x.go.map((g, i) => `<h3>${X(g.t)}</h3><ul class="v-ug">${g.l.map((r, j) => task(g, i, r, j)).join('')}</ul>`).join('')}</div>` : ''}
+      </div><div class="v-updf">${can ? `<button type="button" class="v-btn ink" data-try>${L('เลือกงานที่จะลอง', 'Choose something to try')}</button>` : `<a class="v-btn ink" href="/blog?c=1">${L('ดูรายละเอียด', 'See the details')}</a>`}<button type="button" class="v-btn" data-ok>${L('ไว้ก่อน', 'Not now')}</button></div>`, (d, close) => {
+      d.classList.add('v-updbg'); const q = s => d.querySelector(s), box = q('.sheet');
+      q('[data-ok]').onclick = () => { if (!box.classList.contains('pick')) return close(); view(0); q('[data-try]').focus({ preventScroll: true }); }; if (!can) return;
+      const view = n => { box.classList.toggle('pick', !!n); q('.v-u1').hidden = !!n; q('.v-u2').hidden = !n; q('[data-try]').hidden = !!n; q('[data-ok]').textContent = n ? L('ย้อนกลับ', 'Back') : L('ไว้ก่อน', 'Not now'); q('.v-ub').scrollTop = 0; };
+      q('[data-try]').onclick = () => { view(1); q('.v-u2 h2').focus({ preventScroll: true }); };
+      box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const [i, j] = b.dataset.go.split('.'), r = x.go[i].l[j], to = r.href || '/chat?text=' + encodeURIComponent(L4(r.say.th, r.say.en)); close(); go(me || r.href ? to : in_ + encodeURIComponent(to)); });
+    });
+  }
+  return { open, art };
+})();
+window.UPDW = UPDW;

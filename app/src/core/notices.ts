@@ -1,9 +1,16 @@
 import type { Lang } from './steps.ts';
 
 /** รายการในกระดิ่ง (/api/notifications): เซิร์ฟเวอร์คำนวณสดจากการจ่ายเงิน แพลน งบ API ลิมิต และการสลับโมเดล · ข้อความเป็นไทย */
-export type Notice = { t: number; kind: 'ok' | 'warn' | 'bad' | 'update'; text: string; /** อัปเดตของ Kyber มาพร้อมข้อความอังกฤษ */ en?: string; href: string };
+export type Notice = { t: number; kind: 'ok' | 'warn' | 'bad' | 'update'; text: string; /** อัปเดตของ Kyber มาพร้อมข้อความอังกฤษ */ en?: string; href: string; /** เวอร์ชันของอัปเดต: แตะแล้วเปิดหน้าต่างเดิมอีกครั้ง */ v?: string };
+type Two = { th: string; en: string };
 /** อัปเดตของ Kyber ที่บัญชีนี้ยังไม่เห็น (/api/me: updates มาจาก src/updates.js ของเว็บ) */
-export type Update = { v: string; at: number; t: { th: string; en: string }; d: { th: string; en: string }[] };
+export type Update = { v: string; at: number; t: Two; d: Two[] };
+/** งานที่กดลองได้: say = ข้อความที่ไปรอในช่องพิมพ์ · href = เปิดหน้าเว็บ */
+export type Job = Two & { i: string; say?: Two; file?: string; href?: string };
+/** ฉบับเต็มของหน้าต่างประกาศ (/api/updates) */
+export type UpdateFull = Update & { h?: Two; s?: Two; art?: string[][]; hi?: (Two & { i: string })[]; go?: { t: Two; l: Job[] }[] };
+/** งานที่ลองในแอปได้: ตัดลิงก์ดาวน์โหลดแอปออก เพราะเปิดอยู่ในแอปแล้ว · หมวดที่ว่างหายไปทั้งหมวด */
+export const jobsOf = (u: UpdateFull): { t: Two; l: Job[] }[] => (u.go ?? []).map(g => ({ t: g.t, l: g.l.filter(j => !j.href?.startsWith('/download/')) })).filter(g => g.l.length);
 
 const EN: [RegExp, (m: string[]) => string][] = [
   [/^เติมเงิน (฿\S+) เข้า Wallet แล้ว$/, m => `${m[1]} was added to your Wallet`],
