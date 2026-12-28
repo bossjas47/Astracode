@@ -27,8 +27,8 @@ const chkOf = r => r.steps.filter(s => s.k === 'chk');
 test('who may check: a normal model of another house, never Uncen, and the one the user chose when it fits', () => {
   const x = (name, id = name.length) => ({ id, name, provider: 'openai' }), ds = x('DeepSeek 4.1 Flash 1214', 6), sol = x('ChatGPT 6.2 Sol', 94), son = x('Sonnet 5.6', 138), un = x('ChatGPT 6.2 Sol Uncen', 38), haiku = x('Haiku 5.5', 12);
   assert.deepEqual([ds, sol, son, haiku, x('Grok 4.7'), x('Gemini 4 Neon')].map(familyOf), ['deepseek', 'gpt', 'claude', 'claude', 'grok', 'gemini']);
-  assert.ok(canCheck(sol) && canCheck(sol, ds) && !canCheck(sol, x('ChatGPT 6.3 Astra')) && !canCheck(un, ds) && !canCheck(haiku, ds) && !canCheck({ ...sol, provider: 'image' }, ds));
-  const l = [un, haiku, ds, son, sol]; assert.equal(pickChecker(l, 0, ds).id, 94); assert.equal(pickChecker(l, 0, sol).id, 138); assert.equal(pickChecker(l, 0, son).id, 94); assert.equal(pickChecker(l, 138, ds).id, 138); assert.equal(pickChecker(l, 138, son).id, 94, 'the chosen one is of the same house'); assert.equal(pickChecker([un, haiku], 0, ds), null);
+  assert.ok(canCheck(sol) && canCheck(sol, ds) && !canCheck(sol, x('ChatGPT 6.3 Astra')) && !canCheck(un, ds) && canCheck(haiku, ds) && !canCheck(haiku, son) && !canCheck(x('ChatGPT 6 Luna'), ds) && !canCheck({ ...sol, provider: 'image' }, ds));
+  const l = [un, haiku, ds, son, sol]; assert.equal(pickChecker(l, 0, ds).id, 94); assert.equal(pickChecker(l, 0, sol).id, 12, 'cheap and as good as the big one in our tests'); assert.equal(pickChecker(l, 0, son).id, 94); assert.equal(pickChecker(l, 138, ds).id, 138); assert.equal(pickChecker(l, 138, son).id, 94, 'the chosen one is of the same house'); assert.equal(pickChecker([un, haiku], 0, son), null);
 });
 test('reading the reply: OK, faults with a rule, and anything else is no check', () => {
   assert.deepEqual(readCheck('OK'), { ok: true, faults: '', n: 0, rule: '' }); assert.equal(readCheck('**OK**\nAll fine').ok, true);

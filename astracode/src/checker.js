@@ -10,13 +10,14 @@ import { AGAIN, CHECK_SYS, CHK_FAULTS, CHK_HEAD, fixFiles, readCheck } from './w
 export { CHECK_SYS, CHK_FAULTS, fixFiles, readCheck };
 
 // ต่อคำตอบ: ตรวจ แก้ ตรวจซ้ำ · ต่องานที่หน้า Code ส่งผลรันให้ทำต่อเอง: ไม่เกิน CHK_JOB ครั้ง
+// CHK_OUT รวมส่วนที่โมเดลคิด: 5,000 ทำให้โมเดลที่คิดยาวหมดโควตาก่อนตอบ 8 ใน 10 ครั้ง (วัดจริง)
 // CHK_LOOKS = แชตกับ Code: ตรวจซ้ำแล้วยังผิดได้แก้อีกหนึ่งรอบ (วัดจริง: โมเดลเล็กพิมพ์ผิดในรอบแก้ แล้วผู้ตรวจเห็นแต่ไม่มีใครแก้ต่อ)
-export const CHK_MAX = 2, CHK_LOOKS = 3, CHK_JOB = 6, CHK_OUT = 5000, CHK_MS = 120e3;
+export const CHK_MAX = 2, CHK_LOOKS = 3, CHK_JOB = 6, CHK_OUT = 12000, CHK_MS = 120e3;
 const CHAT = m => !['image', 'embedding', 'video', 'audio', 'tts'].includes(m?.provider);
 const FAMILY = [['claude', /claude|opus|sonnet|haiku/i], ['gpt', /gpt|\b(?:sol|astra|luna)\b/i], ['gemini', /gemini/i], ['deepseek', /deepseek/i], ['grok', /grok/i], ['qwen', /qwen/i]];
 export const familyOf = m => FAMILY.find(([, re]) => re.test(m?.name || ''))?.[0] || String(m?.name || '').split(' ')[0].toLowerCase();
 // ลำดับที่เลือกให้เองเมื่อผู้ใช้ไม่ได้เลือก (หน้าเว็บใช้ลำดับเดียวกัน: CHK_RANK ใน public/checker.js)
-const RANK = [/\b6\.2 sol\b/i, /\bsonnet 5\.6\b/i, /\bdeepseek\b.*1214/i, /\bsol\b/i, /\bsonnet\b/i, /\bopus\b|\bastra\b/i, /\bgemini\b/i, /\bgrok\b/i];
+const RANK = [/\b6\.2 sol\b/i, /\bhaiku 5\.5\b/i, /\bsonnet 5\.6\b/i, /\bdeepseek\b.*1214/i, /\bsol\b/i, /\bsonnet\b/i, /\bopus\b|\bastra\b/i, /\bgemini\b/i, /\bgrok\b/i];
 const rank = m => { const i = RANK.findIndex(re => re.test(m.name)); return i < 0 ? RANK.length : i; };
 /** ตรวจงานของ main ได้ไหม (main = null: ตรวจได้โดยทั่วไป) */
 export const canCheck = (m, main = null) => !!m && CHAT(m) && !isUncenAny(m) && rank(m) < RANK.length && !/\b(?:lite|fast)\b/i.test(m.name) && (!main || familyOf(m) !== familyOf(main));

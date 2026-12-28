@@ -4,7 +4,7 @@
 const CHK = { off: '', used: 0, list: null, rules: null, no: [], max: 40, wait: null, edit: null };
 const chkOn = () => advGet('chk') === '1';
 /** กฎเดียวกับ RANK · familyOf · canCheck ใน src/checker.js (tests/checker.test.mjs เทียบให้) */
-const CHK_RANK = [/\b6\.2 sol\b/i, /\bsonnet 5\.6\b/i, /\bdeepseek\b.*1214/i, /\bsol\b/i, /\bsonnet\b/i, /\bopus\b|\bastra\b/i, /\bgemini\b/i, /\bgrok\b/i];
+const CHK_RANK = [/\b6\.2 sol\b/i, /\bhaiku 5\.5\b/i, /\bsonnet 5\.6\b/i, /\bdeepseek\b.*1214/i, /\bsol\b/i, /\bsonnet\b/i, /\bopus\b|\bastra\b/i, /\bgemini\b/i, /\bgrok\b/i];
 const CHK_FAMILY = [['claude', /claude|opus|sonnet|haiku/i], ['gpt', /gpt|\b(?:sol|astra|luna)\b/i], ['gemini', /gemini/i], ['deepseek', /deepseek/i], ['grok', /grok/i], ['qwen', /qwen/i]];
 const chkFam = m => CHK_FAMILY.find(([, re]) => re.test(m?.name || ''))?.[0] || String(m?.name || '').split(' ')[0].toLowerCase();
 const chkRank = m => { const i = CHK_RANK.findIndex(re => re.test(m.name)); return i < 0 ? CHK_RANK.length : i; };

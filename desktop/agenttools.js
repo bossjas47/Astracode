@@ -567,7 +567,7 @@ function makeChecker({ ws, post, model, name = model, task = '', rules = [], ms 
     const ask = [`<request>\n${String(task).slice(0, 12000)}\n</request>`, diff && `<changes>\nFiles this work edited (- old line, + new line, a few unchanged lines around them):\n${diff}\n</changes>`, made.length && `<files>\nFiles this work made, as text:\n${made.map(([p, t]) => `=== ${p}\n${t}`).join('\n\n')}\n</files>`,
       final && `<result>\nWhat the user is told:\n${String(final).slice(0, 6000)}\n</result>`, rules.length && `<rules>\n${rules.map(r => '- ' + r).join('\n')}\n</rules>`, before ? AGAIN(before) : 'The work is finished. Check it.'].filter(Boolean).join('\n\n');
     try {
-      const r = await Promise.race([post({ model, stream: false, max_tokens: 5000, reasoning_effort: 'medium', messages: [{ role: 'system', content: CHECK_SYS }, { role: 'user', content: ask }] }), new Promise(ok => { timer = setTimeout(() => ok(null), ms); })]);
+      const r = await Promise.race([post({ model, stream: false, max_tokens: 12000, reasoning_effort: 'medium', messages: [{ role: 'system', content: CHECK_SYS }, { role: 'user', content: ask }] }), new Promise(ok => { timer = setTimeout(() => ok(null), ms); })]);
       if (!r?.ok) return null; const d = await r.json(), v = readCheck(d.choices?.[0]?.message?.content); return v && { ...v, usage: d.usage || null };
     } catch { return null; } finally { clearTimeout(timer); }
   };
