@@ -1,7 +1,7 @@
 // เครื่องมือ use_page: ใช้หน้าเว็บเหมือนคนจริง คลิก กรอก ไปทีละขั้นในเบราว์เซอร์บนเซิร์ฟเวอร์ แล้วบอกว่าติดตรงไหนพร้อมภาพ
 // ใช้ได้กับ 1) หน้าที่ AI ทำในแชตหรือโปรเจกต์ (เสิร์ฟจากไฟล์ ไม่ต้องขึ้นเว็บก่อน ส่งข้อมูลออกข้างนอกไม่ได้) 2) เว็บที่ผู้ใช้เผยแพร่บน Kyber 3) เว็บข้างนอกที่พิสูจน์ว่าเป็นของผู้ใช้ด้วยไฟล์ /kyber.txt
 // บนเว็บจริงไม่กดจ่ายเงิน สั่งซื้อ หรือลบ และไม่กรอกเลขบัตร: หยุดก่อนถึงขั้นนั้นแล้วบอก
-/* global document, location, scrollY, getComputedStyle, MutationObserver, kybO, Buffer, O_OPEN */ // ของฝั่งเบราว์เซอร์
+/* global document, location, scrollY, getComputedStyle, MutationObserver, kybO, Buffer, O_OPEN, O_FIND */ // ของฝั่งเบราว์เซอร์
 import { limited, sha } from './core.js';
 import { VIEWS, browserMs, blockedSite, CAP_SEE, PHONE_UA, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
@@ -50,6 +50,7 @@ export async function openPage(x, O) {
     const p = decodeURIComponent(u.pathname).replace(/^\/+/, ''), dir = O.start.includes('/') ? O.start.slice(0, O.start.lastIndexOf('/') + 1) : '', f = [p, dir + p, p + '.html', p.replace(/\/?$/, '/index.html'), dir + p + '.html'].map(k => O.files[k]).find(Boolean) || (p ? null : O.files[O.start]);
     return f ? r.fulfill({ status: 200, contentType: f.m, body: f.b ? bytes(f) : f.t }) : r.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
   });
+  if (x.pre) await x.pre(ctx, log); // ตัวดักคำขอของผู้เรียก: ลงทะเบียนทีหลัง จึงได้คำขอก่อนตัวเสิร์ฟไฟล์
   const watch = p => {
     p.on('pageerror', e => put(log.errs, (e && e.message) || e)); p.on('console', m => { if (m.type() === 'error' && !/^%c|Failed to load resource/.test(m.text())) put(log.errs, m.text()); });
     p.on('response', r => { if (r.status() >= 400 && !/favicon|challenges\.cloudflare/.test(r.url())) put(log.bad, `${r.status()} ${r.request().method()} ${r.url().split(/[?#]/)[0].replace(O.home, '/').slice(0, 130)}`); });
@@ -61,17 +62,22 @@ export async function openPage(x, O) {
   await quiet(pg.waitForLoadState('load', { timeout: 8000 }), 8000); await quiet(pg.waitForLoadState('networkidle', { timeout: 2500 }), 2500); await new Promise(r => setTimeout(r, 400));
   return { ctx, pg, log, watch, quiet, err, at0, paint: () => (O.paint ? quiet(pg.evaluate(O.paint), 6000) : Promise.resolve(0)) };
 }
+/** หาของบนหน้าจากชื่อที่คนเรียก (ข้อความบนปุ่ม ป้ายของช่อง หรือ CSS) · page = () => หน้าที่เปิดอยู่ · ใช้ร่วมกับ stress_page */
+export function findOn(page) {
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  return async (on, kind, ms) => {
+    const pg = page(), s = String(on || '').trim(); if (!s) return null; const q = JSON.stringify(s), css = /^[#.[]|^[a-z][\w-]*(?:[#.[:]\S|\s*>\s*\S)|^(?:input|button|select|textarea|form|a|h[1-6]|canvas|svg|img|video|dialog|iframe|table)$/i.test(s), end = Date.now() + ms;
+    const tries = () => [...(css ? [pg.locator(s)] : []), ...(kind === 'field' ? [pg.getByLabel(s, { exact: true }), pg.getByPlaceholder(s, { exact: true }), pg.locator(`[name=${q}],[id=${q}]`), pg.getByLabel(s), pg.getByPlaceholder(s), pg.getByRole('textbox', { name: s })] : []),
+      ...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch'].map(r => pg.getByRole(r, { name: s, exact: true })), pg.getByText(s, { exact: true }), ...['button', 'link', 'checkbox', 'radio'].map(r => pg.getByRole(r, { name: s })), pg.getByLabel(s), pg.getByText(s), pg.locator(`[title=${q}],[alt=${q}],[placeholder=${q}],[name=${q}],[data-testid=${q}],[value=${q}]`)];
+    for (;;) { for (const l of tries()) { let n = 0; try { n = Math.min(await l.count(), 8); } catch { continue; } for (let i = 0; i < n; i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); } if (Date.now() > end) return null; await nap(250); }
+  };
+}
 async function walk(x, O) {
   const b64 = b => { if (typeof Buffer !== 'undefined') return Buffer.from(b).toString('base64'); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
   const S = await O_OPEN(x, O), { ctx, log, quiet } = S; let pg = S.pg; const nap = ms => new Promise(r => setTimeout(r, ms)), short = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60), where = () => pg.url().replace(O.home, '/').slice(0, 120);
   if (S.err && !/^HTTP/.test(S.err)) return { dead: S.err };
   ctx.on('page', p => { S.watch(p); pg = p; }); // เปิดแท็บใหม่: ตามไปแท็บนั้น
-  const find = async (on, kind, ms) => {
-    const s = String(on || '').trim(); if (!s) return null; const q = JSON.stringify(s), css = /^[#.[]|^[a-z][\w-]*(?:[#.[:]\S|\s*>\s*\S)|^(?:input|button|select|textarea|form|a|h[1-6]|canvas|svg|img|video|dialog|iframe|table)$/i.test(s), end = Date.now() + ms;
-    const tries = () => [...(css ? [pg.locator(s)] : []), ...(kind === 'field' ? [pg.getByLabel(s, { exact: true }), pg.getByPlaceholder(s, { exact: true }), pg.locator(`[name=${q}],[id=${q}]`), pg.getByLabel(s), pg.getByPlaceholder(s), pg.getByRole('textbox', { name: s })] : []),
-      ...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch'].map(r => pg.getByRole(r, { name: s, exact: true })), pg.getByText(s, { exact: true }), ...['button', 'link', 'checkbox', 'radio'].map(r => pg.getByRole(r, { name: s })), pg.getByLabel(s), pg.getByText(s), pg.locator(`[title=${q}],[alt=${q}],[placeholder=${q}],[name=${q}],[data-testid=${q}],[value=${q}]`)];
-    for (;;) { for (const l of tries()) { let n = 0; try { n = Math.min(await l.count(), 8); } catch { continue; } for (let i = 0; i < n; i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); } if (Date.now() > end) return null; await nap(250); }
-  };
+  const find = O_FIND(() => pg);
   const info = l => l.evaluate(e => { const a = e.closest('a[href]'), b = e.closest('button,[role=button],a,input,select,textarea,label') || e; return { tag: b.tagName.toLowerCase(), type: b.type || '', text: (b.innerText || b.value || b.getAttribute('aria-label') || '').slice(0, 120), nav: !!a && !/^(?:#|javascript:)/.test(a.getAttribute('href') || '#'), card: /cc-|card.?num|cvv|cvc/i.test([e.autocomplete, e.name, e.id, e.placeholder].join(' ')), off: !!b.disabled }; }).catch(() => ({ tag: '', text: '' }));
   const see = () => pg.evaluate(() => { const vis = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 4 && r.height > 4 && c.visibility !== 'hidden' && +c.opacity > .05; }, t = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 48); return { title: document.title, text: (document.body ? document.body.innerText : '').replace(/\n{3,}/g, '\n\n').slice(0, 5000), can: [...new Set([...document.querySelectorAll('button,a[href],[role=button],[role=tab],input[type=submit]')].filter(vis).map(e => t(e.innerText || e.value || e.getAttribute('aria-label') || e.title)).filter(Boolean))].slice(0, 30), fields: [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]),select,textarea')].filter(vis).map(e => t((e.labels && e.labels[0] && [...e.labels[0].childNodes].filter(n => n.nodeType === 3 || !/SELECT|OPTION/.test(n.nodeName)).map(n => n.textContent).join(' ').trim()) || e.getAttribute('aria-label') || e.placeholder || e.name || e.id || e.type)).filter(Boolean).slice(0, 20) }; }).catch(() => ({ title: '', text: '', can: [], fields: [] }));
   const mark = () => pg.evaluate(() => { globalThis.kybN = 0; if (!globalThis.kybO) { globalThis.kybO = new MutationObserver(l => { globalThis.kybN += l.length; }); kybO.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); } return [location.href, document.querySelectorAll('*').length, scrollY].join('|'); }).catch(() => '');
@@ -106,7 +112,7 @@ async function walk(x, O) {
   const now = await see(), gl = await S.quiet(pg.evaluate(O.paint), 6000), pic = await pg.screenshot({ type: 'jpeg', quality: 72, timeout: 12000, animations: 'disabled' }).then(b64).catch(() => ''), out = { done, stop, gl, ...now, url: where(), href: pg.url(), errs: log.errs, bad: log.bad, says: log.says, pic, start: S.err };
   await ctx.close().catch(() => {}); return out;
 }
-const code = O => remote(walk, O).replace('O_OPEN', () => `(${openPage.toString()})`);
+const code = O => remote(walk, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_FIND', () => `(${findOn.toString()})`);
 
 export async function usePage(a, ctx) {
   const { env, who, uid, paid, sees } = ctx, steps = (Array.isArray(a.steps) ? a.steps : []).filter(s => s && typeof s === 'object' && s.do).slice(0, STEPS), no = result => ({ ok: false, result, label: 'use the page', q: String(a.url || '').slice(0, 80) });
