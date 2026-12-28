@@ -37,7 +37,7 @@ async function changeAll(ws, plan) {
 
 // ---------- เทสต์เฉพาะที่เกี่ยว ----------
 const clean = () => { const e = { ...process.env, CI: '1', NO_COLOR: '1' }; delete e.NODE_TEST_CONTEXT; delete e.FORCE_COLOR; return e; }; // NODE_TEST_CONTEXT ติดมา = node --test ข้ามทุกไฟล์แล้วบอกว่าผ่าน
-const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^(?:node|git)$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
+const run = (cmd, args, { cwd, timeout = 3e5, env = {}, signal } = {}) => new Promise(ok => { const t0 = Date.now(), c = execFile(cmd, args, { cwd, timeout, maxBuffer: 3e7, windowsHide: true, signal, shell: process.platform === 'win32' && !/\.exe$|^(?:node|git)$/i.test(cmd), env: { ...clean(), ...env } }, (e, a, b) => ok({ code: e ? (typeof e.code === 'number' ? e.code : e.killed ? 124 : e.code === 'ENOENT' ? 127 : 1) : 0, out: String(a || '') + (b ? '\n' + b : ''), std: String(a || ''), ms: Date.now() - t0, late: !!e?.killed })); c.stdin?.end(); });
 /** ไฟล์ที่งานนี้แก้ → Map(พาธ → เนื้อหาก่อนแก้ | null = ไฟล์ใหม่) · ไม่ได้แก้ผ่านเครื่องมือ = ใช้ที่ยังไม่ commit ใน git */
 async function changesOf(ws) {
   const m = new Map(); for (const h of ws.hist) { const rel = fwd(path.relative(ws.root, h.a)); if (!rel.startsWith('..') && !m.has(rel)) m.set(rel, h.buf); } if (m.size) return m;
