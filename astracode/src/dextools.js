@@ -5,7 +5,7 @@ import { bundleProject } from './ai.js';
 import { applyFixes, parseFixes } from './dexslot.js';
 import { NEAR } from './likeness.js';
 import { DEX_OFFICE, fitDexOffice } from './officetools.js';
-import { threeKit, wantsStyle } from './workkit.js';
+import { DOCS, MIGRATE, threeKit, wantsStyle } from './workkit.js';
 
 export const STOCK = ['web_search', 'web_fetch', 'generate_image'];
 /** อ่านอย่างเดียว ไม่ต้องขออนุญาต · ได้มาพร้อมสิทธิ์ "อ่านหน้าเว็บ" ของ Dex ที่ตั้งไว้ก่อนมีเครื่องมือชุดนี้ */
@@ -49,9 +49,6 @@ const MAKES = /\b(?:make|build|create|write|design|redesign|develop|code|fix|rep
 const SQLS = /\b(?:sql|postgres\w*|mysql|sqlite|database|migrations?|schema)\b|ฐานข้อมูล/i, APIS = /\b(?:apis?|endpoints?|backend|servers?|webhooks?|express|hono)\b|หลังบ้าน|เซิร์ฟเวอร์/i, SPEED = /\b(?:slow|speed|faster|performance|lighthouse|core web vitals|lcp)\b|โหลดช้า|ความเร็ว|เร็วขึ้น|โหลดนาน/i, VISIT = /(?:\b(?:visitors?|real users?|published)\b|คนใช้|ผู้เข้าชม|เว็บที่เผยแพร่|เว็บของฉัน)[\s\S]*(?:\b(?:errors?|bugs?|problems?)\b|บั๊ก|บัค|พัง|ปัญหา)|(?:\b(?:errors?|bugs?|problems?)\b|บั๊ก|บัค|พัง|ปัญหา)[\s\S]*(?:\b(?:visitors?|real users?|published)\b|คนใช้|ผู้เข้าชม|เว็บที่เผยแพร่|เว็บของฉัน)/i;
 // หน้าที่ที่มีวิธีทำงานของตัวเองได้เฉพาะที่เข้ากับหน้าที่นั้น: หัวหน้าทีมวางแผนอย่างเดียว · นักเขียนกับนักแปลส่งตัวข้อความเป็นผลงาน · ตัวละครพูดอย่างเดียว (เรื่องแต่งต้องไม่ไปอยู่ในความจำของบัญชี)
 const ROLE_KIT = { lead: ['see_page', ...MEM_KIT, 'ask_advisor'], writer: ['search_chats', 'ask_advisor'], translator: ['search_chats', 'ask_advisor'], character: [] };
-/** ขอเปลี่ยนโครงสร้างฐานข้อมูล · ขอคู่มือ API (chatkit.js ใช้ด้วย) */
-export const MIGRATE = /\b(?:alter\s+table|drop\s+(?:table|column)|migrat\w*|rename\s+(?:the\s+)?(?:column|table)|add\s+(?:a\s+)?column|schema\s+change)\b|มิเกรชัน|ไมเกรต|(?:เปลี่ยน|แก้|เพิ่ม|ลบ|ย้าย|ปรับ)\s?(?:ชื่อ)?\s?(?:โครงสร้าง|คอลัมน์|ตาราง|ฐานข้อมูล|สคีมา)/i,
-  DOCS = /(?:คู่มือ|เอกสาร|วิธีใช้)[^\n]{0,24}(?:api|เอพีไอ|เส้นทาง)|(?:api|เอพีไอ)[^\n]{0,24}(?:คู่มือ|เอกสาร)|\b(?:api (?:docs?|documentation|reference|manual)|(?:docs?|documentation|document(?:ing)?)\b[^\n]{0,30}\b(?:api|endpoints?|routes?)|openapi|swagger)\b/i;
 /** เครื่องมือชุดใหม่ที่เข้ากับงาน · ดูจากหน้าที่ของ Dex เป้าหมาย คำสั่ง และไฟล์ที่ส่งต่อมา ซึ่งไม่เปลี่ยนระหว่างงาน (ต้นคำสั่งคงที่ prompt cache ใช้ต่อได้) */
 export function fitTools(names, d, { text = '', files = [], pictures = 0, own = false, out = false, helpers = 0 } = {}) {
   const say = [d.goal, d.custom, text].filter(Boolean).join('\n'), html = files.some(n => /\.html?$/i.test(n)), web = html || ['site', 'design'].includes(d.role) || d.kind === 'url' || PAGE.test(say), code = files.length > 0 || d.role === 'repo' || d.kind === 'github' || CODE.test(say), many = MANY.test(text);

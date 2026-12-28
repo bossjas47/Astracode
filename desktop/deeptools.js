@@ -155,5 +155,5 @@ async function projectNotes(ws, a, by = '') {
   return 'Saved on this computer. A new chat in this folder, in any program with Kyber tools, starts from this note. That costs far less than going on in a long chat, so tell the user they can start a new one now.';
 }
 
-const NAMES = Object.keys(work.WORK_TOOLS);
-module.exports = { ...require('./testgaps'), ...require('./upgrade'), ...require('./setupproj'), ...require('./deadcode'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
+const NAMES = [...Object.keys(work.WORK_TOOLS), ...Object.keys(work.HOST_TOOLS)];
+module.exports = { ...require('./testgaps'), ...require('./upgrade'), ...require('./setupproj'), ...require('./deadcode'), ...require('./apitools'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
