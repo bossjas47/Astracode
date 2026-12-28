@@ -395,6 +395,8 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)
       if (path === '/api/advisors' && M === 'GET') return json(await (await import('./advisor.js')).advisorList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /advisor
+      if (path === '/api/checkers' && M === 'GET') return json(await (await import('./checker.js')).checkerList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /check
+      if (path === '/api/rules' || path.startsWith('/api/rules/')) { const r = await (await import('./workrules.js')).rulesApi(req, env, u, path, M); if (r) return r; }
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);

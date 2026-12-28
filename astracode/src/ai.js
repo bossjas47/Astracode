@@ -34,6 +34,8 @@ import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
 import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_CODE, ADV_LINES, ADV_OUT, ADV_REVIEW, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool, reviewFound, reviewNote as advFix } from './advisor.js';
+import { CHECK_SYS, CHK_JOB, CHK_MAX, CHK_MS, CHK_OUT, FIX_SYS, changedPart, checkBrief, checkerFor, fixAsk, fixFiles, fixMade, madeFiles, putEdits, readCheck, worthCheck } from './checker.js';
+import { rulesFor, rulesText } from './workrules.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
@@ -1270,7 +1272,7 @@ export async function chat(req, env, u, ctx) {
     if (open) hist[hist.length - 1] = { ...hist.at(-1), content: hist.at(-1).content + '\n\n' + open };
   }
 
-  const J = { compactAt: own, ref: ctx?.ref || null, bg: ctx?.bg || null, bgTurn: ctx?.bgTurn || null, bgOpen: turn, sub_id: b.sub_id || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, dexKit: ctx?.dexKit || null, picRefs: shots, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, since0, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), advisor: ctx?.dexKit?.names.includes('ask_advisor') && !ctx.sub ? { max: 3, used: ctx.dexKit.asked || 0 } : b.advisor && typeof b.advisor === 'object' && !ephemeral && !ctx?.sub && !ctx?.dexPolicy && !ctx?.studio && !b.dex ? { id: +b.advisor.id || 0, max: +b.advisor.max || 0, used: +b.advisor.used || 0, first: !!b.advisor.first } : null, agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
+  const J = { compactAt: own, ref: ctx?.ref || null, bg: ctx?.bg || null, bgTurn: ctx?.bgTurn || null, bgOpen: turn, sub_id: b.sub_id || null, sub: !!ctx?.sub, dexPolicy: ctx?.dexPolicy, studio: ctx?.studio, dexKit: ctx?.dexKit || null, picRefs: shots, cc: ccM, mc: mcM, credAlt: inPlan && !full && !capped, free: freeM, u, plan, m, hist, cid, pid, effort, images, audio: audio.map(a => a.data), overflow, lock, eph: ephemeral, search: !!b.search, dex: !!b.dex, tutor: !!b.tutor, skill_ids: Array.isArray(b.skill_ids) ? b.skill_ids.slice(0, 3) : [], mcp_ids: Array.isArray(b.mcp_ids) ? b.mcp_ids.map(Number).filter(x => x > 0).slice(0, 3) : [], mcp_off: Array.isArray(b.mcp_off) ? b.mcp_off.map(Number).filter(x => x > 0).slice(0, 30) : [], older, cut, near, since0, summary: chatRow?.summary || null, smart: !!b.smart && !ephemeral, bon: !!b.bon && !ephemeral && !pid && plan?.price > 0 && !plan.once, chat_ins: chatRow?.instructions || null, folder_ins: chatRow?.fins || null, folder_docs: chatRow?.fdocs || null, task: !pid && !!(b.task || chatRow?.task), advisor: ctx?.dexKit?.names.includes('ask_advisor') && !ctx.sub ? { max: 3, used: ctx.dexKit.asked || 0 } : b.advisor && typeof b.advisor === 'object' && !ephemeral && !ctx?.sub && !ctx?.dexPolicy && !ctx?.studio && !b.dex ? { id: +b.advisor.id || 0, max: +b.advisor.max || 0, used: +b.advisor.used || 0, first: !!b.advisor.first } : null, check: ctx?.dexKit?.check && !ctx.sub ? { id: 0, used: 0 } : b.check && typeof b.check === 'object' && !ephemeral && !ctx?.sub && !ctx?.dexPolicy && !ctx?.studio && !b.dex ? { id: +b.check.id || 0, used: Math.max(0, Math.floor(+b.check.used) || 0) } : null, agent: !!(b.agent && pid && plan.price > 0), local: localOf(b.local), perm: pid && ['auto', 'ask', 'plan'].includes(b.perm) ? b.perm : 'auto', img_size: ['1024x1024', '1536x1024', '1024x1536'].includes(b.img_size) ? b.img_size : null };
   if (env.CHATRUN && !J.studio?.draft) { // ให้ Durable Object ตอบต่อเบื้องหลัง แม้ผู้ใช้ปิดจอหรือหลุด แล้วต่อสตรีมกลับมาดูได้
     const stub = await wakeRun(env, runName(u.id, ephemeral ? lock : cid), J, { tries: 2 }).catch(() => null);
     if (stub) return runStream(stub, 0);
@@ -1371,6 +1373,8 @@ export async function runChat(env, J, send, st) {
   const makeOn = () => useTools && !pid && !dexRun && !!cid && !J.eph && !J.bg && !J.task && !J.local && toolsOn(env);
   // ที่ปรึกษา (advisor.js): ผู้ใช้เปิดเองด้วย /advisor · เปิดเว็บจริงดู (browser.js) · เช็กแพ็กเกจ (pkgcheck.js) · งานของ Dex ได้เฉพาะที่ dextools.js เลือกให้งานนั้น (dexKit)
   const kit = J.dexKit, adv = J.advisor && (!dexRun || kit) && !J.bg && m.provider !== 'image' ? await advisorFor(env, J, J.advisor).catch(e => { console.log('advisor', e.message); return { off: 'none' }; }) : null; const advN0 = adv?.m ? Math.min(adv.max, Math.max(0, Math.floor(J.advisor.used))) : 0; let advN = advN0; // used = ถามไปแล้วในงานเดียวกัน (หน้า Code ส่งผลรันให้ทำต่อเอง): ลิมิตนับรวม
+  // ผู้ตรวจงานก่อนจบ (checker.js): ผู้ใช้เปิดเองด้วย /check หรือสวิตช์ของ Dex · กฎที่ผู้ใช้เก็บไว้ (workrules.js) ใช้กับทุกงาน เปิดผู้ตรวจอยู่หรือไม่ก็ตาม · โมเดล Uncen ไม่ได้กฎและไม่มีผู้ตรวจ
+  const [chk, rules] = await Promise.all([J.check && (!dexRun || kit?.check) && !J.bg && J.perm !== 'plan' && m.provider !== 'image' ? checkerFor(env, J, J.check).catch(e => { console.log('checker', e.message); return { off: 'none' }; }) : null, isUncenAny(m) || dexRun || studio || J.sub || m.provider === 'image' ? { list: [], offer: () => '' } : rulesFor(env, u.id, pid)]); const chkN0 = Math.min(CHK_JOB, J.check?.used || 0); let chkN = 0, chkWas = '';
   if (adv) await send({ advisor: adv.m ? { id: adv.m.id, name: adv.m.name, max: adv.max } : { off: adv.off } });
   // run_steps: เครื่องมืออ่านที่รอบนี้มี + แอปและ API ที่อ่านอย่างเดียวแน่ ๆ · start_helper: ผู้ช่วยทำงานข้าง ๆ ระหว่างที่ Dex ทำส่วนของตัวเอง (dexsub.js)
   const inSteps = kit?.names.includes('run_steps') && J.dexPolicy && toolsOn(env) ? [...webTools(searchOn).map(t => t.function.name).filter(n => !studio || studio.tools.includes(n)), ...STEP_READS.slice(2).filter(n => kit.names.includes(n)), ...[...mcpMap].filter(([, v]) => sureRead(v.sv, v.name)).map(([n]) => n).slice(0, 16), ...(studio?.apiTools || []).filter(t => !/needs the user's approval\]/.test(t.function.description)).map(t => t.function.name).slice(0, 16)] : [];
@@ -1401,7 +1405,7 @@ export async function runChat(env, J, send, st) {
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
     const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
-    return system + (zipAny ? ZIP_SYS : '') + end + (adv?.m && useTools ? advisorNote(adv.name, !!pid) : '') + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
+    return system + (zipAny ? ZIP_SYS : '') + end + (adv?.m && useTools ? advisorNote(adv.name, !!pid) : '') + rulesText(rules.list) + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
   };
   // ตัวตัดวงจร: โมเดลที่ error ตั้งแต่ 3 ครั้งใน 5 นาทีล่าสุดถือว่าล่ม ถ้ามีโมเดลสำรองที่ยังปกติให้สลับไปเลย ไม่ต้องรอให้พังซ้ำ
   if (down && !studio?.draft) {
@@ -1421,6 +1425,12 @@ export async function runChat(env, J, send, st) {
     catch (e) { console.log('side', sm.name, e.message); }
     if (us) smartCost += await logUsage(env, u.id, sm, us, { wallet: overflow, plan, units: overflow !== 'wallet', src: 'chat', ref: J.ref }).catch(() => 0) || 0;
     return txt.trim();
+  };
+  const askSelf = async (sys, q) => { // โมเดลหลักแก้คำตอบของตัวเองนอกลูป: นับรวมในค่าใช้จ่ายของคำตอบเหมือนรอบหนึ่ง
+    let txt = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), CHK_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500);
+    try { for await (const e of callModel(env, model, [{ role: 'user', content: q }], { effort: model.effort && model.effort !== 'none' ? 'low' : null, system: sys, maxTokens: 12000, userId: u.id, signal: ac.signal })) { if (e.t) txt += e.t; if (e.usage) us = e.usage; if (st.gone) break; } }
+    catch (e) { if (!st.gone) console.log('mend', model.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
+    if (us) addUse(us); return txt;
   };
   // รูปที่แนบอยู่กับข้อความของมันตลอดคำตอบ: รอบหลังเครื่องมือยังเห็นรูป และต้นบทสนทนาไม่เปลี่ยน (cache ใช้ต่อได้) · ลำดับรูปกับข้อความตามที่ callModel ส่งในรอบแรก
   let pics = false; const holdPics = () => {
@@ -1472,21 +1482,26 @@ export async function runChat(env, J, send, st) {
     for (const h of helpers) h.res ||= { text: '', status: 'it did not finish in time' };
   };
   const lastQ = () => msgs.slice(-6).map(x => ({ role: x.role, content: typeof x.content === 'string' ? x.content.slice(-20000) : x.content }));
-  // ถามที่ปรึกษาหนึ่งครั้ง: คืนคำแนะนำ ('' = ไม่ได้คำตอบที่ใช้ได้) · คำตอบขึ้นหน้าจอสดระหว่างเขียน · คิดเงินตามโทเคนจริงของโมเดลนั้น
-  const askAdvisor = async (question, files, S, read = p => ws?.files.get(String(p).replace(/^\.?\//, '')), title = null) => {
-    advN++; let txt = ''; const o = { charge: 0, units: 0 }, brief = advisorBrief({ request: qText || String(lastText || ''), msgs: title ? msgs.filter(m => m.role === 'user') : msgs, files, read, question });
+  // ส่งคำถามให้โมเดลอีกตัวหนึ่งครั้ง (ที่ปรึกษา หรือผู้ตรวจงาน): คำตอบขึ้นหน้าจอสดระหว่างเขียน · คิดเงินตามโทเคนจริงของโมเดลนั้น · เงียบ = ถามตัวแทนหนึ่งครั้ง
+  const askOther = async (who, S, brief, { sys, max, effort, ms = ADV_MS }) => {
+    let txt = ''; const o = { charge: 0, units: 0 };
     for (;;) {
-      let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ADV_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
-      try { for await (const e of callModel(env, adv.m, [{ role: 'user', content: brief }], { effort: title ? 'high' : 'medium', system: ADVISOR_SYS, maxTokens: title ? ADV_OUT * 2 : ADV_OUT, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
-      catch (e) { if (!st.gone) console.log('advisor', adv.m.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
+      let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
+      try { for await (const e of callModel(env, who.m, [{ role: 'user', content: brief }], { effort, system: sys, maxTokens: max, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
+      catch (e) { if (!st.gone) console.log('advisor', who.m.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
       if (!us && txt) us = { fresh: Math.ceil(brief.length / 3), read: 0, write: 0, out: Math.ceil(txt.length / 3), flag: st.gone ? 'gone' : 'est' }; // ถูกตัดกลางคำตอบ: ผู้ให้บริการไม่บอกจำนวนโทเคน
       const said = !!txt.trim(); // ไม่ได้คำตอบเลย = ผู้ใช้ไม่เสียเงินกับคำถามนั้น
-      if (us) { const c = await logUsage(env, u.id, adv.m, us, said || st.gone ? { wallet: adv.pay, plan, units: !adv.pay, src: 'advisor', ref: J.ref } : { units: false, src: 'system' }).catch(() => 0) || 0; if (said || st.gone) { o.charge = c; o.units = adv.pay ? 0 : us._units || 0; smartCost += c; } }
-      if (!said && !st.gone) await event(env, 'advmute', adv.m.id, 'ที่ปรึกษาไม่ตอบ').catch(() => {}); // จำไว้: 3 ครั้งในชั่วโมงเดียว = คำตอบถัดไปเริ่มที่ตัวแทนเลย (mute ใน advisor.js)
-      const alt = !said && !st.gone && adv.next ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(adv.next).first() : null; adv.next = 0;
-      if (!alt) break; adv.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
+      if (us) { const c = await logUsage(env, u.id, who.m, us, said || st.gone ? { wallet: who.pay, plan, units: !who.pay, src: 'advisor', ref: J.ref } : { units: false, src: 'system' }).catch(() => 0) || 0; if (said || st.gone) { o.charge = c; o.units = who.pay ? 0 : us._units || 0; smartCost += c; } }
+      if (!said && !st.gone) await event(env, 'advmute', who.m.id, 'ที่ปรึกษาไม่ตอบ').catch(() => {}); // จำไว้: 3 ครั้งในชั่วโมงเดียว = คำตอบถัดไปเริ่มที่ตัวแทนเลย (mute ใน advisor.js)
+      const alt = !said && !st.gone && who.next ? await env.DB.prepare('SELECT * FROM models WHERE id=? AND active=1').bind(who.next).first() : null; who.next = 0;
+      if (!alt) break; who.m = alt; await steps.grow(S, { app: alt.name }, 0); // ที่ปรึกษาเงียบหรือโดนตัวกรองของผู้ให้บริการ: ถามตัวเก่งอีกค่ายหนึ่งครั้ง แล้วใช้ตัวนั้นต่อทั้งคำตอบ
     }
-    const t = txt.trim(), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan), ...(title && good && { q: title(t) }) }); return { good, raw: t };
+    return { txt: txt.trim(), o };
+  };
+  // ถามที่ปรึกษาหนึ่งครั้ง: คืนคำแนะนำ ('' = ไม่ได้คำตอบที่ใช้ได้)
+  const askAdvisor = async (question, files, S, read = p => ws?.files.get(String(p).replace(/^\.?\//, '')), title = null) => {
+    advN++; const brief = advisorBrief({ request: qText || String(lastText || ''), msgs: title ? msgs.filter(m => m.role === 'user') : msgs, files, read, question });
+    const { txt: t, o } = await askOther(adv, S, brief, { sys: ADVISOR_SYS, max: title ? ADV_OUT * 2 : ADV_OUT, effort: title ? 'high' : 'medium' }), good = adviceText(adv.m.name, t, adv.max - advN); await steps.end(S, !!good, { r: t || NO_ADVICE, ...advCost(o, plan), ...(title && good && { q: title(t) }) }); return { good, raw: t };
   };
   // ก่อนจบงานที่ถามที่ปรึกษาไปแล้ว: ให้อ่านงานที่เสร็จอีกครั้ง ('' = ผ่าน หรือใช้ครบจำนวนครั้งแล้ว) · ไม่เคยถามและโค้ดสั้น = ไม่ตรวจ ไม่เสียเงิน
   const advReview = async (files, text, lines = 0) => {
@@ -1494,6 +1509,15 @@ export async function runChat(env, J, send, st) {
     const S = await begin('adv', askTh ? 'ตรวจงานที่เขียนเสร็จ' : 'Checking the finished work', { app: adv.m.name }), { good, raw } = await askAdvisor(ADV_REVIEW, files, S, text ? () => text : undefined, t => reviewFound(t) ? askTh ? 'ตรวจงานแล้ว พบจุดที่ต้องแก้' : 'Read the work: found something to fix' : askTh ? 'ตรวจงานแล้ว ไม่พบจุดผิด' : 'Read the work: no defect found'), found = good && reviewFound(raw);
     return found ? advFix(adv.m.name, found, !!text) : '';
   };
+  // ให้ผู้ตรวจอ่านงานที่เสร็จหนึ่งครั้ง → { n: จำนวนจุด, faults } · null = ตรวจไม่ได้ งานเดินต่อเหมือนไม่มีผู้ตรวจ · จุดที่น่าจะเกิดซ้ำติดไปกับขั้นให้หน้าเว็บเสนอเป็นกฎ
+  const canCheckNow = () => !!chk?.m && chkN < CHK_MAX && chkN0 + chkN < CHK_JOB && !st.gone && !timeCut && !late();
+  const checkWork = async ({ files = [], result = '', turns = null }) => {
+    if (!canCheckNow() || !files.length && !result.trim()) return null; chkN++; const again = !!chkWas, S = await begin('chk', '', { app: chk.m.name, ...(again && { again: 1 }) });
+    const { txt, o } = await askOther(chk, S, checkBrief({ request: kit?.check?.request || askAll, msgs: turns || msgs.filter(x => x.role === 'user').slice(-8, -1), files, result, rules: kit?.check?.rules || rules.list, before: chkWas }), { sys: CHECK_SYS, max: CHK_OUT, effort: 'medium', ms: CHK_MS });
+    const v = readCheck(txt), rule = v?.rule && !again ? (kit?.check ? v.rule : rules.offer(v.rule)) : ''; await steps.end(S, !!v, { r: v ? v.faults || 'OK' : txt, ...(v && { n: v.n }), ...(rule && { rule }), ...advCost(o, plan) });
+    if (v) await event(env, 'check', chk.m.id, `${pid ? 'code' : dexRun ? 'dex' : 'chat'}:${again ? 2 : 1}:${v.n}:${rule ? 1 : 0}`).catch(() => {}); chkWas = v?.faults || ''; return v;
+  };
+  const checkMore = v => !!v?.n && chkN < CHK_MAX; // ตรวจซ้ำแล้วยังเหลือ = หยุด บอกผู้ใช้ว่ายังเหลือกี่จุด
   if (adv?.m && J.advisor.first && !st.gone) { // /advisor ตามด้วยงาน: ถามก่อนเริ่มทำ
     const { good, raw } = await askAdvisor(ADV_FIRST, [], await begin('adv', String(lastText || '').slice(0, 160), { app: adv.m.name }));
     if (good) { extraSys = ADV_FIRST_SYS(adv.m.name) + raw + '\n</advice>\n\n'; think += think ? '\u0001' : ''; }
@@ -1526,11 +1550,11 @@ export async function runChat(env, J, send, st) {
   let depTry = -1, advSeen = -1, advLines = 0, fixing = false; /* advLines = บรรทัดโค้ดที่เขียนในคำตอบนี้ · fixing = กำลังแก้ตามที่ที่ปรึกษาเจอ */ const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
   const proof = PROOF.test(qText.split(/\n\n\[(?:ไฟล์|เนื้อหา)/)[0]) && !/^(?:\[|ตรวจผลลัพธ์อัตโนมัติ)/.test(qText); let proofs = 0;
   const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
-  const look = async () => { if (!ws || !touched.size || edits === advSeen) return ''; advSeen = edits; const a = await advReview([...touched].slice(-6), '', advLines); fixing = !!a; return a; }, minor = p => /declared but never called/.test(p); // ฟังก์ชันที่ไม่ได้เรียกใช้ไม่ทำให้ผลผิด: ไม่กันที่ปรึกษาอ่านงาน
+  const look = async () => { if (!ws || !touched.size || edits === advSeen) return ''; advSeen = edits; let a = await advReview([...touched].slice(-6), '', advLines); if (!a && canCheckNow()) { const v = await checkWork({ files: [...touched].filter(p => typeof ws.files.get(p) === 'string').map(p => [p, changedPart(ws.orig?.get(p), ws.files.get(p))]) }); if (checkMore(v)) a = fixFiles(chk.m.name, v.faults); } fixing = !!a; return a; }, minor = p => /declared but never called/.test(p); // ฟังก์ชันที่ไม่ได้เรียกใช้ไม่ทำให้ผลผิด: ไม่กันที่ปรึกษาอ่านงาน
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
     const open = openTodo();
     // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · รอหน้าเว็บ (RUN / IMAGE) หรือรอผู้ใช้ตอบ = ยังไม่จบงาน ไม่ต้องตรวจ
-    const wait = J.bg ? roundsOut : waitsForPage(part, !!pid), run = wait && !J.bg && !!adv?.m && touched.size > 0 && runsOnly(part); // เขียนเสร็จแล้วสั่งรันเทสต์: ให้ที่ปรึกษาอ่านก่อนรัน (คำตอบถัดไปที่ได้ผลรันแล้วมักไม่แก้ไฟล์ จึงไม่มีรอบให้ตรวจอีก)
+    const wait = J.bg ? roundsOut : waitsForPage(part, !!pid), run = wait && !J.bg && !!(adv?.m || chk?.m) && touched.size > 0 && runsOnly(part); // เขียนเสร็จแล้วสั่งรันเทสต์: ให้ที่ปรึกษาอ่านก่อนรัน (คำตอบถัดไปที่ได้ผลรันแล้วมักไม่แก้ไฟล์ จึงไม่มีรอบให้ตรวจอีก)
     if ((!ws && !J.task && !J.bg) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || st.late?.() || late() || (wait && !run)) { if (pid && open.length && late()) roundsOut = true; return ''; } // หมดเวลาทั้งที่รายการงานยังค้าง: หน้า Code สั่งทำต่อเองเป็นคำตอบใหม่
     const probs = touched.size && ws ? verifyWork(ws, touched) : [];
     if (run) return probs.every(minor) ? look() : '';
@@ -1576,6 +1600,11 @@ export async function runChat(env, J, send, st) {
     await steps.end(S, !!M, M ? { n: M.n, of: M.of, r: M.text, p } : {}); if (!M) return; ruled = usedDev = true; const x = msgs.at(-1), had = Array.isArray(x.content) ? x.content : [{ type: 'text', text: String(x.content || '') }];
     msgs = [...msgs.slice(0, -1), { ...x, content: [...had, { type: 'text', text: '[Added by Kyber, not written by the user]\n' + M.text }, ...M.pics.filter(q => q.view === 'sheet').map(q => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + q.b64 } }))] }];
   };
+  // หน้า Artifact และไฟล์ของบัญชีที่ทำในคำตอบนี้: ผู้ตรวจอ่านเนื้อหาจริงในไฟล์ แล้วโมเดลหลักแก้ด้วยเครื่องมือเดิม
+  let madeWas = ''; const checkMade = async () => {
+    const now = [...out.matchAll(/\[\[(?:art|uf):\d+\|\d+/g)].map(x => x[0]).join(); if (!now || now === madeWas || !canCheckNow()) return ''; madeWas = now; const files = await madeFiles(env, u.id, out).catch(() => []); if (!files.length) return '';
+    const v = await checkWork({ files, result: lastPart.replace(/\u2063|\[\[[^\]]*\]\]/g, '').trim() }); return checkMore(v) ? fixMade(chk.m.name, v.faults) : '';
+  };
   const withPics = x => [{ type: 'text', text: x.note }, ...x.pics.map(p => ({ type: 'image_url', image_url: { url: p.url } }))];
   const likeNext = async () => { // → เหมือน eyes: { note, pics } หรือ null
     if (!like || st.gone || (ws ? !touched.size : !artUsed() && !out.includes('[[art:'))) return null; const x = await like.next({ msgs, last: late() || ranFor() > LIKE_MS, how: ws ? 'your file tools' : 'the artifact tool (id of the page you made, and edits)' }); if (!x?.back) return x && { ...x, pics: x.pics.map(p => ({ url: 'data:image/jpeg;base64,' + p.b64 })) };
@@ -1603,11 +1632,12 @@ export async function runChat(env, J, send, st) {
       return `[Automatic check] I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`;
     }
     const code = blocks.filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
-    const a = await advCode(code); if (a || chatChecked || code.split('\n').length < 80 || adv?.m && advN) return a; // ที่ปรึกษาตรวจให้แล้ว ไม่ต้องให้โมเดลอ่านทวนเองอีก
+    const a = await advCode(code); if (a || chatChecked || code.split('\n').length < 80 || adv?.m && advN || chk?.m) return a; // ที่ปรึกษาตรวจให้แล้ว ไม่ต้องให้โมเดลอ่านทวนเองอีก
     chatChecked = 2; await event(env, 'chatcheck', model.id, 'review').catch(() => {});
     await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' }); await steps.end(await begin('check'));
     return '[Automatic check] Before the user runs it, re-read the code you just wrote for real bugs only: undefined names, missing imports, wrong signatures, unclosed blocks, placeholders left in. If you find any, list them in one line each, then give the complete corrected code. If there are none, reply with exactly: ✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา';
   };
+  const swap = async t => { let i = 0; while (i < t.length && t[i] === out[i]) i++; const cut = out.length - i, add = t.slice(i); out = t; if (cut || add) await send({ cut, t: add }); }; // เปลี่ยนคำตอบบนจอเฉพาะส่วนที่ต่าง
   let ctxUsed = 0, lastCtx = 0, cumIn = 0, capped = false, trimmedSent = false, roundsOut = false; // roundsOut = หยุดเพราะครบรอบทั้งที่ยังมีงานต่อ (หน้า Code สั่งทำต่อเอง) // context ที่ใช้รอบล่าสุด · input รวมทุกรอบของคำตอบนี้ (เพดาน ANSWER_IN_MAX)
   const H = { read: new Set(ws?.read.keys()), sigs: [], probs: [], hinted: new Set() }; // Kyber Harness: ไฟล์ที่อ่านแล้ว (กันเขียนทับ) · ไฟล์ที่แนบมาครบในข้อความนับว่าอ่านแล้ว · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ)
   const live = (J.bg || J.bgTurn && J.perm === 'auto') && ws && !noWrite ? liveFiles(env, pid, ws, H.read, touched) : null; // งานเบื้องหลังใน Code และคำตอบต่อจากผลงาน: ผู้ใช้อาจปิดหน้าไปแล้ว จึงเขียนลงโปรเจกต์เองทุกรอบ ไม่รอหน้าเว็บกดใช้
@@ -1622,6 +1652,11 @@ export async function runChat(env, J, send, st) {
     if (J.mc && model.id === m.id) await payModelCredit(env, u.id, [model], usage._cost || 0).catch(() => {}); // หักจากเครดิตเฉพาะโมเดล แทนลิมิต/Wallet · ส่วนที่เกินเครดิตคิดจาก Wallet
     if (J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
     return c || 0;
+  };
+  const addUse = ru => { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
+    const L0 = usage?.long || { fresh: 0, read: 0, write: 0, out: 0 }, L = isLong(model, ru) ? { fresh: L0.fresh + ru.fresh, read: L0.read + ru.read, write: L0.write + ru.write, out: L0.out + ru.out } : L0;
+    usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
+    usage.long = L.fresh + L.read + L.write + L.out ? L : null;
   };
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
@@ -1740,11 +1775,7 @@ export async function runChat(env, J, send, st) {
     if (part.replace(/\u2063/g, '').trim()) { lastPart = glue ? lastPart + part : part; glue = false; }
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
-    if (ru) { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
-      const L0 = usage?.long || { fresh: 0, read: 0, write: 0, out: 0 }, L = isLong(model, ru) ? { fresh: L0.fresh + ru.fresh, read: L0.read + ru.read, write: L0.write + ru.write, out: L0.out + ru.out } : L0;
-      usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
-      usage.long = L.fresh + L.read + L.write + L.out ? L : null;
-    }
+    if (ru) addUse(ru);
     force = undefined; if (timeCut) break;
     if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
     if (roundStop === 'content_filter' && part.trim() && !tcs.size && !st.gone && !studio) { const t = '\n\n' + (askTh ? CUT_BY_FILTER : 'The model\'s filter stopped this answer half way. Send it again or change the model.'); out += t; await send({ t }); break; } // เขียนไปแล้วบางส่วนแล้วตัวกรองตัดจบ: บอกตรง ๆ ไม่ปล่อยให้คำตอบขาดกลางทาง
@@ -1934,7 +1965,7 @@ export async function runChat(env, J, send, st) {
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
         // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม
-        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || adv?.m && openTodo().length)) continue;
+        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || (adv?.m || chk?.m) && openTodo().length)) continue;
         if (wrote && proof && !said(part) && proofs < 2 && round < roundCap - 1 && J.perm !== 'plan' && !st.gone && !st.late?.() && !late() && !waitsForPage(part, !!pid)) { proofs++; continue; } // ผู้ใช้สั่งให้เช็กด้วย แต่โมเดลเพิ่งแก้ไฟล์โดยยังไม่พูดอะไร: ให้มันเช็กต่อ ไม่ตัดจบ
         const note = await reviewNote(round, part), more = !note && !waitsForPage(part, !!pid) ? await likeNext() : null; if (more) { pics = true; msgs.push({ role: 'user', content: withPics(more) }); await send({ round: round + 2, of: maxRounds + 3, doing: 'แก้ให้เหมือนรูป' }); continue; } if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
@@ -1965,7 +1996,7 @@ export async function runChat(env, J, send, st) {
       await send({ round: round + 2, of: maxRounds + 3, doing: 'รวมผลของผู้ช่วย' }); continue;
     }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
-      let note = round < maxRounds + 2 ? '' : null, eyes = null; const swap = async t => { let i = 0; while (i < t.length && t[i] === out[i]) i++; const cut = out.length - i, add = t.slice(i); out = t; if (cut || add) await send({ cut, t: add }); };
+      let note = round < maxRounds + 2 ? '' : null, eyes = null;
       if (dexEye?.waiting) await swap(dexEye.take(out, part)); else if (note === '') note = await reviewNote(round, part) || await chatCheck(part, round);
       if (note === '' && dexEye && !st.gone && !late()) { eyes = await dexEye.look(out, !!model.vision); if (eyes?.out) await swap(eyes.out); note = eyes?.note || ''; if (eyes?.force) force = eyes.force; } // Dex ที่ทำหน้าเว็บดูงานตัวเองก่อนส่ง (dextools.js)
       if (!note) { // วางหน้าเว็บทั้งหน้าเป็นโค้ดทั้งที่มีเครื่องมือ Artifact: เก็บเป็น Artifact ให้ แล้วแทนบล็อกโค้ดในคำตอบด้วยการ์ด
@@ -1974,7 +2005,7 @@ export async function runChat(env, J, send, st) {
           const S = await begin('page', page.title), r = await artifactTool(env, u, cid, { title: page.title, html: page.html }).catch(() => null); await steps.end(S, !!r?.ok);
           if (r?.ok) { const at = from + page.at, cut = out.length - at, rest = r.emit + out.slice(at + page.len); out = out.slice(0, at) + rest; await send({ cut, t: rest }); await event(env, 'artpaste', model.id).catch(() => {}); }
         }
-        if (note !== null && !waitsForPage(part, !!pid)) eyes = await likeNext(); note = eyes?.note || ''; if (!note) { if (asides.length && lastPart.trim().length >= 200) await swap(dropAsides(out, asides)); break; }
+        const on = note !== null && !waitsForPage(part, !!pid); if (on) eyes = await likeNext(); note = eyes?.note || (on && !ws && !dexRun && canCheckNow() ? await checkMade() : ''); if (!note) { if (asides.length && lastPart.trim().length >= 200) await swap(dropAsides(out, asides)); break; }
       }
       await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
       holdPics(); msgs = [...msgs, { role: 'assistant', content: part || '(done)' }, { role: 'user', content: eyes?.pics?.length ? withPics(eyes) : note }]; if (eyes?.pics?.length) pics = true;
@@ -2000,6 +2031,13 @@ export async function runChat(env, J, send, st) {
     if (r?.wrong.length && !st.gone && !J.free && !J.mc && !J.cc) f = await fixCites(out, srcs, r, (sys, q) => sideCall(model, [{ role: 'user', content: q }], sys, 3000, false, { effort: model.effort && model.effort !== 'none' ? 'low' : null, signal: AbortSignal.timeout(60e3) }));
     await steps.end(S, !!r, r ? { n: f.left.length + f.dead.length, of: r.nums, ...(f.fixed && { fx: f.fixed }), l: r.urls.slice(0, 12).map(u => [srcs.find(s => s.url === u)?.title || links.find(s => s.url === u)?.title || u, u]), r: r.wrong.map(w => (askTh ? `ไม่มีในหน้าที่อ้าง: ${w.miss.join(', ')}\nประโยคเดิม: ` : `Not on the cited page: ${w.miss.join(', ')}\nThe sentence was: `) + (w.text.length > 300 ? w.text.slice(0, 299) + '…' : w.text)).join('\n\n') } : {});
     const t = f.text + citeNote(f, askTh); let i = 0; while (i < t.length && t[i] === out[i]) i++; if (t !== out) { await send({ cut: out.length - i, t: t.slice(i) }); out = t; } if (r) await event(env, 'chatcheck', model.id, `cite:${r.wrong.length}:${f.fixed}:${r.dead.length}`).catch(() => {});
+  }
+  // ผู้ตรวจอ่านคำตอบที่เป็นข้อความหรือโค้ด: จุดที่ผิดจริงโมเดลหลักแก้เฉพาะตรงนั้นในคำตอบเดิม แล้วตรวจซ้ำ · งานที่เป็นไฟล์ในโปรเจกต์ หน้า Artifact และไฟล์ของบัญชีตรวจในลูปแล้ว
+  if (!chkN && !touched.size && canCheckNow() && roundsOut !== true && worthCheck(out) && !waitsForPage(out, !!pid)) {
+    const turns = msgs.filter(x => x.role !== 'system').slice(-9).filter(x => !(x.role === 'assistant' && typeof x.content === 'string' && x.content.trim() && out.includes(x.content.trim())));
+    for (let v; checkMore(v = await checkWork({ result: out.replace(/\u2063/g, ''), turns }));) {
+      const S = await begin('mend', ''), lines = out.length > 60000 ? '' : await askSelf(FIX_SYS, fixAsk(kit?.check?.request || askAll, out.replace(/\u2063/g, ''), chk.m.name, v.faults)), done = putEdits(out, lines); await steps.end(S, true, { n: done.n }); if (!done.n || st.gone) break; await swap(done.text);
+    }
   }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
   if (timeCut) await event(env, 'timeup', model.id, `${studio ? 'dex' : pid ? 'code' : 'chat'} round ${round_}`).catch(() => {});

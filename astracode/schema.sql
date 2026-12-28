@@ -434,3 +434,7 @@ CREATE INDEX IF NOT EXISTS bg_told ON bg_tasks(told, chat_id);
 
 -- สถานะของแต่ละแชตในแถบข้าง "งานของคุณ" (src/workstate.js): k = c<แชต> run|done|fail · a/w/j/d<id> = งานเสร็จที่ผู้ใช้เอาออกแล้ว · เปิดดูแล้วลบแถว
 CREATE TABLE IF NOT EXISTS work_state (user_id INTEGER NOT NULL, k TEXT NOT NULL, st TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, k)) WITHOUT ROWID;
+
+-- กฎที่ผู้ใช้เก็บจากจุดที่ผู้ตรวจงานเจอ (src/workrules.js) · scope '' = ทุกงาน, 'p<id>' = เฉพาะโปรเจกต์ · st 'no' = ไม่เอา ไม่ถามซ้ำ
+CREATE TABLE IF NOT EXISTS work_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, scope TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, st TEXT NOT NULL DEFAULT 'on', created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS work_rules_user ON work_rules(user_id, st);
