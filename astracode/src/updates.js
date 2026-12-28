@@ -9,6 +9,33 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.2', at: Date.parse('2026-12-29T00:30:00+07:00'),
+    t: { th: 'AI ตัวที่สองตรวจงานก่อนส่ง เห็นสถานะทุกงานในที่เดียว และ Dex หลายตัวทำงานพร้อมกันบนคอมของคุณ', en: 'A second AI checks the work, one list for every job, and several Dex at once on your computer' },
+    h: { th: 'ตรวจงานให้ก่อนส่งถึงคุณ', en: 'checks the work before you get it' },
+    s: { th: 'เปิดด้วยคำสั่ง /check แล้ว AI อีกตัวจะอ่านงานทั้งชิ้น จุดที่ผิดถูกแก้ก่อนงานถึงมือคุณ', en: 'Turn on /check and a second AI reads the finished work. Faults get fixed before you see it.' },
+    art: [['three', 'work', 'sw', 'desk'], ['chk', 'board', 'rule', 'wait'], ['desk', 'wait', 'work', 'three']],
+    hi: [
+      { i: 'shield', th: 'AI อีกตัวตรวจงาน จุดผิดถูกแก้ก่อนส่ง', en: 'A second AI checks, faults get fixed' },
+      { i: 'layers', th: 'เห็นทุกงานว่ากำลังทำ รอคุณ หรือเสร็จ', en: 'Every job: working, waiting or done' },
+      { i: 'monitor', th: 'Dex ทำงานพร้อมกันบนคอมของคุณ', en: 'Several Dex at once on your computer' },
+    ],
+    go: [
+      { t: { th: 'ให้ AI อีกตัวตรวจงาน', en: 'Have the work checked' }, l: [
+        { i: 'msg', th: 'เปิดตรวจงานในแชต', en: 'Turn on checking in Chat', href: '/chat?text=%2Fcheck' },
+        { i: 'code', th: 'เปิดตรวจงานในหน้า Code', en: 'Turn on checking in Code', href: '/code?text=%2Fcheck' },
+      ] },
+      { t: { th: 'ทีม Dex', en: 'Your Dex team' }, l: [
+        { i: 'layers', th: 'เปิดกระดานงานของ OpenDex', en: 'Open the OpenDex board', href: '/dex?tab=Tasks' },
+        { i: 'monitor', th: 'ให้ Dex ทำงานบนคอมของคุณ', en: 'Let Dex work on your computer', href: '/dex?tab=Computer' },
+      ] },
+    ],
+    d: [
+      { th: 'พิมพ์ /check ในแชตหรือ Code เพื่อให้ AI อีกตัวตรวจงานก่อนส่ง จุดที่ผิดถูกแก้แล้วตรวจซ้ำ ปกติปิดไว้ เปิดแล้วหักลิมิตเพิ่มตามโมเดลที่ตรวจ', en: 'Type /check in Chat or Code to have a second AI check the work first. Faults get fixed and checked again. It is off by default, and checking uses some of your limit.' },
+      { th: 'จุดผิดที่อาจเกิดซ้ำมีปุ่มให้เก็บเป็นกฎ กดรับครั้งเดียว AI จะทำตามในงานต่อไป ดู แก้ หรือลบกฎได้ทุกเมื่อ', en: 'A fault that could come back is offered as a rule. Accept it once and the AI follows it from then on. You can see, change or delete your rules at any time.' },
+      { th: 'แถบข้างบอกสถานะทุกงานในที่เดียว ว่ากำลังทำ รอคุณ หรือเสร็จแล้วยังไม่ได้เปิดดู ทั้งแชต Code งานเบื้องหลัง Kyber Cloud และ OpenDex', en: 'The side list shows every job in one place: working, waiting for you, or finished and not opened yet. It covers Chat, Code, background work, Kyber Cloud and OpenDex.' },
+      { th: 'OpenDex มีกระดานงานใหม่ การ์ดย้ายช่องเองตั้งแต่รอทำจนถึงเสร็จ พร้อมจอเล็กที่แสดงว่า Dex แต่ละตัวกำลังทำอะไร', en: 'OpenDex has a new board. Cards move by themselves from To do to Done, each with a small live screen of what that Dex is doing.' },
+      { th: 'Dex ทำงานบนคอมของคุณพร้อมกันได้สูงสุด 3 งาน แต่ละงานมีสำเนาโฟลเดอร์และเบราว์เซอร์ของตัวเอง เสร็จแล้วนำไฟล์กลับมารวมให้ (แอปคอม 0.24.0 ขึ้นไป)', en: 'Up to three Dex jobs can run at once on your computer, each in its own copy of the folder with its own browser. The files are put back when a job is done (desktop app 0.24.0 or later).' },
+    ] },
   { v: '1.1', at: Date.parse('2026-12-28T15:00:00+07:00'),
     t: { th: 'เครื่องมืองานเอกสาร 18 อย่าง เครื่องมือเขียนโค้ดใหม่ 8 อย่าง และแอป Android รุ่นทดลอง', en: '18 tools for office work, 8 new coding tools, and an Android app in beta' },
     h: { th: 'ทำงานเอกสารให้คุณได้แล้ว', en: 'does your office work' },

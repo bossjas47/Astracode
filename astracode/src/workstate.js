@@ -3,7 +3,8 @@
 // ไม่เรียกโมเดล ไม่เพิ่มค่าใช้จ่าย · พังแล้วต้องไม่ทำให้คำตอบพังตาม (ทุกการเขียนกลืน error เอง)
 import { err, json, limited, schemaOnce } from './core.js';
 
-const SQL = 'CREATE TABLE IF NOT EXISTS work_state (user_id INTEGER NOT NULL, k TEXT NOT NULL, st TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, k)) WITHOUT ROWID';
+// ห้ามใช้ WITHOUT ROWID: การสำรองรายวัน (backup.js) อ่านทุกตารางตาม rowid
+const SQL = 'CREATE TABLE IF NOT EXISTS work_state (user_id INTEGER NOT NULL, k TEXT NOT NULL, st TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, k))';
 export const ensureWorkState = env => schemaOnce(env, 'workstate', SQL, () => env.DB.prepare(SQL).run());
 const quiet = p => p.catch(e => console.log('workstate', e.message));
 const STALE = 20 * 60e3; // คำตอบหนึ่งรอบอยู่ได้ไม่เกิน 15 นาที: นานกว่านี้ = ตัวรันหายไปกลางทาง

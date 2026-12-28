@@ -32,6 +32,14 @@ const UPDW = (() => {
     stat: () => `<b>${L('ความพึงพอใจ', 'Satisfaction')}</b><strong>x\u0304 4.21</strong>${dots(['1111110000', '2222222222', '1111000000', '1100000000', '1000000000'], 19, 'big', 'r')}<small>S.D. 0.62 · p = 0.003</small>`,
     net: () => `<b>${L('ลองตอนมีปัญหา', 'When things fail')}</b>${rows([['yes', ok + L('เน็ตช้า', 'Slow net')], ['yes', ok + L('ข้อมูลว่าง', 'Empty list')], ['no', V1.icon('alert', 15) + L('เซิร์ฟเวอร์ล่ม', 'Server down')]])}<small>${L('หน้าค้างที่ "กำลังโหลด"', 'Stuck on "Loading"')}</small>`,
     run: () => `<b>${L('โปรเจกต์ที่โหลดมา', 'Downloaded project')}</b>${rows([['yes', ok + 'Node', '22'], ['yes', ok + L('แพ็กเกจ', 'Packages'), '148'], ['yes', ok + L('ฐานข้อมูล', 'Database')]])}<span class="yes">${ok}${L('เปิดหน้าเว็บได้', 'It runs')}</span>`,
+    chk: () => `<b>${L('AI อีกตัวตรวจแล้ว', 'Checked by a second AI')}</b><p><del>${L('ยอด &gt; 500', 'total &gt; 500')}</del> <ins>${L('ยอด ≥ 500', 'total ≥ 500')}</ins></p><p>30% → <ins>28%</ins></p><span class="yes">${ok}${L('แก้ครบ 2 จุด', 'Both fixed')}</span>`,
+    work: () => `<b>${L('งานของคุณ', 'Your jobs')}</b>${rows([['w1', L('ร้านกาแฟ', 'Coffee shop'), L('กำลังทำ', 'Working')], ['w2', L('รายงาน', 'Report'), L('รอคุณ', 'Needs you')], ['w3', L('ใบเสร็จ', 'Receipts'), L('เสร็จ', 'Done')]])}`,
+    board: () => `<b>${L('กระดาน OpenDex', 'OpenDex board')}</b>${dots(['222.111.333', '222.111.333', '...........', '111.222.333', '111.222.333', '...........', '111.....333', '111.....333'], 16, 'big')}<small>${L('การ์ดย้ายช่องเอง', 'Cards move by themselves')}</small>`,
+    rule: () => `<b>${L('จำไว้เป็นกฎ', 'Kept as a rule')}</b><p>${L('คำว่า “ครบ 500” ให้นับ 500 พอดีด้วย', '“From 500” includes exactly 500')}</p>`,
+    wait: () => `<b>${L('รอคุณตอบ', 'Needs you')}</b><p>${L('ส่งใบเสนอราคาให้ลูกค้าเลยไหม', 'Send the quotation now?')}</p><span class="yes">${L('อนุมัติ', 'Approve')}</span>`,
+    desk: () => `<b>${L('บนคอมของคุณ', 'On your computer')}</b>${rows([['', 'Coder', bar(44)], ['', 'Designer', bar(30)], ['', 'Tester', bar(54)]])}<small>${L('คนละสำเนาโฟลเดอร์', 'Each in its own copy')}</small>`,
+    three: () => `<div>${dots(digits('3'), 17, 'big')}<b>${L('งานพร้อมกัน<br>บนคอมเครื่องเดียว', 'jobs at once<br>on one computer')}</b></div>`,
+    sw: () => `<div><b>/check</b><s></s></div><small>${L('ตรวจงานก่อนส่ง เปิดอยู่', 'Check before finishing is on')}</small>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
