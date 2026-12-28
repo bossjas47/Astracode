@@ -171,7 +171,7 @@ const CALLOUT = { tip: ['bulb', 'เคล็ดลับ'], note: ['circle', '�
 const CALLOUT_RE = /^\[!(tip|note|info|important|warning|caution|summary|success)\][ \t]*(.*)$/i;
 function calloutHTML(q) {
   const m = q[0].match(CALLOUT_RE), k = m[1].toLowerCase(), [icon, label] = CALLOUT[k];
-  const title = m[2].trim(), body = q.slice(1);
+  const long = m[2].trim().length > 70, title = long ? '' : m[2].trim(), body = long ? [m[2].trim(), ...q.slice(1)] : q.slice(1); // ทั้งย่อหน้าอยู่บรรทัดเดียวกับป้าย = เนื้อความ ไม่ใช่หัวข้อ
   return `<div class="callout co-${k}" role="note"><div class="co-h">${ic(icon, 'sm')}<b>${title ? inline(title) : label}</b></div>${body.some(x => x.trim()) ? `<div class="co-b">${blocks_(body)}</div>` : ''}</div>`;
 }
 const chNum = (v, unit = '') => { const a = Math.abs(v), s = a >= 1e9 ? (v / 1e9).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'B' : a >= 1e6 ? (v / 1e6).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'M' : v.toLocaleString('th-TH', { maximumFractionDigits: 2 }); return unit ? (/^[฿$€£¥]$/.test(unit) ? unit + s : s + ' ' + unit) : s; };

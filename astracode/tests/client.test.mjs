@@ -236,6 +236,7 @@ test('chat display: callouts, charts, follow-up buttons and summary fold', () =>
   const bare = t => md(t).replace(/<[^>]*>/g, ''); assert.match(bare('```js\nconst a = `x\n```'), /const a = `x/); assert.match(bare('```js\nx = 2 **'), /x = 2 \*\*/, 'inside a code box nothing is changed');
   assert.match(md(T + '\nต่อด้วยข้อความ'), /<\/table><\/div><p>ต่อด้วยข้อความ<\/p>/); assert.match(md('ให้\n|x| = 5'), /\|x\| = 5/, 'absolute values are not a table'); assert.match(md('ต่อท้าย\n| grep ab'), /\| grep ab/);
   // กล่องเน้น
+  assert.match(md('> [!NOTE] ' + 'ข้อความยาวที่อยู่บรรทัดเดียวกับป้าย '.repeat(4)), /<b>หมายเหตุ<\/b><\/div><div class="co-b">.*ข้อความยาว/s, 'a whole paragraph is not a heading');
   const co = md('> [!WARNING] สำรองข้อมูลก่อน\n> ลบแล้ว**กู้ไม่ได้**\n\nต่อ');
   assert.match(co, /class="callout co-warning"/); assert.match(co, /สำรองข้อมูลก่อน/); assert.match(co, /<b>กู้ไม่ได้<\/b>/); assert.match(co, /<p>ต่อ<\/p>/);
   assert.match(md('> [!TIP]\n> ใช้ทางลัด'), /co-tip[\s\S]*เคล็ดลับ/);

@@ -2252,7 +2252,7 @@ a.fi b::after { content: ' →'; color: var(--blue); }
 .ann-dock .ann { position: static; left: auto; right: auto; bottom: auto; top: auto; margin: 0; width: 100%; pointer-events: auto; }
 #app:has(.chat) .ann-dock { top: calc(60px + env(safe-area-inset-top)); bottom: auto; }
 body:has(.side.open) .ann-dock, body:has(.drawer) .ann-dock { display: none; } /* มือถือ: เปิดแถบข้างหรือ drawer อยู่ ซ่อนประกาศไม่ให้บัง */
-@media (max-width: 899px) { body:has(.chat > .canvas:not([hidden])) .ann-dock { display: none; } } /* แผงไฟล์หรือ Artifact เต็มจอ: ปิดแผงแล้วประกาศกลับมา */
+@media (max-width: 1059px) { body:has(.chat > .canvas:not([hidden])) .ann-dock { display: none; } } /* แผงไฟล์หรือ Artifact เต็มจอหรือเหลือที่แคบ: ปิดแผงแล้วประกาศกลับมา */
 .ann.promo { background: linear-gradient(90deg, rgba(75, 79, 224, .16), rgba(75, 79, 224, .05)), var(--carbon); }
 .py-img { display: block; max-width: 100%; margin: 8px 0; border-radius: 8px; background: #fff; }
 /* หลายแพลนต่อบัญชี */
@@ -7415,7 +7415,8 @@ html.v1 .cmdk-l { padding: 8px; } html.v1 .cmdk-l button { padding: 7px 12px; bo
 /* ── แถบเตือน (แพลนใกล้หมด ทดลองใกล้หมด โปรเติมเงิน ประกาศ) ── แผ่นทึบ: ข้อความ ปุ่มไปต่อ ปุ่มปิด · หน้าทำงานอยู่ใต้แถวบนสุด (ข้างล่างมีช่องพิมพ์กับแถวทีม) หน้าเอกสารอยู่ล่างสุดหรือเหนือแถบล่าง */
 html.v1 #app > .ann-dock { left: calc(12px + var(--v-sl)); right: calc(12px + var(--v-sr)); bottom: calc(16px + var(--v-sb)); max-width: 640px; } html.v1 #app:has(:is(.v-dock2, .v-hcap)) > .ann-dock { bottom: calc(94px + var(--v-sb)); } html.v1 #app:has(#sDock) > .ann-dock { bottom: calc(186px + var(--v-sb)); }
 html.v1 #app:has(> .chat) > .ann-dock, html.v1 #app:has(#dx) > .ann-dock { top: calc(66px + var(--v-st)); bottom: auto; }
-@media (min-width: 900px) { html.v1 #app.v-in > .ann-dock, html.v1 #app:has(> .chat:not(.side-off)) > .ann-dock { left: calc(var(--v-sidew) + 24px + var(--v-sl)); } html.v1 #app:has(> .chat .ide) > .ann-dock { left: calc(12px + var(--v-sl)); } }
+@media (min-width: 900px) { html.v1 #app.v-in > .ann-dock, html.v1 #app:has(> .chat:not(.side-off)) > .ann-dock { left: calc(var(--v-sidew) + 24px + var(--v-sl)); } html.v1 #app:has(> .chat .ide) > .ann-dock { left: calc(12px + var(--v-sl)); }
+  html.v1 #app:has(> .chat > .canvas:not([hidden])) > .ann-dock { right: calc(clamp(380px, 38vw, 600px) + var(--v-edge) + 12px + var(--v-sr)); } } /* แผงไฟล์เปิดอยู่: ไม่บังปุ่มของแผง */
 @media (min-width: 961px) { html.v1 #app:has(#dx) > .ann-dock { left: calc(var(--v-sidew) + 24px + var(--v-sl)); } } @media (min-width: 1000px) { html.v1 #app:has(> .chat .ide) > .ann-dock { right: auto; width: clamp(332px, 31vw - 8px, 452px); } }
 html.v1[data-theme] .ann-dock > .ann { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 4px 4px 18px; border: 0; border-radius: 26px; background: var(--v-solid); color: var(--v-ink); box-shadow: 0 0 0 .5px var(--v-rim), 0 14px 34px -14px var(--v-drop); font: 400 14.5px/1.45 var(--v-sans); }
 html.v1 .ann-dock .ann > :is(span:first-child, .cd-l) { flex: 1; min-width: 0; padding: 6px 0; color: inherit; } html.v1 .ann-dock .ann .ic { vertical-align: -3px; color: var(--v-quiet); } html.v1 .ann-dock .ann span a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
