@@ -24,7 +24,7 @@ const PROGRAMS = {
 
 async function get(p) { const r = await fetch(SITE + p, { cache: 'no-store', signal: AbortSignal.timeout(60e3) }); if (!r.ok) throw new Error(`${SITE + p}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); }
 /** ลองเปิดจริงก่อนแก้ไฟล์ตั้งค่าใดๆ */
-const works = () => new Promise(ok => { const c = spawn(process.execPath, [FILE], { cwd: DIR, stdio: ['pipe', 'pipe', 'ignore'], env: { ...env, KYBER_NO_UPDATE: '1' } }), end = v => { clearTimeout(t); try { c.kill(); } catch { /* จบแล้ว */ } ok(v); }, t = setTimeout(end, 15e3, false); let b = ''; c.on('error', () => end(false)); c.on('exit', () => end(false)); c.stdin.on('error', () => {}); c.stdout.on('data', d => { b += d; if (/"id":2,.*"code_map"/.test(b)) end(true); }); c.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"setup"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'); });
+const works = key => new Promise(ok => { const c = spawn(process.execPath, [FILE], { cwd: DIR, stdio: ['pipe', 'pipe', 'ignore'], env: { ...env, KYBER_SITE: SITE, KYBER_KEY: key || '', KYBER_NO_UPDATE: '1' } }) /* the key goes along so that the list of online tools is saved now: a program that starts for the first time does not wait for it */, end = v => { clearTimeout(t); try { c.kill(); } catch { /* จบแล้ว */ } ok(v); }, t = setTimeout(end, 15e3, false); let b = ''; c.on('error', () => end(false)); c.on('exit', () => end(false)); c.stdin.on('error', () => {}); c.stdout.on('data', d => { b += d; if (/"id":2,.*"code_map"/.test(b)) end(true); }); c.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"setup"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'); });
 
 async function main() {
   if (+process.versions.node.split('.')[0] < 18) return say(L('ชุดเครื่องมือของ Kyber ต้องใช้ Node.js 18 ขึ้นไป (เครื่องนี้ ' + process.version + ')', `The Kyber tools need Node.js 18 or newer (this computer has ${process.version}).`));
@@ -33,7 +33,7 @@ async function main() {
   if (!found.length) return say(L(`ยังไม่พบ Claude Code, Codex หรือ OpenCode ที่ต่อกับ Kyber ในเครื่องนี้ ต่อก่อนที่ ${SITE}/coding`, `No Claude Code, Codex or OpenCode that uses Kyber was found on this computer. Connect one first at ${SITE}/coding`), ...bad);
   if (!remove) {
     const info = JSON.parse(await get('/tools/kyber-tools.json')), js = await get('/tools/kyber-tools.js'); if (crypto.createHash('sha256').update(js).digest('hex') !== info.sha256) throw new Error(L('ไฟล์ที่โหลดมาไม่ครบ ลองใหม่อีกครั้ง', 'The download is not complete. Try again.'));
-    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); const tmp = FILE + '.' + process.pid; fs.writeFileSync(tmp, js); fs.renameSync(tmp, FILE); if (!await works()) throw new Error(L('เปิดชุดเครื่องมือในเครื่องนี้ไม่ได้', 'The tools do not start on this computer.'));
+    fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); const tmp = FILE + '.' + process.pid; fs.writeFileSync(tmp, js); fs.renameSync(tmp, FILE); if (!await works(found[0].k)) throw new Error(L('เปิดชุดเครื่องมือในเครื่องนี้ไม่ได้', 'The tools do not start on this computer.'));
   }
   const done = []; for (const x of found) { try { write(x.f, x.p.put(read(x.f) || '', x.k, remove)); done.push(x); } catch (e) { bad.push(`${x.name}: ${x.f} (${e.message})`); } }
   if (remove) { if (done.length) fs.rmSync(FILE, { force: true }); say('', L('ถอดชุดเครื่องมือของ Kyber ออกจาก ', 'The Kyber tools were removed from ') + (done.map(x => x.name).join(', ') || '-'), ...bad, ''); return; }

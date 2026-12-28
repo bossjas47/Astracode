@@ -17,6 +17,8 @@ const cleanName = n => String(n || '').replace(/[\\/:*?"<>|[\]\n\r]+/g, '_').tri
 export const colNum = s => { let n = 0; for (const c of String(s).toUpperCase()) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
 export const colName = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 export const cellRef = ref => { const m = /^([A-Z]{1,3})(\d{1,6})$/i.exec(String(ref || '').trim()); if (!m) throw new Error('bad cell reference: ' + ref); return { c: colNum(m[1]), r: +m[2] - 1 }; };
+const DAY0 = Date.UTC(1899, 11, 30), isDay = f => { const x = String(f || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''); return /[dy]/i.test(x) && !/[0#]/.test(x); }; // รูปแบบวันที่ของ Excel
+const dayTxt = v => { const d = new Date(DAY0 + Math.round(v * 86400) * 1e3).toISOString(); return v % 1 ? d.slice(0, 16).replace('T', ' ') : d.slice(0, 10); }, daySer = s => { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(s); if (!m || +m[1] < 1900 || +m[1] > 2400) return s; const t = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] || 0, +m[5] || 0, +m[6] || 0); return Number.isNaN(t) ? s : (t - DAY0) / 864e5; };
 const val = v => v == null ? '' : typeof v === 'number' || typeof v === 'boolean' ? v : String(v).slice(0, 32000);
 
 // ---------- แปลงเนื้อหาจาก create_file ----------
@@ -41,10 +43,11 @@ export function normBook(b) {
     ...(Array.isArray(s?.widths) ? { widths: s.widths.slice(0, UF_COLS).map(w => Math.max(0, Math.min(120, +w || 0))) } : {}),
     ...(s?.freeze ? { freeze: Math.max(0, Math.min(50, +s.freeze | 0)) } : {}),
     ...(s?.header === false ? { header: false } : { header: true }),
-    ...(s?.fmt && typeof s.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(s.fmt).filter(([k]) => /^[A-Z]{1,3}$/i.test(k)).slice(0, UF_COLS).map(([k, v]) => [k.toUpperCase(), String(v).slice(0, 40)])) } : {}),
+    ...(s?.fmt && typeof s.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(s.fmt).filter(([k, v]) => /^[A-Z]{1,3}$/i.test(k) && v && String(v).length <= 120).slice(0, UF_COLS).map(([k, v]) => [k.toUpperCase(), String(v)])) } : {}), // ยาวเกินทิ้งทั้งอัน: รูปแบบที่ถูกตัดครึ่งทำให้ Excel เปิดไฟล์ไม่ได้
     ...(s?.tint && typeof s.tint === 'object' && Object.keys(s.tint).length ? { tint: Object.fromEntries(Object.entries(s.tint).filter(([k, v]) => k && k.length <= 60 && /^[0-9A-F]{6}$/.test(v)).slice(0, 24)) } : {}), // สีพื้นตามข้อความในช่อง เช่น ชื่อเวร
     ...(s?.marks && typeof s.marks === 'object' && Object.keys(s.marks).length ? { marks: Object.fromEntries(Object.entries(s.marks).filter(([k, v]) => /^[A-Z]{1,3}\d{1,6}$/.test(k) && v?.t).slice(0, 500).map(([k, v]) => [k, { l: v.l === 'e' ? 'e' : 'w', t: String(v.t).slice(0, 200) }])) } : {}), // จุดที่ check_sheet ทำเครื่องหมายไว้ (sheetcheck.js)
   }));
+  for (const s of sheets) Object.entries(s.fmt || {}).filter(([, f]) => isDay(f)).forEach(([k]) => { const c = colNum(k); for (const r of s.rows) if (typeof r[c] === 'string' && r[c].length <= 19) r[c] = daySer(r[c]); }); // วันที่ที่ AI เขียนเป็น 2026-12-31 ในคอลัมน์วันที่ = วันที่จริงของ Excel
   if (!sheets.length) sheets.push({ name: 'Sheet1', rows: [], header: true });
   return { sheets };
 }
@@ -54,9 +57,9 @@ export function sheetText(book, only, max = 150000) {
   let out = '';
   for (const s of book.sheets) {
     if (only && s.name !== only) continue;
-    const w = Math.max(0, ...s.rows.map(r => r.length));
+    const w = Math.max(0, ...s.rows.map(r => r.length)), D = Array.from({ length: w }, (_, c) => isDay(s.fmt?.[colName(c)]));
     out += `--- sheet "${s.name}" · ${s.rows.length} rows × ${w} cols${s.fmt ? ' · formats ' + JSON.stringify(s.fmt) : ''} ---\n\t` + Array.from({ length: w }, (_, c) => colName(c)).join('\t') + '\n';
-    for (let r = 0; r < s.rows.length; r++) { out += (r + 1) + '\t' + s.rows[r].map(v => String(v).replace(/[\t\n]/g, ' ')).join('\t') + '\n'; if (out.length > max) return out + `…(cut; ask with sheet="${s.name}" for one sheet)`; }
+    for (let r = 0; r < s.rows.length; r++) { out += (r + 1) + '\t' + s.rows[r].map((v, c) => D[c] && typeof v === 'number' ? dayTxt(v) : String(v).replace(/[\t\n]/g, ' ')).join('\t') + '\n'; if (out.length > max) return out + `…(cut; ask with sheet="${s.name}" for one sheet)`; }
   }
   return out || 'No sheet with that name. Sheets: ' + book.sheets.map(s => s.name).join(', ');
 }
@@ -162,7 +165,7 @@ export async function fileTool(env, u, cid, name, a) {
 export async function createAccountFile(env, u, cid, fname, content) {
   const kind = kindOf(fname), data = kind === 'sheet' ? parseSheetContent(content) : { md: String(content) };
   const { id, ver } = await saveNew(env, u, cid, fname, kind, data);
-  return { id, result: `File saved in the user's account: file_id=${id} "${fname}". It opens beside the chat and the user can download it as a real ${kind === 'sheet' ? 'Excel file with working formulas' : /\.pptx$/i.test(fname) ? 'PowerPoint .pptx' : /\.pdf$/i.test(fname) ? 'PDF' : 'Word .docx'}. To change it later, call edit_account_file with file_id=${id} instead of creating a new file.`, emit: ufMarker(id, ver, fname), ok: true, label: 'สร้างไฟล์ ' + fname };
+  return { id, result: `File saved in the user's account: file_id=${id} "${fname}". It opens beside the chat and the user can download it as a real ${kind === 'sheet' ? 'Excel file with working formulas' : /\.pptx$/i.test(fname) ? 'PowerPoint .pptx' : /\.pdf$/i.test(fname) ? 'PDF' : 'Word .docx'}. To change it later, call edit_account_file with file_id=${id} instead of creating a new file (this number is for you, never write it to the user).`, emit: ufMarker(id, ver, fname), ok: true, label: 'สร้างไฟล์ ' + fname };
 }
 
 // ---------- API ของเจ้าของ ----------

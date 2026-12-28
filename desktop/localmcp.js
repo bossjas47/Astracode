@@ -23,13 +23,13 @@ const LOCAL_MORE = {
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
   test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
   upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
-  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
-  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'find files, functions, imports and packages nobody uses; take them out batch by batch with tests, put back what breaks, undo' },
+  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'call it with no args to make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
+  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'files, functions, imports and packages nobody uses: no args = report, remove: ["files","names","packages"] = take them out batch by batch with tests and put back what breaks; undo only brings back an earlier run' },
   webhook_box: { ...work.HOST_TOOLS.webhook_box, line: 'a real address that receives webhooks (LINE, Stripe, Omise, GitHub), shows them and sends them again to the server on this computer, signature included' },
   api_docs: { ...work.HOST_TOOLS.api_docs, line: 'write docs/API.md and openapi.json from the code and the real answers of the server; instead of writing API documentation by hand' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
-const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
+const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.entries(p?.properties || {}).map(([k, v]) => k + (need.has(k) ? '' : '?') + (need.has(k) && v?.enum ? `: ${v.enum.join('|')}` : '')).join(', ')})`; };
 const usage = (name, t) => `How to use ${name}: ${t.description}\nargs: ${JSON.stringify(t.parameters?.properties || {})}${t.parameters?.required?.length ? `\nrequired: ${t.parameters.required.join(', ')}` : ''}`;
 
 /** โฟลเดอร์งานแบบเบา: มีเท่าที่ worktools กับ deeptools ใช้ · signal แยกตามคำขอ (of) */
@@ -84,7 +84,7 @@ async function update(k, file = __filename) {
   const r = await get('/tools/kyber-tools.js'), b = Buffer.from(await r.arrayBuffer()); if (!r.ok || sha(b) !== info.sha256) return ''; await save(file, b, 0o644); return info.v;
 }
 
-const RULES = 'These tools save steps in a project with many files. In a small project, or for one short fix, work as usual and use only the one that helps. code_map finds a name and everything that uses it without opening files. change_all does a rename, a move or a replace across files in one call: do it first, do not search beforehand. Run tests with run_tests, not in the shell or in the background: it waits for the end and answers once, with only the failures your change caused (all=true runs the whole suite the same way). Looking at a test run that is still going costs a full request each time. debug_run when the cause is not clear from the code: it shows the real values at the failing line. One proof is enough: after a test has passed, do not check the same thing again with another tool. check_done only when the user asked for five or more things to make or change, or asks whether everything is done. project_notes save only when something is left, or the work goes on in another chat.';
+const RULES = 'Some jobs are done by one tool. When the user asks for one of these, call it first, in a small project too, instead of doing the job by hand in the shell: make a project run that does not run here yet = setup_project; take out code, files or packages nobody uses = remove_unused; newer packages = upgrade_packages; write API documentation = api_docs; what the tests miss = test_gaps; receive a webhook = webhook_box; many requests at the same moment = race_check; which commit broke it = find_break (all in run_check); a database change before it runs for real = try_migration; a page when things go wrong = stress_page (both in site_check). The other tools save steps in a project with many files. In a small project, or for one short fix, work as usual and use only the one that helps. code_map finds a name and everything that uses it without opening files. change_all does a rename, a move or a replace across files in one call: do it first, do not search beforehand. Run tests with run_tests, not in the shell or in the background: it waits for the end and answers once, with only the failures your change caused (all=true runs the whole suite the same way). Looking at a test run that is still going costs a full request each time. debug_run when the cause is not clear from the code: it shows the real values at the failing line. One proof is enough: after a test has passed, do not check the same thing again with another tool. check_done only when the user asked for five or more things to make or change, or asks whether everything is done. project_notes save only when something is left, or the work goes on in another chat.';
 
 function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site = process.env.KYBER_SITE || 'https://kyber.hypatir.dev', send, log = () => {} }) {
   const k = { site: String(site).replace(/\/+$/, ''), key }, live = new Map(); let ws = new Folder(root, k), who = '', remote = null, title = '', shown = false;
@@ -96,7 +96,7 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
   async function list() {
     const g = await kinds(), more = Object.entries(LOCAL_MORE).map(([name, t]) => ({ name, ...defOf(t), line: t.line })), out = [];
     for (const [name, t] of Object.entries(CORE)) if (name !== 'read_code' || !claude()) { const d = defOf(t); out.push({ ...def(name, d.description, d.parameters), annotations: name === 'code_map' || name === 'read_code' ? READS : name === 'project_notes' ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false } : RUNS }); }
-    out.push(group('run_check', more, 'More tools that run on this computer.', RUNS));
+    out.push(group('run_check', more, 'Whole jobs in one call, on this computer. When the user asks for one of these, call it before you look around or start by hand in the shell: it checks its own result and puts back what breaks.', RUNS));
     for (const t of g.web) out.push({ ...def(t.name, t.description, t.parameters), annotations: { ...READS, openWorldHint: true } });
     if (g.look.length) out.push(group('lookup', g.look, 'Facts from outside: packages, docs, errors, web pages.', { ...READS, openWorldHint: true }));
     if (g.site.length) out.push(group('site_check', g.site, 'Checks in a real browser or test box at Kyber. folder (default: the project) is sent there and deleted after 2 hours; nothing is sent when you give url.', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }));
@@ -113,10 +113,11 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {
-    const w = ws.of(signal), out = r => (typeof r === 'string' ? { text: r } : r); if (CORE[name]) return stop() ? { text: stop() } : out(await local(w, name, a)); const g = await kinds();
+    const w = ws.of(signal), out = r => (typeof r === 'string' ? { text: r } : r); if (CORE[name]) return stop() ? { text: stop() } : out(await local(w, name, work.fitArgs(a, defOf(CORE[name]).parameters?.properties))); const g = await kinds();
     if (g.web.some(t => t.name === name)) return out(await W.kyberTool(w, name, a, {})); if (!['run_check', 'lookup', 'site_check'].includes(name)) return null;
     const pick = String(a.tool || ''), here = LOCAL_MORE[pick], t = here ? defOf(here) : [...g.look, ...g.site].find(x => x.name === pick); if (!t) return { text: `Error: no tool "${pick.slice(0, 60)}" here.` };
     let args = a.args; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = null; } if (!args) { const { tool, args: _, ...flat } = a; args = Object.keys(flat).length ? flat : null; } // บางโมเดลใส่ค่าไว้ชั้นนอก หรือส่งเป็นข้อความ JSON
+    if (args && typeof args === 'object') args = work.fitArgs(args, t.parameters?.properties);
     const lack = (t.parameters?.required || []).filter(x => args?.[x] === undefined); if (!args && Object.keys(t.parameters?.properties || {}).length || lack.length) return { text: (args ? `Error: ${lack.join(', ')} missing.\n` : '') + usage(pick, t) };
     if (here) return stop() ? { text: stop() } : out(await local(w, pick, args || {})); if (!t.needs && !t.picture) return out(await W.kyberTool(w, pick, args || {}, {}));
     const far = /^https?:\/\//i.test(String(args.url || '')); if (!far && stop()) return { text: stop() }; const plan = await W.kyberPlan(w, pick, args || {}, t); return out(plan.error ? 'Error: ' + plan.error : await W.kyberTool(w, pick, args || {}, plan));

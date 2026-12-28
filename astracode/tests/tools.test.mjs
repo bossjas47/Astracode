@@ -430,6 +430,11 @@ test('account files: sheet and doc ops apply in order and fail as a whole', asyn
   assert.throws(() => F.applyDocOps({ md: 'a' }, [{ op: 'replace', find: 'zz', with: 'y' }]), /not found/);
   assert.equal(F.colName(27), 'AB'); assert.equal(F.colNum('AB'), 27);
 });
+test('files: number formats of the columns stay whole, dates are dates for the model and what it writes back is a real date', async () => {
+  const F = await import('../src/files.js'), long = '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-', b = F.normBook({ sheets: [{ name: 'S', fmt: { a: 'dd/mm/yyyy', B: long, C: 'x'.repeat(130), D: 'yyyy-mm-dd h:mm:ss', E: '0.0%' }, rows: [['วันที่', 'ยอด', 'x', 'เวลา', 'เดือน'], [46204, 5, 1, 46204.375, '2026-07-01'], ['2026-12-31', 6, 2, '2026-07-01 09:30', 0.5], ['ยังไม่กำหนด', '', '', '']] }] }), s = b.sheets[0];
+  assert.deepEqual(Object.keys(s.fmt), ['A', 'B', 'D', 'E']); assert.equal(s.fmt.B, long, 'a format cut in half makes a file Excel cannot open'); assert.deepEqual([s.rows[2][0], s.rows[3][0], s.rows[1][4], s.rows[0][0]], [46387, 'ยังไม่กำหนด', '2026-07-01', 'วันที่']); assert.ok(Math.abs(s.rows[2][3] - 46204.395833) < 1e-5);
+  const t = F.sheetText(b); assert.match(t, /2\t2026-07-01\t5\t1\t2026-07-01 09:00/); assert.match(t, /3\t2026-12-31\t/); assert.doesNotMatch(t, /46204|46387/);
+});
 
 test('Code mode harness: write_file over an unread existing file is refused until read_file; a loop of the same call is warned at 3 and stopped at 5', async () => {
   let n = 0;

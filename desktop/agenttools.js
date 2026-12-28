@@ -9,13 +9,14 @@ const { execFile } = require('child_process');
 const { runCmd, isDanger } = require('./tools');
 const { androidTools } = require('./android');
 const { SCRIPT_TOOL } = require('./script');
-const { MAP_TOOL } = require('./codekit'), W = require('./worktools'), { WORK_TOOLS, HOST_TOOLS, SITE_TOOLS, THREE_TOOLS, DOCS, HOOK, MIGRATE, TROUBLE, threeKit, waysOf, WAYS_NOTE, CROWD, wantsStyle, wantsTests, wantsUpgrade, wantsSetup, wantsUnused } = require('./workkit');
+const { MAP_TOOL } = require('./codekit'), W = require('./worktools'), { fitArgs, WORK_TOOLS, HOST_TOOLS, SITE_TOOLS, THREE_TOOLS, DOCS, HOOK, MIGRATE, TROUBLE, threeKit, waysOf, WAYS_NOTE, CROWD, wantsStyle, wantsTests, wantsUpgrade, wantsSetup, wantsUnused } = require('./workkit');
 
 const SKIP = /^(node_modules|\.git|dist|build|out|coverage|\.next|\.nuxt|\.venv|venv|__pycache__|\.cache|target|vendor)$/i;
 const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d }), B = d => ({ type: 'boolean', description: d });
 
 const fnAdd = (t, more) => ({ ...t, function: { ...t.function, parameters: { ...t.function.parameters, properties: { ...t.function.parameters.properties, ...more } } } });
+let SHAPE = null; // ชนิดของทุกช่องตามเครื่องมือ
 const AGENT_TOOLS = [
   fn('read_file', 'Read a text file. Returns lines prefixed with line numbers. Use offset/limit for big files. Reading a file again gives only the lines that changed.', { path: S('File path, relative to the working folder or absolute'), offset: N('First line (1-based)'), limit: N('Number of lines, default 2000'), full: B('Give the whole file again') }, ['path']),
   fn('write_file', 'Create or overwrite a file with the full content. Prefer edit_file for changes to existing files. For a big file (more than ~300 lines) write it in parts: the first call creates it, the next calls use append=true to add the following parts, so no single call gets cut off.', { path: S('File path'), content: S('Full file content, or the next part when append=true'), append: { type: 'boolean', description: 'true = add content to the end of the file instead of overwriting (write big files in parts)' } }, ['path', 'content']),
@@ -221,7 +222,7 @@ class Workspace {
   async hookStops(cmd) { if (!this.hooks?.before_bash) return ''; const h = await runCmd(this.root, this.hooks.before_bash.replace(/\{command\}/g, JSON.stringify(cmd)), { timeout: 30e3, signal: this.signal }); return h.code !== 0 ? `Error: blocked by the project's before_bash hook (exit ${h.code}): ${(h.stdout + h.stderr).trim().slice(-800) || 'no reason given'}` : ''; } // ฮุกของโปรเจกต์: ตรวจ/บล็อกคำสั่งก่อนรัน
 
   async call(name, a = {}) {
-    let kind = KIND[name]; if (!kind) throw new Error('ไม่รู้จักเครื่องมือ ' + name);
+    let kind = KIND[name]; if (!kind) throw new Error('ไม่รู้จักเครื่องมือ ' + name); a = fitArgs(a, (SHAPE ||= new Map(AGENT_TOOLS.map(t => [t.function.name, t.function.parameters.properties]))).get(name));
     const target = ['read_file', 'write_file', 'edit_file', 'multi_edit', 'list_dir', 'glob', 'grep', 'git_inspect', 'check_syntax'].includes(name) ? this.abs(a.path ?? '.') : null;
     if (name === 'code_map') return await W.codeMap(this, a);
     if (name === 'change_all') { // วางแผนทั้งโปรเจกต์ก่อน แล้วค่อยขออนุญาตพร้อมรายการไฟล์

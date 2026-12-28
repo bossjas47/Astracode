@@ -14,6 +14,7 @@ const OWN = {
   deep: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M20 20l-4.800-4.800M10.500 7.500v6M7.500 10.500h6"/>', plug: '<path d="M9 3.500v4.500M15 3.500v4.500M6.500 8h11v2.500a5.500 5.500 0 0 1-11 0zM12 16v4.500"/>', brush: '<path d="M19.500 4.500c-4 1.500-8 5-9.800 8.600l1.700 1.700c3.600-1.800 7.100-5.800 8.600-9.800zM9.300 14.500c-2.300-.3-3.300 1.200-3.500 3-.1 1-.8 1.700-1.800 2 3.200 1 6.900.2 7-3.300"/>',
   laptop: '<rect x="5" y="5" width="14" height="10" rx="1.800"/><path d="M3 18.500h18"/>', web: null, bolt: LANE.fast, feather: LANE.lax, unlock: web('v1.js').match(/\bopen: '(.*?)'/)[1],
 };
+for (const n of Object.keys(ICONS)) if (!NAMES.includes(n)) NAMES.push(n); // ครบทุกชื่อของเว็บ: ประกาศอัปเดตมาจากเซิร์ฟเวอร์และใช้ชื่อไหนก็ได้
 const icons = Object.fromEntries(NAMES.map(n => { const src = ICONS[n] || OWN[n]; if (!src) throw new Error('ไม่มีไอคอน ' + n); return [n, shapes(src)]; }));
 
 const blue = web('v1.js').match(/atob\('([A-Za-z0-9+/=]+)'\)/)[1]; if (Buffer.from(blue, 'base64').length !== 1024) throw new Error('blue noise');

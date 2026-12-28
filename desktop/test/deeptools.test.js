@@ -51,7 +51,7 @@ test('check_done: every point needs a proof, and forgotten parts of the request 
   } finally { await x.end(); }
 });
 test('the words of a request become points, in Thai and in English', () => {
-  assert.deepEqual(work.pointsOf('แก้ปุ่มจ่ายเงิน แล้วก็เพิ่มหน้าโปรไฟล์ และลบไฟล์เก่า').length, 3); assert.equal(work.manyPoints('1. fix login\n2. add a logout button\n3. write tests\n4. add a profile page\n5. remove the old files').length, 5); assert.deepEqual(work.manyPoints('1. fix login\n2. add a logout button\n3. write tests'), []); assert.deepEqual(work.manyPoints('fix the login bug'), []); assert.deepEqual(work.manyPoints('a bcdef and '.repeat(400)), []); assert.deepEqual(work.uncovered('fix login and add logout', []), []);
+  assert.deepEqual(work.pointsOf('แก้ปุ่มจ่ายเงิน แล้วก็เพิ่มหน้าโปรไฟล์ และลบไฟล์เก่า').length, 3); assert.deepEqual(work.pointsOf('เอาโค้ด ฟังก์ชัน และแพ็กเกจที่ไม่มีใครใช้แล้วออก และบอกว่าลบอะไรไปบ้าง').length, 2, 'a list of things is one point'); assert.equal(work.manyPoints('1. fix login\n2. add a logout button\n3. write tests\n4. add a profile page\n5. remove the old files').length, 5); assert.deepEqual(work.manyPoints('1. fix login\n2. add a logout button\n3. write tests'), []); assert.deepEqual(work.manyPoints('fix the login bug'), []); assert.deepEqual(work.manyPoints('a bcdef and '.repeat(400)), []); assert.deepEqual(work.uncovered('fix login and add logout', []), []);
 });
 test('find_break: names the commit, leaves the project alone', async () => {
   const x = await make({ 'sum.js': 'module.exports = (a, b) => a + b;\n' }); try {
