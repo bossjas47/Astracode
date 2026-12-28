@@ -86,10 +86,12 @@ export const UPDATES = [
 ];
 const num = v => String(v).split('.').map(Number), newer = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const KEEP = 30 * 864e5, seenOf = u => { try { return String(JSON.parse(u.prefs || '{}').upd || ''); } catch { return ''; } };
+/** เวอร์ชันที่ถึงเวลาประกาศแล้ว: ของขึ้นเว็บก่อนได้ หน้าต่างและกระดิ่งขึ้นตามเวลา at */
+export const outUpdates = (now = Date.now(), list = UPDATES) => list.filter(x => x.at <= now);
 /** อัปเดตที่บัญชีนี้ยังไม่เห็น: ใหม่กว่าวันสมัคร ไม่เกิน 30 วัน ไม่เกิน 3 เวอร์ชัน */
-export const unseenUpdates = (u, now = Date.now(), list = UPDATES) => { const seen = seenOf(u); return list.filter(x => x.at > u.created_at && x.at > now - KEEP && (!seen || newer(x.v, seen))).slice(0, 3).map(({ v, at, t, d }) => ({ v, at, t, d })); }; // เท่าที่แอปมือถือรุ่นแรกอ่านเป็น ส่วนที่เหลือหน้าต่างดึงจาก /api/updates
+export const unseenUpdates = (u, now = Date.now(), list = UPDATES) => { const seen = seenOf(u); return outUpdates(now, list).filter(x => x.at > u.created_at && x.at > now - KEEP && (!seen || newer(x.v, seen))).slice(0, 3).map(({ v, at, t, d }) => ({ v, at, t, d })); }; // เท่าที่แอปมือถือรุ่นแรกอ่านเป็น ส่วนที่เหลือหน้าต่างดึงจาก /api/updates
 /** อัปเดตสำหรับกระดิ่ง (th/en ในรายการเดียว) */
-export const updateNotices = (u, now = Date.now(), list = UPDATES) => list.filter(x => x.at > u.created_at && x.at > now - KEEP).slice(0, 5).map(x => ({ t: x.at, kind: 'update', text: `อัปเดต Kyber ${x.v}: ${x.t.th}`, en: `Kyber ${x.v} update: ${x.t.en}`, href: '/blog?c=1', v: x.v }));
+export const updateNotices = (u, now = Date.now(), list = UPDATES) => outUpdates(now, list).filter(x => x.at > u.created_at && x.at > now - KEEP).slice(0, 5).map(x => ({ t: x.at, kind: 'update', text: `อัปเดต Kyber ${x.v}: ${x.t.th}`, en: `Kyber ${x.v} update: ${x.t.en}`, href: '/blog?c=1', v: x.v }));
 /** จำว่าบัญชีนี้เห็นถึงเวอร์ชันไหนแล้ว (ใน users.prefs) · รับเฉพาะเวอร์ชันที่มีจริง และไม่ถอยกลับ */
 export async function sawUpdate(env, u, v, list = UPDATES) {
   if (!list.some(x => x.v === v)) return false; const seen = seenOf(u); if (seen && !newer(v, seen)) return true;

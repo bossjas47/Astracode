@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv } from './helpers.mjs';
 import { readFileSync, existsSync } from 'node:fs';
-import { UPDATES, unseenUpdates, updateNotices } from '../src/updates.js';
+import { UPDATES, outUpdates, unseenUpdates, updateNotices } from '../src/updates.js';
 import { fitOffice, OFFICE_NAMES } from '../src/officetools.js';
 const pub = f => new URL('../public/' + f, import.meta.url);
 
@@ -37,12 +37,13 @@ test('only updates newer than the account, at most three, and none that were see
   assert.deepEqual(unseenUpdates(u({ created_at: now - 1.5 * DAY }), now, L).map(x => x.v), ['1.10'], 'a new customer does not get old news');
   assert.deepEqual(unseenUpdates(u({ prefs: 'broken' }), now + 40 * DAY, L), [], 'nothing older than 30 days');
   assert.equal(updateNotices(u({ prefs: '{"upd":"1.10"}' }), now, L).length, 4, 'the bell keeps what was already shown');
+  const early = [{ ...L[0], v: '1.11', at: now + 60e3 }, ...L]; assert.equal(unseenUpdates(u(), now, early)[0].v, '1.10', 'released early: nothing is announced before its time'); assert.equal(updateNotices(u(), now, early)[0].v, '1.10'); assert.equal(outUpdates(now, early).length, 4); assert.equal(unseenUpdates(u(), now + 61e3, early)[0].v, '1.11');
 });
 
 test('the window comes once per account, survives a change of answer style, and stays in the bell and the list', async () => {
-  const t = await makeEnv(), u = await t.user(), v = UPDATES[0].v, me = async () => (await t.json('/api/me', { cookie: u.cookie })).data, put = body => t.json('/api/me', { method: 'PUT', cookie: u.cookie, body });
-  const at = UPDATES[0].at; t.DB.raw.prepare('UPDATE users SET created_at=? WHERE id=?').run(at - DAY, u.id);
-  assert.deepEqual((await me()).updates[0], { v, at, t: UPDATES[0].t, d: UPDATES[0].d }, 'short form, the first phone app reads this'); { const r = await t.json('/api/updates'); assert.equal(r.status, 200); assert.equal(r.data[0].h.th, UPDATES[0].h.th, 'the window reads the full form without a login'); }
+  const t = await makeEnv(), u = await t.user(), U = outUpdates()[0], v = U.v, me = async () => (await t.json('/api/me', { cookie: u.cookie })).data, put = body => t.json('/api/me', { method: 'PUT', cookie: u.cookie, body });
+  const at = U.at; t.DB.raw.prepare('UPDATE users SET created_at=? WHERE id=?').run(at - DAY, u.id);
+  assert.deepEqual((await me()).updates[0], { v, at, t: U.t, d: U.d }, 'short form, the first phone app reads this'); { const r = await t.json('/api/updates'); assert.equal(r.status, 200); assert.equal(r.data[0].h.th, U.h.th, 'the window reads the full form without a login'); }
   assert.equal((await put({ upd: '99.9' })).status, 400, 'an unknown version is refused'); assert.equal((await me()).updates[0].v, v);
   await put({ prefs: { tone: 'warm', name: 'มะลิ' } }); assert.equal((await put({ upd: v })).status, 200);
   let m = await me(); assert.deepEqual(m.updates, []); assert.equal(m.prefs.name, 'มะลิ', 'the answer style is kept'); assert.ok(!('upd' in m.prefs));

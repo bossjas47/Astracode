@@ -4,7 +4,7 @@ import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
-import { UPDATES, unseenUpdates } from './updates.js';
+import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
 import { handoffApi } from './handoff.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
@@ -280,7 +280,7 @@ export async function route(req, env, ctx, url, path, M) {
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
         const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
-        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(UPDATES[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
+        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
         await ensureRoadmap(env); const me0 = await getUser(req, env).catch(() => null);
@@ -288,8 +288,8 @@ export async function route(req, env, ctx, url, path, M) {
         const mine = me0 ? new Set((await env.DB.prepare('SELECT item_id FROM roadmap_votes WHERE user_id=?').bind(me0.id).all()).results.map(x => x.item_id)) : new Set();
         return json(rows.map(r => ({ ...r, mine: mine.has(r.id) })));
       }
-      if (path === '/api/updates') return json(UPDATES.slice(0, 8), 200, { 'cache-control': 'public, max-age=300' }); // หน้าต่างประกาศอัปเดต (public/updates-ui.js) และแอปมือถือ
-      if (path === '/api/changelog') return json([...UPDATES.map(x => ({ v: x.v, t: x.t, d: x.d, created_at: x.at })), ...(await env.DB.prepare('SELECT slug,title,summary,body,created_at FROM posts WHERE published=1 AND changelog=1 ORDER BY created_at DESC LIMIT 30').all()).results].sort((a, b) => b.created_at - a.created_at)); // เวอร์ชันจาก updates.js + โพสต์ที่ติ๊ก changelog
+      if (path === '/api/updates') return json(outUpdates().slice(0, 8), 200, { 'cache-control': 'public, max-age=300' }); // หน้าต่างประกาศอัปเดต (public/updates-ui.js) และแอปมือถือ
+      if (path === '/api/changelog') return json([...outUpdates().map(x => ({ v: x.v, t: x.t, d: x.d, created_at: x.at })), ...(await env.DB.prepare('SELECT slug,title,summary,body,created_at FROM posts WHERE published=1 AND changelog=1 ORDER BY created_at DESC LIMIT 30').all()).results].sort((a, b) => b.created_at - a.created_at)); // เวอร์ชันจาก updates.js + โพสต์ที่ติ๊ก changelog
       if (path === '/api/blog') return json((await env.DB.prepare('SELECT slug,title,summary,cover,created_at FROM posts WHERE published=1 ORDER BY created_at DESC LIMIT 100').all()).results);
       if (path.startsWith('/api/blog/')) { const p = await env.DB.prepare('SELECT slug,title,summary,body,cover,created_at FROM posts WHERE slug=? AND published=1').bind(path.slice(10)).first(); return p ? json(p) : err('ไม่พบบทความ', 404); }
       if (path === '/api/pricing/calc' && M === 'POST') { // เครื่องคิดเลขหน้าราคา: คำนวณฝั่งเซิร์ฟเวอร์ ไม่ส่งราคาทุนออกไป
