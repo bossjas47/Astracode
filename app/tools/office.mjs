@@ -72,3 +72,12 @@ export async function ended({ note, call, state }) {
   } finally { await call('/renewed'); }
   note('แพลนหมดแล้วไม่ต่อ: ถามเหตุผลหนึ่งข้อ บันทึก และไม่ถามซ้ำ', !bad.length, bad.join(' · '));
 }
+
+/** อัปเดตของ Kyber: แผ่นขึ้นเองครั้งเดียวพร้อมเลขเวอร์ชัน บันทึกที่เซิร์ฟเวอร์ และอยู่ในกระดิ่งต่อ */
+export async function updates({ note, call }) {
+  await call('/joined?at=1'); const bad = []; try {
+    await start(); await see('#updates', 20e3); await sleep(1200); shot('u-sheet'); if (!/Kyber \d+\.\d+/.test(dump())) bad.push('ไม่มีเลขเวอร์ชัน'); await tap('#updates-ok'); await sleep(2000); if (find(dump(), '#updates')) bad.push('ปิดไม่ได้');
+    if (!(await call('/joined?at=1')).seen) bad.push('ไม่ได้บันทึกว่าเห็นแล้ว'); await start(); await sleep(6000); if (find(dump(), '#updates')) bad.push('ขึ้นซ้ำ'); shot('u-after');
+  } finally { await call('/joined'); }
+  note('อัปเดตของ Kyber: แผ่นขึ้นครั้งเดียวพร้อมเลขเวอร์ชัน', !bad.length, bad.join(' · '));
+}

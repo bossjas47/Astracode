@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, ty
 import { ActivityIndicator, Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { advisorCommand, type AdvisorLive, waysCommand } from '@/core/advisor';
 import type { Conversation, Draft, Queued } from '@/core/chat';
-import { wantsForm, wantsShop } from '@/core/attach';
+import { wantsShop } from '@/core/attach';
 import { compactCommand } from '@/core/compact';
 import { estimatePath, estimateText, type Estimate } from '@/core/estimate';
 import { laneOf, leftOf } from '@/core/models';
@@ -129,8 +129,8 @@ export function Composer({ conv, busy, queue, advisor, onPlus, onHeight, glow, f
     // กันพลาด: ข้อความในช่องยาวเกิน (วางหลายครั้ง พูดยาว หรือเพิ่งออกจากโหมดสร้างภาพ) = เก็บเป็นไฟล์แทนที่จะส่งไม่ได้
     const over = text.trim().length > PASTE ? asFile(text.trim(), att) : null; if (over) return void sendNow('', [...att, over]);
     // แบบฟอร์มต้องมีต้นฉบับ รูปสินค้าต้องละเอียดกว่าปกติ: เตรียมก่อนส่ง (เฉพาะเมื่อข้อความสั่งแบบนั้น)
-    const form = wantsForm(text), shop = !busy && wantsShop(text); if (!att.some(a => due(a, form, shop))) return void sendNow(text, att);
-    setPrep(true); const all = await prepare(att, form, shop); if (gone.current) return; setPrep(false); void sendNow(text, all); // ไปแชตอื่นแล้ว: ยังเป็นร่างอยู่ที่เดิม
+    const shop = !busy && wantsShop(text); if (!att.some(a => due(a, text, shop))) return void sendNow(text, att);
+    setPrep(true); const all = await prepare(att, text, shop); if (gone.current) return; setPrep(false); void sendNow(text, all); // ไปแชตอื่นแล้ว: ยังเป็นร่างอยู่ที่เดิม
   };
   const sendNow = async (text: string, att: Attachment[]) => {
     // คำสั่งของ Kyber: ทำในแอป ไม่ส่งให้ AI (เหมือนเว็บ)

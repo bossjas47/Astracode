@@ -11,10 +11,13 @@ import { checkSlides } from './slidekit.js';
 import { makeSchedule } from './rota.js';
 import { checkSheet } from './sheetcheck.js';
 import { makeBill } from './thaibill.js';
+import { openHandoff } from './handoff.js';
+import { pdfKit } from './pdfkit.js';
+import { editWordTool } from './worddoc.js';
 import { thaiLaw } from './thailaw.js';
 import { thaiMoney } from './thaimoney.js';
 
-export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule };
+export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit };
 export * from './officetools.js';
 
 // ---------- จำต่อคน ----------
@@ -27,7 +30,7 @@ export async function remember(env, uid, kind, key, value) { // value = null: �
 }
 
 // ---------- ไฟล์ต้นฉบับที่แนบมา (แบบฟอร์ม สไลด์) เก็บ 30 วัน ----------
-export const ORIG_MAX = 6e6, DECK_MAX = 12e6, ORIG_DAYS = 30, ORIG_TYPE = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+export const ORIG_MAX = 6e6, DECK_MAX = 12e6, PDF_MAX = 20e6, ORIG_DAYS = 30, ORIG_TYPE = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 const HEAD = /^(?:\[(?:ไฟล์นี้บันทึกในบัญชีแล้ว|ไฟล์ต้นฉบับ)[^\n]*\]\n)+/, ORIG_REF = /([0-9a-f]{16})\.(pdf|docx|pptx)/;
 /** เก็บต้นฉบับ → "<id>.<ชนิด>" · ตรวจหัวไฟล์จริง ไม่เชื่อนามสกุล */
 export async function keepOrig(env, uid, buf) {
@@ -67,18 +70,26 @@ export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, tem
       const A = await att(), n = nameLike(Object.keys(A), String(ref ?? '').replace(/^\s*file_id\s*=.*$/, '')); if (n) { const text = String(A[n]).replace(HEAD, ''); return { name: n, text, pdf: /^\s*--- หน้า \d+ ---/.test(text) }; }
       const r = await env.DB.prepare('SELECT * FROM user_files WHERE user_id=? AND name=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, String(ref ?? '').trim().slice(0, 100)).first(); return r ? { name: r.name, text: r.kind === 'sheet' ? sheetText(JSON.parse(r.data)) : String(JSON.parse(r.data).md || ''), pdf: false } : null;
     },
-    /** ไฟล์ต้นฉบับจากเลข form_id หรือชื่อไฟล์ที่แนบ */
-    origFile: async (ref, types = ['pdf', 'docx']) => {
-      const A = await att(), all = Object.entries(A).map(([name, t]) => [name, ORIG_REF.exec(HEAD.exec(String(t))?.[0] || '')]).filter(x => x[1] && types.includes(x[1][2])), m = ORIG_REF.exec(String(ref || '')) || all.find(x => x[0] === nameLike(all.map(q => q[0]), ref))?.[1] || (all.length === 1 ? all[0][1] : null); if (!m || !types.includes(m[2]) || !env.SLIPS) return null;
-      const o = await env.SLIPS.get(`orig/${u.id}/${m[1]}.${m[2]}`); return o ? { id: m[0], ext: m[2], name: all.find(x => x[1][1] === m[1])?.[0] || `form.${m[2]}`, b64: b64of(o.arrayBuffer ? await o.arrayBuffer() : await new Response(o.body).arrayBuffer()) } : { gone: true, name: all.find(x => x[1][1] === m[1])?.[0] || '' };
+    /** ไฟล์ต้นฉบับจากเลข form_id หรือชื่อ: ที่แนบมา ที่ส่งตามมาทีหลัง (/api/orig พร้อมเลขแชต) และไฟล์ที่ Kyber ทำให้ในแชตนี้ → { key, id, ext, name, size } ยังไม่โหลดเนื้อไฟล์ */
+    origRef: async (ref, types = ['pdf', 'docx']) => {
+      if (!env.SLIPS) return null; const A = await att(), ends = new RegExp(`\\.(${types.join('|')})$`, 'i'), at = (id, ext) => `orig/${u.id}/${id}.${ext}`, all = []; for (const [name, t] of Object.entries(A)) { const m = ORIG_REF.exec(HEAD.exec(String(t))?.[0] || ''); if (m && types.includes(m[2])) all.push({ name, id: m[0], ext: m[2], key: at(m[1], m[2]) }); else if (!m && cid && ends.test(name)) { const q = ORIG_REF.exec(await recall(env, u.id, 'orig', `${cid}:${name}`).catch(() => '') || ''); if (q && types.includes(q[2])) all.push({ name, id: q[0], ext: q[2], key: at(q[1], q[2]) }); } }
+      const mine = [...made].filter(([k]) => k.startsWith('gf:')).map(([k, id]) => [k.slice(3), id]); if (cid) for (const r of (await env.DB.prepare("SELECT content FROM messages WHERE chat_id=? AND role='assistant' AND instr(content,'[[gf:')>0 ORDER BY id DESC LIMIT 20").bind(cid).all().catch(() => ({ results: [] }))).results) for (const m of [...r.content.matchAll(/\[\[gf:([0-9a-f]{16})\|([^|\]\n]{1,120})\|/g)].reverse()) if (!mine.some(x => x[0] === m[2])) mine.push([m[2], m[1]]);
+      const done = mine.filter(x => ends.test(x[0])).map(([name, id]) => ({ name, id: `${id}.${ends.exec(name)[1].toLowerCase()}`, ext: ends.exec(name)[1].toLowerCase(), key: `zip/${u.id}/${id}.zip` })), m = ORIG_REF.exec(String(ref || '')), pool = [...done, ...all], names = pool.map(q => q.name);
+      const f = (m && types.includes(m[2]) && (pool.find(q => q.id === m[0]) || { name: `form.${m[2]}`, id: m[0], ext: m[2], key: at(m[1], m[2]) })) || pool.find(q => q.name === nameLike(names, ref)) || (all.length === 1 && !done.length ? all[0] : null); if (!f) return null;
+      const h = env.SLIPS.head ? await env.SLIPS.head(f.key) : await env.SLIPS.get(f.key); return h ? { ...f, size: h.size || 0 } : { gone: true, name: f.name };
     },
+    /** เหมือนกันแต่โหลดเนื้อไฟล์มาด้วย (base64) · ไฟล์ใหญ่เกินที่ Worker ถือไหวบอก big */
+    async origFile(ref, types) { const f = await this.origRef(ref, types); if (!f || f.gone) return f; if (f.size > (f.ext === 'pptx' ? DECK_MAX : ORIG_MAX)) return { ...f, big: true }; const o = await env.SLIPS.get(f.key); return { ...f, b64: b64of(o.arrayBuffer ? await o.arrayBuffer() : await new Response(o.body).arrayBuffer()) }; },
+    /** ให้เบราว์เซอร์บนเซิร์ฟเวอร์หยิบไฟล์และส่งผลกลับเอง (handoff.js) */
+    handoff: !env.SLIPS ? undefined : keys => openHandoff(env, u.id, keys),
+    keptFile: async (id, name, { thumb } = {}) => { const pic = thumb && put ? await put(env, u.id, 'image/jpeg', thumb).catch(() => '') : ''; made.set('gf:' + name, id); return { id, emit: madeMarker(id, name, pic) }; },
     /** รูปในคลังของผู้ใช้เอง (/api/img/<เลขผู้ใช้>/<ชื่อ>.<ชนิด>) → data URL */
     picture: async url => { const m = /^\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)$/.exec(url || ''); return m && +m[1] === u.id && pic ? pic(env, u.id, m[2], m[3]) : null; },
     recall: (kind, key) => recall(env, u.id, kind, key), remember: (kind, key, v) => remember(env, u.id, kind, key, v),
     /** ไฟล์ที่ทำเสร็จ: เก็บใน R2 แล้วขึ้นเป็นการ์ดในคำตอบ (โหลดได้เฉพาะเจ้าของ ผ่าน /api/zipref/<id>/raw) */
     keepFile: !env.SLIPS ? undefined : async (name, b64, { thumb } = {}) => {
       const id = rand(8); await env.SLIPS.put(`zip/${u.id}/${id}.zip`, unb64(b64), { httpMetadata: { contentType: 'application/octet-stream' } }); await env.SLIPS.put(`zip/${u.id}/${id}.json`, '{}', { httpMetadata: { contentType: 'application/json' } });
-      const pic = thumb && put ? await put(env, u.id, 'image/jpeg', thumb).catch(() => '') : ''; return { id, emit: madeMarker(id, name, pic) };
+      const pic = thumb && put ? await put(env, u.id, 'image/jpeg', thumb).catch(() => '') : ''; made.set('gf:' + name, id); return { id, emit: madeMarker(id, name, pic) };
     },
   };
 }

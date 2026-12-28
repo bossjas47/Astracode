@@ -264,10 +264,10 @@ test('temporary email domains cannot register (built-in list and admin list)', a
 
 test('changelog lists only published posts marked changelog; public settings expose the latest time', async () => {
   const t = await makeEnv();
-  const ins = t.DB.raw.prepare('INSERT INTO posts (slug,title,body,published,changelog,created_at) VALUES (?,?,?,?,?,?)');
-  ins.run('a', 'บทความ', 'x', 1, 0, 1); ins.run('b', 'ฟีเจอร์ใหม่', 'y', 1, 1, 5); ins.run('c', 'ร่าง', 'z', 0, 1, 9);
-  assert.deepEqual((await t.json('/api/changelog')).data.map(p => p.slug), ['b']);
-  assert.equal((await t.json('/api/settings/public')).data.cl_latest, 5);
+  const late = Date.now() + 864e5, ins = t.DB.raw.prepare('INSERT INTO posts (slug,title,body,published,changelog,created_at) VALUES (?,?,?,?,?,?)');
+  ins.run('a', 'บทความ', 'x', 1, 0, 1); ins.run('b', 'ฟีเจอร์ใหม่', 'y', 1, 1, late); ins.run('c', 'ร่าง', 'z', 0, 1, late + 1);
+  assert.deepEqual((await t.json('/api/changelog')).data.filter(p => !p.v).map(p => p.slug), ['b']); // รายการที่มี v = src/updates.js
+  assert.equal((await t.json('/api/settings/public')).data.cl_latest, late);
 });
 
 test('agent page screenshot: off without Cloudflare settings, sends the bundled page when set', async () => {

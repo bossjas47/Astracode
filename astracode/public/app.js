@@ -435,7 +435,7 @@ async function notifLoad() {
 }
 async function notifSheet() {
   const list = await notifLoad(), seen = notifSeen();
-  sheet('การแจ้งเตือน', list.length ? list.map(n => `<a class="notif ${n.kind}${n.t > seen ? ' new' : ''}" href="${esc(n.href)}"><span>${esc(n.text)}</span><small class="muted">${new Date(n.t).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' })}</small></a>`).join('') : '<p class="muted">ยังไม่มีการแจ้งเตือน</p>');
+  sheet('การแจ้งเตือน', list.length ? list.map(n => `<a class="notif ${n.kind}${n.t > seen ? ' new' : ''}" href="${esc(n.href)}"><span${n.en ? ' data-notr' : ''}>${esc(n.en ? L4(n.text, n.en) : n.text)}</span><small class="muted">${new Date(n.t).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' })}</small></a>`).join('') : '<p class="muted">ยังไม่มีการแจ้งเตือน</p>');
   try { localStorage.setItem('notifSeen', Date.now()); } catch { /* ไม่มีที่เก็บ */ }
   document.querySelectorAll('.nav-bell i').forEach(i => i.hidden = true);
 }
@@ -812,8 +812,8 @@ function k4Desk() {
       <ul class="capabilities">${caps.map(([i, t]) => `<li>${k4i(i)}${t}</li>`).join('')}</ul>
       ${ios ? `<p class="k4-note">${L('<b>iPhone / iPad:</b> เปิดหน้านี้ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" · แอปติดตั้งมีบน Android, Windows และ Linux', '<b>iPhone / iPad:</b> open this page in Safari, tap Share and choose “Add to Home Screen”. Installable apps are on Android, Windows and Linux.')}</p>`
         : `<a class="k-btn primary" href="${main[1]}">${k4i('download')} Download for ${main[0]}</a><p class="k4-note">${main[2]} · ${L('ฟรี · อัปเดตเอง', 'free, updates itself')}</p>`}
-      ${droid ? `<p class="k4-note">${L('เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้', 'Open the downloaded file to install. The first time, Android asks you to allow installs from this browser.')}</p>` : ''}${os === 'mac' && !ios ? `<p class="k4-note">${L('แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง', 'The desktop app runs on Windows and Linux. On a Mac, everything works in the browser.')}</p>` : ''}
-      <div class="platforms">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="${L('ใช้ใน VS Code / Terminal', 'Use it in VS Code or a terminal')}">CLI</a>${installEvt ? '<button type="button" id="install">Install web app</button>' : ''}</div>
+      ${droid ? `<p class="k4-note">${L('เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้', 'Open the downloaded file to install. The first time, Android asks you to allow installs from this browser.')}</p><p class="k4-note k4-beta"><a href="/download/android-beta">${L('ลองแอปรุ่นใหม่ (ทดลอง)', 'Try the new app (beta)')}</a> ${L('ทำขึ้นใหม่ทั้งตัว ไฟล์ 76 MB ลงทับแอปเดิมได้ แชตและการล็อกอินยังอยู่ · ถ้าจะกลับไปใช้แอปเดิม ต้องถอนรุ่นทดลองออกก่อน', 'Built from scratch, a 76 MB file. It installs over the current app and keeps your chats and login. To go back to the current app, uninstall the beta first.')}</p>` : ''}${os === 'mac' && !ios ? `<p class="k4-note">${L('แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง', 'The desktop app runs on Windows and Linux. On a Mac, everything works in the browser.')}</p>` : ''}
+      <div class="platforms">${others.map(([k, p]) => `<a href="${p[1]}">${p[0]}</a>${k === 'android' ? `<a href="/download/android-beta">${L('Android รุ่นทดลอง', 'Android beta')}</a>` : ''}`).join('')}<a href="/download/cli" title="${L('ใช้ใน VS Code / Terminal', 'Use it in VS Code or a terminal')}">CLI</a>${installEvt ? '<button type="button" id="install">Install web app</button>' : ''}</div>
       ${ios || droid ? '' : `<p class="k4-note k4-ios">${L('<b>iPhone / iPad:</b> เปิดใน Safari → แชร์ → "เพิ่มไปยังหน้าจอโฮม"', '<b>iPhone / iPad:</b> open Kyber in Safari, tap Share and choose “Add to Home Screen”.')}</p>`}</div></section>`;
 }
 async function landing() {
@@ -1218,7 +1218,7 @@ const PRIVACY = [
   ['สถิติของแอปมือถือ', 'แอปมือถือส่งยอดรวมวันละครั้งว่าเปิดแอป ส่งข้อความ แตะแจ้งเตือน และแอปปิดตัวเองไปกี่ครั้ง พร้อมรุ่นของแอปและรุ่นของระบบในเครื่อง เพื่อดูว่ารุ่นไหนมีปัญหา เราเก็บเป็นยอดรวมต่อวัน ไม่มีข้อความแชตและไม่มีรหัสผู้ใช้ ปิดได้ในแอปที่หน้า ฉัน หัวข้อ เครื่องนี้'],
   ['เราใช้ข้อมูลทำอะไร', 'ใช้เพื่อให้บริการ คำนวณลิมิต ตรวจสอบการชำระเงิน และแก้ปัญหาการใช้งาน เราไม่ขายข้อมูลของคุณ'],
   ['การส่งข้อมูลให้ผู้ให้บริการ AI', 'ข้อความและรูปที่คุณส่งในแชตจะถูกส่งไปยังผู้ให้บริการ AI ของโมเดลที่คุณเลือก เพื่อสร้างคำตอบ ถ้าคุณเปิดที่ปรึกษา (/advisor) คำถาม บทสนทนาล่าสุด และไฟล์ที่เกี่ยวข้องจะถูกส่งไปยังผู้ให้บริการของโมเดลที่ปรึกษาด้วย ผู้ให้บริการเหล่านั้นอยู่ต่างประเทศและมีนโยบายข้อมูลของตัวเอง โปรดอย่าส่งข้อมูลส่วนตัวที่อ่อนไหว เช่น เลขบัตรประชาชน หรือรหัสผ่าน'],
-  ['การจัดเก็บ', 'ข้อมูลเก็บบน Cloudflare รูปที่แนบในแชตไม่ถูกเก็บไว้หลังส่งให้ AI แล้ว ไฟล์แบบฟอร์ม (PDF, Word) และ PowerPoint ที่แนบ เก็บต้นฉบับไว้ 30 วันเพื่อให้ AI กรอกหรือแก้ในไฟล์เดิมได้ แล้วลบเอง ข้อสอบจากไฟล์เรียนกับผลการตอบ และข้อมูลร้านที่ใช้ออกใบเสนอราคาหรือใบเสร็จ เก็บในบัญชีของคุณ สั่งให้ AI ลบได้ และถูกลบพร้อมบัญชี'],
+  ['การจัดเก็บ', 'ข้อมูลเก็บบน Cloudflare รูปที่แนบในแชตไม่ถูกเก็บไว้หลังส่งให้ AI แล้ว ไฟล์ PDF และ Word ที่ให้ AI กรอก แก้ หรือจัดการ และไฟล์ PowerPoint ที่แนบ เก็บต้นฉบับไว้ 30 วันเพื่อให้ทำในไฟล์เดิมได้ แล้วลบเอง ข้อสอบจากไฟล์เรียนกับผลการตอบ และข้อมูลร้านที่ใช้ออกใบเสนอราคาหรือใบเสร็จ เก็บในบัญชีของคุณ สั่งให้ AI ลบได้ และถูกลบพร้อมบัญชี'],
   ['สิทธิ์ของคุณ (PDPA)', 'ลบแชตได้เองทุกเมื่อจากเมนูด้านข้าง ดาวน์โหลดสำเนาข้อมูลทั้งหมด และลบบัญชีได้เองที่หน้าบัญชี การลบบัญชีจะลบแชต โปรเจกต์ ความจำ เครื่องมือ และ API key ทันที ข้อมูลการชำระเงินเก็บต่อตามที่กฎหมายกำหนด'],
   ['ความจำและคำสั่งส่วนตัว', 'AI จำเรื่องที่ใช้ได้นานจากแชต Code และ Kyber Cloud ของคุณ เช่น ชื่อ งานที่ทำ หรือรูปแบบคำตอบที่ชอบ ข้อความเหล่านี้และคำสั่งส่วนตัวถูกส่งไปยังผู้ให้บริการ AI พร้อมแชตของคุณ และเมื่อคุณถามถึงเรื่องที่เคยคุย AI ค้นแชตเก่าในบัญชีเดียวกันได้ ระบบไม่เก็บรหัสผ่าน คีย์ เลขบัตร หรือเลขประจำตัวประชาชนไว้ในความจำ และจะถามก่อนจำเรื่องสุขภาพ ศาสนา การเมือง หรือเรื่องทำนองนี้ คุณดู แก้ ลบ ให้ถามก่อนทุกครั้ง หรือปิดความจำได้ที่หน้าบัญชี'],
   ['เครื่องมือที่คุณสร้าง', 'โค้ดและข้อมูลที่เครื่องมือจดไว้เก็บในบัญชีของคุณ คีย์ที่คุณใส่เก็บแบบเข้ารหัสและส่งไปเฉพาะเว็บที่เขียนไว้บนการ์ดของเครื่องมือ ผู้ให้บริการ AI ได้รับโค้ดและผลที่เครื่องมือคืนมา แต่ไม่ได้รับคีย์ เมื่อคุณลบเครื่องมือ โค้ด คีย์ และข้อมูลที่จดไว้จะถูกลบทันที'],
@@ -2312,8 +2312,22 @@ function whatsNew() {
   dlg.addEventListener('close', () => { try { localStorage.setItem('kyberWhatsNew', K4_WN); } catch { /* ไม่มีที่เก็บ */ } host.remove(); });
   show(0); dlg.showModal(); q('[data-wn-next]').focus();
 }
+// อัปเดตใหม่ของ Kyber (src/updates.js → /api/me: updates): เลขเวอร์ชันกับรายละเอียด ขึ้นครั้งเดียวต่อบัญชี ย้อนดูได้ที่กระดิ่งและ /blog?c=1 · แอปมือถือตัวใหม่มีแผ่นของตัวเอง
+const updateHTML = l => l.map(x => `<section class="v-upd" data-notr><h3>Kyber ${esc(x.v)}</h3><p class="v-updt">${esc(L4(x.t.th, x.t.en))}</p><ul>${x.d.map(i => `<li>${esc(L4(i.th, i.en))}</li>`).join('')}</ul></section>`).join('');
+let updT = 0;
+// กำลังพิมพ์อยู่ไหม: มีข้อความค้างในช่อง หรือแตะช่องไว้บนมือถือ (บนคอมช่องแชตโฟกัสเองตั้งแต่เปิดหน้า จึงดูแค่ข้อความ)
+const writing = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return !!document.querySelector('#t')?.value || !!a?.matches('input, textarea, select, [contenteditable]') && (!!a.value || matchMedia('(pointer: coarse)').matches); };
+function updateNote() {
+  clearTimeout(updT); const l = me?.updates; if (!l?.length || window.DEMO || window.__kyberApp) return;
+  try { if (UI1 && localStorage.getItem('kyberWhatsNew') !== K4_WN) return; } catch { /* ไม่มีที่เก็บ */ } // เครื่องใหม่: แผ่นแนะนำหน้าตาขึ้นก่อน อัปเดตรอเปิดครั้งหน้า
+  updT = setTimeout(() => { // รอหน้าวาดเสร็จ · ไม่ทับแผ่นอื่น ไม่ขัดคนที่กำลังพิมพ์หรือจ่ายเงิน (ขึ้นหน้าถัดไปแทน)
+    if (!me?.updates?.length || !['home', 'chat', 'cowork', 'code', 'dex', 'account', 'developers', 'coding'].includes(pageName()) || document.querySelector('.sheet-bg, .v-open, dialog[open]') || writing()) return;
+    me.updates = []; api('/me', { method: 'PUT', body: { upd: l[0].v } }).catch(() => {});
+    sheet(L4('Kyber มีอัปเดตใหม่', 'Kyber has been updated'), `${updateHTML(l)}<div class="v-updf"><button type="button" class="v-btn ink" data-ok>${L4('ตกลง', 'Got it')}</button><a class="v-btn" href="/blog?c=1">${L4('ดูอัปเดตทั้งหมด', 'All updates')}</a></div>`, (d, close) => { d.classList.add('v-updbg'); d.querySelector('[data-ok]').onclick = close; });
+  }, 1200);
+}
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
-  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;
