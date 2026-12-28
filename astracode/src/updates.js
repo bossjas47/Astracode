@@ -6,13 +6,13 @@
 /** @type {{ v: string, at: number, t: { th: string, en: string }, d: { th: string, en: string }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
   { v: '1.1', at: Date.parse('2026-12-28T07:42:00+07:00'),
-    t: { th: 'เครื่องมืองานเอกสาร 12 อย่าง และแอป Android รุ่นทดลอง', en: '12 tools for office work, and a new Android app in beta' },
+    t: { th: 'เครื่องมืองานเอกสาร 14 อย่าง เครื่องมือเขียนโค้ดใหม่ และแอป Android รุ่นทดลอง', en: '14 tools for office work, new coding tools, and an Android app in beta' },
     d: [
       { th: 'แนบไฟล์ในแชตแล้วให้ AI ตรวจ Excel ตรวจสไลด์ เทียบเอกสารสองฉบับ หรือกรอกแบบฟอร์ม PDF และ Word ลงในไฟล์เดิม', en: 'Attach a file in Chat and ask the AI to check an Excel file or slides, compare two documents, or fill in a PDF or Word form.' },
-      { th: 'ให้ AI แก้หรือตรวจทานไฟล์ Word โดยทำเป็นการติดตามการแก้ไข เปิดใน Word แล้วกดรับหรือไม่รับได้ทีละจุด', en: 'Have the AI edit or review a Word file with tracked changes. Open it in Word and accept or reject each one.' },
-      { th: 'รวม แยก จัดหน้า และลดขนาด PDF หรือลบเลขบัตร เบอร์โทร และที่อยู่ออกจากไฟล์จริงก่อนส่งต่อ', en: 'Merge, split, reorder and shrink PDF files, or remove ID numbers, phone numbers and addresses from a file before you send it on.' },
-      { th: 'ออกใบเสนอราคา ใบแจ้งหนี้ และใบเสร็จ ลบพื้นหลังรูปสินค้า และจัดตารางเวรตามเงื่อนไข', en: 'Make quotations, invoices and receipts, remove the background of product photos, and plan a rota that meets your rules.' },
-      { th: 'คำนวณภาษีบุคคล ค่าผ่อนบ้านและรถ ค้นตัวบทกฎหมายไทย และติวสอบจากไฟล์เรียน', en: 'Work out Thai income tax and loan payments, look up the text of Thai laws, and study for exams from your own files.' },
+      { th: 'แก้ Word แบบติดตามการแก้ไขให้กดรับทีละจุด และรวม แยก ลดขนาด หรือลบเลขบัตร เบอร์โทร และที่อยู่ออกจาก PDF ก่อนส่งต่อ', en: 'Edit Word files with tracked changes you accept one by one. Merge, split or shrink PDFs, or remove ID numbers, phone numbers and addresses from them.' },
+      { th: 'ทำแดชบอร์ดจาก Excel ที่แตะกราฟแล้วกรองข้อมูลได้ และตรวจบรรณานุกรมว่างานที่อ้างมีอยู่จริง พร้อมจัดเป็นรูปแบบ APA', en: 'Turn an Excel file into a dashboard that filters when you tap a chart, and check that the works in a reference list exist, then get them in APA style.' },
+      { th: 'ออกใบเสนอราคาและใบเสร็จ ลบพื้นหลังรูปสินค้า จัดตารางเวร คำนวณภาษีและค่าผ่อน ค้นตัวบทกฎหมายไทย และติวสอบจากไฟล์เรียน', en: 'Make quotations and receipts, clean up product photos, plan a rota, work out Thai tax and loans, look up Thai laws, and study from your own files.' },
+      { th: 'ในแอปคอมและโปรแกรมเขียนโค้ดที่ต่อกับ Kyber: หาโค้ดที่ยังไม่มีเทสต์ และอัปเกรดแพ็กเกจทีละตัว ตัวที่ทำให้พังจะถอยกลับพร้อมบอกสาเหตุ', en: 'In the desktop app and coding programs connected to Kyber: find code no test covers, and upgrade packages one at a time, rolling back any that break.' },
       { th: 'แอป Android ตัวใหม่เปิดให้ทดลองแล้ว ดาวน์โหลดได้จากหน้าแรกของเว็บ', en: 'The new Android app is open for testing. Download it from the home page.' },
     ] },
 ];
