@@ -5,6 +5,7 @@ const API_REQS = 25;
 const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + ' …' : String(s));
 /** คำขอที่โมเดลส่งมา → รูปเดียวกันทุกตัว */
 function reqsOf(list) {
+  if (list && typeof list === 'object' && !Array.isArray(list) && !list.path && !list.url) list = Object.entries(list).filter(([k, v]) => /^\s*(?:[A-Za-z]+\s+)?\/\S*\s*$/.test(k) && v && typeof v === 'object').map(([k, v]) => ({ method: /^\s*([A-Za-z]+)\s/.exec(k)?.[1], ...v, path: v.path || v.url || k })); // โมเดลส่งมาเป็น {"POST /x": {...}}
   return (Array.isArray(list) ? list : list && typeof list === 'object' ? [list] : []).filter(r => r && typeof r === 'object').slice(0, API_REQS).map(r => {
     const m = /^\s*([A-Za-z]+)\s+(\S+)\s*$/.exec(String(r.path || r.url || '')), e = r.expect && typeof r.expect === 'object' ? r.expect : typeof r.expect === 'number' ? { status: r.expect } : {};
     return { method: String((m && m[1]) || r.method || (r.body != null ? 'POST' : 'GET')).toUpperCase(), path: '/' + String((m && m[2]) || r.path || r.url || '/').replace(/^https?:\/\/[^/]+/i, '').replace(/^\/+/, ''), headers: r.headers && typeof r.headers === 'object' ? r.headers : {}, body: r.body ?? null, expect: { status: e.status ?? null, has: (Array.isArray(e.has) ? e.has : e.has != null ? [e.has] : []).map(String), json: e.json ?? null }, keep: r.keep && typeof r.keep === 'object' ? r.keep : null, name: r.name ? cut(r.name, 80) : '' };
