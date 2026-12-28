@@ -49,7 +49,7 @@ export const UPDATES = [
       ] },
     ],
     d: [
-      { th: 'ทำเกียรติบัตร จดหมาย หรือสัญญาครั้งละไม่เกิน 1,000 ฉบับจากแบบ Word กับรายชื่อใน Excel และรวม Excel หลายไฟล์ที่หัวตารางหรือการสะกดชื่อไม่ตรงกัน', en: 'Make up to 1,000 certificates, letters or contracts from a Word template and an Excel list, and join Excel files whose headings or spellings differ.' },
+      { th: 'ทำเกียรติบัตร จดหมาย หรือสัญญาครั้งละไม่เกิน 1,000 ฉบับจากแบบ Word กับรายชื่อใน Excel และรวม Excel หลายไฟล์ที่หัวหรือชื่อไม่ตรงกัน พร้อมคิดยอดค้างเป็นสูตรให้', en: 'Make up to 1,000 certificates, letters or contracts from a Word template and an Excel list, and join Excel files whose headings or spellings differ, with balances as formulas.' },
       { th: 'วิเคราะห์แบบสอบถาม (ค่าเฉลี่ย S.D. ความเชื่อมั่น t-test, ANOVA) พร้อมตารางบทที่ 4 ตรวจรูปแบบเล่มตามคู่มือมหาวิทยาลัย และตรวจบรรณานุกรมว่างานที่อ้างมีอยู่จริง', en: 'Analyse questionnaires (mean, SD, reliability, t-test, ANOVA) with report tables, check a thesis against the university\u2019s manual, and check that cited works exist.' },
       { th: 'ตรวจ Excel และสไลด์ เทียบเอกสาร กรอกแบบฟอร์ม แก้ Word แบบติดตามการแก้ไข ลบข้อมูลส่วนตัวออกจาก PDF ทำแดชบอร์ดที่กรองได้ วันที่กับสูตรใน Excel แสดงตรงกับไฟล์เดิม', en: 'Check Excel files and slides, compare documents, fill in forms, edit Word with tracked changes, clean up PDFs, and make dashboards. Dates and formulas in Excel files show as in the original.' },
       { th: 'ออกใบเสนอราคาและใบเสร็จ ลบพื้นหลังรูปสินค้า จัดตารางเวร คำนวณภาษีและค่าผ่อน ค้นตัวบทกฎหมายไทย และติวสอบจากไฟล์เรียน', en: 'Make quotations and receipts, clean up product photos, plan a rota, work out Thai tax and loans, look up Thai laws, and study from your own files.' },
