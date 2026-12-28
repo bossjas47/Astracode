@@ -1477,7 +1477,7 @@ parts['./unusedkit'] = (module, exports, require) => {
 // คัดลอกจาก astracode/src/unusedkit.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
 // remove_unused: หาโค้ดที่ไม่มีใครใช้ (ไฟล์ ชื่อระดับบนสุด import แพ็กเกจ) จากจุดเริ่มจริงของโปรเจกต์ · อ่านอย่างเดียว ไม่แตะไฟล์
 // หลักคิด: สงสัยเมื่อไรถือว่าใช้อยู่ · อะไรที่ถูกเรียกด้วยชื่อในข้อความ โฟลเดอร์ที่ถูกอ่านทั้งโฟลเดอร์ หรือเฟรมเวิร์กหยิบเอง ไปอยู่ในช่อง "ไม่แน่ใจ" ให้คนดู
-const { isTest, readAll, readCode, resolveImport, wordRe } = require('./codekit.js');
+const { isTest, readAll, readCode, resolveImport, wordRe } = require('./codekit');
 const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''), baseOf = p => p.slice(p.lastIndexOf('/') + 1), stemOf = p => p.replace(/\.d\.[cm]?ts$|\.\w+$/, ''), escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const lineAt = (L, i) => { let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (L[m] <= i) a = m; else b = m - 1; } return a + 1; };
 const norm = p => { const o = []; for (const s of p.split('/')) { if (s === '..') o.pop(); else if (s && s !== '.') o.push(s); } return o.join('/'); };
@@ -1893,7 +1893,7 @@ parts['./apidocs'] = (module, exports, require) => {
 // คัดลอกจาก astracode/src/apidocs.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
 // ส่วนกลางของเครื่องมือ api_docs: อ่านเส้นทาง API จากโค้ด แต่งคำขอเอง แล้วเขียนคู่มือจากคำตอบจริง (Markdown + OpenAPI)
 // เว็บใช้ผ่าน apidoc.js (เรียกในกล่องปิด) · แอปคอมและชุดเครื่องมือในเครื่องใช้สำเนา desktop/apidocs.js (เรียกเซิร์ฟเวอร์จริงในเครื่อง)
-const { isTest, resolveImport } = require('./codekit.js');
+const { isTest, resolveImport } = require('./codekit');
 
 const DOC_ROUTES = 80;
 const VERB = 'get|post|put|patch|delete', SRC = /\.(?:[cm]?[jt]sx?|py|go|php)$/, SKIP = /(?:^|\/)(?:node_modules|dist|build|\.next|vendor|\.venv|venv|public|static|migrations?|docs|examples?|\.kyber[\w-]*)\//, cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s));

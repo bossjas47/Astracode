@@ -26,7 +26,7 @@ test('the window: a picture made of known cards, three highlights with icons, an
     both(x.h, 34); both(x.s, 110); assert.equal(x.art.length, 3, x.v + ': three columns of cards'); for (const k of x.art.flat()) assert.ok(tiles.has(k), 'no card ' + k); assert.equal(x.hi.length, 3); for (const h of x.hi) { both(h, 40); icon(h.i); }
     for (const l of ['th', 'en']) assert.ok(existsSync(pub(`img/up/${x.v}-${l}.webp`)), `run node tools/updateart.mjs (${x.v}-${l})`);
     for (const g of x.go) { both(g.t, 30); for (const r of g.l) { both(r, 40); icon(r.i); assert.ok(!!r.href !== !!r.say, r.en); if (!r.say) continue; assert.ok(OFFICE_NAMES.includes(r.tool), r.tool);
-      for (const lang of ['th', 'en']) { const ext = (r.file || '').split(',')[0].trim(), files = !r.file ? '' : r.tool === 'compare_docs' ? `[[file:a${ext}]]\nx\n[[/file]]\n[[file:b${ext}]]\nx\n[[/file]]\n` : `[[file:a${ext}]]\nx\n[[/file]]\n`, all = files + r.say[lang]; assert.ok(fitOffice({ asked: all, all, pics: /jpg|png/.test(ext) }).includes(r.tool), `"${r.say[lang]}" does not offer ${r.tool}`); } } }
+      for (const lang of ['th', 'en']) { const ext = (r.file || '').split(',')[0].trim(), files = !r.file ? '' : ['compare_docs', 'join_sheets'].includes(r.tool) ? `[[file:a${ext}]]\nx\n[[/file]]\n[[file:b${ext}]]\nx\n[[/file]]\n` : `[[file:a${ext}]]\nx\n[[/file]]\n`, all = files + r.say[lang]; assert.ok(fitOffice({ asked: all, all, pics: /jpg|png/.test(ext) }).includes(r.tool), `"${r.say[lang]}" does not offer ${r.tool}`); } } }
   }
 });
 

@@ -1,7 +1,7 @@
 // คัดลอกจาก astracode/src/apidocs.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
 // ส่วนกลางของเครื่องมือ api_docs: อ่านเส้นทาง API จากโค้ด แต่งคำขอเอง แล้วเขียนคู่มือจากคำตอบจริง (Markdown + OpenAPI)
 // เว็บใช้ผ่าน apidoc.js (เรียกในกล่องปิด) · แอปคอมและชุดเครื่องมือในเครื่องใช้สำเนา desktop/apidocs.js (เรียกเซิร์ฟเวอร์จริงในเครื่อง)
-const { isTest, resolveImport } = require('./codekit.js');
+const { isTest, resolveImport } = require('./codekit');
 
 const DOC_ROUTES = 80;
 const VERB = 'get|post|put|patch|delete', SRC = /\.(?:[cm]?[jt]sx?|py|go|php)$/, SKIP = /(?:^|\/)(?:node_modules|dist|build|\.next|vendor|\.venv|venv|public|static|migrations?|docs|examples?|\.kyber[\w-]*)\//, cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s));

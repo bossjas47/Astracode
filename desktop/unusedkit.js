@@ -1,7 +1,7 @@
 // คัดลอกจาก astracode/src/unusedkit.js (แอปคอมและเครื่องคลาวด์ใช้ CommonJS): แก้ที่ไฟล์นั้นแล้วสร้างใหม่ เทสต์ใน test/shared.test.js บอกคำสั่ง
 // remove_unused: หาโค้ดที่ไม่มีใครใช้ (ไฟล์ ชื่อระดับบนสุด import แพ็กเกจ) จากจุดเริ่มจริงของโปรเจกต์ · อ่านอย่างเดียว ไม่แตะไฟล์
 // หลักคิด: สงสัยเมื่อไรถือว่าใช้อยู่ · อะไรที่ถูกเรียกด้วยชื่อในข้อความ โฟลเดอร์ที่ถูกอ่านทั้งโฟลเดอร์ หรือเฟรมเวิร์กหยิบเอง ไปอยู่ในช่อง "ไม่แน่ใจ" ให้คนดู
-const { isTest, readAll, readCode, resolveImport, wordRe } = require('./codekit.js');
+const { isTest, readAll, readCode, resolveImport, wordRe } = require('./codekit');
 const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''), baseOf = p => p.slice(p.lastIndexOf('/') + 1), stemOf = p => p.replace(/\.d\.[cm]?ts$|\.\w+$/, ''), escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const lineAt = (L, i) => { let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (L[m] <= i) a = m; else b = m - 1; } return a + 1; };
 const norm = p => { const o = []; for (const s of p.split('/')) { if (s === '..') o.pop(); else if (s && s !== '.') o.push(s); } return o.join('/'); };

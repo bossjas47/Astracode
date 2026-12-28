@@ -3,7 +3,7 @@
 // เว็บพูดคุยส่วนใหญ่วาดหน้าด้วยสคริปต์หรือกันบอต เปิดหน้าตรง ๆ จึงได้แค่หัวเรื่องหรือไม่ได้อะไรเลย
 // ที่นี่อ่านจาก API สาธารณะของเว็บนั้นเอง (ไม่ใช้บัญชี ไม่ใช้คุกกี้) ได้โพสต์เต็มกับคำตอบและคอมเมนต์ เรียงตามที่คนเห็นด้วยมากก่อน
 // เว็บที่บอกใน robots.txt ว่าไม่ให้อ่าน (reddit, x, lobsters, ซับของ youtube) ไม่อ่าน และบอกโมเดลตรง ๆ ว่าเพราะอะไร
-const { bareHost, unent } = require('./textbits.js');
+const { bareHost, unent } = require('./textbits');
 
 const UA = 'Mozilla/5.0 (compatible; KyberReader/1.0; +https://kyber.hypatir.dev/bot)', MAX = 220000;
 const SE = { 'stackoverflow.com': 'stackoverflow', 'serverfault.com': 'serverfault', 'superuser.com': 'superuser', 'askubuntu.com': 'askubuntu', 'mathoverflow.net': 'mathoverflow.net', 'stackapps.com': 'stackapps' };

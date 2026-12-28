@@ -9,18 +9,22 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
-  { v: '1.1', at: Date.parse('2026-12-28T07:42:00+07:00'),
-    t: { th: 'เครื่องมืองานเอกสาร 14 อย่าง เครื่องมือเขียนโค้ดใหม่ และแอป Android รุ่นทดลอง', en: '14 tools for office work, new coding tools, and an Android app in beta' },
+  { v: '1.1', at: Date.parse('2026-12-28T14:40:00+07:00'),
+    t: { th: 'เครื่องมืองานเอกสาร 18 อย่าง เครื่องมือเขียนโค้ดใหม่ 8 อย่าง และแอป Android รุ่นทดลอง', en: '18 tools for office work, 8 new coding tools, and an Android app in beta' },
     h: { th: 'ทำงานเอกสารให้คุณได้แล้ว', en: 'does your office work' },
     s: { th: 'แนบไฟล์ในแชตแล้วบอกว่าอยากได้อะไร Kyber แก้ให้แล้วส่งไฟล์กลับมาใช้ต่อได้เลย', en: 'Attach a file in Chat, say what you need, and get the finished file back.' },
-    art: [['pdf', 'bill', 'rota', 'quiz'], ['dash', 'word', 'refs', 'cells'], ['gaps', 'app', 'up', 'slide']],
+    art: [['cert', 'rota', 'pdf', 'quiz'], ['dash', 'word', 'stat', 'cells'], ['run', 'net', 'app', 'up']],
     hi: [
-      { i: 'dash', th: 'ทำแดชบอร์ดที่กดกรองได้จาก Excel', en: 'Dashboards from your Excel files' },
-      { i: 'pen', th: 'แก้ Word แล้วให้คุณกดรับทีละจุด', en: 'Word edits you accept one by one' },
-      { i: 'code', th: 'หาโค้ดที่ยังไม่มีเทสต์และแพ็กเกจที่เก่า', en: 'Spots untested code, old packages' },
+      { i: 'copy', th: 'ทำเกียรติบัตรหลายร้อยใบจากรายชื่อ', en: 'Hundreds of certificates from a list' },
+      { i: 'pie', th: 'คำนวณแบบสอบถาม พร้อมตารางบทที่ 4', en: 'Survey statistics with report tables' },
+      { i: 'code', th: 'ทำโปรเจกต์ที่โหลดมาให้เปิดใช้ได้', en: 'Gets a downloaded project running' },
     ],
     go: [
       { t: { th: 'แนบไฟล์แล้วส่งได้เลย', en: 'Attach a file and send' }, l: [
+        { i: 'copy', th: 'ทำเกียรติบัตรหรือจดหมายทั้งรายชื่อ', en: 'Certificates or letters for a list', file: '.docx, .xlsx', tool: 'mail_merge', say: { th: 'ทำเอกสารจากแบบ Word ที่แนบให้ครบทุกคนในรายชื่อ Excel ที่แนบ แล้วรวมเป็นไฟล์เดียวให้โหลด', en: 'Use the attached Word template to make one document for every person in the attached Excel list, and give me one file to download.' } },
+        { i: 'pie', th: 'วิเคราะห์แบบสอบถาม ทำบทที่ 4', en: 'Analyse a questionnaire', file: '.xlsx', tool: 'survey_stats', say: { th: 'วิเคราะห์แบบสอบถามจากไฟล์ที่แนบ หาค่าเฉลี่ย S.D. ความเชื่อมั่น และเปรียบเทียบตามเพศกับอายุ แล้วทำตารางบทที่ 4', en: 'Analyse the attached questionnaire: mean, SD, reliability, and differences between groups, with the tables for my report.' } },
+        { i: 'layers', th: 'รวม Excel หลายไฟล์ที่หัวไม่ตรงกัน', en: 'Join Excel files that do not match', file: '.xlsx', tool: 'join_sheets', say: { th: 'รวมไฟล์ Excel ที่แนบเป็นตารางเดียว หัวตารางไม่ตรงกันและบางชื่อสะกดต่างกัน แถวไหนจับคู่ไม่ได้ให้แยกไว้ให้ดู', en: 'Merge the attached Excel files into one table. The headings differ and some names are spelled differently. Show me the rows that have no match.' } },
+        { i: 'book', th: 'ตรวจรูปแบบเล่มวิทยานิพนธ์', en: 'Check the layout of a thesis', file: '.docx', tool: 'format_thesis', say: { th: 'ตรวจรูปแบบเล่มวิทยานิพนธ์ที่แนบ ระยะขอบ หัวข้อ สารบัญ และเลขตาราง ตามคู่มือของมหาวิทยาลัย แล้วแก้ในไฟล์เดิม', en: 'Check the margins, headings, contents and table numbers of the attached thesis against my university\u2019s manual, and fix them in the same file.' } },
         { i: 'dash', th: 'ทำแดชบอร์ดจาก Excel', en: 'Dashboard from an Excel file', file: '.xlsx', tool: 'make_dashboard', say: { th: 'ทำแดชบอร์ดจากไฟล์ Excel ที่แนบ ให้แตะกราฟแล้วกรองข้อมูลได้ และบอกตัวเลขที่ผิดปกติ', en: 'Make a dashboard from the attached Excel file. Let me tap a chart to filter it, and point out unusual numbers.' } },
         { i: 'sheet', th: 'ตรวจสูตรและตัวเลขใน Excel', en: 'Check formulas and numbers in Excel', file: '.xlsx', tool: 'check_sheet', say: { th: 'ตรวจไฟล์ Excel ที่แนบ หาสูตรที่ผิด แถวที่ตกหล่นจากยอดรวม และข้อมูลซ้ำ', en: 'Check the attached Excel file for wrong formulas, rows left out of the totals, and duplicates.' } },
         { i: 'pen', th: 'แก้ Word แบบติดตามการแก้ไข', en: 'Edit Word with tracked changes', file: '.docx', tool: 'edit_word', say: { th: 'ตรวจทานไฟล์ Word ที่แนบ แก้คำผิดและประโยคที่อ่านยาก โดยทำเป็นการติดตามการแก้ไข', en: 'Review the attached Word file. Fix mistakes and hard-to-read sentences as tracked changes.' } },
@@ -39,16 +43,17 @@ export const UPDATES = [
         { i: 'shield', th: 'ค้นตัวบทกฎหมายไทย', en: 'Look up a Thai law', tool: 'thai_law', say: { th: 'กฎหมายว่าอย่างไรเรื่องเงินประกันห้องเช่าที่เจ้าของไม่ยอมคืน ขอมาตราที่เกี่ยวข้อง', en: 'What does Thai law say when a landlord keeps the deposit? Show me the sections.' } },
       ] },
       { t: { th: 'ในคอมและมือถือ', en: 'On your computer and phone' }, l: [
-        { i: 'terminal', th: 'หาโค้ดที่ไม่มีเทสต์ อัปเกรดแพ็กเกจ', en: 'Untested code, package upgrades', href: '/coding' },
+        { i: 'terminal', th: 'ทำโปรเจกต์ที่โหลดมาให้รันได้', en: 'Get a downloaded project running', href: '/coding' },
+        { i: 'globe', th: 'ลองเว็บตอนเน็ตช้าหรือเซิร์ฟเวอร์ล่ม', en: 'Try your page on a slow or dead net', href: '/code' },
         { i: 'smartphone', th: 'ลองแอป Android ตัวใหม่', en: 'Try the new Android app', href: '/download/android-beta' },
       ] },
     ],
     d: [
-      { th: 'แนบไฟล์ในแชตแล้วให้ AI ตรวจ Excel ตรวจสไลด์ เทียบเอกสารสองฉบับ หรือกรอกแบบฟอร์ม PDF และ Word ลงในไฟล์เดิม', en: 'Attach a file in Chat and ask the AI to check an Excel file or slides, compare two documents, or fill in a PDF or Word form.' },
-      { th: 'แก้ Word แบบติดตามการแก้ไขให้กดรับทีละจุด และรวม แยก ลดขนาด หรือลบเลขบัตร เบอร์โทร และที่อยู่ออกจาก PDF ก่อนส่งต่อ', en: 'Edit Word files with tracked changes you accept one by one. Merge, split or shrink PDFs, or remove ID numbers, phone numbers and addresses from them.' },
-      { th: 'ทำแดชบอร์ดจาก Excel ที่แตะกราฟแล้วกรองข้อมูลได้ และตรวจบรรณานุกรมว่างานที่อ้างมีอยู่จริง พร้อมจัดเป็นรูปแบบ APA', en: 'Turn an Excel file into a dashboard that filters when you tap a chart, and check that the works in a reference list exist, then get them in APA style.' },
+      { th: 'ทำเกียรติบัตร จดหมาย หรือสัญญาครั้งละไม่เกิน 1,000 ฉบับจากแบบ Word กับรายชื่อใน Excel และรวม Excel หลายไฟล์ที่หัวตารางหรือการสะกดชื่อไม่ตรงกัน', en: 'Make up to 1,000 certificates, letters or contracts from a Word template and an Excel list, and join Excel files whose headings or spellings differ.' },
+      { th: 'วิเคราะห์แบบสอบถาม (ค่าเฉลี่ย S.D. ความเชื่อมั่น t-test, ANOVA) พร้อมตารางบทที่ 4 ตรวจรูปแบบเล่มตามคู่มือมหาวิทยาลัย และตรวจบรรณานุกรมว่างานที่อ้างมีอยู่จริง', en: 'Analyse questionnaires (mean, SD, reliability, t-test, ANOVA) with report tables, check a thesis against the university\u2019s manual, and check that cited works exist.' },
+      { th: 'ตรวจ Excel และสไลด์ เทียบเอกสาร กรอกแบบฟอร์ม แก้ Word แบบติดตามการแก้ไข ลบข้อมูลส่วนตัวออกจาก PDF และทำแดชบอร์ดที่แตะกราฟแล้วกรองข้อมูลได้', en: 'Check Excel files and slides, compare documents, fill in forms, edit Word with tracked changes, remove personal details from PDFs, and make dashboards.' },
       { th: 'ออกใบเสนอราคาและใบเสร็จ ลบพื้นหลังรูปสินค้า จัดตารางเวร คำนวณภาษีและค่าผ่อน ค้นตัวบทกฎหมายไทย และติวสอบจากไฟล์เรียน', en: 'Make quotations and receipts, clean up product photos, plan a rota, work out Thai tax and loans, look up Thai laws, and study from your own files.' },
-      { th: 'ในแอปคอมและโปรแกรมเขียนโค้ดที่ต่อกับ Kyber: หาโค้ดที่ยังไม่มีเทสต์ และอัปเกรดแพ็กเกจทีละตัว ตัวที่ทำให้พังจะถอยกลับพร้อมบอกสาเหตุ', en: 'In the desktop app and coding programs connected to Kyber: find code no test covers, and upgrade packages one at a time, rolling back any that break.' },
+      { th: 'งานโค้ด: ลองเว็บตอนเน็ตช้าหรือเซิร์ฟเวอร์ล่ม รับ webhook ซ้อมเปลี่ยนฐานข้อมูล เขียนคู่มือ API ทำโปรเจกต์ที่โหลดมาให้รันได้ และลบโค้ดที่ไม่มีใครใช้', en: 'For code: try a page on a slow or dead net, receive webhooks, rehearse database changes, write the API manual, get a project running, and remove unused code.' },
       { th: 'แอป Android ตัวใหม่เปิดให้ทดลองแล้ว ดาวน์โหลดได้จากหน้าแรกของเว็บ', en: 'The new Android app is open for testing. Download it from the home page.' },
     ] },
 ];
