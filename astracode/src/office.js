@@ -92,7 +92,7 @@ export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, tem
     recall: (kind, key) => recall(env, u.id, kind, key), remember: (kind, key, v) => remember(env, u.id, kind, key, v),
     /** ไฟล์ที่ทำเสร็จ: เก็บใน R2 แล้วขึ้นเป็นการ์ดในคำตอบ (โหลดได้เฉพาะเจ้าของ ผ่าน /api/zipref/<id>/raw) */
     keepFile: !env.SLIPS ? undefined : async (name, b64, { thumb } = {}) => {
-      const id = rand(8); await env.SLIPS.put(`zip/${u.id}/${id}.zip`, unb64(b64), { httpMetadata: { contentType: 'application/octet-stream' } }); await env.SLIPS.put(`zip/${u.id}/${id}.json`, '{}', { httpMetadata: { contentType: 'application/json' } });
+      const id = rand(8); await env.SLIPS.put(`zip/${u.id}/${id}.zip`, typeof b64 === 'string' ? unb64(b64) : b64, { httpMetadata: { contentType: 'application/octet-stream' } }); await env.SLIPS.put(`zip/${u.id}/${id}.json`, '{}', { httpMetadata: { contentType: 'application/json' } });
       const pic = thumb && put ? await put(env, u.id, 'image/jpeg', thumb).catch(() => '') : ''; made.set('gf:' + name, id); return { id, emit: madeMarker(id, name, pic) };
     },
   };

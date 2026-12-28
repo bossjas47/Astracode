@@ -18,18 +18,18 @@ export function parseXml(s) {
   return root;
 }
 export const xml = x => x.x != null ? x.x : !x.n ? x.k.map(xml).join('') : x.k.length || !x.e ? `<${x.n}${x.a}>${x.k.map(xml).join('')}</${x.n}>` : `<${x.n}${x.a}/>`;
-const el = (n, a = '', k = []) => ({ n, a, k, ...(k.length ? {} : { e: 1 }) }), copy = x => x.x != null ? { x: x.x } : { ...x, k: x.k.map(copy) }, kid = (x, n) => x?.k.find(c => c.n === n), attr = (x, n) => new RegExp(`(?:^|\\s)${n}\\s*=\\s*["']([^"']*)["']`).exec(x?.a || '')?.[1];
-const un = s => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, h, d, n) => n ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[n.toLowerCase()] : String.fromCodePoint(h ? parseInt(h, 16) : +d));
-const esc = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const el = (n, a = '', k = []) => ({ n, a, k, ...(k.length ? {} : { e: 1 }) }), copy = x => x.x != null ? { x: x.x } : { ...x, k: x.k.map(copy) }, kid = (x, n) => x?.k.find(c => c.n === n), attr = (x, n) => new RegExp(`(?:^|\\s)${n}\\s*=\\s*["']([^"']*)["']`).exec(x?.a || '')?.[1];
+export const un = s => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, h, d, n) => n ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[n.toLowerCase()] : String.fromCodePoint(h ? parseInt(h, 16) : +d));
+export const esc = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------- ข้อความในย่อหน้า ----------
 const WRAP = new Set(['w:ins', 'w:hyperlink', 'w:smartTag', 'w:fldSimple', 'w:sdt', 'w:sdtContent', 'w:moveTo', 'w:customXml', 'w:dir', 'w:bdo']), GONE = new Set(['w:del', 'w:moveFrom']), SOFT = new Set(['w:rPr', 'w:lastRenderedPageBreak', 'w:softHyphen']);
 /** ข้อความของชิ้นหนึ่งใน run · null = ของที่ไม่ใช่ข้อความ (รูป เชิงอรรถ ช่องคำนวณ) ห้ามลบ */
-const bit = c => c.x != null ? '' : c.n === 'w:t' || c.n === 'w:delText' ? un(c.k.map(t => t.x || '').join('')) : c.n === 'w:tab' ? '\t' : c.n === 'w:cr' || c.n === 'w:br' && !/page|column/.test(attr(c, 'w:type') || '') ? '\n' : c.n === 'w:noBreakHyphen' ? '-' : SOFT.has(c.n) ? '' : null;
+export const bit = c => c.x != null ? '' : c.n === 'w:t' || c.n === 'w:delText' ? un(c.k.map(t => t.x || '').join('')) : c.n === 'w:tab' ? '\t' : c.n === 'w:cr' || c.n === 'w:br' && !/page|column/.test(attr(c, 'w:type') || '') ? '\n' : c.n === 'w:noBreakHyphen' ? '-' : SOFT.has(c.n) ? '' : null;
 const runText = r => r.k.map(c => bit(c) || '').join('');
 const ours = (x, at) => attr(x, 'w:author') === AUTHOR && (!at || attr(x, 'w:date') === at);
 /** run ของย่อหน้าตามลำดับที่ตาเห็น · view: now = ตามไฟล์ · old = เหมือนปฏิเสธของเรา · new = เหมือนยอมรับของเรา */
-function runsOf(p, view = 'now', at = '') {
+export function runsOf(p, view = 'now', at = '') {
   const out = []; let i = 0;
   const go = (node, up) => { for (const c of node.k) { if (c.n === 'w:r') { const t = runText(c); out.push({ r: c, in: node, up, s: i, e: i += t.length, t }); } else if (GONE.has(c.n)) { if (view === 'old' && ours(c, at)) go(c, [...up, node]); } else if (WRAP.has(c.n) && !(c.n === 'w:ins' && view === 'old' && ours(c, at))) go(c, [...up, node]); } };
   go(p, []); return out;
