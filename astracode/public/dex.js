@@ -1054,7 +1054,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       ${some ? itm('pick:-1', 'msg', L4('ข้อความทั้งหมด', 'All Dexes'), at('Chat') ? 'on' : '') : ''}${itm('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Inbox'), pageV === 'inbox' ? 'on' : '', `<span id="needs">${n || ''}</span>`)}${itm('spending', 'wallet', L4('ค่าใช้จ่าย', 'Spending'), pageV === 'spending' ? 'on' : '')}${itm('team:Computer', 'laptop', L4('คอมพิวเตอร์', 'Computer'), at('Computer') ? 'on' : '')}${itm('replays', 'play', L4('ลิงก์ย้อนดูงาน', 'Shared replays'))}${itm('shareteam', 'share', L4('แชร์ทีม', 'Share team'))}</nav>
       <button type="button" class="v-it who" data-act="settings"><span class="v-av">${esc((me.name || me.email || '?').slice(0, 1).toUpperCase())}</span><span class="tx">${esc(me.name || me.email.split('@')[0])}<small>${esc(me.plan?.name || '')} · ${L4('ตั้งค่า OpenDex', 'OpenDex settings')}</small></span></button></div>`);
     DOTS.mount($w('aside'));
-    if (!workOn && !window.DEMO) { workOn = true; addEventListener('kyber-work', () => { if ($w('aside') && D?.allowed) sideV1(); }); (typeof Work === 'object' ? Promise.resolve() : loadJs('/work.js')).then(() => Work.start()).catch(() => {}); } // งานของคุณจากแชต Code และ Cloud
+    if (!workOn && !window.DEMO) { workOn = true; addEventListener('kyber-work', () => { if ($w('aside') && D?.allowed) sideV1(); }); (typeof Work === 'object' ? Promise.resolve() : loadOnce('/work.js')).then(() => Work.start()).catch(() => {}); } // งานของคุณจากแชต Code และ Cloud
   }
   let workOn = false;
   function headV1(d) { // แคปซูลบน = Dex ที่คุยอยู่ (แตะแล้วแผงของตัวนั้นงอกลงมา) · ปุ่มกลมขวา = ลิมิตและเรื่องของทีม

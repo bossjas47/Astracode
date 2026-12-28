@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { makeEnv, addModel, addPlan, fakeModel, loadWorker, readSSE } from './helpers.mjs';
 await loadWorker(); await import('../src/worker.js');
-const { CHECK_SYS, FIX_SYS, canCheck, changedPart, checkBrief, familyOf, pickChecker, putEdits, readCheck, worthCheck } = await import('../src/checker.js'), { alike, cleanRule } = await import('../src/workrules.js');
+const { CHECK_SYS, FIX_SYS, canCheck, changedPart, checkBrief, familyOf, pickChecker, putEdits, mendWith, openBrackets, readCheck, worthCheck } = await import('../src/checker.js'), { alike, cleanRule } = await import('../src/workrules.js');
 
 const put = (res, o) => res.write('data: ' + JSON.stringify(o) + '\n\n'), end = (res, why = 'stop', out = 5) => { put(res, { choices: [{ delta: {}, finish_reason: why }], usage: { prompt_tokens: 1000, completion_tokens: out } }); res.end('data: [DONE]\n\n'); };
 const say = (res, t) => put(res, { choices: [{ delta: { content: t } }] }), call = (res, name, args, id = 'c1') => put(res, { choices: [{ delta: { tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] });
@@ -37,9 +37,21 @@ test('reading the reply: OK, faults with a rule, and anything else is no check',
 });
 test('edits are put into the answer only where they fit once, and never break the block OpenDex reads', () => {
   const ed = (a, b) => `<<<<<<< FIND\n${a}\n=======\n${b}\n>>>>>>> END`, A = 'The total is 41 baht.\n\n\u2063\u2063Paid on 5 May.\nTotal again: 41.';
-  assert.deepEqual(putEdits(A, ed('total is 41 baht', 'total is 42 baht')), { text: A.replace('is 41', 'is 42'), n: 1 }); assert.equal(putEdits(A, ed('41', '42')).n, 0, 'found twice'); assert.equal(putEdits(A, ed('not there', 'x')).n, 0); assert.equal(putEdits(A, 'NONE').text, A);
+  assert.deepEqual(putEdits(A, ed('total is 41 baht', 'total is 42 baht')), { text: A.replace('is 41', 'is 42'), n: 1, miss: '' }); assert.equal(putEdits(A, ed('41', '42')).n, 0, 'found twice'); assert.equal(putEdits(A, ed('not there', 'x')).n, 0); assert.equal(putEdits(A, 'NONE').text, A);
   assert.equal(putEdits(A, ed('41 baht. Paid on 5 May.', '42 baht.\n\nPaid on 6 May.')).text, 'The total is 42 baht.\n\nPaid on 6 May.\nTotal again: 41.', 'different spaces still match'); assert.equal(putEdits(A, ed('Total again: 41.', '')).n, 1, 'a part can be removed');
   const D = 'Done.\n```dex\n{"report":"Total 41"}\n```'; assert.equal(putEdits(D, ed('Total 41', 'Total 42')).text, D.replace('41', '42')); assert.equal(putEdits(D, ed('"Total 41"}', '"Total "42""}')).n, 0, 'no longer readable: nothing is changed');
+  const J = 'Here:\n```js\nfunction a() {\n  if (x) {\n    b();\n  }\n}\n```'; { const r = putEdits(J, ed('    b();\n  }', '    c();')); assert.equal(r.n, 0); assert.equal(r.text, J); assert.match(r.miss, /brackets do not match:\ncode block 1: 1 opened and never closed, the outermost is "\{" on line 1: function a\(\) \{/); } assert.equal(putEdits(J, ed('b();', 'c();')).n, 1);
+  assert.match(putEdits(A, ed('total is 40 baht', 'x')).miss, /not in the answer exactly once:\ntotal is 40 baht/); assert.equal(putEdits(A, 'NONE').miss, '');
+});
+test('brackets are counted by a program, and only where that can be trusted', () => {
+  assert.equal(openBrackets('const a = "{"; // }\nconst r = /[(]/; f(`${x ? `{` : 1}`);', 'js'), ''); assert.match(openBrackets('class A {\n  b() {\n    return 1;\n  }\n', 'javascript'), /^1 opened and never closed.*line 1: class A \{/); assert.match(openBrackets('f(1));', 'ts'), /^"\)" on line 1/); assert.match(openBrackets('a = [1, 2)', 'py'), /"\[" opened on line 1: .* meets "\)"/);
+  assert.equal(openBrackets('if [ -f x ]; then echo ")"; fi (', 'bash'), ''); assert.equal(openBrackets('text (', ''), ''); assert.equal(openBrackets('<p>:)</p><script>a();</script>', 'html'), '');
+  const q = checkBrief({ request: 'R', result: '```js\nif (a) {\n```', files: [['x.js', 'g({']] }); assert.match(q, /A program counted the brackets[^\n]*\ncode block 1: 1 opened/); assert.match(q, /\nx\.js: 2 opened/); assert.ok(!/counted the brackets/.test(checkBrief({ request: 'R', result: '```js\na();\n```' })));
+});
+test('an edit that does not fit is written once more, with the reason', async () => {
+  const ed = (a, b) => `<<<<<<< FIND\n${a}\n=======\n${b}\n>>>>>>> END`, A = 'if (n > 100000) stop\nx = 1', seen = [], say = [ed('if (n > 10000) stop', 'go') + '\n' + ed('x = 1', 'x = 2'), ed('if (n > 100000) stop', 'go')];
+  const r = await mendWith(A, t => 'Q:' + t, q => { seen.push(q); return say.shift() ?? 'NONE'; }); assert.deepEqual(r, { text: 'go\nx = 2', n: 2, miss: '' }); assert.equal(seen.length, 2); assert.match(seen[1], /^Q:if \(n > 100000\) stop\nx = 2/); assert.match(seen[1], /could not all be used[\s\S]*if \(n > 10000\) stop/);
+  let n = 0; assert.equal((await mendWith(A, t => t, () => (n++, 'NONE'))).n, 0); assert.equal(n, 1, 'points judged wrong are not asked again'); n = 0; await mendWith(A, t => t, () => (n++, ed('nothing like it', 'x'))); assert.equal(n, 2, 'only once more');
 });
 test('what is worth a check: long text, code, numbers, files; not greetings, questions back or a plan', () => {
   assert.ok(!worthCheck('Hello! How can I help?')); assert.ok(worthCheck(LONG)); assert.ok(worthCheck('Here:\n```js\n' + 'a();\n'.repeat(9) + '```')); assert.ok(!worthCheck('```js\na();\n```')); assert.ok(worthCheck('1 2 3 4 5 6 7 8.5 baht')); assert.ok(worthCheck('Done [[art:3|1|Page]]')); assert.ok(!worthCheck(LONG + '\n[[ask:Which one?|A|B]]'));
@@ -69,7 +81,9 @@ test('a fault in a text answer: the working model corrects that place in the sam
 });
 test('still wrong after the correction: it stops, says how many are left, and never runs in circles', async () => {
   let v = 41; const w = await world((n, b, res) => { say(res, 'The total is 41. ' + LONG); end(res); }, { check: res => { say(res, 'FIX\n1. Total is wrong -> 42.'); end(res); }, mend: res => { say(res, `<<<<<<< FIND\nThe total is ${v}.\n=======\nThe total is ${--v}.\n>>>>>>> END`); end(res); } });
-  const r = await w.ask({ check: {} }); assert.ok(r.done); assert.equal(w.seen.check.length, 2); assert.equal(w.seen.mend.length, 1); assert.deepEqual(chkOf(r).map(s => s.n), [1, 1]);
+  const r = await w.ask({ check: {} }); assert.ok(r.done); assert.equal(w.seen.check.length, 3); assert.equal(w.seen.mend.length, 2); assert.deepEqual(chkOf(r).map(s => s.n), [1, 1, 1]);
+  assert.deepEqual(w.seen.mend.map(b => b.model), [w.m.api_model, w.a.api_model], 'the second correction is written by the checker itself'); const mends = r.steps.filter(s => s.k === 'mend'); assert.equal(mends[0].app, undefined); assert.equal(mends[1].app, 'ChatGPT 6.2 Sol'); assert.ok(mends[1].pct > 0);
+  assert.equal(w.db.prepare("SELECT COUNT(*) n FROM usage WHERE src='advisor'").get().n, 4, 'three looks and one correction');
 });
 test('the working model finds the points wrong: nothing changes and there is no second look', async () => {
   const w = await world((n, b, res) => { say(res, 'The total is 42. ' + LONG); end(res); }, { check: res => { say(res, 'FIX\n1. Total -> 43.'); end(res); } }), r = await w.ask({ check: {} }); assert.equal(w.seen.check.length, 1); assert.match(r.text, /^The total is 42\./); assert.equal(r.steps.find(s => s.k === 'mend').n, 0);

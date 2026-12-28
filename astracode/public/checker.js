@@ -55,7 +55,7 @@ function chkOffer(m) {
 }
 function chkCard(m) {
   const l = chkSteps(m); if (!l.length) return '';
-  const good = l.filter(s => s.st === 'ok'), first = good[0], last = good.at(-1), tail = l.at(-1), n = last?.n || 0, twice = good.length > 1, sum = k => l.reduce((a, s) => a + (s[k] || 0), 0), pts = k => L4(`${k} จุด`, `${k} ${k === 1 ? 'fault' : 'faults'}`);
+  const good = l.filter(s => s.st === 'ok'), first = good[0], last = good.at(-1), tail = l.at(-1), n = last?.n || 0, twice = good.length > 1, sum = k => chkWork(m).reduce((a, s) => a + (s.k === 'chk' || s.k === 'mend' ? s[k] || 0 : 0), 0), pts = k => L4(`${k} จุด`, `${k} ${k === 1 ? 'fault' : 'faults'}`);
   const w = chkWork(m), mended = !!n && w.slice(w.findIndex(s => s.k === 'chk' && s.id === last.id) + 1).some(s => s.k === 'mend' ? s.n : /^(?:edit|write|page|file|del|all)$/.test(s.k) && s.st === 'ok'); // แก้หลังการตรวจครั้งสุดท้ายหรือยัง
   const st = !last || mended ? 'none' : n ? 'left' : 'ok';
   const say = !last ? L4('ตรวจไม่สำเร็จ งานนี้ยังไม่ได้ตรวจ', 'The check did not work, so this was not checked') : mended ? L4(`พบ ${pts(n)} แก้แล้ว แต่ยังไม่ได้ตรวจซ้ำ`, `Found ${pts(n)} and fixed, not checked again yet`)

@@ -5,12 +5,13 @@ import { advisorBrief, advisorFor, advisorList } from './advisor.js';
 import { isUncenAny } from './ai.js';
 import { allowedModels } from './core.js';
 import { rulesFor } from './workrules.js';
-import { lineDiff } from './codekit.js';
+import { codeOnly, kindOf, lineDiff } from './codekit.js';
 import { AGAIN, CHECK_SYS, CHK_FAULTS, CHK_HEAD, fixFiles, readCheck } from './workkit.js';
 export { CHECK_SYS, CHK_FAULTS, fixFiles, readCheck };
 
 // ต่อคำตอบ: ตรวจ แก้ ตรวจซ้ำ · ต่องานที่หน้า Code ส่งผลรันให้ทำต่อเอง: ไม่เกิน CHK_JOB ครั้ง
-export const CHK_MAX = 2, CHK_JOB = 4, CHK_OUT = 5000, CHK_MS = 120e3;
+// CHK_LOOKS = แชตกับ Code: ตรวจซ้ำแล้วยังผิดได้แก้อีกหนึ่งรอบ (วัดจริง: โมเดลเล็กพิมพ์ผิดในรอบแก้ แล้วผู้ตรวจเห็นแต่ไม่มีใครแก้ต่อ)
+export const CHK_MAX = 2, CHK_LOOKS = 3, CHK_JOB = 6, CHK_OUT = 5000, CHK_MS = 120e3;
 const CHAT = m => !['image', 'embedding', 'video', 'audio', 'tts'].includes(m?.provider);
 const FAMILY = [['claude', /claude|opus|sonnet|haiku/i], ['gpt', /gpt|\b(?:sol|astra|luna)\b/i], ['gemini', /gemini/i], ['deepseek', /deepseek/i], ['grok', /grok/i], ['qwen', /qwen/i]];
 export const familyOf = m => FAMILY.find(([, re]) => re.test(m?.name || ''))?.[0] || String(m?.name || '').split(' ')[0].toLowerCase();
@@ -40,10 +41,19 @@ export function changedPart(before, now, pad = 25) {
   for (const i of [...mark.keys()].sort((p, q) => p - q)) { if (i !== last + 1) out.push('…'); out.push(...(gone.get(i) || []).map(l => `-\t${l}`), `${mark.get(i)}${i + 1}\t${b[i]}`); last = i; }
   const t = out.join('\n'); return out.length && t.length < now.length * .7 ? `(${b.length} lines in the file; only the changed parts are shown, with line numbers, + new and - removed)\n${t}` : now;
 }
+const LANG = { javascript: 'js', typescript: 'ts', js: 'js', ts: 'ts', jsx: 'jsx', tsx: 'tsx', mjs: 'js', html: 'html', css: 'css', scss: 'css', json: 'js', java: 'java', kotlin: 'kt', go: 'go', c: 'c', cpp: 'cpp', csharp: 'cs', cs: 'cs', php: 'php', python: 'py', py: 'py', rust: 'rs', swift: 'swift', dart: 'dart' };
+/** วงเล็บที่เปิดแล้วไม่ปิดหรือปิดเกินในโค้ดหนึ่งก้อน นับด้วยโปรแกรม ('' = ครบ หรือภาษาที่นับไม่ได้) */
+export function openBrackets(code, lang) {
+  const kind = kindOf('x.' + (LANG[String(lang || '').toLowerCase()] || '')); if (!kind || code.length > 400000) return ''; const t = codeOnly(code, kind), st = [], O = { ')': '(', ']': '[', '}': '{' }, line = i => t.slice(0, i).split('\n').length, at = i => `line ${line(i)}: ${code.split('\n')[line(i) - 1].trim().slice(0, 80)}`;
+  for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(' || c === '[' || c === '{') st.push(i); else if (O[c]) { const k = st.pop(); if (k === undefined) return `"${c}" on ${at(i)} closes nothing`; if (t[k] !== O[c]) return `"${t[k]}" opened on ${at(k)} meets "${c}" on ${at(i)}`; } }
+  return st.length ? `${st.length} opened and never closed, the outermost is "${t[st[0]]}" on ${at(st[0])} (a missing bracket further in shows up here)` : '';
+}
+const FENCE = /```[ \t]*([\w+#-]*)[^\n]*\n([\s\S]*?)```/g;
+const broken = (result, files = []) => [...[...result.matchAll(FENCE)].map((m, i) => [`code block ${i + 1}`, m[2], m[1]]), ...files.map(([n, t]) => [n, t, /\.(\w+)$/.exec(n)?.[1]])].map(([n, t, l]) => [n, typeof t === 'string' && !/^\(\d+ lines in the file/.test(t) ? openBrackets(t, l) : '']).filter(x => x[1]).map(x => x.join(': '));
 /** สิ่งที่ผู้ตรวจได้อ่าน · before = จุดที่เจอรอบก่อน (ตรวจซ้ำ) · result = คำตอบที่เป็นข้อความ · rules = กฎที่ผู้ใช้เก็บไว้ · files = [[ชื่อ, เนื้อหา]] */
 export function checkBrief({ request, msgs = [], files = [], result = '', rules = [], before = '' }) {
   const shown = files.slice(-6), rest = files.slice(0, -6).map(f => f[0]), read = new Map(shown);
-  const ask = [rules.length && `<rules>\n${rules.map(r => '- ' + r).join('\n')}\n</rules>`, result && `<result>\n${cutTo(result, 40000)}\n</result>`, rest.length && `Also changed but not shown, so do not report on them: ${rest.slice(0, 30).join(', ')}.`,
+  const ask = [rules.length && `<rules>\n${rules.map(r => '- ' + r).join('\n')}\n</rules>`, result && `<result>\n${cutTo(result, 40000)}\n</result>`, ...[broken(result, shown)].filter(l => l.length).map(l => `A program counted the brackets. Code like this does not run, unless it is a fragment on purpose:\n${l.join('\n')}`), rest.length && `Also changed but not shown, so do not report on them: ${rest.slice(0, 30).join(', ')}.`,
     before ? AGAIN(before) : 'The work is finished. Check it.'].filter(Boolean).join('\n\n');
   return advisorBrief({ request, msgs, files: [...read.keys()], read: p => read.get(p), question: ask, room: 20000, ask: 60000 });
 }
@@ -51,7 +61,7 @@ export function checkBrief({ request, msgs = [], files = [], result = '', rules 
 /** งานเป็นหน้า Artifact หรือไฟล์ของบัญชี */
 export const fixMade = (name, t) => `${CHK_HEAD(name, t)} Correct every point that is right now, with the same tool you made it with and small edits (use its id). Then say in one or two lines what changed.`;
 // ---------- งานเป็นข้อความหรือโค้ดในคำตอบ: แก้เฉพาะจุดในคำตอบเดิม ----------
-export const FIX_SYS = `You wrote the answer below for a user. A checker read it and reports faults. Correct your answer with edits.
+export const FIX_SYS = `The answer below was written for a user. A checker read it and reports faults. Correct the answer with edits.
 Test each point against the request first. Skip a point that is wrong. Correct everything that depends on a corrected value too, such as totals and conclusions.
 Reply only with edit blocks in this exact form, nothing before or after them:
 <<<<<<< FIND
@@ -63,16 +73,23 @@ Keep each block small. Keep the language, tone and form of the answer. Never men
 export const fixAsk = (request, answer, name, t) => `<request>\n${cutTo(String(request || ''), 20000)}\n</request>\n\n<answer>\n${answer}\n</answer>\n\n<faults reported_by="${name}">\n${t}\n</faults>`;
 const EDIT = /<{4,}[ \t]*FIND[ \t]*\n([\s\S]*?)\n={4,}[ \t]*\n(?:([\s\S]*?)\n)?>{4,}[ \t]*END/g, esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const dexOk = t => [...t.matchAll(/```[ \t]*dex[^\n]*\n([\s\S]*?)```/gi)].every(m => { try { JSON.parse(m[1]); return true; } catch { return false; } });
-/** ใส่การแก้ลงในคำตอบ: แต่ละข้อต้องเจอที่เดียว (ช่องว่างต่างกันได้) · แก้แล้วบล็อกของ OpenDex อ่านไม่ออก = ไม่ใช้การแก้ทั้งชุด → { text, n } */
+/** ใส่การแก้ลงในคำตอบ: แต่ละข้อต้องเจอที่เดียว (ช่องว่างต่างกันได้) · แก้แล้วบล็อกของ OpenDex อ่านไม่ออก หรือวงเล็บที่เคยครบไม่ครบ = ไม่ใช้การแก้ทั้งชุด → { text, n, miss: สิ่งที่ต้องบอกให้เขียนใหม่ } */
 export function putEdits(answer, reply) {
-  let text = answer, n = 0;
+  let text = answer, n = 0; const lost = [], miss = m => lost.push(m[1].slice(0, 400));
   for (const m of String(reply || '').replace(/\r/g, '').matchAll(EDIT)) {
     const find = m[1].trim() ? m[1] : '', put = m[2] || ''; if (!find) continue; const i = text.indexOf(find);
-    if (i >= 0) { if (text.indexOf(find, i + 1) < 0) { text = text.slice(0, i) + put + text.slice(i + find.length); n++; } continue; }
-    const words = find.trim().split(/\s+/); if (words.length > 1500) continue; const hits = [...text.matchAll(new RegExp(words.map(esc).join('[\\s\\u2063]+'), 'g'))]; if (hits.length !== 1) continue;
+    if (i >= 0) { if (text.indexOf(find, i + 1) < 0) { text = text.slice(0, i) + put + text.slice(i + find.length); n++; } else miss(m); continue; }
+    const words = find.trim().split(/\s+/); if (words.length > 1500) continue; const hits = [...text.matchAll(new RegExp(words.map(esc).join('[\\s\\u2063]+'), 'g'))]; if (hits.length !== 1) { miss(m); continue; }
     text = text.slice(0, hits[0].index) + put.trim() + text.slice(hits[0].index + hits[0][0].length); n++;
   }
-  return n && text.trim() && !(dexOk(answer) && !dexOk(text)) ? { text, n } : { text: answer, n: 0 };
+  if (!n || !text.trim() || dexOk(answer) && !dexOk(text)) return { text: answer, n: 0, miss: lost.length ? `These FIND texts are not in the answer exactly once:\n${lost.join('\n---\n')}` : '' };
+  const bad = broken(text); if (bad.length && !broken(answer).length) return { text: answer, n: 0, miss: `With your edits the code no longer runs, brackets do not match:\n${bad.join('\n')}` };
+  return { text, n, miss: lost.length ? `These FIND texts are not in the answer exactly once:\n${lost.join('\n---\n')}` : '' };
+}
+/** การแก้ที่ใส่ไม่ลง: ให้เขียนใหม่หนึ่งครั้งพร้อมบอกว่าทำไม · ask(ข้อความ) → คำตอบของโมเดลหลัก */
+export async function mendWith(answer, question, ask) {
+  const one = putEdits(answer, await ask(question(answer))); if (!one.miss) return one;
+  const two = putEdits(one.text, await ask(`${question(one.text)}\n\nYour last edits could not all be used. ${one.miss}\nThe answer above already holds the edits that worked. Write only the missing ones again, with the FIND text copied from it letter by letter.`)); return { text: two.text, n: one.n + two.n, miss: two.miss };
 }
 
 // ---------- คำตอบแบบไหนคุ้มที่จะตรวจ ----------

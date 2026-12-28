@@ -1322,6 +1322,8 @@ function k4Place(bg) {
   if (up) { sh.style.bottom = (innerHeight - r.top + 8) + 'px'; sh.style.maxHeight = Math.max(200, r.top - 24) + 'px'; } else { sh.style.top = (r.bottom + 8) + 'px'; sh.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px'; }
 }
 const loadJs = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); document.head.append(s); });
+/** สคริปต์ที่ประกาศชื่อระดับบนสุด: เรียกซ้อนกันก่อนโหลดเสร็จก็โหลดครั้งเดียว */
+const ONCE = {}, loadOnce = src => ONCE[src] ||= loadJs(src).catch(e => { delete ONCE[src]; throw e; });
 function sheet(title, html, bind) {
   document.querySelector('.sheet-bg')?.remove();
   const d = document.createElement('div'); d.className = 'sheet-bg';

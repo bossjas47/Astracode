@@ -34,7 +34,7 @@ import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
 import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_CODE, ADV_LINES, ADV_OUT, ADV_REVIEW, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool, reviewFound, reviewNote as advFix } from './advisor.js';
-import { CHECK_SYS, CHK_JOB, CHK_MAX, CHK_MS, CHK_OUT, FIX_SYS, changedPart, checkBrief, checkerFor, fixAsk, fixFiles, fixMade, madeFiles, putEdits, readCheck, worthCheck } from './checker.js';
+import { CHECK_SYS, CHK_JOB, CHK_LOOKS, CHK_MS, CHK_OUT, FIX_SYS, changedPart, checkBrief, checkerFor, fixAsk, fixFiles, fixMade, madeFiles, mendWith, readCheck, worthCheck } from './checker.js';
 import { rulesFor, rulesText } from './workrules.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
@@ -1510,14 +1510,14 @@ export async function runChat(env, J, send, st) {
     return found ? advFix(adv.m.name, found, !!text) : '';
   };
   // ให้ผู้ตรวจอ่านงานที่เสร็จหนึ่งครั้ง → { n: จำนวนจุด, faults } · null = ตรวจไม่ได้ งานเดินต่อเหมือนไม่มีผู้ตรวจ · จุดที่น่าจะเกิดซ้ำติดไปกับขั้นให้หน้าเว็บเสนอเป็นกฎ
-  const canCheckNow = () => !!chk?.m && chkN < CHK_MAX && chkN0 + chkN < CHK_JOB && !st.gone && !timeCut && !late();
+  const canCheckNow = () => !!chk?.m && chkN < CHK_LOOKS && chkN0 + chkN < CHK_JOB && !st.gone && !timeCut && !late();
   const checkWork = async ({ files = [], result = '', turns = null }) => {
     if (!canCheckNow() || !files.length && !result.trim()) return null; chkN++; const again = !!chkWas, S = await begin('chk', '', { app: chk.m.name, ...(again && { again: 1 }) });
     const { txt, o } = await askOther(chk, S, checkBrief({ request: kit?.check?.request || askAll, msgs: turns || msgs.filter(x => x.role === 'user').slice(-8, -1), files, result, rules: kit?.check?.rules || rules.list, before: chkWas }), { sys: CHECK_SYS, max: CHK_OUT, effort: 'medium', ms: CHK_MS });
     const v = readCheck(txt), rule = v?.rule && !again ? (kit?.check ? v.rule : rules.offer(v.rule)) : ''; await steps.end(S, !!v, { r: v ? v.faults || 'OK' : txt, ...(v && { n: v.n }), ...(rule && { rule }), ...advCost(o, plan) });
     if (v) await event(env, 'check', chk.m.id, `${pid ? 'code' : dexRun ? 'dex' : 'chat'}:${again ? 2 : 1}:${v.n}:${rule ? 1 : 0}`).catch(() => {}); chkWas = v?.faults || ''; return v;
   };
-  const checkMore = v => !!v?.n && chkN < CHK_MAX; // ตรวจซ้ำแล้วยังเหลือ = หยุด บอกผู้ใช้ว่ายังเหลือกี่จุด
+  const checkMore = v => !!v?.n && chkN < CHK_LOOKS; // ตรวจซ้ำแล้วยังเหลือ = หยุด บอกผู้ใช้ว่ายังเหลือกี่จุด
   if (adv?.m && J.advisor.first && !st.gone) { // /advisor ตามด้วยงาน: ถามก่อนเริ่มทำ
     const { good, raw } = await askAdvisor(ADV_FIRST, [], await begin('adv', String(lastText || '').slice(0, 160), { app: adv.m.name }));
     if (good) { extraSys = ADV_FIRST_SYS(adv.m.name) + raw + '\n</advice>\n\n'; think += think ? '\u0001' : ''; }
@@ -2036,7 +2036,9 @@ export async function runChat(env, J, send, st) {
   if (!chkN && !touched.size && canCheckNow() && roundsOut !== true && worthCheck(out) && !waitsForPage(out, !!pid)) {
     const turns = msgs.filter(x => x.role !== 'system').slice(-9).filter(x => !(x.role === 'assistant' && typeof x.content === 'string' && x.content.trim() && out.includes(x.content.trim())));
     for (let v; checkMore(v = await checkWork({ result: out.replace(/\u2063/g, ''), turns }));) {
-      const S = await begin('mend', ''), lines = out.length > 60000 ? '' : await askSelf(FIX_SYS, fixAsk(kit?.check?.request || askAll, out.replace(/\u2063/g, ''), chk.m.name, v.faults)), done = putEdits(out, lines); await steps.end(S, true, { n: done.n }); if (!done.n || st.gone) break; await swap(done.text);
+      // โมเดลหลักแก้ก่อน · แก้แล้วยังผิด = ผู้ตรวจเขียนการแก้เอง (โมเดลเล็กพิมพ์ผิดซ้ำที่เดิมแม้บอกตรงจุด)
+      const own = chkN < 2, paid = { charge: 0, units: 0 }, S = await begin('mend', '', own ? {} : { app: chk.m.name }), fix = async q => { if (st.gone) return ''; if (own) return askSelf(FIX_SYS, q); const { txt, o } = await askOther(chk, S, q, { sys: FIX_SYS, max: 12000, effort: 'low', ms: CHK_MS }); paid.charge += o.charge; paid.units += o.units; return txt; };
+      const done = out.length > 60000 ? { n: 0 } : await mendWith(out, t => fixAsk(kit?.check?.request || askAll, t.replace(/\u2063/g, ''), chk.m.name, v.faults), fix); await steps.end(S, true, { n: done.n, ...(!own && { r: '', ...advCost(paid, plan) }) }); if (!done.n || st.gone) break; await swap(done.text);
     }
   }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
