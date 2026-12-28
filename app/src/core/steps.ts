@@ -23,7 +23,7 @@ export type Step = {
   /** ดึงสไตล์จากเว็บ: ฟอนต์และสีหลัก */
   font?: string; cols?: string[];
   /** งานเอกสาร: ช่องที่ยังว่าง · ข้อที่เพิ่ม · รอบนี้ถาม ตรวจ หรือสรุป · จุดที่แก้แล้ว · จำนวนขนาดของรูป */
-  left?: number; add?: number; what?: string; done?: number; sizes?: number; gone?: number; size?: string; files?: number;
+  left?: number; add?: number; what?: string; done?: number; sizes?: number; gone?: number; size?: string; files?: number; charts?: number;
   /** เริ่มที่กี่ ms นับจากเริ่มคำตอบ และใช้กี่ ms */
   at: number;
   ms?: number;
@@ -94,6 +94,7 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   quiz: { icon: 'book', doing: ['กำลังเตรียมคำถาม', 'Preparing questions'], done: ['ติวสอบ', 'Study coach'], many: ['ติวสอบ # รอบ', '# study rounds'] },
   deck: { icon: 'layers', doing: ['กำลังเปิดดูทุกสไลด์', 'Looking at every slide'], done: ['ตรวจสไลด์', 'Checked the slides'], many: ['ตรวจสไลด์ # ไฟล์', 'checked # decks'] },
   word: { icon: 'pen', doing: ['กำลังแก้ในไฟล์ Word', 'Editing the Word file'], done: ['แก้ไฟล์ Word', 'Edited the Word file'], many: ['แก้ไฟล์ Word # รอบ', 'edited the Word file # times'] },
+  dash: { icon: 'trend', doing: ['กำลังทำแดชบอร์ด', 'Building the dashboard'], done: ['ทำแดชบอร์ด', 'Built the dashboard'], many: ['ทำแดชบอร์ด # รอบ', 'built dashboards # times'] },
   pdf: { icon: 'filetext', doing: ['กำลังจัดการ PDF', 'Working on the PDF'], done: ['จัดการ PDF', 'Worked on the PDF'], many: ['จัดการ PDF # รอบ', 'worked on PDFs # times'] },
   photo: { icon: 'image', doing: ['กำลังลบพื้นหลังและจัดรูป', 'Cutting out the background'], done: ['ทำรูปสินค้า', 'Product pictures'], many: ['ทำรูปสินค้า # ชุด', '# sets of product pictures'] },
   rota: { icon: 'clock', doing: ['กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'Looking for a schedule that fits'], done: ['จัดตาราง', 'Made the schedule'], many: ['จัดตาราง # รอบ', 'made the schedule # times'] },
@@ -206,6 +207,7 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'quiz' && s.st === 'ok') o.push(s.add ? (th ? `เพิ่ม ${s.add} ข้อ ทุกข้อมีที่มาในไฟล์` : `${s.add} added, each one found in the file`) : '', s.what === 'ask' ? (th ? `ถามรอบนี้ ${s.n} ข้อ` : `${s.n} in this round`) : s.what === 'mark' ? (th ? `ตรวจ ${s.n} ข้อ` : `${s.n} marked`) : '');
   else if (s.k === 'deck' && s.st === 'ok') o.push(th ? `${s.n} สไลด์` : `${s.n} slides`, !s.bad ? (th ? 'ไม่พบจุดผิด' : 'nothing wrong') : s.done ? (th ? `แก้ ${s.done} จาก ${s.bad} จุด` : `${s.done} of ${s.bad} fixed`) : th ? `${s.bad} จุดที่ควรดู` : `${s.bad} to look at`);
   else if (s.k === 'word' && s.st === 'ok' && s.n) o.push(th ? `${s.n} จุด รอคุณกดรับหรือไม่รับใน Word` : `${s.n} ${s.n === 1 ? 'change' : 'changes'} to accept or reject in Word`);
+  else if (s.k === 'dash' && s.st === 'ok') o.push(s.n ? (th ? `${s.n} จุดที่ควรตรวจดู` : `${s.n} ${s.n === 1 ? 'thing' : 'things'} worth checking`) : (th ? `${s.charts ?? 1} กราฟ` : `${s.charts ?? 1} ${(s.charts ?? 1) > 1 ? 'charts' : 'chart'}`));
   else if (s.k === 'pdf' && s.st === 'ok') o.push(s.gone ? (th ? `ลบข้อมูลส่วนตัว ${s.gone} จุด` : `${s.gone} personal ${s.gone === 1 ? 'detail' : 'details'} taken out`) : s.size ? s.size : (s.files ?? 0) > 1 ? (th ? `${s.files} ไฟล์` : `${s.files} files`) : '');
   else if (s.k === 'photo' && s.st === 'ok') o.push(th ? `${s.n} รูป · ${s.sizes} ขนาด` : `${s.n} photo${n > 1 ? 's' : ''} · ${s.sizes} size${(s.sizes ?? 0) > 1 ? 's' : ''}`, s.bad ? (th ? `มี ${s.bad} จุดที่ควรดู` : `${s.bad} to look at`) : '');
   else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? (th ? `เงื่อนไขขัดกัน ${s.bad} ข้อ` : `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : th ? 'ผ่านครบทุกเงื่อนไข' : 'Every condition is met');

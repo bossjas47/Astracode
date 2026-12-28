@@ -2,6 +2,7 @@
 // ตัวเลขและการตรวจทำด้วยโค้ดทั้งหมด AI มีหน้าที่อ่านคำขอกับเล่าผล
 // officeCtx = ของที่เครื่องมือเหล่านี้ใช้: ไฟล์ในบัญชี ไฟล์แนบ ไฟล์ที่ทำให้ (R2) และข้อมูลที่จำไว้ต่อคน (ตาราง work_data)
 import { rand, schemaOnce } from './core.js';
+import { makeDashboard } from './dash.js';
 import { compareTool } from './doccompare.js';
 import { createAccountFile, getFile, kindOf, parseSheetContent, saveVer, sheetText, ufMarker } from './files.js';
 import { fillForm } from './formfill.js';
@@ -17,7 +18,7 @@ import { editWordTool } from './worddoc.js';
 import { thaiLaw } from './thailaw.js';
 import { thaiMoney } from './thaimoney.js';
 
-export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit };
+export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard };
 export * from './officetools.js';
 
 // ---------- จำต่อคน ----------
@@ -49,13 +50,15 @@ const tidy = s => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g,
 /** ชื่อที่ AI เรียก → ชื่อไฟล์จริง: ตรงตัวก่อน แล้วค่อยแบบหลวม */
 export const nameLike = (names, want) => { const w = tidy(want), base = s => tidy(s).replace(/\.[a-z0-9]{2,5}$/, ''); if (!w) return ''; return names.find(n => n === want) || names.find(n => tidy(n) === w) || names.find(n => base(n) === base(w)) || names.find(n => tidy(n).includes(base(w))) || names.find(n => w.includes(base(n)) && base(n).length > 3) || ''; };
 /** ทำไฟล์เดิมซ้ำในคำตอบเดียวกัน (กรอกใหม่เพราะช่องผิด · ไฟล์ในบัญชีได้เวอร์ชันใหม่): การ์ดใบก่อนหายไป เหลือใบล่าสุดใบเดียว · cut = ถอยหน้าจอกี่ตัวก่อนส่ง t */
-export function sameCard(out, emit) { const name = /\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|/.exec(emit)?.[1], uf = /\[\[uf:(\d+)\|/.exec(emit)?.[1], old = name != null ? [...out.matchAll(/\n*\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === name) : uf ? [...out.matchAll(/\n*\[\[uf:(\d+)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === uf) : null; if (!old) return { cut: 0, t: emit, out: out + emit }; const t = out.slice(old.index + old[0].length) + emit; return { cut: out.length - old.index, t, out: out.slice(0, old.index) + t }; }
+export function sameCard(out, emit) { const name = /\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|/.exec(emit)?.[1], uf = /\[\[((?:uf|art):\d+)\|/.exec(emit)?.[1], old = name != null ? [...out.matchAll(/\n*\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === name) : uf ? [...out.matchAll(/\n*\[\[((?:uf|art):\d+)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === uf) : null; if (!old) return { cut: 0, t: emit, out: out + emit }; const t = out.slice(old.index + old[0].length) + emit; return { cut: out.length - old.index, t, out: out.slice(0, old.index) + t }; }
 export const madeMarker = (id, name, thumb = '') => `\n\n[[gf:${id}|${String(name).replace(/[\]|[\n]/g, ' ').slice(0, 110)}|${thumb}]]\n`;
 
 /** ของที่เครื่องมือชุดนี้ใช้ในแชต · files() = ไฟล์ที่แนบทั้งแชต { ชื่อ: ข้อความ } · put = เก็บภาพของแชต (putImage) · fix = false เมื่อห้ามเขียนอะไร */
-export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false, said, made = new Map() } = {}) {
+export function officeCtx(env, u, cid, { files = async () => ({}), put, pic, temp = false, said, made = new Map(), page = null } = {}) {
   let got; const att = () => got ||= Promise.resolve(files()).then(f => f || {}).catch(() => ({})), own = async ref => { const m = /^\s*(?:file_id\s*=?\s*)?#?(\d{1,12})(?:\s*(?:@|v\.?)\s*(\d{1,4}))?\s*$/i.exec(String(ref ?? '')), f = m && await getFile(env, u, +m[1]); if (!f || !m[2] || +m[2] === f.ver) return f || null; const v = await env.DB.prepare('SELECT ver,data FROM user_file_versions WHERE file_id=? AND ver=?').bind(f.id, +m[2]).first(); return v ? { ...f, ...v, name: `${f.name} v${v.ver}` } : null; };
   return {
+    /** หน้าเว็บของแดชบอร์ด: { spec: id } = คำสั่งที่ใช้ทำหน้านั้น · { key, id, title, html } = เก็บเป็น Artifact · ทำงานเดิมซ้ำในคำตอบเดียวกัน = เวอร์ชันใหม่ของหน้าเดิม · แพลนที่ไม่มี Artifact หรือแชตชั่วคราว = ไม่มี */
+    art: page && !temp ? async ({ key, ...a }) => { if (a.spec) return page(a); const r = await page({ ...a, id: a.id || made.get('page:' + key) || 0 }); if (r?.ok) made.set('page:' + key, r.id); return r; } : null,
     temp, once: k => !made.has('~' + k) && !!made.set('~' + k, 1), said: said && (async () => said() + '\n' + Object.entries(await att()).map(([n, t]) => n + '\n' + t).join('\n').slice(0, 400000)), accountFile: async (ref, kind) => { let f = await own(ref); if (!f && ref != null && !/^\s*\d+\s*$/.test(String(ref))) f = await env.DB.prepare('SELECT * FROM user_files WHERE user_id=? AND name=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, String(ref).trim().slice(0, 100)).first(); return f && (!kind || f.kind === kind) ? f : null; },
     saveFile: async (f, data, note) => { const ver = await saveVer(env, f, data, note); return { ver, emit: ufMarker(f.id, ver, f.name) }; },
     /** again = กุญแจของงานเดียวกัน: ทำซ้ำในคำตอบเดียวกัน (ครั้งแรกลืมเงื่อนไข) = เวอร์ชันใหม่ของไฟล์เดิม ไม่เหลือไฟล์ผิดค้างในแชต */

@@ -2,6 +2,7 @@
 // ความปลอดภัย: หน้าที่แชร์ส่งพร้อม CSP sandbox (origin ทึบ อ่าน cookie / เรียก API ในชื่อผู้ใช้ไม่ได้) และ noindex
 import { err, esc, json, limited, planOf, rand } from './core.js';
 import { notify } from './billing.js';
+import { dashSpec } from './dashpage.js';
 import { htmlWarning } from './edits.js';
 
 export const ART_MAX = 2e6, ART_VERS = 30, ART_SHARES = 20, ART_REPORT_OFF = 5;
@@ -59,10 +60,13 @@ const editList = v => { if (typeof v === 'string') try { v = JSON.parse(v); } ca
 // AI เห็นเนื้อหาจริงของ Artifact ก่อนแก้ (เดิมเห็นแค่ [artifact id=N] จึงต้องเขียนใหม่ทั้งหน้าจากความจำ → ของเดิมหาย/ได้หน้าโครงเปล่า วนแก้หลายสิบรอบ)
 // หน้าไม่ยาว = ส่งทั้งหน้าเสมอแม้ AI ขอทีละท่อน (เคยเปิดอ่านทีละท่อนจนครบเพดานรอบ เลยไม่เหลือรอบให้แก้)
 const ART_WHOLE = 40000;
+/** หน้าที่ make_dashboard ทำ: คำสั่งที่ใช้ทำ (แก้ต่อโดยไม่ต้องอ่าน HTML) · หน้าอื่น = null */
+export async function artSpec(env, u, id) { const r = await env.DB.prepare('SELECT v.html FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(+id, u.id).first(); return r ? dashSpec(r.html) : null; }
 async function artRead(env, u, id, a) {
   const row = await env.DB.prepare('SELECT a.title, a.ver, v.html FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(id, u.id).first();
   if (!row) return { result: 'Error: no artifact with that id in this account', ok: false, label: 'Artifact' };
-  const lines = row.html.split('\n'), all = row.html.length <= ART_WHOLE, from = all ? 1 : Math.max(1, +a.offset || 1), n = all ? lines.length : Math.min(Math.max(+a.limit || 1500, 300), 3000), part = lines.slice(from - 1, from - 1 + n).join('\n');
+  const dash = !a.offset && dashSpec(row.html); if (dash) return { result: `Artifact ${id} "${row.title}" version ${row.ver} is a dashboard made by make_dashboard from a file, with these settings:\n${JSON.stringify(dash)}\n\nTo change figures, charts, dates, title or colour call make_dashboard with id=${id} and only what changes; the numbers are counted again from the file. Only for a change it has no setting for (a heading, a note): read again with offset=1 and use edits.`, ok: true, label: 'อ่าน Artifact ' + row.title };
+  const lines = row.html.split('\n').map(l => dashSpec(row.html) && l.length > 4000 ? l.slice(0, 300) + ' …(long line, not shown)' : l), all = row.html.length <= ART_WHOLE, from = all ? 1 : Math.max(1, +a.offset || 1), n = all ? lines.length : Math.min(Math.max(+a.limit || 1500, 300), 3000), part = lines.slice(from - 1, from - 1 + n).join('\n');
   const more = from - 1 + n < lines.length ? `\n…(${lines.length} lines in total; read on with offset=${from + n})` : '';
   return { result: `Artifact ${id} "${row.title}" version ${row.ver} (${row.html.length.toLocaleString()} characters, lines ${from}-${Math.min(lines.length, from - 1 + n)} of ${lines.length}):\n${part.slice(0, 120000)}${more}\n\nTo change it, call artifact with id=${id} and edits=[{old_string, new_string}] copied exactly from this text; only send the whole html for a full redesign.`, ok: true, label: 'อ่าน Artifact ' + row.title };
 }

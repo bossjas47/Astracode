@@ -61,6 +61,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   quiz: ['book', 'กำลังเตรียมคำถาม', 'ติวสอบ', 'Preparing questions', 'Study coach', 'ติวสอบ # รอบ', '# study rounds'],
   deck: ['layers', 'กำลังเปิดดูทุกสไลด์', 'ตรวจสไลด์', 'Looking at every slide', 'Checked the slides', 'ตรวจสไลด์ # ไฟล์', 'checked # decks'],
   word: ['pen', 'กำลังแก้ในไฟล์ Word', 'แก้ไฟล์ Word', 'Editing the Word file', 'Edited the Word file', 'แก้ไฟล์ Word # รอบ', 'edited the Word file # times'],
+  dash: ['trend', 'กำลังทำแดชบอร์ด', 'ทำแดชบอร์ด', 'Building the dashboard', 'Built the dashboard', 'ทำแดชบอร์ด # รอบ', 'built dashboards # times'],
   pdf: ['filetext', 'กำลังจัดการ PDF', 'จัดการ PDF', 'Working on the PDF', 'Worked on the PDF', 'จัดการ PDF # รอบ', 'worked on PDFs # times'],
   photo: ['image', 'กำลังลบพื้นหลังและจัดรูป', 'ทำรูปสินค้า', 'Cutting out the background', 'Product pictures', 'ทำรูปสินค้า # ชุด', '# sets of product pictures'],
   rota: ['clock', 'กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'จัดตาราง', 'Looking for a schedule that fits', 'Made the schedule', 'จัดตาราง # รอบ', 'made the schedule # times'],
@@ -118,6 +119,7 @@ function wkInfo(m, s) {
   else if (s.k === 'quiz' && s.st === 'ok') o.push(s.add ? L4(`เพิ่ม ${s.add} ข้อ ทุกข้อมีที่มาในไฟล์`, `${s.add} added, each one found in the file`) : '', s.what === 'ask' ? L4(`ถามรอบนี้ ${s.n} ข้อ`, `${s.n} in this round`) : s.what === 'mark' ? L4(`ตรวจ ${s.n} ข้อ`, `${s.n} marked`) : '');
   else if (s.k === 'deck' && s.st === 'ok') o.push(L4(`${s.n} สไลด์`, `${s.n} slides`), !s.bad ? L4('ไม่พบจุดผิด', 'nothing wrong') : s.done ? L4(`แก้ ${s.done} จาก ${s.bad} จุด`, `${s.done} of ${s.bad} fixed`) : L4(`${s.bad} จุดที่ควรดู`, `${s.bad} to look at`));
   else if (s.k === 'word' && s.st === 'ok' && s.n) o.push(L4(`${s.n} จุด รอคุณกดรับหรือไม่รับใน Word`, `${s.n} ${s.n === 1 ? 'change' : 'changes'} to accept or reject in Word`));
+  else if (s.k === 'dash' && s.st === 'ok') o.push(s.n ? L4(`${s.n} จุดที่ควรตรวจดู`, `${s.n} ${s.n === 1 ? 'thing' : 'things'} worth checking`) : L4(`${s.charts || 1} กราฟ`, `${s.charts || 1} ${s.charts > 1 ? 'charts' : 'chart'}`));
   else if (s.k === 'pdf' && s.st === 'ok') o.push(s.gone ? L4(`ลบข้อมูลส่วนตัว ${s.gone} จุด`, `${s.gone} personal ${s.gone === 1 ? 'detail' : 'details'} taken out`) : s.size ? s.size : s.files > 1 ? L4(`${s.files} ไฟล์`, `${s.files} files`) : '');
   else if (s.k === 'photo' && s.st === 'ok') o.push(L4(`${s.n} รูป · ${s.sizes} ขนาด`, `${s.n} photo${s.n > 1 ? 's' : ''} · ${s.sizes} size${s.sizes > 1 ? 's' : ''}`), s.bad ? L4(`มี ${s.bad} จุดที่ควรดู`, `${s.bad} to look at`) : '');
   else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? L4(`เงื่อนไขขัดกัน ${s.bad} ข้อ`, `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : L4('ผ่านครบทุกเงื่อนไข', 'Every condition is met'));

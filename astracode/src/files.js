@@ -24,12 +24,12 @@ export function parseSheetContent(content) {
   try { const j = JSON.parse(content); if (Array.isArray(j?.sheets)) return normBook(j); } catch {}
   return normBook({ sheets: [{ name: 'Sheet1', rows: csvRows(content), header: true }] });
 }
-export function csvRows(t) {
+export function csvRows(t, sep = ',') {
   const rows = []; let row = [], cur = '', q = false; t = String(t || '').replace(/^﻿/, '');
   for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (q) { if (ch === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
-    if (ch === '"') q = true; else if (ch === ',') { row.push(cur); cur = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; } else cur += ch;
+    if (ch === '"') q = true; else if (ch === sep) { row.push(cur); cur = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; } else cur += ch;
   }
   if (cur || row.length) { row.push(cur); rows.push(row); }
   return rows.map(r => r.map(v => v !== '' && !/^0\d/.test(v) && /^-?\d+(\.\d+)?$/.test(v.trim()) ? +v : v));
