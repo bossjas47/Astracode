@@ -110,9 +110,11 @@ async function openServer(ws, start, a, env) {
   for (const end = Date.now() + 1000 * Math.min(180, +a.timeout_s || 60); !host && Date.now() < end && srv.log.code == null && !ws.signal?.aborted;) { await new Promise(r => setTimeout(r, 150)); host = await opens(port); if (!host) for (const m of srv.log.t.replace(/\u001b\[[\d;]*m/g, '').matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\bport)\D{0,3}(\d{2,5})\b/gi)) { const h = +m[1] !== port && await opens(+m[1]); if (h) { host = h; port = +m[1]; } } }
   if (host) return { srv, port, base: `http://${host === '::1' ? '[::1]' : host}:${port}` }; const need = srv.log.code != null && await needPackages(ws, srv.log.t); return need ? { srv, error: `Error: the server did not start (${srv.line}). ${need}` } : { srv, error: `Error: the server did not start (${srv.line})${srv.log.code != null ? `, it stopped with code ${srv.log.code}` : ': nothing listens after a minute'}.\n${srv.log.t.trim().slice(-2500)}` };
 }
+/** ให้มาทั้ง url และ start: มีเซิร์ฟเวอร์ตอบที่ url อยู่แล้วก็ใช้ตัวนั้น ไม่มีก็เปิดเองด้วย start */
+const alive = async base => { const u = new URL(base), p = +u.port || 80; return !!await opens(p); };
 async function apiPlan(ws, a) {
   const list = api.reqsOf(a.requests); if (!list.length) return { error: 'give requests, for example [{"method":"POST","path":"/api/todos","body":{"title":"milk"},"expect":{"status":201},"keep":{"id":"id"}},{"path":"/api/todos/{{id}}"}]' };
-  if (a.url) { let u; try { u = new URL(a.url); } catch { /* ไม่ใช่ URL */ } if (!u || !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname) || u.protocol !== 'http:') return { error: 'url must be a server on this computer, e.g. http://localhost:3000' }; return { list, base: u.origin }; }
+  if (a.url) { let u; try { u = new URL(a.url); } catch { /* ไม่ใช่ URL */ } if (!u || !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname) || u.protocol !== 'http:') return { error: 'url must be a server on this computer, e.g. http://localhost:3000' }; if (!a.start || await alive(u.origin)) return { list, base: u.origin }; }
   const start = String(a.start || '').trim() || startOf(await projectFiles(ws)); return start ? { list, start } : { error: 'no command that starts the server was found. Pass start, e.g. "node server.js" (it gets the port in PORT).' };
 }
 async function tryApi(ws, a, plan) {
@@ -170,4 +172,4 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
+module.exports = { openServer, alive, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
