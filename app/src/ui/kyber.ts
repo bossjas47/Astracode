@@ -8,6 +8,7 @@ import { short, type Shorten } from '@/core/compact';
 import type { News } from '@/core/banners';
 import { canSmart } from '@/core/estimate';
 import { Inbox } from '@/core/inbox';
+import { Work, type Job } from '@/core/work';
 import { subToSend, usageNow, withUsage } from '@/core/limits';
 import { type Notice, unseen } from '@/core/notices';
 import { L } from '@/i18n';
@@ -32,6 +33,7 @@ class Kyber {
   cache: Cache | null = null;
   list: ChatList | null = null;
   inbox: Inbox | null = null;
+  work: Work | null = null;
 
   constructor() {
     session.subscribe(() => this.follow());
@@ -51,6 +53,7 @@ class Kyber {
       this.cache = new Cache(this.db);
       this.list = new ChatList(this.api, this.cache);
       this.inbox = new Inbox(this.api);
+      this.work = new Work(this.api);
       void this.list.start();
       void this.cache.get('me').then(v => { if (v && !this.s.me) this.set({ me: JSON.parse(v) as Me }); }).catch(() => {});
       this.open(null);
@@ -63,8 +66,9 @@ class Kyber {
       if (this.db) void wipeDb(this.db);
       this.s.conv?.close();
       this.inbox?.close();
+      this.work?.close();
       for (const k of ['skills', 'sub', 'notes', 'shut'] as const) prefs.set(k, undefined); // เป็นของบัญชี ไม่ใช่ของเครื่อง
-      this.db = null; this.cache = null; this.list = null; this.inbox = null;
+      this.db = null; this.cache = null; this.list = null; this.inbox = null; this.work = null;
       this.rung = 0;
       this.set({ me: null, folders: [], conv: null, notes: null });
     }
@@ -157,4 +161,6 @@ export const kyber = new Kyber();
 export const useKyber = () => useSyncExternalStore(kyber.subscribe, kyber.snapshot);
 const empty = { subscribe: () => () => {}, chats: { chats: [], loading: true, offline: false, more: false }, inbox: { count: 0, items: [], loading: true, offline: false } };
 export const useChats = () => useSyncExternalStore(kyber.list?.subscribe ?? empty.subscribe, () => kyber.list?.snapshot() ?? empty.chats);
+const noJobs: Job[] = [];
+export const useWork = () => useSyncExternalStore(kyber.work?.subscribe ?? empty.subscribe, () => kyber.work?.snapshot() ?? noJobs);
 export const useInbox = () => useSyncExternalStore(kyber.inbox?.subscribe ?? empty.subscribe, () => kyber.inbox?.snapshot() ?? empty.inbox);

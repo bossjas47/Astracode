@@ -7,15 +7,17 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useShare
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE } from '@/core/api';
 import { grouped, type ChatRow, type Group } from '@/core/chats';
+import { over, stateOf, where, type Job } from '@/core/work';
 import { baht, L, useLang } from '@/i18n';
 import { Button, Glass, IconButton, Line, Press, Row, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
-import { kyber, useChats, useInbox, useKyber } from '../kyber';
+import { kyber, useChats, useInbox, useKyber, useWork } from '../kyber';
 import { bad, useLoad } from '../load';
 import { openNotices } from '../Notices';
 import { Area, OneLine } from '../Inputs';
 import { confirm, openSheet, show, toast } from '../overlay';
 import { useTheme } from '../theme';
+import { useStill } from '../live/Live';
 import { openWeb } from '../web';
 
 /** เกาะเมนู: ไปหน้าอื่น แชตใหม่ ค้นหา และรายการแชต · ปัดซ้ายหรือแตะข้างนอกเพื่อปิด */
@@ -24,9 +26,10 @@ const NAME: Record<Group['key'], () => string> = { pinned: () => L('Pinned', '�
 type Item = { t: 'head'; key: string; text: string } | { t: 'chat'; key: string; chat: ChatRow } | { t: 'hit'; key: string; id: number; title: string; text: string };
 
 function Menu({ close, closing }: { close: () => void; closing: boolean }) {
-  const { c } = useTheme(), inset = useSafeAreaInsets(), { width } = useWindowDimensions(), { me, conv, folders } = useKyber(), list = useChats(), inbox = useInbox(), calm = useReducedMotion(), W = Math.min(330, width - 56), x = useSharedValue(-W - 20), here = conv?.snapshot().id;
+  const { c } = useTheme(), inset = useSafeAreaInsets(), { width } = useWindowDimensions(), { me, conv, folders } = useKyber(), list = useChats(), inbox = useInbox(), jobs = useWork(), calm = useReducedMotion(), W = Math.min(330, width - 56), x = useSharedValue(-W - 20), here = conv?.snapshot().id;
+  const [all, setAll] = useState(false), lang = useLang();
   const [q, set] = useState(''), [searching, search] = useState(false), [hits, setHits] = useState<{ chat_id: number; title: string; snippet: string }[] | null>(null), [readable, setReadable] = useState<Set<number> | null>(null);
-  useLang();
+  useEffect(() => { kyber.work?.watch(true); return () => kyber.work?.watch(false); }, []);
   useEffect(() => { x.value = calm ? (closing ? -W - 20 : 0) : withTiming(closing ? -W - 20 : 0, { duration: closing ? 170 : 240, easing: Easing.out(Easing.cubic) }); }, [closing]);
   useEffect(() => { if (list.offline) void kyber.cache?.readable().then(setReadable); }, [list.offline]);
   useEffect(() => { const w = q.trim(); if (w.length < 2) { setHits(null); return; } let live = true; const t = setTimeout(() => { kyber.api<{ chat_id: number; title: string; snippet: string }[]>('/api/chats/search?q=' + encodeURIComponent(w)).then(v => { if (live) setHits(v); }, () => { if (live) setHits([]); }); }, 300); return () => { live = false; clearTimeout(t); }; }, [q]);
@@ -44,9 +47,21 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
       <Press onPress={() => go(() => kyber.open(h.id))} onLongPress={() => chatSheet(h)} disabled={off} testID={'chat-' + h.id} label={h.title} style={s.title}><Txt kind="row" numberOfLines={1}>{h.title || L('New chat', 'แชตใหม่')}</Txt></Press>
       <IconButton name="more" size={18} color={c.muted} label={L(`Options for ${h.title}`, `ตัวเลือกของ ${h.title}`)} onPress={() => chatSheet(h)} />
     </View>); };
+  const start = (j: Job) => { kyber.work?.seen([j]); go(() => { if (j.src === 'chat' && j.chat_id) kyber.open(j.chat_id); else openWeb(j.url, j.src === 'dex' ? 'OpenDex' : 'Code'); }); };
+  const done = jobs.filter(over), mine = all || jobs.length <= 4 ? jobs : jobs.slice(0, 3);
+  const work = jobs.length > 0 && <View testID="your-work">
+    <View style={s.workHead}><Txt kind="small" tone="muted" style={{ flex: 1 }}>{L('Your work', 'งานของคุณ')}</Txt>{done.length > 1 && <Press label={L('Clear finished', 'เอาที่เสร็จแล้วออก')} onPress={() => kyber.work?.seen(done)} style={s.workAll}><Txt kind="small" tone="body">{L('Clear finished', 'เอาที่เสร็จแล้วออก')}</Txt></Press>}</View>
+    {mine.map(j => { const st = stateOf(j, lang === 'th'), sub = where(j, lang); return <View key={j.k} style={s.chat}>
+      <Press onPress={() => start(j)} label={[j.title, st, sub].filter(Boolean).join('. ')} testID={'work-' + j.k} style={s.job}><JobLight st={j.st} /><View style={{ flex: 1 }}><Txt kind="row" numberOfLines={1}>{j.title}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}><Txt kind="tiny" tone={j.st === 'ask' ? 'accent' : j.st === 'fail' ? 'red' : 'body'}>{st}</Txt>{sub ? ' · ' + sub : ''}</Txt></View></Press>
+      {over(j) && <IconButton name="x" size={16} color={c.muted} label={L(`Remove ${j.title} from the list`, `เอา ${j.title} ออกจากรายการ`)} onPress={() => kyber.work?.seen([j])} />}
+    </View>; })}
+    {jobs.length > 4 && <Press label={all ? L('Show less', 'ย่อ') : L(`${jobs.length - 3} more`, `อีก ${jobs.length - 3} งาน`)} onPress={() => setAll(!all)} style={s.workMore}><Txt kind="small" tone="body">{all ? L('Show less', 'ย่อ') : L(`${jobs.length - 3} more`, `อีก ${jobs.length - 3} งาน`)}</Txt></Press>}
+    <Line style={{ marginVertical: 8 }} />
+  </View>;
   const top = (
     <View>
       {!searching && <>
+        {work}
         {nav('msg', L('Chat', 'แชต'), () => {}, { on: true })}
         {nav('inbox', L('Jobs', 'งาน'), () => router.push('/jobs'), { count: inbox.count, testID: 'nav-jobs' })}
         {nav('code', 'Code', () => openWeb('/code', 'Code'), { testID: 'nav-code' })}
@@ -82,6 +97,14 @@ function Menu({ close, closing }: { close: () => void; closing: boolean }) {
       </GestureDetector>
     </View>
   );
+}
+
+/** ไฟของงาน: กำลังทำ = สี่จุดไล่กัน · รอคุณ เสร็จ ไม่สำเร็จ = สี่เหลี่ยมทึบ (เหมือนแถบข้างของเว็บ) */
+function JobLight({ st }: { st: Job['st'] }) {
+  const { c } = useTheme(), still = useStill(), [at, step] = useState(0), run = st === 'run';
+  useEffect(() => { if (!run || still) return; const t = setInterval(() => step(n => (n + 1) % 4), 300); return () => clearInterval(t); }, [run, still]);
+  if (!run) return <View style={[s.light, { backgroundColor: st === 'ask' ? c.accent : st === 'fail' ? c.red : c.ink }]} />;
+  return <View style={s.light}>{[0, 1, 3, 2].map((n, i) => <View key={i} style={{ width: 4, height: 4, backgroundColor: c.accent, opacity: still ? 0.75 : n === at ? 1 : 0.28 }} />)}</View>;
 }
 
 /** ตัวเลือกของหนึ่งแชต */
@@ -137,6 +160,7 @@ function Saved({ close }: { close: () => void }) {
   return <View>{list.length ? list.map(x => <Row key={x.id} icon="bookmark" title={x.title} note={x.content.replace(/[#*`>\u2063]/g, '').slice(0, 140)} onPress={() => { close(); kyber.open(x.chat_id); }} />) : <Txt tone="body">{L('Answers you save are kept here. Tap the bookmark under an answer.', 'คำตอบที่บันทึกไว้จะอยู่ที่นี่ แตะรูปที่คั่นหนังสือใต้คำตอบ')}</Txt>}</View>;
 }
 const s = StyleSheet.create({
+  workHead: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: 12 }, workAll: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, justifyContent: 'center' }, workMore: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, justifyContent: 'center' }, job: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 15 }, light: { width: 10, height: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginHorizontal: 5 },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 48 }, search: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, fontFamily: 'KyberSans-Regular', fontSize: 16 }, nav: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 46, borderRadius: 15, paddingHorizontal: 12 }, count: { minWidth: 24, minHeight: 24, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, alignItems: 'center', justifyContent: 'center' },
   three: { flexDirection: 'row', gap: 4, marginTop: 6, marginBottom: 6 }, tile: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: 15, minHeight: 60 }, group: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }, chat: { flexDirection: 'row', alignItems: 'center', borderRadius: 14 }, title: { flex: 1, minHeight: 46, justifyContent: 'center', paddingLeft: 12 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingHorizontal: 8, marginTop: 4, borderRadius: 16 }, face: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
