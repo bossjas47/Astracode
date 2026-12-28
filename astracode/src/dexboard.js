@@ -12,10 +12,11 @@ export async function boardView(env, uid, done = false, now = Date.now()) {
     DB.prepare(`SELECT l.task_id, l.idx, l.status, l.chars, l.updated_at, l.started_at, CASE WHEN l.idx>=-1 THEN l.tail END tail, CASE WHEN l.idx=-1 THEN l.task END note,
       ${JSON_OK} json_extract(l.text,'$[#-1]') END step, ${JSON_OK} (SELECT json_extract(value,'$.p') FROM json_each(l.text) WHERE json_extract(value,'$.p') IS NOT NULL ORDER BY key DESC LIMIT 1) END pics
       FROM dex_lanes l WHERE l.task_id IN (SELECT id FROM dex_items WHERE user_id=?1 AND kind='task' AND status='working' ORDER BY id DESC LIMIT 12) ORDER BY l.task_id, l.idx`).bind(uid).all(),
-    DB.prepare("SELECT id, task_id, dex_id, place, status, progress, started_at FROM dex_runs WHERE user_id=? AND status IN ('queued','running') ORDER BY id DESC LIMIT 12").bind(uid).all(),
+    DB.prepare("SELECT id, task_id, dex_id, place, status, progress, started_at, shot_at FROM dex_runs WHERE user_id=? AND status IN ('queued','running') ORDER BY id DESC LIMIT 12").bind(uid).all(),
     done ? DB.prepare(`SELECT l.task_id, (SELECT json_extract(value,'$.p') FROM json_each(l.text) WHERE json_extract(value,'$.p') IS NOT NULL ORDER BY key DESC LIMIT 1) pics,
       (SELECT json_extract(value,'$.app') FROM json_each(l.text) WHERE json_extract(value,'$.k')='chk' AND json_extract(value,'$.st')='ok' ORDER BY key DESC LIMIT 1) chk
       FROM dex_lanes l WHERE l.idx=-2 AND json_valid(l.text) AND l.task_id IN (SELECT id FROM dex_items WHERE user_id=? AND kind='task' AND status='done' AND done_at>? ORDER BY id DESC LIMIT 24)`).bind(uid, now - 3 * 864e5).all() : { results: [] }]);
+  if (runs.results.some(r => r.place === 'desktop' && r.status === 'running')) await DB.prepare('UPDATE dex_desk SET look=?1 WHERE user_id=?2 AND COALESCE(look,0)<?1-12000').bind(now, uid).run(); // แอปบนคอมส่งภาพเฉพาะตอนที่มีคนเปิดกระดานดูอยู่
   const live = {}, pic = s => { const p = parse(s, []).find(([, u]) => /^\/api\/img\//.test(u)); return p ? { v: p[0], u: p[1] } : null; };
   for (const t of tasks.results) {
     const mine = rows.results.filter(r => r.task_id === t.id), head = mine.find(r => r.idx === -1), help = mine.filter(r => r.idx >= 0), busy = help.filter(r => r.status === 'working');
