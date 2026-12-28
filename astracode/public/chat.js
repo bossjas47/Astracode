@@ -1343,11 +1343,17 @@ async function zipTexts(blob) { // ไฟล์ข้อความใน zip +
 // ส่งเฉพาะไฟล์ที่ดูเป็นแบบฟอร์ม (มีช่องให้กรอก) หรือเมื่อผู้ใช้พิมพ์ว่าจะกรอก · เอกสารทั่วไปไม่เก็บต้นฉบับ
 const ORIG_MAX = 6e6, FORM_ASK = /กรอก|แบบฟอร์ม|ฟอร์ม|\bfill\b|\bforms?\b/i, FORM_NAME = /ฟอร์ม|ใบสมัคร|คำร้อง|คำขอ|\bforms?\b|application/i;
 const formish = (t, name = '') => (t.match(/[.…_]{5,}(?![.…_]|\s*\d{1,3}\s*(?:\n|$))/g) || []).length > 2 || (t.match(/[☐□]|\(\s{2,}\)/g) || []).length > 1 || FORM_NAME.test(name.replace(/_/g, ' '));
-async function origUp(f) { if (window.DEMO || f.size > (/\.pptx$/i.test(f.name) ? 12e6 : ORIG_MAX)) return ''; try { const fd = new FormData(); fd.append('file', f); return (await api('/orig', { method: 'POST', body: fd })).id || ''; } catch { return ''; } }
-const origNote = id => id ? `[ไฟล์ต้นฉบับ form_id=${id} · ถ้าผู้ใช้ให้กรอกแบบฟอร์มนี้ ใช้ fill_form]\n` : '';
+// คำขอที่ต้องทำบนไฟล์ต้นฉบับ: แก้ใน Word ให้ (edit_word) และงาน PDF (pdf_kit) · คำชุดเดียวกับ src/officetools.js (เทสต์เทียบว่าตรงกัน)
+const WORD_ASK = /แก้|ตรวจ|ปรับ|เพิ่ม|ตัด|ลบ|เปลี่ยน|แทน|รีวิว|คอมเมน|ความเห็น|พิสูจน์อักษร|เกลา|คำผิด|\b(?:edit|fix|correct|revise|review|proof ?read|comments?|track(?:ed)?|redline|rewrite|reword|change|replace|insert|remove|delete|improve|polish)\b/i, PDF_ASK = /รวม|แยก|แบ่ง|ตัด|ลบ|หมุน|กลับหัว|เรียง|สลับ|จัดหน้า|ลดขนาด|บีบ|ย่อ|เล็กลง|ใหญ่(?:ไป|เกิน)|ปิดบัง|ปกปิด|เซ็?นเซอร์|ถมดำ|ข้อมูลส่วนตัว|เลขบัตร|\b(?:merge|combine|join|split|extract|rotate|turn|reorder|remove|delete|compress|shrink|smaller|reduce|too (?:big|large)|redact|censor|anonymi[sz]e|black ?out|personal (?:data|info\w*)|pdpa)\b/i;
+const origAsk = (name, said) => FORM_ASK.test(said) || (/\.pdf$/i.test(name) ? PDF_ASK : WORD_ASK).test(said);
+async function origUp(f, later) { if (window.DEMO || f.size > (/\.pptx$/i.test(f.name) ? 12e6 : /\.pdf$/i.test(f.name) ? 20e6 : ORIG_MAX)) return ''; try { const fd = new FormData(); fd.append('file', f); if (later) { fd.append('chat', later.chat); fd.append('name', later.name); } return (await api('/orig', { method: 'POST', body: fd })).id || ''; } catch { return ''; } }
+const origNote = (id, plain) => !id ? '' : plain ? `[ไฟล์ต้นฉบับ orig_id=${id} · แก้หรือจัดการในไฟล์เดิมได้ด้วย ${/pdf$/.test(id) ? 'pdf_kit' : 'edit_word'}]\n` : `[ไฟล์ต้นฉบับ form_id=${id} · ถ้าผู้ใช้ให้กรอกแบบฟอร์มนี้ ใช้ fill_form]\n`;
 /** ก่อนส่ง: สั่งให้กรอกแต่ไฟล์ที่แนบยังไม่ได้เก็บต้นฉบับ → เก็บตอนนี้ */
-const origDue = () => FORM_ASK.test($('#t')?.value || '') ? chat.files.filter(f => f.raw && f.text != null && !f.orig) : [];
-async function origAll(list) { await Promise.all(list.map(async f => { f.orig = await origUp(f.raw) || '-'; if (f.orig !== '-') f.text = origNote(f.orig) + f.text; })); }
+const origDue = () => { const said = $('#t')?.value || ''; return chat.files.filter(f => f.raw && f.text != null && !f.orig && origAsk(f.name, said)); };
+async function origAll(list) { const form = FORM_ASK.test($('#t')?.value || ''); await Promise.all(list.map(async f => { f.orig = await origUp(f.raw) || '-'; if (f.orig !== '-') f.text = origNote(f.orig, !form) + f.text; })); }
+/** ไฟล์ที่แนบไว้ในข้อความก่อน ๆ แล้วเพิ่งขอให้แก้: ตัวไฟล์ยังอยู่ในหน้านี้ ส่งต้นฉบับตามไปผูกกับแชต · จับคู่ด้วยชื่อกับเนื้อไฟล์ กันหยิบไฟล์ชื่อซ้ำจากแชตอื่น */
+const RAW_KEPT = [], origLate = () => { const said = $('#t')?.value || '', id = chat.id; if (!id || !RAW_KEPT.length) return []; const all = chat.msgs.filter(m => m.role === 'user').map(m => String(m.content || '')); return RAW_KEPT.filter(r => !r.chats.has(id) && origAsk(r.name, said) && all.some(t => { const i = t.indexOf(`[[file:${r.name}]]\n`); return i >= 0 && !t.startsWith('[ไฟล์ต้นฉบับ', i + r.name.length + 10) && t.includes(r.head, i); })); };
+async function origLateUp(list) { const chatId = chat.id; await Promise.all(list.map(async r => { r.chats.add(chatId); await origUp(r.f, { chat: chatId, name: r.name }); })); }
 async function readFile(f, item) {
   const n = f.name.toLowerCase(); let text;
   if (f.size > (/\.(apk|aab|xapk|apks)$/.test(n) ? 300e6 : RAW_MAX)) throw new Error(/\.(apk|aab|xapk|apks)$/.test(n) ? 'APK ใหญ่เกิน 300MB' : 'ไฟล์ใหญ่เกิน 20MB');
@@ -1430,7 +1436,7 @@ async function addFiles(list) {
     const item = { name: f.name.replace(/[\[\]\r\n]/g, '').slice(0, 120) || 'file', text: null };
     chat.files.push(item); drawThumbs();
     if (/\.(pdf|docx)$/i.test(f.name)) item.raw = f;
-    try { item.text = await readFile(f, item); } catch (x) { chat.files.splice(chat.files.indexOf(item), 1); showErr(`${item.name}: ${x.message}`); }
+    try { item.text = await readFile(f, item); if (item.raw) { RAW_KEPT.unshift({ name: item.name, f, head: item.text.replace(/^(?:\[(?:ไฟล์นี้บันทึกในบัญชีแล้ว|ไฟล์ต้นฉบับ)[^\n]*\]\n)+/, '').slice(0, 300), chats: new Set() }); RAW_KEPT.length = Math.min(RAW_KEPT.length, 12); } } catch (x) { chat.files.splice(chat.files.indexOf(item), 1); showErr(`${item.name}: ${x.message}`); }
     drawThumbs();
   }
   drawThumbs();
@@ -1805,7 +1811,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   }
   if (!own && !regenerate && !resume && !edit_id && agentOn() && noAgent(curModel())) { const can = pickOrder(me.models).filter(x => !noAgent(x) && !x.locked && x.provider !== 'image'), alt = can.filter(x => /code/.test(x.cats || '')).sort((a, b) => a.multiplier - b.multiplier)[0] || can[0]; if (alt) { $('#model').value = String(alt.id); localStorage.setItem('model', String(alt.id)); modelUI(); toast(`โหมด Agent ใช้ ${alt.name} แทน เพราะโมเดลเดิมไม่รองรับ Agent`); } }
   if (!own && !regenerate && !resume && !edit_id && agentOn()) { const tx = $('#t').value.trim(); if (chat.files.length) toast('โหมด Agent: ไฟล์แนบใช้ไม่ได้ พิมพ์ @พาธ เพื่ออ้างไฟล์ในโฟลเดอร์แทน (แนบรูปได้)'); if (tx && pcOn()) { const sw = swarmText($('#pcsw'), tx); if (sw !== tx) { $('#t').value = sw; swarmOn($('#pcsw'), false); return agentSend(sw); } } return tx ? agentSend(tx) : undefined; }
-  if (!own && !regenerate && !resume && !edit_id) { const due = origDue(); if (due.length) { if (chat.origBusy) return; const at = chat.files; chat.origBusy = true; try { await origAll(due); } finally { chat.origBusy = false; } if (chat.files !== at) return; } }
+  if (!own && !regenerate && !resume && !edit_id) { const due = origDue(), late = origLate(); if (due.length || late.length) { if (chat.origBusy) return; const at = chat.files; chat.origBusy = true; try { await Promise.all([origAll(due), origLateUp(late)]); } finally { chat.origBusy = false; } if (chat.files !== at) return; } }
   const quiet = regenerate || resume || !!edit_id, t = $('#t'); let text = own ? own.text + (own.block || '') + (own.auto ? askedInEnglish(chat.msgs) ? EN_NOTE : '' : kdLocks(own.text) || (inEnglish(own.text) ? EN_NOTE : '')) : edit_id ? edit_text : quiet ? '' : t.value.trim() && t.value.trim() + kdLocks(t.value); const imgs = own ? own.images || [] : quiet ? [] : chat.images, m = forced || curModel();
   const files = quiet || own ? [] : chat.files, audio = quiet || own || !m?.audio ? [] : chat.audio || [];
   if (!m) return showErr('ยังโหลดรายการโมเดลไม่เสร็จ ลองรีเฟรชหน้าแล้วส่งอีกครั้ง');

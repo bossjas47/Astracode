@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { isForm, kept, ORIG_MAX } from '@/core/attach';
+import { isForm, keepMax, kept, wantsFile, wantsForm } from '@/core/attach';
 import { FILES_MAX, fileCut } from '@/core/paste';
 import { L } from '@/i18n';
 import { extract } from './extract';
@@ -45,11 +45,11 @@ const picture = async (a: { uri: string; width?: number; height?: number; fileNa
 };
 /** งานรูปสินค้า: ส่งละเอียดกว่าปกติ ตัดพื้นหลังแล้วขอบไม่เบลอ · ทำไม่ได้ใช้รูปที่ย่อไว้ */
 const larger = async (a: Extract<Attachment, { kind: 'picture' }>): Promise<Attachment> => { const r = a.raw!; try { return { ...a, data: (await shrink(r.uri, r.width, r.height, { side: 2048, quality: 0.9 })).data, raw: undefined }; } catch { return a; } };
-/** ผู้ใช้สั่งให้กรอก: ส่งต้นฉบับขึ้นเก็บ 30 วันให้เครื่องมือกรอกลงไฟล์จริง · ส่งไม่ได้ก็ยังถามต่อได้จากข้อความ */
-const withOriginal = async (a: Extract<Attachment, { kind: 'file' }>): Promise<Attachment> => { try { return { ...a, text: await extract(a.name, a.raw!.type ?? '', await new File(a.raw!.uri).base64(), 'orig') + a.text, raw: undefined }; } catch { return { ...a, raw: undefined }; } };
+/** ผู้ใช้สั่งให้กรอก แก้ใน Word หรือจัดการ PDF: ส่งต้นฉบับขึ้นเก็บ 30 วันให้เครื่องมือกรอกลงไฟล์จริง · ส่งไม่ได้ก็ยังถามต่อได้จากข้อความ */
+const withOriginal = async (a: Extract<Attachment, { kind: 'file' }>, said: string): Promise<Attachment> => { try { return { ...a, text: await extract(a.name, a.raw!.type ?? '', await new File(a.raw!.uri).base64(), wantsForm(said) ? 'orig' : 'plain') + a.text, raw: undefined }; } catch { return { ...a, raw: undefined }; } };
 /** ของแนบชิ้นนี้ต้องเตรียมเพิ่มก่อนส่งไหม */
-export const due = (a: Attachment, form: boolean, shop: boolean): boolean => (a.kind === 'file' && form && !!a.raw && !kept(a.text)) || (a.kind === 'picture' && shop && !!a.raw);
-export const prepare = async (list: Attachment[], form: boolean, shop: boolean): Promise<Attachment[]> => { const out: Attachment[] = []; for (const a of list) out.push(!due(a, form, shop) ? a : a.kind === 'file' ? await withOriginal(a) : a.kind === 'picture' ? await larger(a) : a); return out; };
+export const due = (a: Attachment, said: string, shop: boolean): boolean => (a.kind === 'file' && !!a.raw && wantsFile(a.name, said) && !kept(a.text)) || (a.kind === 'picture' && shop && !!a.raw);
+export const prepare = async (list: Attachment[], said: string, shop: boolean): Promise<Attachment[]> => { const out: Attachment[] = []; for (const a of list) out.push(!due(a, said, shop) ? a : a.kind === 'file' ? await withOriginal(a, said) : a.kind === 'picture' ? await larger(a) : a); return out; };
 
 /** ย่อทีละรูป: ถอดรูปจากกล้องพร้อมกันยี่สิบรูปทำให้มือถือ RAM น้อยล้ม */
 export const inTurn = async <A, B>(list: A[], f: (a: A) => Promise<B>): Promise<B[]> => { const out: B[] = []; for (const x of list) out.push(await f(x)); return out; };
@@ -83,7 +83,7 @@ export async function readFile(f: { uri: string; name: string; mimeType?: string
   let text: string;
   if (RICH.test(f.name)) text = await extract(f.name, f.mimeType ?? '', await file.base64());
   else { text = await file.text(); if (text.includes('\u0000')) throw new Error(L(`${f.name} is not a text file. Kyber reads text, code, PDF, Word, Excel, PowerPoint, zip and pictures.`, `${f.name} ไม่ใช่ไฟล์ข้อความ รองรับข้อความ โค้ด PDF Word Excel PowerPoint zip และรูป`)); }
-  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text: fileCut(text), ...(isForm(f.name) && file.size <= ORIG_MAX ? keep(f.uri, { type: f.mimeType ?? '' }) : {}) };
+  return { key: newKey(), name: f.name.slice(0, 120), kind: 'file', text: fileCut(text), ...(isForm(f.name) && file.size <= keepMax(f.name) ? keep(f.uri, { type: f.mimeType ?? '' }) : {}) };
 }
 export async function chooseFiles(): Promise<{ uri: string; name: string; mimeType?: string | null; size?: number | null }[]> {
   const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });

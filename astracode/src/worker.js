@@ -6,6 +6,7 @@ import { trialOffer, nextPlan } from './trial.js';
 import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { UPDATES, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
+import { handoffApi } from './handoff.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
@@ -156,6 +157,7 @@ export default {
     if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
       const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
     }
+    if (path.startsWith('/handoff/')) return handoffApi(req, env, path); // เบราว์เซอร์บนเซิร์ฟเวอร์หยิบ/ส่งไฟล์ของงานที่กำลังทำ (ใบส่งของอายุสั้น)
     if (path === '/download/android-beta' && M === 'GET') return dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive'); // แอปใหม่ (app/): ยังไม่มีไฟล์จนกว่าจะเปิด beta
     if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
     if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
