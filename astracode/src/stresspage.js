@@ -109,8 +109,8 @@ export function judge(r, base) {
   if (waits.length || stay.length) bad.push(`it still shows that it is loading after everything was answered (${[...waits.slice(0, 1).map(s => `"${cutS(s, 40)}"`), ...stay.slice(0, 2)].join(', ')})`);
   if (junk.length && k !== 'long') bad.push(`people read: ${junk.slice(0, 3).map(s => `"${cutS(s, 60)}"`).join(', ')}`);
   if (fail && touched) {
-    const raw = fresh.filter(l => RAW.test(l)); if (raw.length) bad.push(`it shows a message for programmers: "${cutS(raw[0], 90)}"`);
-    else if (say.length) good.push(`says "${cutS(say[0], 60)}"`); else bad.push(fresh.length ? `no word that something failed (new on the page: ${fresh.slice(0, 3).map(s => `"${cutS(s, 40)}"`).join(', ')})` : 'it says nothing: the person cannot tell that it failed');
+    const raw = fresh.filter(l => RAW.test(l)), other = fresh.filter(l => !waits.includes(l)); if (raw.length) bad.push(`it shows a message for programmers: "${cutS(raw[0], 90)}"`);
+    else if (say.length) good.push(`says "${cutS(say[0], 60)}"`); else bad.push(other.length ? `no word that something failed (new on the page: ${other.slice(0, 3).map(s => `"${cutS(s, 40)}"`).join(', ')})` : 'it says nothing: the person cannot tell that it failed');
     if (say.length && !raw.length && !r.end.can.some(c => RETRY.test(c[0])) && r.calls.some(c => !c.write)) soft.push('no button to try again');
     const typed = r.calls.some(c => c.write) && base.calls.some(c => c.write) && r.fills?.filter(f => !r.end.typed.includes(f)); if (typed?.length) bad.push(`what was typed is gone after the failure ("${cutS(typed[0], 30)}")`);
     const off = r.calls.some(c => c.write) && r.end.can.filter(c => c[1] && base.open.can.some(b => b[0] === c[0] && !b[1])); if (off?.length) bad.push(`the button "${off[0][0]}" stays turned off after the failure, so nobody can try again`);

@@ -12,7 +12,7 @@ function browser(reply) {
 test('a page opened: facts, errors, text and both pictures; the browser is closed and its time counted', async () => {
   const B = browser([view('pc', { errs: ['cart is not defined'], bad: ['404 https://shop-zz.dev/a.js'] }), view('phone', { wide: 520 })]), t = await makeEnv({ BROWSER: B }), r = await seePage(t.env, { url: 'shop-zz.dev' }, { who: 'u1' });
   assert.ok(r.ok); assert.deepEqual(r.pics.map(p => p.view), ['pc', 'phone']); assert.match(r.result, /Zub Shop\nhttps:\/\/shop-zz\.dev\//); assert.match(r.result, /HTTP 200, loaded in 1\.2 s, 12 files, 340 KB/); assert.match(r.result, /JavaScript errors:\n- cart is not defined/); assert.match(r.result, /Failed requests:\n- 404/); assert.match(r.result, /WIDER than the phone \(520px > 390px\)/); assert.match(r.result, /Welcome to the shop/); assert.match(r.result, /screen=2/);
-  assert.deepEqual(B.closed, ['s1']); assert.equal(await browserMs(t.env), 1500); assert.ok(B.codes[0].includes('"https://shop-zz.dev/"')); assert.equal(B.opts[0].library, 'playwright');
+  assert.deepEqual(B.closed, ['s1']); assert.equal(await browserMs(t.env), 1500); assert.ok(B.codes[0].includes('"https://shop-zz.dev/"')); assert.equal(B.opts[0].library, 'playwright'); assert.match(B.codes[0], /w: d\.clientWidth/, 'innerWidth grows with a page that is too wide, so a phone would never be told');
   await seePage(t.env, { url: 'https://shop-zz.dev', device: 'phone', screen: 3 }, {}); assert.ok(!/"pc":\{/.test(B.codes[1]) && /"screen":3/.test(B.codes[1]));
   assert.match(pageText('https://shop-zz.dev/', [view('pc')], 1, false), /You cannot see pictures with this model/); assert.match(pageText('https://a.dev/', [view('pc', { status: 403 })], 1, true), /may be refusing automated browsers/);
 });
