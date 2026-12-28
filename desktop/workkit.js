@@ -144,7 +144,7 @@ Look for faults that make the result wrong for this user:
 - statements that contradict each other, the request or the files
 - a rule in <rules> that was broken
 Every report costs the user money and a round of corrections, so report only what this user would meet in ordinary use and would want corrected. Leave out rare cases the request does not name: extreme dates or amounts, broken or hostile input, clocks that jump, tiny rounding differences, very old browsers. When such cases are all you found, reply OK.
-Do not report style, wording, naming, optional extras, missing tests nobody asked for, or a doubt you cannot show. Being unsure is not a fault. Never report what the request leaves open.
+Do not report style, wording, naming, layout, a right statement or total that appears twice, optional extras, missing tests nobody asked for, or a doubt you cannot show. Being unsure is not a fault. Never report what the request leaves open.
 Reply in this form and nothing else:
 The first line is only OK when nothing is wrong, or only FIX.
 After FIX, the faults, most serious first, at most ${CHK_FAULTS}, one numbered line each: 1. where: what is wrong, with the input or place that shows it -> what it should be. For code add the exact corrected lines under the point.

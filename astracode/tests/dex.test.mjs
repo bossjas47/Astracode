@@ -204,7 +204,7 @@ test('a Dex asks to use a computer, runs only after approval, and the result com
   const rep = th.msgs.at(-1); assert.equal(rep.kind, 'report'); assert.match(rep.body, /Finished on Kyber Cloud · 1 file changed\. Fixed the link/);
   assert.deepEqual(th.runs.find(r => r.id === run.id).changed, ['footer.html']);
   assert.ok(th.msgs.some(m => m.kind === 'computer'));
-  assert.equal(one().status, 'done'); assert.match(one().report, /^Finished on Kyber Cloud \(1 file changed\)\. Fixed the link/); assert.ok((await side()).some(x => x[0] === 'd' + one().id && x[1] === 'done'));
+  assert.equal(one().status, 'done'); assert.match(one().report, /^Finished on Kyber Cloud \(1 file changed\)\. Fixed the link/); assert.doesNotMatch(one().report, /needs a test run/, 'the text from before the approval is gone from the result'); assert.ok((await side()).some(x => x[0] === 'd' + one().id && x[1] === 'done'));
 
   // แอปเดสก์ท็อป: รับเฉพาะงานที่อนุมัติแล้ว · key อื่นใช้ไม่ได้ · ผู้ใช้กดหยุดได้
   assert.equal((await j('/api/dex/' + repo, { method: 'PUT', body: { computer: { place: 'desktop' } } })).status, 200);

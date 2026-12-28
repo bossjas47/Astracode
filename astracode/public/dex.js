@@ -1477,11 +1477,14 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const runSt = r => r.status === 'queued' && r.place === 'cloud' ? L4('รอ Kyber Cloud', 'Waiting for Kyber Cloud') : RUN_ST[r.status] ? L4(...RUN_ST[r.status]) : esc(r.status);
   const placeOf = r => r.place === 'cloud' ? 'Kyber Cloud' : L4('คอมของฉัน', 'My computer');
   // ข้อความที่ระบบเขียนเองเรื่องงานบนเครื่อง (ไม่ใช่คำของ Dex): แอปบนคอมและเซิร์ฟเวอร์ส่งเป็นอังกฤษ หน้าเว็บไทยแปลให้
-  const RUN_TH = [[/^(Finished|Stopped|Failed) on (My computer|Kyber Cloud)(?: · (\d+) files? changed)?\. */, (_, a, b, n) => `${{ Finished: 'ทำเสร็จ', Stopped: 'หยุดแล้ว', Failed: 'ทำไม่สำเร็จ' }[a]}บน${b === 'My computer' ? 'คอมของคุณ' : ' Kyber Cloud'}${n ? ` แก้ ${n} ไฟล์` : ''} · `], [/^Stopped by you\.|(· )Stopped by you\./, '$1คุณกดหยุด'],
+  const RUN_TH = [[/^(Finished|Stopped|Failed) on (My computer|Kyber Cloud)(?: · (\d+) files? changed| \((\d+) files? changed\))?\. */, (_, a, b, m, n) => `${{ Finished: 'ทำเสร็จ', Stopped: 'หยุดแล้ว', Failed: 'ทำไม่สำเร็จ' }[a]}บน${b === 'My computer' ? 'คอมของคุณ' : ' Kyber Cloud'}${m || n ? ` แก้ ${m || n} ไฟล์` : ''} · `], [/^Stopped by you\.|(· )Stopped by you\./, '$1คุณกดหยุด'],
     [/Your folder was not changed\. The unfinished files are in (\S+)\./, 'โฟลเดอร์ของคุณไม่เปลี่ยน งานที่ทำค้างไว้อยู่ใน $1'], [/Your folder was not changed\./, 'โฟลเดอร์ของคุณไม่เปลี่ยน'],
     [/(\S[^.]*(?:\.\w[^.]*)*?) (?:was|were) also changed by someone else meanwhile, so your version stays and this job's version is in (\S+)\./, '$1 ถูกแก้จากที่อื่นระหว่างทำด้วย จึงเก็บฉบับของคุณไว้ ส่วนฉบับของงานนี้อยู่ใน $2'], [/(\S[^.]*(?:\.\w[^.]*)*?) (?:was|were) also changed by another job meanwhile, and both changes are in now\./, '$1 ถูกแก้จากอีกงานพร้อมกัน รวมให้ครบทั้งสองฝั่งแล้ว'], [/ and (\d+) more ถูกแก้/g, ' และอีก $1 ไฟล์ ถูกแก้'], [/New packages: run (.+?) in the folder\./, 'มีแพ็กเกจใหม่: รัน $1 ในโฟลเดอร์'],
     [/^Waiting for its turn in the folder$/, 'รอคิวใช้โฟลเดอร์จริง'], [/^Making its own copy of the folder$/, 'กำลังทำสำเนาของโฟลเดอร์'], [/^Joining its changes with another job$/, 'กำลังรวมกับงานที่แก้ไฟล์เดียวกัน'], [/^Putting the changed files into the folder$/, 'กำลังเอาไฟล์ที่แก้กลับเข้าโฟลเดอร์'], [/^Starting$/, 'กำลังเริ่ม'], [/^Step (\d+) · /, 'ขั้นที่ $1 · ']];
-  const runTalk = t => L4(RUN_TH.reduce((x, [re, to]) => x.replace(re, to), String(t || '')), String(t || ''));
+  // เครื่องมือล่าสุดของงานบนเครื่อง: ชื่อที่คนอ่านรู้เรื่อง ไม่ใช่ชื่อในโค้ด · ตัวที่ไม่มีในรายการบอกแค่ขั้นที่เท่าไร
+  const RUN_DO = { todo_write: ['วางแผนงาน', 'Planning'], read_file: ['อ่าน', 'Reading'], write_file: ['เขียน', 'Writing'], edit_file: ['แก้', 'Editing'], multi_edit: ['แก้', 'Editing'], apply_patch: ['แก้ไฟล์', 'Editing files'], change_all: ['แก้ทั้งโปรเจกต์', 'Changing the whole project'], list_dir: ['ดูโฟลเดอร์', 'Looking through the folder'], glob: ['หาไฟล์', 'Finding files'], grep: ['ค้นในไฟล์', 'Searching the files'], bash: ['รัน', 'Running'], run_tests: ['รันเทสต์', 'Running the tests'], browser: ['เปิดดู', 'Looking at'], check_page: ['ตรวจหน้าเว็บ', 'Checking the page'], web_search: ['ค้นเว็บ', 'Searching the web'], web_fetch: ['อ่านหน้าเว็บ', 'Reading a web page'] };
+  const stepTalk = t => String(t || '').replace(/^Step (\d+) · ([a-z]\w*)(?: ([^]*))?$/, (_, n, k, a) => { const w = RUN_DO[k], x = String(a || '').replace(/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?/, '').replace(/^\.\/?$/, '') || (k === 'browser' ? L4('หน้าเว็บ', 'the page') : ''); return `Step ${n}${w ? ` · ${L4(...w)}${x ? ' ' + x : ''}` : ''}`; });
+  const runTalk = s => { const t = stepTalk(s); return L4(RUN_TH.reduce((x, [re, to]) => x.replace(re, to), t), t); };
   function runCard(r, task) {
     if (!r) return `<small>${icon('computer')} ${esc((task || '').slice(0, 160))}</small>`;
     const live = r.status === 'queued' || r.status === 'running';
@@ -1547,7 +1550,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (sug.length > 3) put('todo', 'smore', btn('view:0', '', L4(`คำแนะนำอีก ${sug.length - 3} เรื่อง`, `${sug.length - 3} more suggestions`), 'bkMore'), { bare: true });
     done.sort((a, b) => (b.done_at || b.at) - (a.done_at || a.at)); const some = bdAll ? done : done.slice(0, 5);
     for (const t of some) {
-      const x = bdata.done?.[t.id], bad = t.status === 'failed', body = bad ? reason(t.report) : t.work ? workName(t.work) : t.report;
+      const x = bdata.done?.[t.id], bad = t.status === 'failed', body = bad ? runTalk(reason(t.report)) : t.work ? workName(t.work) : runTalk(t.report);
       put('done', 't' + t.id, `${openBtn((t.work ? 'read:' : 'bkopen:') + t.id, t.title)}${team(t)}${x?.pic && !bad ? `<div class="bkSee"><img src="${esc(x.pic.u)}" loading="lazy" alt=""></div>` : body ? `<p data-notr>${esc(plainly(body).slice(0, 150))}</p>` : ''}${x?.chk ? `<small class="bkChk">${ic('shield')}${L4('ตรวจแล้ว', 'Checked')}</small>` : ''}${whoRow(t.dex_id, `<small${bad ? ' class="bad"' : ''}>${bad ? STAGE.failed : when(t.done_at || t.at)}</small>`)}${bad && redoBtn(t) ? `<div class="actions">${redoBtn(t)}</div>` : ''}`, { ...more1(t), bad });
     }
     if (done.length > some.length || bdAll && done.length > 5) put('done', 'dmore', btn('bdall', '', bdAll ? L4('ย่อรายการ', 'Show fewer') : L4(`ดูทั้งหมด ${done.length} งาน`, `Show all ${done.length}`), 'bkMore'), { bare: true });
@@ -1602,7 +1605,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   }
   function boardOpen(id) { // งานที่ยังไม่เริ่มหรือเสร็จแล้ว: คำสั่ง ผล และปุ่มของงาน
     const t = D.tasks.find(t => t.id === id); if (!t) return; const bad = t.status === 'failed';
-    sheet(esc(t.title), `<div class="bkFull">${whoRow(t.dex_id, `<small>${STAGE[t.status] || esc(t.status)} · ${when(t.done_at || t.at)}${t.cost ? ' · ' + money(t.cost) : ''}</small>`)}${t.text && t.text !== t.title ? `<p class="small" data-notr>${text(t.text.slice(0, 600))}</p>` : ''}${t.report && finished(t) ? bad ? `<p>${text(reason(t.report))}</p>` : prose(t.report) : ''}${runActions(t, true)}<div class="actions">${btn('inthread:' + (t.thread || t.dex_id), 'chat', L4('เปิดในแชต', 'Open in chat'), 'pill')}</div></div>`);
+    sheet(esc(t.title), `<div class="bkFull">${whoRow(t.dex_id, `<small>${STAGE[t.status] || esc(t.status)} · ${when(t.done_at || t.at)}${t.cost ? ' · ' + money(t.cost) : ''}</small>`)}${t.text && t.text !== t.title ? `<p class="small" data-notr>${text(t.text.slice(0, 600))}</p>` : ''}${t.report && finished(t) ? bad ? `<p>${text(runTalk(reason(t.report)))}</p>` : prose(runTalk(t.report)) : ''}${runActions(t, true)}<div class="actions">${btn('inthread:' + (t.thread || t.dex_id), 'chat', L4('เปิดในแชต', 'Open in chat'), 'pill')}</div></div>`);
   }
 
   // ---------- Tasks ----------
@@ -1621,7 +1624,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     return head + `<h2>Needs you</h2>${needs ? `<div class="needs">${needs}</div>` : empty}`
       + (taskView === 1 ? '' : `<h2>Suggested · ${sug.length}</h2>` + (sug.map(i => `<div class="item row"><span class="mini">${mark(i.dex_id)}</span><div class="grow">${esc(i.title)}<small class="reason" title="${esc(i.body || '')}">${esc(i.body || '')}</small></div>${btn('work:' + i.id, '', 'Start', 'pill') + btn('dismiss:' + i.id, 'x', '', '', 'Dismiss')}</div>`).join('') || '<p class="small">Nothing suggested.</p>'))
       + `<h2>In progress</h2>${ts.filter(going).map(run).join('') || '<p class="small">Nothing running.</p>'}`
-      + (done.length ? `<details><summary>Finished · ${done.length}</summary>${done.map(t => run(t) + (t.report && !t.work ? `<p class="small">${esc((t.status === 'done' ? t.report : reason(t.report)).slice(0, 280))}</p>` : '')).join('')}</details>` : '');
+      + (done.length ? `<details><summary>Finished · ${done.length}</summary>${done.map(t => run(t) + (t.report && !t.work ? `<p class="small">${esc(runTalk(t.status === 'done' ? t.report : reason(t.report)).slice(0, 280))}</p>` : '')).join('')}</details>` : '');
   }
 
   // ---------- Create ----------

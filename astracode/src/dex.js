@@ -852,8 +852,9 @@ export function brief(s, n = 320) {
 // ok อย่างน้อยหนึ่งเรื่อง = done · ไม่ได้รับอนุมัติ/ล้มเหลวทั้งหมด = stopped (ขั้นถัดไปยังเห็นรายงาน)
 export async function stepUpdate(env, stepId, uid, ok, note, failed = false) {
   if (!stepId) return;
+  // งานเดี่ยวที่รอเครื่อง: ข้อความรอบแรก ("รออนุมัติ") หมดความหมายเมื่อมีผลแล้ว และยังอยู่ในแชตของ Dex · เก็บไว้เฉพาะเมื่อมีไฟล์ เอกสาร หรือผลของเครื่องรอบก่อน
   // ขั้นที่เขียนรายงานยาว: ขั้นถัดไปอ่านสรุปใน work ไม่ใช่ report จึงต้องต่อผลการตัดสินไว้ทั้งสองที่
-  if (!await env.DB.prepare("UPDATE dex_items SET report=CASE WHEN job_id IS NULL THEN substr(TRIM(?1||char(10,10)||COALESCE(report,'')),1,3000) ELSE substr(TRIM(COALESCE(report,'')||' '||?1),1,3000) END, sev=CASE WHEN ?2=1 THEN 'ok' ELSE sev END, work=CASE WHEN json_valid(work) THEN json_set(work,'$.summary',TRIM(COALESCE(json_extract(work,'$.summary'),'')||' '||?1)) ELSE work END WHERE id=?3 AND user_id=?4 AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
+  if (!await env.DB.prepare("UPDATE dex_items SET report=CASE WHEN job_id IS NULL THEN substr(TRIM(?1||CASE WHEN COALESCE(files,'') IN ('','[]') AND COALESCE(json_valid(work),0)=0 AND NOT (COALESCE(report,'') GLOB 'Finished on *' OR COALESCE(report,'') GLOB 'Stopped on *' OR COALESCE(report,'') GLOB 'Failed on *' OR COALESCE(report,'') GLOB 'The user *') THEN '' ELSE char(10,10)||COALESCE(report,'') END),1,3000) ELSE substr(TRIM(COALESCE(report,'')||' '||?1),1,3000) END, sev=CASE WHEN ?2=1 THEN 'ok' ELSE sev END, work=CASE WHEN json_valid(work) THEN json_set(work,'$.summary',TRIM(COALESCE(json_extract(work,'$.summary'),'')||' '||?1)) ELSE work END WHERE id=?3 AND user_id=?4 AND status='waiting' RETURNING id").bind(clip(note, 1500), ok ? 1 : 0, stepId, uid).first()) return;
   await stepSettle(env, stepId, uid, failed);
 }
 async function stepSettle(env, stepId, uid, failed = false) {
