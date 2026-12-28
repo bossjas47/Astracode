@@ -1,6 +1,8 @@
 // ผู้ตรวจงานก่อนจบ (/check, src/checker.js) กับกฎที่ผู้ใช้เก็บไว้ (src/workrules.js): โมเดลอีกค่ายอ่านงานที่เสร็จ จุดที่ผิดกลับไปแก้ แล้วตรวจซ้ำ · ปิดไว้เป็นค่าเริ่มต้น
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { makeEnv, addModel, addPlan, fakeModel, loadWorker, readSSE } from './helpers.mjs';
 await loadWorker(); await import('../src/worker.js');
 const { CHECK_SYS, FIX_SYS, canCheck, changedPart, checkBrief, familyOf, pickChecker, putEdits, readCheck, worthCheck } = await import('../src/checker.js'), { alike, cleanRule } = await import('../src/workrules.js');
@@ -115,4 +117,37 @@ test('two rules that say the same are recognised in Thai and English', () => {
 });
 test('the list of checkers: only fitting models, with the price of one check', async () => {
   const w = await world((n, b, res) => end(res)), r = await w.t.json('/api/checkers', { cookie: w.u.cookie }); assert.deepEqual(r.data.map(x => x.name), ['ChatGPT 6.2 Sol']); assert.ok(r.data[0].est.pct > 0);
+});
+
+// ---------- หน้าเว็บ ----------
+const pageSrc = readFileSync(new URL('../public/checker.js', import.meta.url), 'utf8');
+function page({ ls = {}, models = [] } = {}) {
+  const store = { ...ls }, c = { console, document: { querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, body: {} }, SLASH_BUILTIN: [], L4: (th, en) => en, esc: s => String(s), ic: n => `<i ${n}>`, me: { models }, isUncen: m => /uncen/i.test(m?.name || ''), advGet: (k, d = '') => store[k] ?? d, advSet: (k, v) => { store[k] = String(v); }, advPaint() {}, toast() {}, vendorLogo: () => '', advMoney: o => o?.b > 0 ? `฿${o.b.toFixed(2)}` : '', wkOf: m => m.work, wkNo: () => 5, WK_REG: new Map() };
+  c.window = c; vm.createContext(c); vm.runInContext(pageSrc + '\n;Object.assign(globalThis, { CHK, CHK_RANK, chkBody, chkBar, chkCan, chkPick, chkCard, chkEvent, chkTake, chkFam });', c); return { c, store };
+}
+const NAMES = ['ChatGPT 6.2 Sol', 'ChatGPT 6.1 Sol', 'ChatGPT 6.2 Astra', 'ChatGPT Luna', 'Claude Sonnet 5.6', 'Claude Opus 5.6', 'Claude Haiku 5.5', 'DeepSeek 4.1 Flash 1214', 'DeepSeek 4.1 Flash Fast', 'Gemini 4 Neon', 'Grok 4.7', 'DeepSeek Uncen 1214', 'Qwen 4 Lite'];
+test('the page picks the same checker as the server, for every main model', () => {
+  const l = NAMES.map((name, i) => ({ id: i + 1, name, provider: 'openai' })), { c } = page({ models: l });
+  for (const main of l) { assert.equal(c.chkFam(main), familyOf(main)); for (const m of l) assert.equal(c.chkCan(m, main), canCheck(m, main), `${m.name} for ${main.name}`); if (!/uncen/i.test(main.name)) assert.equal(c.chkPick(main)?.name, pickChecker([...l], 0, main)?.name, main.name); }
+});
+test('the page: off until asked for, the request carries it only when on, and Code counts the checks of one job together', () => {
+  const { c, store } = page(); assert.ok(c.SLASH_BUILTIN.some(x => x.name === 'check')); assert.equal(c.chkBody(), undefined); assert.equal(c.chkBar({ id: 1, name: 'x' }), '');
+  store.chk = '1'; store.chkM = '4'; assert.equal(JSON.stringify(c.chkBody()), '{"id":4}'); c.chkEvent({ step: { id: 1, k: 'chk', st: 'run' } }); c.chkEvent({ step: { id: 1, k: 'chk', st: 'ok', n: 1 } }); c.chkEvent({ step: { id: 3, k: 'chk', st: 'bad' } });
+  assert.equal(JSON.stringify(c.chkBody(true)), '{"id":4,"used":2}'); assert.equal(JSON.stringify(c.chkBody()), '{"id":4}'); assert.equal(c.chkTake('check this'), false); assert.equal(c.chkTake('/check off'), true); assert.equal(store.chk, '0');
+});
+test('the page: the card under the answer says only what happened', () => {
+  const { c } = page(), say = (...w) => { const h = c.chkCard({ work: w.map((s, i) => ({ id: i, st: 'ok', app: 'Test Sol', ...s })) }); return [/data-st="(\w+)" *>/.exec(h)?.[1] ?? '', /<b>(.*?)<\/b>/.exec(h)?.[1] ?? '', /data-chk="fix"/.test(h)]; }, chk = (n, o) => ({ k: 'chk', n, ...o });
+  assert.equal(c.chkCard({ work: [{ id: 0, k: 'edit', st: 'ok' }] }), '');
+  assert.deepEqual(say(chk(0)), ['ok', 'Checked, no faults found', false]);
+  assert.deepEqual(say(chk(2), { k: 'mend', n: 2 }, chk(0, { again: 1 })), ['ok', 'Found 2 faults, all fixed', false]);
+  assert.deepEqual(say(chk(2), { k: 'mend', n: 1 }, chk(1, { again: 1 })), ['left', 'Fixed, 1 fault left', true]);
+  assert.deepEqual(say(chk(1), { k: 'mend', n: 0 }), ['left', 'Found 1 fault, not fixed yet', true]);
+  assert.deepEqual(say(chk(1), { k: 'edit' }), ['none', 'Found 1 fault and fixed, not checked again yet', false]);
+  assert.deepEqual(say(chk(1), { k: 'mend', n: 1 }, chk(undefined, { st: 'bad' })), ['none', 'Found 1 fault and fixed, not checked again yet', false]);
+  assert.deepEqual(say(chk(undefined, { st: 'bad' })), ['none', 'The check did not work, so this was not checked', false]);
+  assert.match(c.chkCard({ work: [{ id: 0, k: 'chk', st: 'ok', n: 0, b: .1, app: 'Test Sol' }, { id: 1, k: 'chk', st: 'ok', n: 0, b: .15, app: 'Test Sol' }] }), /By Test Sol · ฿0\.25/);
+});
+test('the page: a suggested rule is asked once, never again after yes or no', () => {
+  const { c } = page(), m = { work: [{ id: 0, k: 'chk', st: 'ok', n: 1, app: 'Test Sol', rule: 'Every price includes VAT' }] }; c.CHK.rules = []; assert.match(c.chkCard(m), /data-chk="keep"/);
+  c.CHK.no = ['every price includes VAT.']; assert.doesNotMatch(c.chkCard(m), /data-chk="keep"/); c.CHK.no = []; c.CHK.rules = [{ id: 1, text: 'Every price includes VAT' }]; assert.doesNotMatch(c.chkCard(m), /data-chk="keep"/);
 });
