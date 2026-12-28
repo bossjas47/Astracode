@@ -113,10 +113,11 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {
-    const w = ws.of(signal), out = r => (typeof r === 'string' ? { text: r } : r); if (CORE[name]) return stop() ? { text: stop() } : out(await local(w, name, a)); const g = await kinds();
+    const w = ws.of(signal), out = r => (typeof r === 'string' ? { text: r } : r); if (CORE[name]) return stop() ? { text: stop() } : out(await local(w, name, work.fitArgs(a, defOf(CORE[name]).parameters?.properties))); const g = await kinds();
     if (g.web.some(t => t.name === name)) return out(await W.kyberTool(w, name, a, {})); if (!['run_check', 'lookup', 'site_check'].includes(name)) return null;
     const pick = String(a.tool || ''), here = LOCAL_MORE[pick], t = here ? defOf(here) : [...g.look, ...g.site].find(x => x.name === pick); if (!t) return { text: `Error: no tool "${pick.slice(0, 60)}" here.` };
     let args = a.args; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = null; } if (!args) { const { tool, args: _, ...flat } = a; args = Object.keys(flat).length ? flat : null; } // บางโมเดลใส่ค่าไว้ชั้นนอก หรือส่งเป็นข้อความ JSON
+    if (args && typeof args === 'object') args = work.fitArgs(args, t.parameters?.properties);
     const lack = (t.parameters?.required || []).filter(x => args?.[x] === undefined); if (!args && Object.keys(t.parameters?.properties || {}).length || lack.length) return { text: (args ? `Error: ${lack.join(', ')} missing.\n` : '') + usage(pick, t) };
     if (here) return stop() ? { text: stop() } : out(await local(w, pick, args || {})); if (!t.needs && !t.picture) return out(await W.kyberTool(w, pick, args || {}, {}));
     const far = /^https?:\/\//i.test(String(args.url || '')); if (!far && stop()) return { text: stop() }; const plan = await W.kyberPlan(w, pick, args || {}, t); return out(plan.error ? 'Error: ' + plan.error : await W.kyberTool(w, pick, args || {}, plan));

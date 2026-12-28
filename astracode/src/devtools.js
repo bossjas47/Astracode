@@ -25,7 +25,7 @@ import { tryMigration } from './trymigrate.js';
 import { trySql } from './trysql.js';
 import { usePage } from './usepage.js';
 import { webhookBox } from './webhookbox.js';
-import { THREE_TOOLS, SITE_TOOLS } from './workkit.js';
+import { THREE_TOOLS, SITE_TOOLS, fitArgs } from './workkit.js';
 
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d });
 const def = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -63,11 +63,7 @@ export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.in
 const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile, stress_page: stressPage, webhook_box: webhookBox, try_migration: tryMigration, api_docs: apiDocs };
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 // บางโมเดลส่งช่องที่เป็นออบเจกต์หรือรายการมาเป็นข้อความ JSON ("{\"days\":…}"): เปิดให้ตามชนิดที่ประกาศไว้ ไม่งั้นมันจะลองซ้ำจนหมดเวลา
-export function openJson(name, args) {
-  const P = DEFS[name]?.function.parameters.properties || {}, out = { ...args };
-  for (const [k, v] of Object.entries(out)) { const T = P[k]?.type; if (typeof v !== 'string' || T !== 'object' && T !== 'array') continue; let x = v.trim(); if (!/^[[{]/.test(x)) continue; try { x = JSON.parse(x); } catch { continue; } if (Array.isArray(x) === (T === 'array')) out[k] = x; }
-  return out;
-}
+export const openJson = (name, args) => fitArgs(args, DEFS[name]?.function.parameters.properties);
 export async function runDevTool(name, args, ctx) {
   const run = RUN[name] || OFFICE_RUN[name]; if (!run) return { ok: false, result: 'Error: this tool is not available here.', label: name };
   try { return await run(args && typeof args === 'object' ? openJson(name, args) : {}, ctx); }

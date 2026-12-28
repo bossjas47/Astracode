@@ -50,6 +50,10 @@ test('api_docs: the manual holds the real answers of every route', async () => {
   const files = F({ 'package.json': '{"type":"module"}', 'src/index.js': SRC }), r = await apiDocs({ title: 'สมุดโน้ต', about: { 'GET /api/notes': 'โน้ตทั้งหมด' } }, { env: { LOADER }, files, uid: 1 }); assert.ok(r.ok, r.result); assert.deepEqual(r.save.map(x => x.path), ['docs/API.md', 'docs/openapi.json']); assert.deepEqual(r.step, { of: 2, good: 2 });
   assert.match(r.md, /สมุดโน้ต/); assert.match(r.md, /โน้ตทั้งหมด/); assert.match(r.md, /"title": "a"/); assert.match(r.md, /201/); const o = JSON.parse(r.save[1].text); assert.ok(o.openapi.startsWith('3.')); assert.ok(o.paths['/api/notes'].get && o.paths['/api/notes'].post); assert.equal((await apiDocs({}, { env: { LOADER }, files: F({ 'a.js': 'let x = 1' }) })).ok, false);
 });
+test('a value of the wrong kind becomes what was meant, for every tool', async () => {
+  const { fitArgs } = await import('../src/workkit.js'), P = { start: { type: 'string' }, save: { type: 'string' }, look: { type: 'boolean' }, writes: { type: 'boolean' }, seconds: { type: 'number' }, steps: { type: 'array' }, env: { type: 'object' }, path: { type: 'string' } };
+  assert.deepEqual(fitArgs({ start: true, save: true, look: 'true', writes: ['a.md'], seconds: '30', steps: '[{"do":"click"}]', env: '{"A":"1"}', path: null, other: 5 }, P), { save: true, look: true, seconds: 30, steps: [{ do: 'click' }], env: { A: '1' }, other: 5 }); assert.deepEqual(fitArgs({ start: 'npm run dev', look: false, seconds: 3, env: 'x', path: '' }, P), { start: 'npm run dev', look: false, seconds: 3, env: 'x', path: '' }); assert.deepEqual(fitArgs(undefined, undefined), {});
+});
 test('api_docs on a bare node server with a key: routes with an id, the right header in the examples, and what is missing is said', async () => {
   const D = await import('../src/apidocs.js'), src = `import http from 'node:http'; const items = new Map([[1, { id: 1, title: 'a' }]]); const KEY = process.env.API_KEY || 'dev-key';
 http.createServer(async (q, r) => {

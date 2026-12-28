@@ -120,4 +120,16 @@ const MIGRATE = /\b(?:alter\s+table|drop\s+(?:table|column)|migrat\w*|rename\s+(
 const DOCS = /(?:คู่มือ|เอกสาร|วิธีใช้)[^\n]{0,24}(?:api|เอพีไอ|เส้นทาง)|(?:api|เอพีไอ)[^\n]{0,24}(?:คู่มือ|เอกสาร)|\b(?:api (?:docs?|documentation|reference|manual)|(?:docs?|documentation|document(?:ing)?)\b[^\n]{0,30}\b(?:api|endpoints?|routes?)|openapi|swagger)\b/i;
 const HOOK = /\bweb ?hooks?\b|เว็บฮุก|x-line-signature|stripe-signature|\bcallback url\b/i;
 const TROUBLE = /ค้าง|เน็ต(?:ช้า|หลุด|ไม่ดี)|เซิร์ฟเวอร์ล่ม|โหลดไม่(?:ขึ้น|ได้|เสร็จ)|หน้าว่าง|ไม่มีข้อมูล|ข้อความยาว|\b(?:offline|slow (?:net|network|connection)|loading state|empty state|error state|server (?:is )?down|edge cases?|hangs?)\b/i;
-module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, SITE_TOOLS, HOST_TOOLS, THREE_TOOLS, THREE_IN, threeKit, waysOf, wantsTests, wantsSetup, wantsUnused, wantsUpgrade, WAYS_NOTE, CROWD, manyPoints, MIGRATE, DOCS, HOOK, TROUBLE };
+/** ค่าที่โมเดลใส่ผิดชนิด → ชนิดที่ประกาศไว้: รายการหรือออบเจกต์ที่ส่งมาเป็นข้อความ JSON · true ในช่องที่เป็นข้อความ (start: true) = ไม่ได้ระบุ · "true" · "30" */
+function fitArgs(args, props = {}) {
+  const out = { ...args };
+  for (const [k, v] of Object.entries(out)) {
+    const T = props[k]?.type, t = typeof v; if (!T) continue; if (v === null) { delete out[k]; continue; }
+    if ((T === 'object' || T === 'array') && t === 'string') { const x = v.trim(); if (/^[[{]/.test(x)) try { const j = JSON.parse(x); if (Array.isArray(j) === (T === 'array')) out[k] = j; } catch { /* ไม่ใช่ JSON */ } }
+    else if (T === 'string' && t === 'boolean' && k !== 'save') delete out[k]; else if (T === 'string' && t === 'number') out[k] = String(v);
+    else if (T === 'boolean' && t === 'string' && /^(?:true|false)$/i.test(v.trim())) out[k] = /true/i.test(v); else if (T === 'boolean' && t === 'object') delete out[k];
+    else if (T === 'number' && t === 'string' && v.trim() && Number.isFinite(+v)) out[k] = +v;
+  }
+  return out;
+}
+module.exports = { WORK_TOOLS, pointsOf, uncovered, finder, doneText, raceText, noteMerge, noteText, wantsStyle, SITE_TOOLS, HOST_TOOLS, THREE_TOOLS, THREE_IN, threeKit, waysOf, wantsTests, wantsSetup, wantsUnused, wantsUpgrade, WAYS_NOTE, CROWD, manyPoints, MIGRATE, DOCS, HOOK, TROUBLE, fitArgs };
