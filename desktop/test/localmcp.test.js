@@ -16,10 +16,10 @@ async function site() {
 const envOf = more => { const e = { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', KYBER_NO_UPDATE: '1', ...more }; delete e.NODE_TEST_CONTEXT; delete e.NODE_OPTIONS; delete e.NODE_USE_ENV_PROXY; return e; };
 /** เปิดไฟล์ที่ลูกค้าโหลดเป็นโปรแกรมจริง แล้วถามทีละข้อ */
 function open(root, env, name = 'codex-mcp-client') {
-  const p = spawn(process.execPath, [path.join(PUB, 'kyber-tools.js')], { cwd: root, env: envOf({ CLAUDE_PROJECT_DIR: '', ...env }), stdio: ['pipe', 'pipe', 'pipe'] }), wait = new Map(), seen = []; let n = 0, buf = '', err = ''; p.stderr.on('data', d => { err += d; });
+  const p = spawn(process.execPath, [path.join(PUB, 'kyber-tools.js')], { cwd: root, env: envOf({ CLAUDE_PROJECT_DIR: '', ...env }), stdio: ['pipe', 'pipe', 'pipe'] }), wait = new Map(), seen = []; let n = 0, buf = '', err = ''; p.stderr.on('data', d => { err += d; }); p.stdin.on('error', () => {}); const gone = new Promise(ok => p.on('close', ok));
   p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); if (m.id !== undefined) wait.get(m.id)?.(m); else seen.push(m.method); } });
-  const ask = (method, params) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => no(new Error(`${method}: no answer ${err.slice(0, 300)}`)), 30e3); wait.set(id, m => { clearTimeout(t); ok(m); }); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
-  return { ask, seen, hello: () => ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name, version: '1' } }), use: async (tool, args) => { const r = await ask('tools/call', { name: tool, arguments: args }); return { text: r.result.content[0].text, bad: !!r.result.isError }; }, end: () => new Promise(ok => { p.on('close', ok); p.stdin.end(); }) };
+  const ask = (method, params) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => no(new Error(`${method}: no answer ${err.slice(0, 300)}`)), 30e3); gone.then(() => { clearTimeout(t); no(new Error(`${method}: the program stopped: ${err.slice(0, 500)}`)); }); wait.set(id, m => { clearTimeout(t); ok(m); }); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
+  return { ask, seen, hello: () => ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name, version: '1' } }), use: async (tool, args) => { const r = await ask('tools/call', { name: tool, arguments: args }); return { text: r.result.content[0].text, bad: !!r.result.isError }; }, end: () => { p.stdin.end(); return gone; } };
 }
 
 test('the local tool set: a short list, honest permissions, work with files stays here', only, async () => {

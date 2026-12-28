@@ -28,6 +28,10 @@ const UPDW = (() => {
     quiz: () => `<b>${L('ข้อ 3 จาก 10', 'Question 3 of 10')}</b>${rows([['', L('ก', 'A'), bar(72)], ['yes', L('ข', 'B') + bar(88), ok], ['', L('ค', 'C'), bar(54)]])}`,
     cells: () => `<b>${L('ยอดรวม.xlsx', 'Totals.xlsx')}</b>${dots(['111111', '111111', '111211', '111111'], 27, 'big')}<small>${L('D3 สูตรไม่นับแถวสุดท้าย', 'D3 leaves out the last row')}</small>`,
     slide: () => `<b>${L('สไลด์ 4 จาก 12', 'Slide 4 of 12')}</b><div>${bars([4, 6, 5, 8], 3)}</div><small>${L('ตัวหนังสือล้น แก้แล้ว', 'Text overflow fixed')}</small>`,
+    cert: () => `<div><small>${L('ขอมอบเกียรติบัตรให้', 'This certifies that')}</small><b>${L('สมหญิง ใจดี', 'Mary Lee')}</b>${bar(92)}</div><small>${L('240 คน 240 ใบ', '240 names, 240 files')}</small>`,
+    stat: () => `<b>${L('ความพึงพอใจ', 'Satisfaction')}</b><strong>x\u0304 4.21</strong>${dots(['1111110000', '2222222222', '1111000000', '1100000000', '1000000000'], 19, 'big', 'r')}<small>S.D. 0.62 · p = 0.003</small>`,
+    net: () => `<b>${L('ลองตอนมีปัญหา', 'When things fail')}</b>${rows([['yes', ok + L('เน็ตช้า', 'Slow net')], ['yes', ok + L('ข้อมูลว่าง', 'Empty list')], ['no', V1.icon('alert', 15) + L('เซิร์ฟเวอร์ล่ม', 'Server down')]])}<small>${L('หน้าค้างที่ "กำลังโหลด"', 'Stuck on "Loading"')}</small>`,
+    run: () => `<b>${L('โปรเจกต์ที่โหลดมา', 'Downloaded project')}</b>${rows([['yes', ok + 'Node', '22'], ['yes', ok + L('แพ็กเกจ', 'Packages'), '148'], ['yes', ok + L('ฐานข้อมูล', 'Database')]])}<span class="yes">${ok}${L('เปิดหน้าเว็บได้', 'It runs')}</span>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };

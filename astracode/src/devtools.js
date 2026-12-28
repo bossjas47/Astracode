@@ -3,6 +3,7 @@
 //   { ok, result (ข้อความที่ AI อ่าน), label (บรรทัดสั้นในประวัติ), pics: [{ view, b64 }], q (ชื่อขั้น), n (จำนวนที่เจอ), sources: [{ title, url }], step: { ช่องเพิ่มของบรรทัดขั้นตอน } }
 // ctx = { env, who: ตัวนับลิมิต เช่น 'u12' หรือ 'k34', uid, paid, sees: โมเดลอ่านรูปได้, files: Map path → ข้อความ (โปรเจกต์หรือไฟล์ที่ AI ทำ) หรือ null, pictures: [dataURL] รูปที่ผู้ใช้แนบ เก่าไปใหม่,
 //         before: ไฟล์ก่อนแก้ (compare_pages), store: { get, put } เก็บฉบับก่อนแก้ข้ามการเรียก, pid: โปรเจกต์ที่เปิดอยู่ }
+import { apiDocs } from './apidoc.js';
 import { checkSources } from './citecheck.js';
 import { MAP_TOOL, codeMap } from './codekit.js';
 import { findFix } from './findfix.js';
@@ -18,10 +19,13 @@ import { checkScene } from './scenecheck.js';
 import { checkSecurity } from './seccheck.js';
 import { siteErrorsTool } from './siteerrs.js';
 import { siteStyle } from './sitestyle.js';
+import { stressPage } from './stresspage.js';
 import { tryApi } from './tryapi.js';
+import { tryMigration } from './trymigrate.js';
 import { trySql } from './trysql.js';
 import { usePage } from './usepage.js';
-import { THREE_TOOLS } from './workkit.js';
+import { webhookBox } from './webhookbox.js';
+import { THREE_TOOLS, SITE_TOOLS } from './workkit.js';
 
 const S = d => ({ type: 'string', description: d }), N = d => ({ type: 'number', description: d });
 const def = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -41,9 +45,12 @@ const DEFS = {
   check_sources: def('check_sources', 'Open every link you cite and check that the numbers in each sentence are really on that page. Use it before sending an answer or report with figures.', { text: S('The text with its links, as you would send it') }, ['text']),
   ...THREE_TOOLS,
   site_style: def('site_style', 'Measure the look of a site the user likes: colours by role, fonts (and a free one when it needs a licence), text sizes, spacing, corners, shadows and buttons, as CSS variables to start their own page from, plus pictures. Use it before you design when the user names or links a site as the style to follow.', { url: S('The page to take the style from') }, ['url']),
+  ...SITE_TOOLS,
+  webhook_box: def('webhook_box', 'A real address on the web that receives webhooks (LINE, Stripe, Omise, GitHub, Slack and others) while a site is being built: see exactly what was sent, then send the same request again into the code until it answers right. The box deletes itself within 24 hours.', { action: { type: 'string', enum: ['new', 'wait', 'list', 'show', 'replay', 'close'], description: 'wait = until the next request arrives; replay = into the server of this project' }, sender: { type: 'string', enum: ['line', 'stripe', 'omise', 'github', 'slack', 'meta', 'shopify', 'telegram'] }, box: S('Its address; left out = the newest'), request: N('For show and replay: number of the request, default the latest'), path: S('For replay: route of the webhook, e.g. /api/line'), name: S('For new'), reply: { type: 'object', description: 'For new, when the sender needs a special answer: {"status":200,"json":{}}' }, seconds: N('For wait, up to 50') }, ['action']),
+  api_docs: def('api_docs', 'Write the manual of an API from the real thing: reads every route in the code, calls each one in a closed test box and puts the real answers in docs/API.md and openapi.json. Use it instead of writing API documentation by hand, and again after routes change.', { only: S('Only routes under this path'), about: { type: 'object', description: 'One line on what each route is for, in the language of the user: {"POST /api/orders":"สร้างคำสั่งซื้อ"}' }, requests: { type: 'array', items: { type: 'object' }, description: 'Good requests for routes it could not fill in, as in try_api' }, headers: { type: 'object', description: 'For all calls, e.g. a made-up login' }, title: { type: 'string' }, lang: { type: 'string', enum: ['th', 'en'] }, base_url: S('Address of the finished API'), env: { type: 'object', description: 'Made-up settings the server needs' }, file: S('File that starts the server, when it is not plain') }),
   ...OFFICE_TOOLS,
 };
-const NEEDS = { use_page: 'BROWSER', match_picture: 'BROWSER', compare_pages: 'BROWSER', page_speed: 'BROWSER', site_style: 'BROWSER', check_scene: 'BROWSER', find_model: 'SLIPS', shrink_model: 'SLIPS', print_file: 'SLIPS', try_sql: 'SCRATCH', try_api: 'LOADER', ...OFFICE_NEEDS };
+const NEEDS = { use_page: 'BROWSER', match_picture: 'BROWSER', compare_pages: 'BROWSER', page_speed: 'BROWSER', site_style: 'BROWSER', check_scene: 'BROWSER', find_model: 'SLIPS', shrink_model: 'SLIPS', print_file: 'SLIPS', try_sql: 'SCRATCH', try_api: 'LOADER', stress_page: 'BROWSER', try_migration: 'SCRATCH', api_docs: 'LOADER', ...OFFICE_NEEDS };
 const mapTool = async (a, { files }) => { const no = r => ({ ok: false, result: r, label: 'code map' }); if (!files?.size) return no('Error: there are no project files here yet.'); const r = codeMap(files, { find: a.find, path: a.path }); return { ok: r.ok, result: r.ok ? r.text.slice(0, 24000) + (r.text.length > 24000 ? '\n…(cut: narrow it with path)' : '') : 'Error: ' + r.text, n: r.n, label: 'code map', q: String(a.find || a.path || '').slice(0, 80) }; };
 /** use_page ฉบับเปิดได้เฉพาะหน้าที่เพิ่งทำ (OpenDex ให้มาเอง ไม่ต้องติ๊ก use_page ใน Studio): ไม่มีช่อง url จึงไปเว็บอื่นไม่ได้ */
 export const TRY_PAGE = (({ url: _, ...rest }) => def('try_page', 'Try the page you wrote in this reply like a person: click, fill in forms and go through the steps in a real browser, then get a picture, the errors and where it got stuck. Nothing is sent to the outside. Use it once the page has buttons, forms or menus that must work.', rest, ['steps']))(DEFS.use_page.function.parameters.properties);
@@ -53,7 +60,7 @@ export const canRun = (env, n) => !NEEDS[n] || !!env[NEEDS[n]];
 /** นิยามเครื่องมือที่ใช้ได้ตอนนี้ · want = ชื่อที่ต้องการ (ไม่ใส่ = ทั้งหมด) · ที่ต้องใช้เบราว์เซอร์จะหายไปเมื่อไม่มี */
 export const devTools = (env, want = DEV_NAMES) => DEV_NAMES.filter(n => want.includes(n) && canRun(env, n)).map(n => DEFS[n]);
 
-const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile};
+const RUN = { find_fix: findFix, version_docs: versionDocs, use_page: usePage, match_picture: matchPicture, check_security: checkSecurity, code_map: mapTool, try_sql: trySql, try_api: tryApi, compare_pages: comparePages, page_speed: pageSpeed, site_errors: siteErrorsTool, check_sources: checkSources, site_style: siteStyle, check_scene: checkScene, find_model: findModel, shrink_model: shrinkModel, print_file: printFile, stress_page: stressPage, webhook_box: webhookBox, try_migration: tryMigration, api_docs: apiDocs };
 /** ทำเครื่องมือหนึ่งตัว · ไม่โยน error ออกไป: ล้มเหลว = ok:false พร้อมข้อความให้ AI ทำงานต่อได้ */
 // บางโมเดลส่งช่องที่เป็นออบเจกต์หรือรายการมาเป็นข้อความ JSON ("{\"days\":…}"): เปิดให้ตามชนิดที่ประกาศไว้ ไม่งั้นมันจะลองซ้ำจนหมดเวลา
 export function openJson(name, args) {

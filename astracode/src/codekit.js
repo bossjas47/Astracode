@@ -6,7 +6,7 @@
 const EXT = { js: 'js', mjs: 'js', cjs: 'js', jsx: 'js', ts: 'js', tsx: 'js', mts: 'js', cts: 'js', vue: 'html', svelte: 'html', astro: 'html', html: 'html', htm: 'html', py: 'py', php: 'php', go: 'go', java: 'java', kt: 'java', kts: 'java', cs: 'java', swift: 'java', dart: 'java', scala: 'java', c: 'c', h: 'c', cc: 'c', cpp: 'c', hpp: 'c', rs: 'rs', rb: 'rb', css: 'css', scss: 'css', less: 'css', sql: 'sql' };
 const extOf = p => (/\.([a-z0-9]+)$/i.exec(p)?.[1] || '').toLowerCase(), dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''), baseOf = p => p.slice(p.lastIndexOf('/') + 1);
 export const kindOf = p => EXT[extOf(p)] || '';
-const isCode = p => { const k = kindOf(p); return k && k !== 'css' && k !== 'sql'; }, okText = c => typeof c === 'string' && c.length < 1.5e6 && !c.startsWith('data:');
+const okText = c => typeof c === 'string' && c.length < 1.5e6 && !c.startsWith('data:');
 const ID = '[A-Za-z_$][\\w$]*', esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const wordRe = (w, f = 'g') => new RegExp(`(?<![\\w$])${esc(w)}(?![\\w$])`, f);
 const RE_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%~^<>])\s*$|(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|do|else|yield|await)\s*$/;
@@ -31,8 +31,9 @@ export function codeOnly(t, kind) {
     if (kind === 'py' && (c === '"' || c === "'") && t.startsWith(c.repeat(3), i)) { let j = t.indexOf(c.repeat(3), i + 3); j = j < 0 ? n : j + 3; blank(i, j); i = j; continue; }
     if (js && c === '`') { i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; }
     if (kind === 'go' && c === '`') { let j = t.indexOf('`', i + 1); j = j < 0 ? n : j; blank(i + 1, j); i = j + 1; continue; }
+    if (js && c === "'" && /[A-Za-z]/.test(d || '') && /[A-Za-z]/.test(t[i - 1] || '') && !/(?:^|[^\w$.])(?:return|typeof|case|in|of|from|import|else|default|as|throw|yield|await|extends)$/.test(t.slice(Math.max(0, i - 12), i))) { i++; continue; } // Don't ในข้อความของ JSX ไม่ใช่ต้นข้อความ
     if (c === '"' || (c === "'" && kind !== 'rs')) { i = string(c); continue; }
-    if (js && c === '/' && RE_BEFORE.test(t.slice(Math.max(0, i - 40), i).replace(/\n/g, ' '))) { let j = i + 1, cls = false; while (j < n && t[j] !== '\n' && (cls || t[j] !== '/')) { if (t[j] === '\\') j++; else if (t[j] === '[') cls = true; else if (t[j] === ']') cls = false; j++; } if (t[j] === '/') { blank(i + 1, j); i = j + 1; continue; } }
+    if (js && c === '/' && t[i - 1] !== '<' && d !== '>' && RE_BEFORE.test(t.slice(Math.max(0, i - 40), i).replace(/\n/g, ' '))) { let j = i + 1, cls = false; while (j < n && t[j] !== '\n' && (cls || t[j] !== '/')) { if (t[j] === '\\') j++; else if (t[j] === '[') cls = true; else if (t[j] === ']') cls = false; j++; } if (t[j] === '/') { blank(i + 1, j); i = j + 1; continue; } }
     if (tpl.length) { if (c === '{') depth++; else if (c === '}') { if (depth-- === 0) { depth = tpl.pop(); i++; const [j, open] = template(); i = j; if (open) { tpl.push(depth); depth = 0; } continue; } } }
     i++;
   }
@@ -274,6 +275,9 @@ export function testCommands(files, tests) {
 export function failuresOf(raw) {
   const t = String(raw).replace(/\u001b\[[\d;]*[A-Za-z]/g, ''), L = t.split('\n'), out = new Map(), add = (name, i, n = 14) => { name = name.replace(/\s*\(?\d+(?:\.\d+)?\s?m?s\)?$/, '').trim(); if (name && !out.has(name)) out.set(name, L.slice(i, i + n).map(l => l.trimEnd()).filter(l => l.trim() && !/^\s*(?:at (?:async )?(?:node:|.*node_modules)|duration_ms|type:|location:|\.\.\.|---)/.test(l)).join('\n').slice(0, 900)); }; let m;
   L.forEach((l, i) => { if ((m = /^\s*not ok \d+ - (.+?)(?: # .*)?$/.exec(l)) && !/# (?:SKIP|TODO)/i.test(l)) add(m[1], i); else if ((m = /^\s*(?:✖|✗|×|✕|●|FAIL)\s+(?!failing tests)(.+)$/.exec(l))) add(m[1], i); else if ((m = /^(?:FAILED|ERROR)\s+(\S+(?:::\S+)?)(?:\s+-\s+(.*))?$/.exec(l))) add(m[1], i, 2); else if ((m = /^\s*--- FAIL: (\S+)/.exec(l))) add(m[1], i); else if ((m = /^(\S+?\.[cm]?tsx?)[(:](\d+)[,:](\d+)\)?:?\s*(?:-\s*)?(error TS\d+: .+)$/.exec(l))) add(`${m[1]}: ${m[4]}`, i, 3); });
+  for (const [name, why] of out) if (/^\s*error: 'test failed'/m.test(why)) { // node --test: ไฟล์ล้มก่อนเริ่มเทสต์ เหตุจริงอยู่ในบรรทัด # ก่อนหน้า
+    let i = L.findIndex(l => l.trim().startsWith('not ok ') && l.includes(name)) - 1; const pad = /^\s*/.exec(L[i + 1] || '')[0]; const end = i; while (i >= 0 && L[i].startsWith(pad + '#')) i--; const b = L.slice(i + 1, end + 1).map(l => l.slice(pad.length + 1).trimEnd()), e = b.findLastIndex(l => /^ ?(?:\w*Error|Error)\b.*:/.test(l)); if (e >= 0) out.set(name, `not ok ${name}\n${b[e].trim()}\n${(b.slice(e + 1).filter(l => /^\s*at /.test(l) && !/node:|node_modules/.test(l)).slice(0, 2)).join('\n')}`.trimEnd());
+  }
   return [...out].map(([name, why]) => ({ name, why }));
 }
 /** เทียบกับผลก่อนแก้: เหลือเฉพาะที่เพิ่งพัง */

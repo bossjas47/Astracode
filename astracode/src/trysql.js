@@ -1,6 +1,7 @@
 // เครื่องมือ try_sql: ลอง SQL บนฐานข้อมูลจำลองก่อนถึงของจริง · สร้างตาราง ใส่ข้อมูลตัวอย่าง รันทีละคำสั่ง แล้วบอกคำสั่งที่พัง ช้า หรือจะลบข้อมูล
 // ฐานข้อมูล = SQLite ใน Durable Object ที่สร้างใหม่ทุกครั้งและลบทิ้งทันที (ScratchDb ใน worker.js) · คำสั่งแบบ Postgres/MySQL แปลงให้เท่าที่ทำได้และบอกว่าแปลงอะไร
 import { limited } from './core.js';
+import { rehearse } from './trymigrate.js';
 
 export const SQL_HOUR = 60; const MAX_STMT = 60, MAX_ROWS = 5000, SHOW = 8;
 
@@ -19,9 +20,9 @@ export function splitSql(t) {
   }
   out.push(t.slice(from)); return out.map(s => s.trim()).filter(s => bare(s));
 }
-const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*--[^\n]*$/gm, ' ').trim();
+export const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*--[^\n]*$/gm, ' ').trim();
 /** ปิดบังข้อความในเครื่องหมายคำพูดไว้ก่อนแก้ แล้วใส่คืน */
-function outside(s, f) { const keep = []; const t = s.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, x => { keep.push(x); return `\u0001${keep.length - 1}\u0001`; }); return f(t, n => keep[n]).replace(/\u0001(\d+)\u0001/g, (_, n) => keep[+n]); }
+export function outside(s, f) { const keep = []; const t = s.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, x => { keep.push(x); return `\u0001${keep.length - 1}\u0001`; }); return f(t, n => keep[n]).replace(/\u0001(\d+)\u0001/g, (_, n) => keep[+n]); }
 
 // ---------- Postgres / MySQL → SQLite ----------
 export function toLite(list) {
@@ -53,10 +54,10 @@ export function toLite(list) {
 }
 
 // ---------- รันบนฐานข้อมูล · db.run(sql, params) → { rows, read, wrote } ----------
-const q = n => '"' + String(n).replace(/"/g, '""') + '"', num = n => Number(n).toLocaleString('en-US');
+export const q = n => '"' + String(n).replace(/"/g, '""') + '"', num = n => Number(n).toLocaleString('en-US');
 const FIRST = ['Somchai', 'Malee', 'Anan', 'Ploy', 'Nina', 'Ken', 'Dao', 'Art', 'Fah', 'Beam'], LAST = ['Jaidee', 'Suksan', 'Thongdee', 'Rattana', 'Wong', 'Srisuk', 'Chai', 'Boonmee'], THING = ['Coffee mug', 'Desk lamp', 'Notebook', 'Blue shirt', 'Phone case', 'Backpack', 'Wall clock', 'Green tea'];
-const tables = db => db.run("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND substr(name,1,4)<>'_cf_'").rows;
-function shapeOf(db, t) {
+export const tables = db => db.run("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND substr(name,1,4)<>'_cf_'").rows;
+export function shapeOf(db, t) {
   const cols = db.run(`PRAGMA table_xinfo(${q(t.name)})`).rows.filter(c => !c.hidden), fks = db.run(`PRAGMA foreign_key_list(${q(t.name)})`).rows, uniq = new Set(), pk = cols.filter(c => c.pk);
   for (const x of db.run(`PRAGMA index_list(${q(t.name)})`).rows) if (x.unique) { const l = db.run(`PRAGMA index_info(${q(x.name)})`).rows; if (l.length === 1) uniq.add(l[0].name); }
   return { name: t.name, sql: t.sql || '', cols, fks, uniq, pk, auto: pk.length === 1 && /^integer$/i.test(pk[0].type) ? pk[0].name : '' };
@@ -78,7 +79,7 @@ function sample(c, i, sh) {
   const max = +/\((\d+)\)/.exec(ty)?.[1] || 80; return `${n} sample ${i + 1}`.slice(0, max);
 }
 /** ใส่ข้อมูลตัวอย่างในตารางที่ยังว่าง เรียงตามตารางแม่ก่อน → { ชื่อตาราง: จำนวนแถว } และเหตุผลที่ใส่ไม่ได้ */
-export function fill(db, rows) {
+export function fill(db, rows, full) {
   const shapes = tables(db).map(t => shapeOf(db, t)), by = new Map(shapes.map(s => [s.name.toLowerCase(), s])), done = new Set(), order = [], out = {}, bad = [];
   const visit = (s, path) => { if (done.has(s) || path.has(s)) return; path.add(s); for (const f of s.fks) { const p = by.get(f.table.toLowerCase()); if (p && p !== s) visit(p, path); } done.add(s); order.push(s); }; for (const s of shapes) visit(s, new Set());
   for (const s of order) {
@@ -87,14 +88,14 @@ export function fill(db, rows) {
     for (const f of s.fks) { const p = by.get(f.table.toLowerCase()), to = f.to || p?.pk[0]?.name; if (!p || p === s || !to) { parent.set(f.from, []); continue; } parent.set(f.from, db.run(`SELECT ${q(to)} v FROM ${q(p.name)} LIMIT ${MAX_ROWS}`).rows.map(r => r.v)); }
     const keys = s.pk.length > 1 ? s.pk.map(c => c.name) : [], ins = `INSERT INTO ${q(s.name)} ${cols.length ? `(${cols.map(c => q(c.name)).join(',')}) VALUES (${cols.map(() => '?').join(',')})` : 'DEFAULT VALUES'}`;
     for (let i = 0; i < rows; i++) {
-      const v = cols.map(c => { const p = parent.get(c.name); if (p) { if (!p.length) return null; const second = keys.indexOf(c.name) > 0; return p[(second ? i + Math.floor(i / p.length) : s.uniq.has(c.name) || keys.length ? i : (i * 7) % Math.max(1, Math.ceil(p.length * .8))) % p.length]; } if (!c.notnull && !c.pk && i % 10 === 9 && !s.uniq.has(c.name)) return null; return sample(c, i, s); });
+      const v = cols.map(c => { const p = parent.get(c.name); if (p) { if (!p.length) return null; const second = keys.indexOf(c.name) > 0; return p[(second ? i + Math.floor(i / p.length) : s.uniq.has(c.name) || keys.length ? i : (i * 7) % Math.max(1, Math.ceil(p.length * .8))) % p.length]; } if (!full && !c.notnull && !c.pk && i % 10 === 9 && !s.uniq.has(c.name)) return null; return sample(c, i, s); });
       try { db.run(ins, v); n++; } catch (e) { why = msg(e); if (i > 20 && !n) break; }
     }
     out[s.name] = n; if (!n && why) bad.push(`${s.name}: ${why}`);
   }
   return { rows: out, bad };
 }
-const msg = e => String(e?.message || e).replace(/: SQLITE_\w+(?: \(extended: \w+\))?$|\s+at offset \d+(?=:|$)/g, '').slice(0, 300);
+export const msg = e => String(e?.message || e).replace(/: SQLITE_\w+(?: \(extended: \w+\))?$|\s+at offset \d+(?=:|$)/g, '').slice(0, 300);
 const counts = db => new Map(tables(db).map(t => [t.name, db.run(`SELECT COUNT(*) n FROM ${q(t.name)}`).rows[0].n]));
 /** ค่าของ ? ที่ไม่ได้ให้มา: ใช้ค่าที่มีอยู่จริงในช่องนั้น */
 function guess(db, s, given) {
@@ -153,7 +154,7 @@ export class ScratchDb {
       await this.ctx.storage.setAlarm(Date.now() + 180e3); const bad = []; for (const x of toLite(splitSql(o.schema)).list) try { db.run(x.s); } catch (e) { bad.push(msg(e)); } if (o.rows > 0 && tables(db).length) fill(db, o.rows); return Response.json({ bad });
     }
     if (o.q != null) { try { const l = toLite(splitSql(o.q)).list; let r = { rows: [] }; for (const x of l) r = db.run(x.s, l.length === 1 ? o.p || [] : []); return Response.json({ rows: r.rows, changes: db.run('SELECT changes() n').rows[0].n, last: db.run('SELECT last_insert_rowid() n').rows[0].n }); } catch (e) { return Response.json({ error: msg(e) }); } }
-    try { return Response.json(lab(db, o)); } catch (e) { return Response.json({ fail: 'Error: ' + msg(e) }); } finally { await this.ctx.storage.deleteAll().catch(() => {}); }
+    try { return Response.json(o.migrate ? rehearse(db, o) : lab(db, o)); } catch (e) { return Response.json({ fail: 'Error: ' + msg(e) }); } finally { await this.ctx.storage.deleteAll().catch(() => {}); }
   }
 }
 /** ไฟล์ SQL ที่สร้างตารางในโปรเจกต์: schema ก่อน ไม่มีก็ migrations เรียงตามชื่อ */

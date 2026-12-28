@@ -60,7 +60,7 @@ async function orders(u) {
   }
   if (u.pathname === '/ended') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() - 864e5, user.id); // แพลนหมดเมื่อวานและยังไม่ต่อ
   if (u.pathname === '/renewed') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() + 20 * 864e5, user.id);
-  if (u.pathname === '/joined') { db.prepare('UPDATE users SET created_at=? WHERE id=?').run(+u.searchParams.get('at') || after(), user.id); out.seen = JSON.parse(db.prepare('SELECT prefs FROM users WHERE id=?').get(user.id).prefs || '{}').upd || ''; } // สมัครมาตั้งแต่เมื่อไร: คนที่สมัครก่อนอัปเดตเท่านั้นที่เห็นแผ่นอัปเดต
+  if (u.pathname === '/joined') { if (u.searchParams.has('again')) db.prepare("UPDATE users SET prefs=json_remove(prefs,'$.upd') WHERE id=? AND json_valid(prefs)").run(user.id); db.prepare('UPDATE users SET created_at=? WHERE id=?').run(+u.searchParams.get('at') || after(), user.id); out.seen = JSON.parse(db.prepare('SELECT prefs FROM users WHERE id=?').get(user.id).prefs || '{}').upd || ''; } // again = ลืมว่าเห็นแล้ว · สมัครมาตั้งแต่เมื่อไร: คนที่สมัครก่อนอัปเดตเท่านั้นที่เห็นแผ่นอัปเดต
   if (u.pathname === '/office') Object.assign(out, await w.office());
   if (u.pathname === '/computer') { job ??= await w.computer(); Object.assign(out, job); }
   return out;

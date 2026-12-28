@@ -78,7 +78,7 @@ export async function updates({ note, call }) {
   await call('/joined?at=1'); const bad = []; try {
     await start(); await see('#updates', 20e3); await sleep(1200); shot('u-sheet'); if (!/Kyber \d+\.\d+/.test(dump())) bad.push('ไม่มีเลขเวอร์ชัน'); await tap('#updates-ok'); await sleep(2000); if (find(dump(), '#updates')) bad.push('ปิดไม่ได้');
     if (!(await call('/joined?at=1')).seen) bad.push('ไม่ได้บันทึกว่าเห็นแล้ว'); await start(); await sleep(6000); if (find(dump(), '#updates')) bad.push('ขึ้นซ้ำ'); shot('u-after');
-    await call('/joined?at=1'); await start(); await see('#updates-try', 20e3); await tap('#updates-try'); await see('#updates-job-0-0'); await sleep(700); shot('u-jobs'); sh('input keyevent 4'); await see('#updates-ok'); await tap('#updates-try'); await see('#updates-job-0-0'); await tap('#updates-job-0-0'); await sleep(3500); shot('u-job');
+    await call('/joined?at=1&again=1'); await start(); await see('#updates-try', 20e3); await tap('#updates-try'); await see('#updates-job-0-0'); await sleep(700); shot('u-jobs'); sh('input keyevent 4'); await see('#updates-ok'); await tap('#updates-try'); await see('#updates-job-0-0'); await tap('#updates-job-0-0'); await sleep(3500); shot('u-job');
     const words = dump().match(/<node [^>]*resource-id="composer"[^>]*>/)?.[0].match(/ text="([^"]*)"/)?.[1] ?? ''; if (!/แดชบอร์ด|dashboard/i.test(words)) bad.push('ข้อความของงานไม่อยู่ในช่องพิมพ์: ' + words.slice(0, 80)); if (find(dump(), '#updates')) bad.push('เลือกงานแล้วแผ่นไม่ปิด');
   } finally { await call('/joined'); }
   note('อัปเดตของ Kyber: แผ่นขึ้นครั้งเดียวพร้อมเลขเวอร์ชัน เลือกงานแล้วข้อความรอในช่องพิมพ์', !bad.length, bad.join(' · '));

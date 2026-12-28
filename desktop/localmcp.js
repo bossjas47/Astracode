@@ -23,6 +23,10 @@ const LOCAL_MORE = {
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
   test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
   upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
+  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
+  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'find files, functions, imports and packages nobody uses; take them out batch by batch with tests, put back what breaks, undo' },
+  webhook_box: { ...work.HOST_TOOLS.webhook_box, line: 'a real address that receives webhooks (LINE, Stripe, Omise, GitHub), shows them and sends them again to the server on this computer, signature included' },
+  api_docs: { ...work.HOST_TOOLS.api_docs, line: 'write docs/API.md and openapi.json from the code and the real answers of the server; instead of writing API documentation by hand' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
 const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
@@ -37,6 +41,8 @@ class Folder {
   inside(p) { const r = path.relative(this.root, p); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); }
   rel(p) { return fwd(path.relative(this.root, p)) || '.'; }
   async mtime(f) { return fs.stat(f).then(s => s.mtimeMs, () => null); }
+  /** worktools กับ apitools เขียนไฟล์ผ่านตรงนี้ (แอปคอมใช้ของ Workspace ซึ่งขออนุญาตก่อน) */
+  async call(name, a) { const f = this.abs(a.path); if (name !== 'write_file' || !this.inside(f)) return 'Error: path must be inside the project folder'; await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, a.content); return 'ok'; }
   async keep() { /* ของเดิมอยู่ใน git ของลูกค้า และโปรแกรมที่เรียกมีปุ่มย้อนของมันเอง */ }
   async walk(dir, fn, depth = 0) {
     if (depth > 25) return; const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -85,7 +91,7 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
   const load = () => remote ||= remoteTools(k, { onNew: l => { remote = Promise.resolve(l); if (shown) send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }); } });
   const claude = () => /claude/i.test(who), stop = () => { const r = path.resolve(ws.root); return r === path.parse(r).root || r === path.resolve(os.homedir()) ? 'Error: this program was started in your home folder. Start it inside the folder of a project, so that the tools do not go through every file on the computer.' : ''; };
   const group = (name, l, text, ann) => ({ ...def(name, `${text} Leave args out to get the full instructions of a tool.\n${l.map(t => `- ${sigOf(t.name, t.parameters)}: ${t.line || t.description.split('. ')[0]}`).join('\n')}`, obj({ tool: { type: 'string', enum: l.map(t => t.name) }, args: { type: 'object' } }, ['tool'])), annotations: ann });
-  const kinds = async () => { const r = (await load()).map(t => ({ name: t.name, line: t.line, needs: t.needs || '', picture: !!t.picture, description: t.description, parameters: t.inputSchema })), web = r.filter(t => /^web_/.test(t.name)), rest = r.filter(t => !web.includes(t)); return { web: claude() ? [] : web, look: rest.filter(t => !t.needs && !t.picture), site: rest.filter(t => t.needs || t.picture) }; };
+  const kinds = async () => { const r = (await load()).map(t => ({ name: t.name, line: t.line, needs: t.needs || '', picture: !!t.picture, description: t.description, parameters: t.inputSchema })), web = r.filter(t => /^web_/.test(t.name)), rest = r.filter(t => !web.includes(t) && !LOCAL_MORE[t.name]); return { web: claude() ? [] : web, look: rest.filter(t => !t.needs && !t.picture), site: rest.filter(t => t.needs || t.picture) }; };
   const RUNS = { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }; // บอกตามจริง: โปรแกรมใช้ค่านี้ตัดสินว่าจะถามผู้ใช้ก่อนไหม
   async function list() {
     const g = await kinds(), more = Object.entries(LOCAL_MORE).map(([name, t]) => ({ name, ...defOf(t), line: t.line })), out = [];
@@ -102,6 +108,8 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     if (name === 'try_api') { const p = await W.apiPlan(w, a); return p.error ? 'Error: ' + p.error : W.tryApi(w, a, p); }
     if (name === 'race_check' || name === 'try_ways') { const p = await (name === 'race_check' ? D.racePlan : D.waysPlan)(w, a); return p.error ? 'Error: ' + p.error : (name === 'race_check' ? D.raceCheck : D.tryWays)(w, a, p); }
     if (name === 'test_gaps' || name === 'upgrade_packages') { const t = name === 'test_gaps', p = await (t ? D.gapsPlan : D.upgradePlan)(w, a); return p.error ? 'Error: ' + p.error : (t ? D.testGaps : D.upgradePackages)(w, a, p); }
+    if (name === 'setup_project' || name === 'remove_unused') { const s = name === 'setup_project', p = await (s ? D.setupPlan : D.unusedPlan)(w, a); return p.error ? 'Error: ' + p.error : (s ? D.setupProject : D.removeUnused)(w, a, p); }
+    if (name === 'webhook_box' || name === 'api_docs') { const h = name === 'webhook_box', p = await (h ? D.hookPlan : D.docsPlan)(w, a); return p.error ? 'Error: ' + p.error : (h ? D.webhookBox : D.apiDocs)(w, a, p); }
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {

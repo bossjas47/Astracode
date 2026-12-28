@@ -63,6 +63,14 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   word: ['pen', 'กำลังแก้ในไฟล์ Word', 'แก้ไฟล์ Word', 'Editing the Word file', 'Edited the Word file', 'แก้ไฟล์ Word # รอบ', 'edited the Word file # times'],
   dash: ['trend', 'กำลังทำแดชบอร์ด', 'ทำแดชบอร์ด', 'Building the dashboard', 'Built the dashboard', 'ทำแดชบอร์ด # รอบ', 'built dashboards # times'],
   refs: ['book', 'กำลังตรวจบรรณานุกรม', 'ตรวจบรรณานุกรม', 'Checking the references', 'Checked the references', 'ตรวจบรรณานุกรม # รอบ', 'checked references # times'],
+  merge: ['copy', 'กำลังออกเอกสารทีละคน', 'ออกเอกสารตามรายชื่อ', 'Making a document for each person', 'Made a document for each person', 'ออกเอกสารตามรายชื่อ # รอบ', 'made documents from a list # times'],
+  stats: ['trend', 'กำลังคำนวณสถิติแบบสอบถาม', 'คำนวณสถิติแบบสอบถาม', 'Computing the survey statistics', 'Computed the survey statistics', 'คำนวณสถิติแบบสอบถาม # รอบ', 'computed survey statistics # times'],
+  join: ['sheet', 'กำลังรวมไฟล์ Excel', 'รวมไฟล์ Excel', 'Joining the spreadsheets', 'Joined the spreadsheets', 'รวมไฟล์ Excel # รอบ', 'joined spreadsheets # times'],
+  thesis: ['book', 'กำลังเทียบเล่มกับคู่มือ', 'จัดเล่ม', 'Checking the book against the manual', 'Formatted the book', 'จัดเล่ม # รอบ', 'worked on the book # times'],
+  stress: ['alert', 'กำลังลองหน้าเว็บตอนมีปัญหา', 'ลองหน้าเว็บตอนมีปัญหา', 'Trying the page when things go wrong', 'Tried the page when things go wrong', 'ลองหน้าเว็บตอนมีปัญหา # รอบ', 'tried the page with problems # times'],
+  hook: ['inbox', 'กำลังเปิดกล่องรับ webhook', 'กล่องรับ webhook', 'Working on the webhook box', 'Webhook box', 'กล่องรับ webhook # ครั้ง', 'used the webhook box # times'],
+  mig: ['server', 'กำลังซ้อมเปลี่ยนฐานข้อมูล', 'ซ้อมเปลี่ยนฐานข้อมูล', 'Rehearsing the database change', 'Rehearsed the database change', 'ซ้อมเปลี่ยนฐานข้อมูล # รอบ', 'rehearsed the database change # times'],
+  manual: ['book', 'กำลังเรียกทุกเส้นทางเพื่อเขียนคู่มือ API', 'เขียนคู่มือ API', 'Calling every route for the API manual', 'Wrote the API manual', 'เขียนคู่มือ API # รอบ', 'wrote the API manual # times'],
   pdf: ['filetext', 'กำลังจัดการ PDF', 'จัดการ PDF', 'Working on the PDF', 'Worked on the PDF', 'จัดการ PDF # รอบ', 'worked on PDFs # times'],
   photo: ['image', 'กำลังลบพื้นหลังและจัดรูป', 'ทำรูปสินค้า', 'Cutting out the background', 'Product pictures', 'ทำรูปสินค้า # ชุด', '# sets of product pictures'],
   rota: ['clock', 'กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'จัดตาราง', 'Looking for a schedule that fits', 'Made the schedule', 'จัดตาราง # รอบ', 'made the schedule # times'],
@@ -122,6 +130,14 @@ function wkInfo(m, s) {
   else if (s.k === 'word' && s.st === 'ok' && s.n) o.push(L4(`${s.n} จุด รอคุณกดรับหรือไม่รับใน Word`, `${s.n} ${s.n === 1 ? 'change' : 'changes'} to accept or reject in Word`));
   else if (s.k === 'dash' && s.st === 'ok') o.push(s.n ? L4(`${s.n} จุดที่ควรตรวจดู`, `${s.n} ${s.n === 1 ? 'thing' : 'things'} worth checking`) : L4(`${s.charts || 1} กราฟ`, `${s.charts || 1} ${s.charts > 1 ? 'charts' : 'chart'}`));
   else if (s.k === 'refs' && s.st === 'ok') o.push(L4(`${s.n} รายการ`, `${s.n} ${s.n === 1 ? 'entry' : 'entries'}`), s.fix ? L4(`ต้องแก้ ${s.fix}`, `${s.fix} to correct`) : '', s.none ? L4(`หาไม่พบ ${s.none}`, `${s.none} not found`) : '');
+  else if (s.k === 'merge' && s.st === 'ok') o.push(s.n ? L4(`${s.n} ฉบับ`, `${s.n} ${s.n === 1 ? 'document' : 'documents'}`) : L4('ยังไม่ได้ทำ รอบอกว่าช่องไหนใช้ข้อมูลอะไร', 'Not made yet: it needs to know what goes where'));
+  else if (s.k === 'stats' && s.st === 'ok') o.push(L4(`${s.n} ตาราง`, `${s.n} ${s.n === 1 ? 'table' : 'tables'}`));
+  else if (s.k === 'join' && s.st === 'ok') o.push(L4(`${s.n} แถว`, `${s.n} rows`));
+  else if (s.k === 'thesis' && s.st === 'ok') o.push(s.of ? L4(`แก้แล้ว เหลือ ${s.fail} จาก ${s.of} เรื่อง`, `Fixed, ${s.fail} of ${s.of} points left`) : s.fail ? L4(`ไม่ตรง ${s.fail} เรื่อง`, `${s.fail} ${s.fail === 1 ? 'point differs' : 'points differ'}`) : L4('ตรงทุกข้อที่ตรวจ', 'Everything checked is right'));
+  else if (s.k === 'stress' && s.st === 'ok') o.push(s.broke ? L4(`มีปัญหา ${s.broke} จาก ${s.of} สถานการณ์`, `${s.broke} of ${s.of} situations go wrong`) : L4(`ผ่านครบ ${s.of} สถานการณ์`, `All ${s.of} situations are fine`));
+  else if (s.k === 'hook' && s.st === 'ok') o.push(s.n ? L4(`${s.n} คำขอ`, `${s.n} ${s.n === 1 ? 'request' : 'requests'}`) : s.url ? L4('เปิดที่อยู่ให้แล้ว', 'The address is open') : '');
+  else if (s.k === 'mig' && s.st === 'ok') o.push(s.fail ? L4(`คำสั่งที่จะพัง ${s.fail} จุด`, `${s.fail} ${s.fail === 1 ? 'statement fails' : 'statements fail'}`) : s.lost ? L4(`ข้อมูลจะหาย ${s.lost} จุด`, `Data would be lost in ${s.lost} ${s.lost === 1 ? 'place' : 'places'}`) : L4('ขึ้นและถอยกลับได้ ข้อมูลอยู่ครบ', 'Works both ways, no data lost'));
+  else if (s.k === 'manual' && s.st === 'ok') o.push(L4(`${s.of} เส้นทาง ได้คำตอบจริง ${s.good}`, `${s.of} routes, ${s.good} with a real answer`));
   else if (s.k === 'pdf' && s.st === 'ok') o.push(s.gone ? L4(`ลบข้อมูลส่วนตัว ${s.gone} จุด`, `${s.gone} personal ${s.gone === 1 ? 'detail' : 'details'} taken out`) : s.size ? s.size : s.files > 1 ? L4(`${s.files} ไฟล์`, `${s.files} files`) : '');
   else if (s.k === 'photo' && s.st === 'ok') o.push(L4(`${s.n} รูป · ${s.sizes} ขนาด`, `${s.n} photo${s.n > 1 ? 's' : ''} · ${s.sizes} size${s.sizes > 1 ? 's' : ''}`), s.bad ? L4(`มี ${s.bad} จุดที่ควรดู`, `${s.bad} to look at`) : '');
   else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? L4(`เงื่อนไขขัดกัน ${s.bad} ข้อ`, `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : L4('ผ่านครบทุกเงื่อนไข', 'Every condition is met'));

@@ -97,7 +97,7 @@ export function bookOfText(text) {
   const cut = /\n…\(ไฟล์ยาวเกิน/.test(text), t = String(text).replace(/\n…\(ไฟล์ยาวเกิน[\s\S]*$/, '').replace(/^\s*\n/, ''), first = t.split('\n', 1)[0], sep = [',', '\t', ';', '|'].map(x => [first.split(x).length, x]).sort((x, y) => y[0] - x[0])[0]; if (sep[0] < 2) return null;
   const rows = csvRows(t, sep[1]).slice(0, 20001); return { cut, sheets: [{ name: 'CSV', rows }] };
 }
-async function tableFile(ref, ctx) {
+export async function tableFile(ref, ctx) {
   const f = await ctx.accountFile?.(ref, 'sheet'); if (f) return { name: f.name, ver: f.ver, book: JSON.parse(f.data) };
   const d = !/^\s*\d*\s*$/.test(String(ref ?? '')) && await ctx.docText?.(ref); if (!d || !/\.(?:csv|tsv|txt)$/i.test(d.name)) return null; const book = bookOfText(d.text); return book && { name: d.name, ver: 1, book };
 }

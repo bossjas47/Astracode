@@ -136,4 +136,4 @@ async function upgrade(ws, a, plan) {
     return [...out, ...notes].filter(Boolean).join('\n\n');
   } finally { await copy.end(); await S.end?.(); }
 }
-module.exports = { upgradePlan, upgradePackages: upgrade, sat, cmp, newSpec, withSpec, together };
+module.exports = { nodeSide, failing, npmWhy, upgradePlan, upgradePackages: upgrade, sat, cmp, newSpec, withSpec, together };
