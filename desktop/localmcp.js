@@ -21,6 +21,8 @@ const LOCAL_MORE = {
   find_break: { ...work.WORK_TOOLS.find_break, line: 'find the commit that broke something: runs a command that fails now on older versions, in a separate copy' },
   race_check: { ...work.WORK_TOOLS.race_check, line: 'send the same request many times at the same moment: finds double payments, double bookings, stock below zero' },
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
+  test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
+  upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
 const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
@@ -99,6 +101,7 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     if (name === 'change_all') { const p = await W.changePlan(w, a); return p.error ? 'Error: ' + p.error : W.changeAll(w, p); }
     if (name === 'try_api') { const p = await W.apiPlan(w, a); return p.error ? 'Error: ' + p.error : W.tryApi(w, a, p); }
     if (name === 'race_check' || name === 'try_ways') { const p = await (name === 'race_check' ? D.racePlan : D.waysPlan)(w, a); return p.error ? 'Error: ' + p.error : (name === 'race_check' ? D.raceCheck : D.tryWays)(w, a, p); }
+    if (name === 'test_gaps' || name === 'upgrade_packages') { const t = name === 'test_gaps', p = await (t ? D.gapsPlan : D.upgradePlan)(w, a); return p.error ? 'Error: ' + p.error : (t ? D.testGaps : D.upgradePackages)(w, a, p); }
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {

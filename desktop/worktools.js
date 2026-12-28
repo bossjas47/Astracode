@@ -3,7 +3,7 @@
 const fs = require('fs/promises'), path = require('path'), os = require('os'), net = require('net');
 const { execFile, spawn } = require('child_process');
 const kit = require('./codekit'), api = require('./apikit');
-const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:Dockerfile|Makefile|Procfile|\.env\.example)$/i;
+const TEXTY = /\.(?:json|jsonc|md|mdx|txt|ya?ml|toml|xml|svg|graphql|gql|sh|bat|ini|cfg|conf|env\.example|prisma|proto|gradle|properties)$|(?:^|\/)(?:go\.mod|requirements\.in|Dockerfile|Makefile|Procfile|\.env\.example)$/i;
 const LINKED = ['node_modules', '.venv', 'venv', 'vendor'], fwd = p => p.split(path.sep).join('/');
 
 /** ไฟล์ข้อความทั้งโปรเจกต์ Map(พาธ → เนื้อหา) · อ่านซ้ำเฉพาะไฟล์ที่เปลี่ยน · bin = ใส่ไฟล์อื่น (รูป ฟอนต์) เป็นตัวแทน 'data:' ด้วย ใช้ตอนย้ายโฟลเดอร์ */
@@ -44,13 +44,17 @@ async function changesOf(ws) {
   const g = await run('git', ['status', '--porcelain', '-uall', '--no-renames', '-z'], { cwd: ws.root, timeout: 15e3 }); if (g.code) return m; const top = (await run('git', ['rev-parse', '--show-prefix'], { cwd: ws.root, timeout: 5e3 })).out.trim();
   for (const l of g.out.split('\0').filter(Boolean).slice(0, 200)) { const p = l.slice(3); if (!p.startsWith(top)) continue; const b = l.startsWith('??') ? null : await new Promise(ok => execFile('git', ['show', 'HEAD:' + p], { cwd: ws.root, encoding: 'buffer', maxBuffer: 5e6 }, (e, o) => ok(e ? null : o))); m.set(p.slice(top.length), b); } return m;
 }
+/** ตัวเลือกที่โปรเจกต์ใส่ให้ตัวรันเทสต์ในสคริปต์ test (mocha --import=tsx, jest --config x): รันเฉพาะไฟล์ก็ต้องใช้ชุดเดียวกัน */
+function flagsIn(t, name) {
+  const m = new RegExp(`(?:^|[\\s/])${name}\\s+([^&|;]*)`).exec(t), out = [], w = (m?.[1] || '').match(/"[^"]*"|'[^']*'|\S+/g) || []; for (let i = 0; i < w.length; i++) { if (!w[i].startsWith('-') || /^--(?:watch\w*|coverage\S*|bail\S*|passWithNoTests|run|ui|silent|update\S*)$|^-(?:w|u|b)$/.test(w[i])) continue; out.push(w[i].replace(/["']/g, '')); if (/^(?:-r|-c|-R|--(?:require|import|config|loader|project|env|environment|extension|spec|selectProjects|preset|ui|timeout|root|dir|pool|reporter|experimental-loader))$/.test(w[i]) && w[i + 1] && !w[i + 1].startsWith('-')) out.push(w[++i].replace(/["']/g, '')); } return out;
+}
 /** คำสั่งรันเทสต์ของโปรเจกต์: [[โปรแกรม, อาร์กิวเมนต์, ป้าย], …] */
 function commandsFor(files, list, all) {
   let pkg = {}; try { pkg = JSON.parse(files.get('package.json') || '{}'); } catch { /* package.json เสีย */ } const t = String(pkg.scripts?.test || ''), dep = { ...pkg.dependencies, ...pkg.devDependencies }, by = re => list.filter(p => re.test(p)), js = by(/\.[cm]?[jt]sx?$/), out = [], npx = (x, ...a) => out.push(['npx', ['--no-install', x, ...a], `${x} ${a.join(' ')}`]);
   if (js.length || (all && t && !/no test specified/.test(t))) {
     const play = js.filter(p => /@playwright\/test/.test(files.get(p) || '')), unit = js.filter(p => !play.includes(p)), nodeT = unit.every(p => /["']node:test["']/.test(files.get(p) || ''));
-    if (all) out.push(['npm', ['test', '--silent'], 'npm test']); else if (!unit.length) { /* มีแต่ playwright */ } else if (/vitest/.test(t) || (dep.vitest && !nodeT)) npx('vitest', 'run', ...unit); else if (/react-scripts/.test(t)) npx('react-scripts', 'test', '--watchAll=false', ...unit); else if (/\bjest\b/.test(t) || (dep.jest && !nodeT)) npx('jest', ...unit); else if (/\bmocha\b/.test(t) || (dep.mocha && !nodeT)) npx('mocha', ...unit); else if (/\bava\b/.test(t)) npx('ava', ...unit);
-    else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
+    if (all) out.push(['npm', ['test', '--silent'], 'npm test']); else if (!unit.length) { /* มีแต่ playwright */ } else if (/vitest/.test(t) || (dep.vitest && !nodeT)) npx('vitest', 'run', ...flagsIn(t, 'vitest(?:\\s+run)?'), ...unit); else if (/react-scripts/.test(t)) npx('react-scripts', 'test', '--watchAll=false', ...unit); else if (/\bjest\b/.test(t) || (dep.jest && !nodeT)) { if (/NODE_OPTIONS=/.test(t) && !/&&|\||;/.test(t)) out.push(['npm', ['test', '--silent', '--', ...unit], `npm test -- ${unit.join(' ')}`]); else npx('jest', ...flagsIn(t, 'jest'), ...unit); } else if (/\bmocha\b/.test(t) || (dep.mocha && !nodeT)) npx('mocha', ...flagsIn(t, 'mocha'), ...unit); else if (/\bava\b/.test(t)) npx('ava', ...unit);
+    else { const fl = (/\bnode\s+(.*?--test\b[^&|;]*)/.exec(t)?.[1] || '').split(/\s+/).filter(x => /^--(?!test$|test-(?:force-exit|reporter|concurrency))/.test(x) && !/coverage/.test(x)); out.push(['node', [...fl, '--test', ...unit], `node ${[...fl, '--test', ...unit].join(' ')}`]); }
     if (!all && play.length) npx('playwright', 'test', ...play);
   }
   const py = by(/\.py$/); if (py.length || (all && !out.length && [...files.keys()].some(p => /(?:^|\/)test_\w+\.py$/.test(p)))) out.push([PY, ['-m', 'pytest', '-q', '--no-header', '--tb=short', ...(all ? [] : py)], `pytest ${py.join(' ')}`.trim()]);
@@ -153,4 +157,4 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, spawn, net };
+module.exports = { openServer, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
