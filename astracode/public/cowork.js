@@ -66,7 +66,7 @@ async function coworkView(id) {
   cwLoadTasks();
   $('#cwmod')?.addEventListener('click', cwPickModel);
   if (!cwOk()) return cwLocked();
-  cwEnvDraw();
+  cwEnvDraw(); cwChips();
   if (!cwModel()) { $('#cwmsgs').innerHTML = `<div class="cw-hello"><h2>Kyber Cloud</h2><p class="muted">ยังไม่มีโมเดล ${CW_MODEL} ในแพลนของคุณ ติดต่อแอดมิน</p></div>`; return; }
   if (!CW.id) return cwHello();
   if (CW.local) { const L = cwLocalTasks().find(x => x.id === CW.id); if (!L) return cwHello(); CW.ev = L.events || []; CW.files = L.files || []; CW.title = L.title; CW.status = L.status === 'running' ? 'error' : L.status; cwPaint(); return; }
@@ -76,7 +76,7 @@ function cwV1() { // หน้าตา V1: แถวบนเป็นปุ่
   for (const [id, i] of [['#cwmenu', 'side'], ['#cwsched', 'clock'], ['#cwpane', 'layers']]) { const b = $(id); if (!b) continue; b.classList.add('v-isle', 'v-rnd'); b.innerHTML = V1.plate() + V1.icon(i); }
   const m = $('#cwmod'), f = $('#cwform'); if (m) { m.classList.add('v-isle'); m.insertAdjacentHTML('afterbegin', V1.plate()); }
   f.classList.add('v-isle', 'v-cap'); f.insertAdjacentHTML('afterbegin', V1.plate() + '<div class="v-top"></div>'); f.querySelector('.v-top').append($('#cwchips')); $('#cwatt').innerHTML = V1.icon('plus', 22); CW.rim = V1.rim(f); V1.after();
-  new ResizeObserver(() => requestAnimationFrame(() => { if (f.offsetHeight) f.closest('.cw')?.style.setProperty('--v-cwd', f.offsetHeight + 'px'); })).observe(f); // ที่ว่างท้ายบทสนทนาเท่าความสูงจริงของช่องพิมพ์
+  new ResizeObserver(() => requestAnimationFrame(() => { if (!f.offsetHeight) return; const b = $('#cwmsgs'), end = b && b.scrollHeight - b.scrollTop - b.clientHeight < 40; f.closest('.cw')?.style.setProperty('--v-cwd', f.offsetHeight + 'px'); if (end) toEnd(b); })).observe(f); // ที่ว่างท้ายบทสนทนาเท่าความสูงจริงของช่องพิมพ์
 }
 function cwLocked() { // แพลนที่ไม่รวม Kyber Cloud: ชวนเพิ่ม Add-on (หรืออัปเกรด) · ซื้อเสร็จเปิดหน้าเริ่มงานต่อทันที
   $('#cwmsgs').innerHTML = `<div class="cw-hello"><div class="cw-logo cw-logo-cloud">${ic('cloud')}</div><h2>Kyber Cloud</h2><p>ให้ AI ทำงานบนเครื่องส่วนตัวบนคลาวด์จนจบ: อ่านไฟล์ ค้นเว็บ ใช้เบราว์เซอร์ รันโค้ด แล้วส่งผลเป็นไฟล์ Excel / Word / PowerPoint / PDF · ไฟล์ในไดรฟ์อยู่ถาวร</p><p class="muted">รวมอยู่ในแพลน Plus ขึ้นไป · แพลน ${esc(me.plan.name)} เพิ่มเป็น Add-on รายเดือนได้</p><button type="button" class="btn blue" id="cwaddon">${ic('cloud', 'sm')} เพิ่ม Kyber Cloud</button><button type="button" class="linkish" id="cwback">กลับไปแชต</button></div>`;
@@ -148,7 +148,7 @@ async function cwUploadBig(f) {
   try { await Promise.all([worker(), worker(), worker()]); const d = await api(q('done').replace('/api', ''), { method: 'POST', body: { parts: parts.map(p => ({ n: p.n, etag: p.etag })) } }); item.up = d.up; item.pct = 100; cwChips(); }
   catch (x) { fetch(q('abort'), { method: 'POST' }).catch(() => {}); fail('อัปโหลดไม่สำเร็จ: ' + x.message); }
 }
-const cwChips = () => { const c = $('#cwchips'); if (c) c.innerHTML = CW.pending.map((f, i) => `<span class="fchip">${ic(cwIcon(f.name), 'sm')}<span>${esc(f.name)}${f.pct != null && f.pct < 100 ? ` · ${f.pct}%` : ''}</span><button type="button" data-cwrm="${i}" aria-label="เอาออก">${ic('x', 'sm')}</button></span>`).join(''); };
+const cwChips = () => { const c = $('#cwchips'); if (c) c.innerHTML = chkBar(me?.models?.find(m => m.id === CW.modelId) || me?.models && cwModel() || { id: 'auto', name: '' }) + CW.pending.map((f, i) => `<span class="fchip">${ic(cwIcon(f.name), 'sm')}<span>${esc(f.name)}${f.pct != null && f.pct < 100 ? ` · ${f.pct}%` : ''}</span><button type="button" data-cwrm="${i}" aria-label="เอาออก">${ic('x', 'sm')}</button></span>`).join(''); };
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-cwrm]'); if (b) { CW.pending.splice(+b.dataset.cwrm, 1); cwChips(); } });
 
 // เลือกโมเดล: มาตรฐาน (Sonnet Eco) หรือแรงกว่าสำหรับงานยาก/รายงานใหญ่ (หักลิมิตมากกว่า)
@@ -156,7 +156,7 @@ async function cwPickModel() {
   let list = CW.models; if (!list) try { list = CW.models = await api('/cowork/models'); } catch (x) { return toast(x.message, 'bad'); }
   const cur = CW.modelId || list[0]?.id;
   sheet('โมเดลบน Kyber Cloud', `<p class="env-sub">ทุกโมเดลในแพลนของคุณ ใช้ Agent ตัวเดียวกับแอปบนคอม</p><div class="opts">${list.map((m, i) => { const mm = me.models?.find(x => x.id === m.id); return `<button type="button" class="opt ${m.id === cur ? 'on' : ''}" data-cwm="${m.id}"><b>${esc(m.name)}</b><small class="muted">${i === 0 ? 'แนะนำ · มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป' : esc(mm?.note || '')}</small>${modelWarnHTML(m, { harness: true })}</button>`; }).join('')}</div>`, (d, close) => {
-    d.querySelectorAll('[data-cwm]').forEach(b => b.onclick = () => { const m = list.find(x => x.id === +b.dataset.cwm); CW.modelId = m.id; CW.modelName = m.name; try { localStorage.setItem('cwModel', m.id); } catch { /* ไม่มีที่เก็บ */ } const s = $('#cwmod span'); if (s) s.textContent = m.name.replace('Claude ', ''); close(); toast('ข้อความถัดไปใช้ ' + m.name, 'ok'); });
+    d.querySelectorAll('[data-cwm]').forEach(b => b.onclick = () => { const m = list.find(x => x.id === +b.dataset.cwm); CW.modelId = m.id; CW.modelName = m.name; try { localStorage.setItem('cwModel', m.id); } catch { /* ไม่มีที่เก็บ */ } const s = $('#cwmod span'); if (s) s.textContent = m.name.replace('Claude ', ''); cwChips(); close(); toast('ข้อความถัดไปใช้ ' + m.name, 'ok'); });
   });
 }
 try { const v = +localStorage.getItem('cwModel'); if (v) CW.modelId = v; } catch { /* ไม่มีที่เก็บ */ }
@@ -197,13 +197,14 @@ function cwLive(hid) {
 }
 // ---------- ส่งงาน / ข้อความต่อ ----------
 async function cwSend() {
+  if (chkTake($('#cwt').value)) { $('#cwt').value = ''; $('#cwt').oninput(); return; } // /check (checker.js)
   const t = $('#cwt'), text = swarmText($('#cwsw'), t.value.trim() || (!CW.local && CW.pending.length ? L4('ทำตามไฟล์ที่แนบ', 'Follow the attached file') : '')); if (!text) return;
   if (CW.local) return cwLocalSend(text);
   if (CW.pending.some(f => f.pct != null && !f.up)) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน');
   const files = CW.pending.map(f => f.up ? { name: f.name, up: f.up } : { name: f.name, b64: f.b64 }); cwBusy(true);
   try {
-    if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); CW.id = r.id; lateUrl('cowork', '/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
-    else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
+    if (!CW.id) { const r = await api('/cowork', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId, check: chkBody() } }); CW.id = r.id; lateUrl('cowork', '/chat?mode=cowork&task=' + r.id); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
+    else { const r = await api('/cowork/' + CW.id + '/say', { method: 'POST', body: { prompt: text, files, model_id: CW.modelId, check: chkBody() } }); if (r.queued) toast(`เครื่องเต็มชั่วคราว · คิวที่ ${r.queued} เริ่มเองเมื่อว่าง`); }
     t.value = ''; t.oninput(); CW.pending = []; cwChips(); swarmOn($('#cwsw'), false); cwLeave(); cwEnvDraw(); cwLoadTasks(); await cwFetch(true); if ($('#cwmsgs')) toEnd($('#cwmsgs')); // ส่งเอง = ไปดูข้อความใหม่
   } catch (x) { cwBusy(false); toast(x.message, 'bad'); }
 }
@@ -223,12 +224,16 @@ async function cwStop() {
 function cwBusy(on) { CW.busy = on; CW.rim?.work(on); const b = $('#cwgo'); if (b) { b.innerHTML = ic(on ? 'stop' : 'up'); b.classList.toggle('stop', on); b.setAttribute('aria-label', on ? 'หยุด' : 'ส่ง'); } }
 
 // ---------- วาดบทสนทนา + แผงขวา ----------
+const CW_RUN = new WeakMap(); // เหตุการณ์ตรวจงาน → รอบงานของมัน (การ์ดใบเดิมทุกครั้งที่วาดใหม่)
 function cwPaint() {
   const box = $('#cwmsgs'); if (!box) return; const stick = nearBottom(box);
   $('#cwtitle').textContent = CW.title || 'Chat'; if (curMode() === 'cowork') document.title = (CW.title || 'Chat') + ' · Kyber';
   const res = new Map(CW.ev.filter(e => e.type === 'tool_result').map(e => [e.id, e])); let h = '', th = '';
+  let run = { cw: true, steps: [] }; const card = () => { const c = chkCard(run); run = { cw: true, steps: [] }; return c; }; // การ์ดผลตรวจ ท้ายงานแต่ละรอบ (checker.js)
   const lastTool = new Map(CW.ev.filter(e => e.type === 'tool').map(e => [e.id, e])); // ขั้นที่ขึ้นก่อนตอนโมเดลยังสตรีมคำสั่ง ถูกแทนด้วยตัวจริงที่ id เดียวกัน
   for (const [i, e] of CW.ev.entries()) {
+    if (e.type === 'user') h += card(); else if (e.type === 'tool') run.steps.push({ name: e.name, st: res.get(e.id)?.ok === false ? 'bad' : 'ok' });
+    if (e.type === 'check') { if (!CW_RUN.has(e)) CW_RUN.set(e, run); run = Object.assign(CW_RUN.get(e), { steps: run.steps }); chkStep(run.steps, e); if (e.st !== 'run' && e.st !== 'off') h += `<p class="cw-info muted">${ic('shield', 'sm')} ${esc(chkSay(e))}</p>`; continue; }
     if (e.type === 'user' && /^\[แก้คลิปเอง\]/.test(e.text)) h += `<div class="msg user"><div class="b">${ic('pen', 'sm')} แก้คลิปเองแล้ว · เรนเดอร์ใหม่: ${esc((e.text.match(/only=\[([^\]]*)\]/) || [])[1]?.replace(/"/g, '').replace(/,/g, ', ') || 'ทุกคลิป')}</div></div>`; // คำสั่งภายในจากหน้าแก้คลิป: โชว์สั้นๆ
     else if (e.type === 'user') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
     else if (e.type === 'text') h += `<div class="cw-say">${md(vidStrip(e.text))}${vidCards(e.text)}</div>`;
@@ -246,6 +251,7 @@ function cwPaint() {
     else if (e.type === 'answered') h += `<div class="msg user"><div class="b">${esc(e.text)}</div></div>`;
     else if (e.type === 'end' && e.status !== 'done') h += `<p class="cw-info bad">${esc(e.error || 'หยุดแล้ว')}</p>`;
   }
+  if (CW.status !== 'running' && CW.status !== 'queued') h += card();
   if (CW.status === 'running') h += `<p class="cw-working"><span class="cw-spin"></span> กำลังทำงาน… ${CW.local ? '' : 'ปิดหน้านี้ได้ เสร็จแล้วแจ้งเตือน'}</p>`;
   else if (CW.status === 'queued') h += `<p class="cw-working">${ic('clock', 'sm')} รอคิวที่ <b>${CW.queue || 1}</b> · เริ่มเองเมื่อมีเครื่องว่าง ปิดหน้านี้ได้</p>`;
   else if (CW.status === 'error' && !CW.local && CW.ev.some(e => e.type === 'tool')) h += `<button type="button" class="btn out sm cw-resume" id="cwresume">${ic('play', 'sm')} ทำต่อจากที่ค้างไว้</button>`;
@@ -325,13 +331,13 @@ async function cwLocalSend(text) {
     if (d.type === 'tool_result') L.events.push({ type: 'tool_result', id: d.id, ok: d.ok, preview: d.preview });
     if (d.type === 'todos') L.events.push({ type: 'todos', todos: d.todos });
     if (d.type === 'usage') L.events.push({ type: 'usage', agent: d.agent || null, usage: d.usage || null }); // การใช้ต่อ agent (แผงการใช้ในแชตนี้ + ความคืบหน้า)
-    if (d.type === 'info') L.events.push({ type: 'info', text: d.text });
+    if (d.type === 'info') L.events.push({ type: 'info', text: d.text }); if (d.type === 'check') L.events.push(d);
     if (d.type === 'ask') { CW.askId = d.id; L.events.push({ type: 'ask', id: d.id, question: d.question, options: d.options }); }
     if (d.type === 'answered') L.events.push({ type: 'answered', id: CW.askId || '', text: d.text });
     if (d.type === 'done' || d.type === 'error') { L.files = [...new Set([...(d.outputs || []), ...(d.changed || [])])].map(p => ({ path: p, by: 'ai' })); CW.files = L.files; if (d.type === 'error') L.events.push({ type: 'end', status: 'error', error: d.text }); }
     paint();
   });
-  try { await D.agent.run({ sid, chatId: null, text, images: [], style: 'work', model: vslug(m), subModel: null, mode: 'edits', history, slot: 'chat' }); }
+  try { await D.agent.run({ sid, chatId: null, text, images: [], style: 'work', model: vslug(m), subModel: null, mode: 'edits', history, slot: 'chat', ...await chkAgent(m) }); }
   catch (x) { flush(); L.events.push({ type: 'end', status: 'error', error: String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }); }
   cwSub?.(); cwSub = null; const last = L.events.at(-1); if (last?.live) delete last.live;
   L.status = L.events.at(-1)?.type === 'end' ? 'error' : 'done'; L.updated_at = Date.now(); L.events = L.events.slice(-400); cwSaveLocal(list);

@@ -1,0 +1,19 @@
+// แอปตัวจริง: OpenDex ส่งงานมาสามงาน ต้องทำพร้อมกันจริง คนละโฟลเดอร์ คนละเบราว์เซอร์ แล้วผลมาครบในโฟลเดอร์ของลูกค้า · รันได้ทุกระบบที่มี electron
+const { test, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn, execFileSync } = require('child_process');
+const root = path.join(__dirname, '..', '..'), bin = process.env.ELECTRON || (fs.existsSync(path.join(root, 'node_modules', 'electron')) && require(path.join(root, 'node_modules', 'electron'))), wait = ms => new Promise(r => setTimeout(r, ms));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kyber-dex-'))), out = path.join(tmp, 'out'), ud = path.join(tmp, 'ud'), work = path.join(tmp, 'shop'); let el, srv;
+const rows = f => { try { return fs.readFileSync(path.join(out, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } }, read = f => { try { return fs.readFileSync(path.join(work, f), 'utf8'); } catch { return null; } };
+after(() => { srv?.close(); if (el) try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(el.pid), '/t', '/f']); else process.kill(-el.pid, 'SIGKILL'); } catch { /* ปิดไปแล้ว */ } const keep = process.env.KYBER_SHOTS; if (keep) try { fs.cpSync(out, path.join(keep, 'dex'), { recursive: true }); } catch { /* ไม่มีภาพ */ } });
+test('three OpenDex jobs at once in the real app', { skip: !bin && 'no electron here' }, async () => {
+  for (const d of [out, ud, work]) fs.mkdirSync(d); fs.writeFileSync(path.join(work, 'a.txt'), 'a\n'); fs.writeFileSync(path.join(work, 'b.txt'), 'b\n'); fs.mkdirSync(path.join(work, 'node_modules', 'left'), { recursive: true }); fs.writeFileSync(path.join(work, 'node_modules', 'left', 'index.js'), '1\n');
+  fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ key: 'sk-kyber-' + '0'.repeat(40), siteMoved: true, links: { dex: work }, dex: { on: true, jobs: 3 } }));
+  const hits = new Set(); srv = http.createServer((q, r) => { if (/^\/\d$/.test(q.url)) hits.add(q.url); r.setHeader('content-type', 'text/html'); r.end(`<body style="margin:0;background:hsl(${+q.url[1] * 100 || 0} 60% 70%);font:80px sans-serif"><h1>Page ${q.url.slice(1)}</h1>`); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  el = spawn(bin, ['--user-data-dir=' + ud, '-r', path.join(__dirname, 'dex.hook.js'), root, '--no-sandbox'], { detached: process.platform !== 'win32', env: { ...process.env, KYBER_SHOTS: out, KYBER_PAGE: 'http://127.0.0.1:' + srv.address().port }, stdio: ['ignore', 'inherit', 'inherit'] });
+  for (const t = Date.now(); rows('done.jsonl').length < 3 && Date.now() - t < 120e3; await wait(300));
+  const done = rows('done.jsonl'), dirs = rows('rounds.jsonl'), info = JSON.stringify({ done, last: dirs.slice(-4), dialogs: rows('dialogs.jsonl') }, null, 1);
+  assert.deepEqual(done.map(d => [d.id, d.ok]).sort(), [[1, true], [2, true], [3, true]], info); assert.deepEqual([read('a.txt'), read('b.txt'), read('c.txt')], ['one\n', 'two\n', 'three\n'], info);
+  assert.deepEqual(done.sort((a, b) => a.id - b.id).map(d => d.changed), [['a.txt'], ['b.txt'], ['c.txt']]); assert.ok(done.every(d => !d.kept), info);
+  const at = dirs.find(r => r.n === '3' && /dex-copies/.test(r.tools || '')); assert.ok(at, 'job 3 worked in its own copy: ' + info); assert.ok(rows('next.jsonl').some(n => n.jobs.length === 3), 'three at the same time');
+  assert.equal(hits.size, 3, 'each hidden browser opened its own page'); assert.deepEqual([...new Set(rows('shots.jsonl').map(s => s.id))].sort(), [1, 2, 3], 'one small picture per job'); assert.ok(rows('shots.jsonl').every(s => s.n > 1500 && s.n < 200e3), JSON.stringify(rows('shots.jsonl')));
+  await wait(1500); assert.deepEqual(fs.readdirSync(path.join(ud, 'dex-copies')), [], 'copies are gone'); assert.equal(read('node_modules/left/index.js'), '1\n');
+});

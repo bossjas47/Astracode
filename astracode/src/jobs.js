@@ -13,6 +13,7 @@ import { backupCron } from './backup.js';
 import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 import { cleanOrig, ensureWork } from './office.js';
 import { cleanSets } from './quiz.js';
+import { finish, pruneWork } from './workstate.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -147,6 +148,7 @@ export async function cron(env) {
   await step('share-files', () => cleanShared(env, now)); // ไฟล์ที่แชร์จากแอปอื่น (ไม่ต้องล็อกอิน) ที่ไม่มีใครเปิด: ลบหลัง 1 วัน
   await DB.batch([DB.prepare('DELETE FROM rate WHERE reset<?').bind(now), DB.prepare('DELETE FROM tokens WHERE expires<?').bind(now), DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now), DB.prepare('DELETE FROM events WHERE created_at<?').bind(now - 90 * DAY), DB.prepare('DELETE FROM api_log WHERE created_at<?').bind(now - 30 * DAY),
     DB.prepare('DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE deleted_at<?)').bind(now - 30 * DAY), DB.prepare('DELETE FROM chats WHERE deleted_at<?').bind(now - 30 * DAY)]); // ถังขยะเก็บ 30 วัน
+  await step('workstate', () => pruneWork(env));
   if (env.SLIPS) await step('backup', () => backupCron(env, now)); // สำรองข้อมูล ตี 3 · ไว้ท้ายสุด: งานใหญ่ ถ้าเกินเพดานของ Worker จะไม่พางานอื่นล้ม
   return log;
 }
@@ -356,9 +358,10 @@ export class ChatRun {
     await Promise.all([told, needsAfter(J, st) && afterRun(this.env, J, st)]); // DO ต้องอยู่จนแจ้งเสร็จ และส่งผลงานเบื้องหลังต่อแล้ว
   }
   async tell(J, ms, failed) { // จบแล้ว: ต้องแจ้งแอปมือถือไหม (เงื่อนไขอยู่ใน push.js)
-    if (this.st.gone) return; // ผู้ใช้กดหยุดเอง
-    const seen = () => new Promise(r => setTimeout(() => r(this.seen), +this.env.NOTICE_MS || 2000)); // ให้เวลาหน้าที่เปิดอยู่อ่านเหตุการณ์สุดท้ายก่อน
-    await import('./push.js').then(p => p.chatNotice(this.env, J, { ms, failed, seen, ask: this.st.ask })).catch(e => console.log('notice', e.message));
+    if (this.st.gone) return finish(this.env, J, { seen: true }); // ผู้ใช้กดหยุดเอง
+    let look; const seen = () => look ||= new Promise(r => setTimeout(() => r(this.seen), +this.env.NOTICE_MS || 2000)); // ให้เวลาหน้าที่เปิดอยู่อ่านเหตุการณ์สุดท้ายก่อน
+    const state = seen().then(s => finish(this.env, J, { failed, seen: s }));
+    await import('./push.js').then(p => p.chatNotice(this.env, J, { ms, failed, seen, ask: this.st.ask })).catch(e => console.log('notice', e.message)); await state;
   }
 }
 

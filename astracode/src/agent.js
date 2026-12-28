@@ -54,7 +54,7 @@ export async function ensureAgentTable(env) {
   if (agentReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS agent_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, project_id INTEGER NOT NULL, model_id INTEGER NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, rounds INTEGER NOT NULL DEFAULT 0, log TEXT NOT NULL DEFAULT \'\', summary TEXT, changed TEXT, chat_id INTEGER, created_at INTEGER NOT NULL, finished_at INTEGER)').run();
   // ทีม Agent: role = lead (หัวหน้าวางแผน) / worker (ลูกทีม) / review (ผู้ตรวจรวม) · scope = ไฟล์ที่ลูกทีมแก้ได้ (JSON) · started_at = เริ่มรันจริง (ใช้กับตัวเก็บงานค้าง)
-  for (const c of ['parent_id INTEGER', 'role TEXT', 'scope TEXT', 'started_at INTEGER', 'cost REAL', 'effort TEXT', 'doing TEXT', 'worker_model_id INTEGER', 'tin INTEGER', 'tout INTEGER', 'ctx_peak INTEGER', 'units REAL']) try { await env.DB.prepare('ALTER TABLE agent_jobs ADD COLUMN ' + c).run(); } catch { /* มีแล้ว */ }
+  for (const c of ['parent_id INTEGER', 'role TEXT', 'scope TEXT', 'started_at INTEGER', 'cost REAL', 'effort TEXT', 'doing TEXT', 'worker_model_id INTEGER', 'tin INTEGER', 'tout INTEGER', 'ctx_peak INTEGER', 'units REAL', 'chk TEXT']) try { await env.DB.prepare('ALTER TABLE agent_jobs ADD COLUMN ' + c).run(); } catch { /* มีแล้ว */ }
   agentReady = true;
 }
 let agentReady = false;
@@ -128,7 +128,7 @@ export async function teamAdvance(env, leadId) {
     const res = kids.filter(k => k.role === 'worker'), rows = (await DB.prepare(`SELECT prompt,status,summary,changed FROM agent_jobs WHERE parent_id=? AND role='worker' ORDER BY id`).bind(leadId).all()).results;
     const changed = [...new Set(rows.flatMap(r => { try { return JSON.parse(r.changed || '[]'); } catch { return []; } }))];
     const prompt = `[งานของผู้ใช้]\n${lead.prompt}\n\n[ผลของลูกทีม ${res.length} ตัว]\n${rows.map((r, i) => `${i + 1}. ${r.prompt.split('\n')[0]} → ${r.status}: ${(r.summary || '').slice(0, 600)}`).join('\n')}\n\n[ไฟล์ที่ถูกแก้]\n${changed.join('\n') || '(ไม่มี)'}\n\nตรวจว่าทุกส่วนทำงานร่วมกันได้และครบตามงานของผู้ใช้ แก้เฉพาะที่ผิดจริง แล้วสรุปให้ผู้ใช้`;
-    const rv = await DB.prepare("INSERT INTO agent_jobs (user_id,project_id,model_id,prompt,status,created_at,parent_id,role,started_at,effort) VALUES (?,?,?,?,'queued',?,?,'review',?,?) RETURNING id").bind(lead.user_id, lead.project_id, lead.model_id, prompt, Date.now(), leadId, Date.now(), lead.effort || null).first();
+    const rv = await DB.prepare("INSERT INTO agent_jobs (user_id,project_id,model_id,prompt,status,created_at,parent_id,role,started_at,effort,chk) VALUES (?,?,?,?,'queued',?,?,'review',?,?,?) RETURNING id").bind(lead.user_id, lead.project_id, lead.model_id, prompt, Date.now(), leadId, Date.now(), lead.effort || null, lead.chk ?? null).first();
     go.push(rv.id);
   }
   await Promise.all(go.map(id => launch(env, id)));
@@ -263,11 +263,12 @@ export async function runAgent(env, jobId, st = { gone: false }) {
     const files = () => DB.prepare('SELECT path,length(content) n FROM project_files WHERE project_id=? ORDER BY path').bind(J.project_id).all().then(r => r.results);
     const astra = (await DB.prepare("SELECT content FROM project_files WHERE project_id=? AND path IN ('ASTRA.md','AGENTS.md') ORDER BY path LIMIT 1").bind(J.project_id).first())?.content?.slice(0, 3000) || '';
     const projMem = (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, MEM_PATH).first().catch(() => null))?.content || '';
-    const system = SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '') + (await imagePrompt(env, true)) + '\n\n' + AGENT_NOTE;
+    const chk = await checkRun(env, u, plan, m, J.chk == null ? null : { id: +J.chk }, J.project_id).catch(() => ({ checker: null, rules: [] })); // ตรวจงานก่อนส่ง (ผู้ใช้เปิดไว้) + กฎที่เก็บไว้
+    const system = SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '') + (await imagePrompt(env, true)) + '\n\n' + AGENT_NOTE + rulesText(chk.rules);
     let msgs = [{ role: 'user', content: `${J.prompt}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${(await files()).map(f => `${f.path} (${f.n})`).join('\n').slice(0, 15000)}` }];
     // ผู้ตรวจทีม: ถ่ายภาพหน้าเว็บจริงแนบไปรอบแรก (ต้องตั้ง CF_ACCOUNT_ID + CF_BR_TOKEN และโมเดลอ่านรูปได้)
     let shot = J.role === 'review' && m.vision ? await pageShot(env, J.project_id) : null;
-    const H = { read: new Set(), sigs: [], probs: [], hinted: new Set(), reviewed: false }; // Kyber Harness: ไฟล์ที่ READ แล้ว · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ) · ผู้ตรวจรอบสอง
+    const H = { read: new Set(), sigs: [], probs: [], hinted: new Set(), reviewed: false, chk: 0, chkAt: 0, edits: J.role === 'review' ? 1 : 0, found: '' }; // Kyber Harness: ไฟล์ที่ READ แล้ว · ลายเซ็นแต่ละรอบ (จับการวนซ้ำ) · ผู้ตรวจรอบสอง
     if (shot) msgs[0].content += '\n\n[แนบภาพหน้าจอหน้าแรกบนมือถือ (390px) ที่ถ่ายจากไฟล์ปัจจุบัน: ตรวจว่าหน้าตาและการจัดวางถูกต้องด้วย]';
     for (; round < AGENT_MAX_ROUNDS; ) {
       if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(jobId).first())?.status === 'stopping' || st.gone) { status = 'stopped'; break; }
@@ -292,7 +293,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       const res = ch.length ? await applyChanges(env, J.project_id, ch) : { applied: [], problems: [], warnings: [] };
       if (blind.length) res.problems.push(...blind.map(c => `${c.path}: มีไฟล์นี้อยู่แล้วแต่ยังไม่ได้ READ ในงานนี้ จึงไม่ได้เขียนทับ · READ path=${c.path} ก่อน แล้วแก้ด้วย SEARCH/REPLACE หรือส่งทั้งไฟล์ใหม่`));
       if (out.length) res.problems.push(...out.map(c => `${c.path}: อยู่นอกขอบเขตงานนี้ ไม่ได้เขียน (แก้ได้เฉพาะ ${scope.join(', ')})`));
-      res.applied.forEach(p => changedAll.add(p.replace(/ \(ลบ\)$/, '')));
+      res.applied.forEach(p => changedAll.add(p.replace(/ \(ลบ\)$/, ''))); if (res.applied.length) H.edits++;
       log.push(`รอบ ${round}: ${[reqs.length ? doingOf(reqs) : '', imgs.length ? 'สร้างรูป ' + imgs.map(i => i.path).join(', ') : '', res.applied.length ? 'แก้ ' + res.applied.join(', ') : '', res.problems.length ? `มีปัญหา ${res.problems.length} จุด` : '', res.warnings?.length ? `เตือน syntax ${res.warnings.length} ไฟล์` : ''].filter(Boolean).join(' · ') || 'สรุปผล'}`);
       transcript.push(part);
       // รอบที่ไม่ได้ขออ่านและไม่ได้เขียนอะไร = สรุปผลแล้ว (รอบที่เพิ่งเขียนไฟล์ ให้อีกรอบเพื่อตรวจทาน/สรุป)
@@ -301,11 +302,17 @@ export async function runAgent(env, jobId, st = { gone: false }) {
         const miss = scope.filter(f => !changedAll.has(f));
         if (!J._nudged) { J._nudged = true; log.push(`รอบ ${round}: ยังไม่ได้บันทึก ${miss.join(', ')} ขอให้เขียนใหม่`); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: `You have NOT saved these files yet: ${miss.join(', ')}. Code blocks without path= are NOT saved. Output each file now as one complete fenced block whose opening line is \`\`\`<lang> path=<file>, then a one-line summary.` }]; continue; }
         const g = guessFiles(part, miss);
-        if (g.length) { const r2 = await applyChanges(env, J.project_id, g); r2.applied.forEach(p2 => changedAll.add(p2)); if (r2.applied.length) log.push(`รอบ ${round}: บันทึกโค้ดที่ไม่มี path= ลง ${r2.applied.join(', ')}`); }
+        if (g.length) { const r2 = await applyChanges(env, J.project_id, g); r2.applied.forEach(p2 => changedAll.add(p2)); if (r2.applied.length) H.edits++; if (r2.applied.length) log.push(`รอบ ${round}: บันทึกโค้ดที่ไม่มี path= ลง ${r2.applied.join(', ')}`); }
       }
       if (!reqs.length && !imgs.length && !res.problems.length && !res.applied.length) {
         // ผู้ตรวจรอบสอง (งานเดี่ยว): อ่านไฟล์ที่แก้เทียบกับคำสั่ง ถ้าเจอข้อผิดพลาดจริง ให้แก้อีก 1 รอบ (ทีมมีผู้ตรวจของทีมแยกอยู่แล้ว)
-        if (!J.role && changedAll.size && !H.reviewed && round < AGENT_MAX_ROUNDS - 1) {
+        if (chk.checker && J.role !== 'worker' && changedAll.size && H.chk < CHK_MAX && H.edits !== H.chkAt && round < AGENT_MAX_ROUNDS - 1) { // ผู้ใช้เปิดตรวจงานก่อนส่ง: โมเดลอีกค่ายตรวจแทนผู้ตรวจรอบสองปกติ แก้แล้วตรวจซ้ำหนึ่งครั้ง
+          const who = chk.checker.name; await setJob(env, jobId, { doing: `${who} กำลังตรวจงาน${H.chk ? 'ซ้ำ' : ''}` }).catch(() => {});
+          const v = await checkJob(env, u, plan, chk, jobId, J, [...changedAll], H.found, lead?.created_at || J.started_at || J.created_at).catch(() => null); H.chk++; H.chkAt = H.edits;
+          if (v?.faults && H.chk < CHK_MAX) { H.found = v.faults; log.push(`รอบ ${round}: ${who} ตรวจพบ ${v.n} จุด ส่งกลับไปแก้\n${v.faults.slice(0, 900)}`); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: fixFiles(who, v.faults) }]; continue; }
+          H.chk = CHK_MAX; log.push(`รอบ ${round}: ${!v ? `${who} ตรวจไม่สำเร็จ งานนี้ยังไม่ได้ตรวจ${H.found ? 'ซ้ำ' : ''}` : v.ok ? `${who} ตรวจ${H.found ? 'ซ้ำ' : ''}แล้ว ไม่พบจุดผิด` : `${who} ตรวจซ้ำแล้วยังเหลือ ${v.n} จุด\n${v.faults.slice(0, 900)}`}`);
+        }
+        if (!J.role && !chk.checker && changedAll.size && !H.reviewed && round < AGENT_MAX_ROUNDS - 1) {
           H.reviewed = true; await setJob(env, jobId, { doing: 'ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้' }).catch(() => {});
           const notes = await reviewChanges(env, u, plan, m, jobId, J.prompt, [...changedAll]).catch(() => '');
           if (notes) { log.push(`รอบ ${round}: ผู้ตรวจรอบสองพบจุดที่ต้องแก้`); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: `[Kyber Harness · review] ผู้ตรวจอีกคนอ่านไฟล์ที่คุณแก้แล้วพบปัญหาต่อไปนี้:\n${notes}\n\nแก้เฉพาะข้อที่เป็นปัญหาจริง (READ ไฟล์ก่อนถ้าจำเป็น) ถ้าข้อไหนไม่ใช่ปัญหาให้บอกเหตุผลสั้น ๆ แล้วสรุปผลงานทั้งหมดอีกครั้ง` }]; continue; }
@@ -331,7 +338,16 @@ export async function runAgent(env, jobId, st = { gone: false }) {
 // เขียนทับทั้งไฟล์ (ไม่ใช่ SEARCH/REPLACE) ที่มีเนื้อหาอยู่แล้ว โดยงานนี้ยังไม่เคย READ และไม่ได้สร้างเอง = เสี่ยงทับงานผู้ใช้ทิ้ง
 export { blindOverwrite, stuckHint } from './harness.js';
 import { blindOverwrite, stuckHint } from './harness.js';
+import { CHECK_SYS, CHK_MAX, CHK_OUT, changedPart, checkBrief, checkRun, fixFiles, readCheck } from './checker.js';
+import { rulesText } from './workrules.js';
 const REVIEW_NOTE = 'You are a strict second reviewer for a coding agent. Read the user request and the changed files. Reply with LGTM if the change does what was asked and has no real defect. Otherwise list only real defects (bugs, broken references, missing parts of the request, syntax errors), one per line, each with the file and what to fix. No style nitpicks. Reply in the user\'s language. Be brief.';
+/** ผู้ตรวจของ "ตรวจงานก่อนส่ง" (checker.js) อ่านไฟล์ที่แก้: ไฟล์เดิมที่ยาวส่งเฉพาะช่วงที่เปลี่ยน */
+async function checkJob(env, u, plan, chk, jobId, J, changed, before, since) {
+  const list = changed.slice(0, 8), q = list.map(() => '?').join(',');
+  const [now, old, who] = await Promise.all([env.DB.prepare(`SELECT path,content FROM project_files WHERE project_id=? AND path IN (${q})`).bind(J.project_id, ...list).all(), env.DB.prepare(`SELECT path,content,MIN(id) FROM file_versions WHERE project_id=? AND created_at>=? AND path IN (${q}) GROUP BY path`).bind(J.project_id, since, ...list).all(), env.DB.prepare('SELECT * FROM models WHERE id=?').bind(chk.checker.id).first()]);
+  const was = new Map(old.results.map(f => [f.path, f.content])), files = now.results.filter(f => !String(f.content).startsWith('data:')).map(f => [f.path, changedPart(was.get(f.path), f.content)]); if (!files.length || !who) return null;
+  return readCheck(await ask(env, u, plan, who, jobId, CHECK_SYS, checkBrief({ request: J.prompt, files, rules: chk.rules, before }), CHK_OUT, 'medium'));
+}
 async function reviewChanges(env, u, plan, m, jobId, prompt, changed) {
   const rows = (await env.DB.prepare(`SELECT path,content FROM project_files WHERE project_id=(SELECT project_id FROM agent_jobs WHERE id=?) AND path IN (${changed.slice(0, 12).map(() => '?').join(',')})`).bind(jobId, ...changed.slice(0, 12)).all()).results.filter(f => !String(f.content).startsWith('data:'));
   if (!rows.length) return '';
@@ -445,7 +461,7 @@ export async function agentApi(req, env, u, path) {
     if (await DB.prepare("SELECT 1 FROM agent_jobs WHERE user_id=? AND ((status IN ('queued','running','stopping') AND COALESCE(started_at,created_at)>?) OR status IN ('waiting','team','reviewing','plan'))").bind(u.id, Date.now() - 20 * 60e3).first()) return err('มีงาน Agent ที่กำลังทำอยู่ รอให้เสร็จหรือกดหยุดก่อน', 409);
     if (await limited(env, 'agent:' + u.id, 12, DAY)) return err('สั่ง Agent วันนี้ครบแล้ว (12 งานต่อวัน)', 429);
     const effort = model.effort && model.effort !== 'none' && ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.effort) ? b.effort : null; // ระดับการคิดที่เลือกในหน้าเว็บ (ลูกทีมใช้ค่าเริ่มต้นของโมเดล)
-    const job = await DB.prepare("INSERT INTO agent_jobs (user_id,project_id,model_id,prompt,status,created_at,role,scope,effort,worker_model_id) VALUES (?,?,?,?,'queued',?,?,?,?,?) RETURNING id").bind(u.id, b.research ? 0 : +b.project_id, model.id, prompt, Date.now(), b.research ? 'research' : b.team ? 'lead' : null, b.team && !b.research && b.confirm !== false ? 'confirm' : null, effort, b.team && +b.worker_model_id > 0 ? +b.worker_model_id : null).first();
+    const job = await DB.prepare("INSERT INTO agent_jobs (user_id,project_id,model_id,prompt,status,created_at,role,scope,effort,worker_model_id,chk) VALUES (?,?,?,?,'queued',?,?,?,?,?,?) RETURNING id").bind(u.id, b.research ? 0 : +b.project_id, model.id, prompt, Date.now(), b.research ? 'research' : b.team ? 'lead' : null, b.team && !b.research && b.confirm !== false ? 'confirm' : null, effort, b.team && +b.worker_model_id > 0 ? +b.worker_model_id : null, b.check && !b.research ? String(+b.check.id || 0) : null).first();
     await launch(env, job.id); // ทำต่อใน Durable Object แม้ผู้ใช้ปิดแอป
     return json({ id: job.id });
   }
@@ -461,7 +477,7 @@ export async function agentApi(req, env, u, path) {
     const J = await DB.prepare("SELECT * FROM agent_jobs WHERE id=? AND user_id=? AND parent_id IS NULL AND role IS NOT 'research' AND status IN ('stopped','limit','timeout','failed')").bind(+rs[1], u.id).first();
     if (!J) return err('ไม่พบงานที่ทำต่อได้', 404);
     const prompt = `${J.prompt.slice(0, 2500)}\n\n[ทำต่อจากงานก่อนหน้าที่หยุดไว้ (${J.status})]\n${(J.summary || '').slice(0, 900)}\nไฟล์ที่แก้ไปแล้ว: ${(JSON.parse(J.changed || '[]')).join(', ') || '-'}\nอ่านไฟล์ที่แก้แล้วก่อน แล้วทำส่วนที่ยังไม่เสร็จต่อ อย่าทำซ้ำส่วนที่เสร็จแล้ว`;
-    return agentApi(new Request(new URL('/api/agent', req.url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project_id: J.project_id, model_id: J.model_id, effort: J.effort || '', prompt: prompt.slice(0, 4000) }) }), env, u, '/api/agent');
+    return agentApi(new Request(new URL('/api/agent', req.url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project_id: J.project_id, model_id: J.model_id, effort: J.effort || '', prompt: prompt.slice(0, 4000), check: J.chk == null ? undefined : { id: +J.chk } }) }), env, u, '/api/agent');
   }
   const st = path.match(/^\/api\/agent\/(\d+)\/start$/);
   if (st && M === 'POST') { // ผู้ใช้ยืนยันแผน (แก้ชื่อ/คำสั่ง/ไฟล์ หรือตัดงานย่อยทิ้งได้) แล้วเริ่มทีม

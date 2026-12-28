@@ -10,15 +10,16 @@ import { DOCS, MIGRATE, threeKit, wantsStyle } from './workkit.js';
 export const STOCK = ['web_search', 'web_fetch', 'generate_image'];
 /** อ่านอย่างเดียว ไม่ต้องขออนุญาต · ได้มาพร้อมสิทธิ์ "อ่านหน้าเว็บ" ของ Dex ที่ตั้งไว้ก่อนมีเครื่องมือชุดนี้ */
 export const READ_KIT = ['see_page', 'check_package', 'find_fix', 'version_docs', 'match_picture', 'check_security'];
-/** ผู้ใช้ต้องเปิดเอง: use_page กดปุ่มและส่งฟอร์มจริงได้ · ask_advisor เสียเงินทุกคำถาม */
-export const OPT_IN = ['use_page', 'ask_advisor'];
+/** ผู้ใช้ต้องเปิดเอง: use_page กดปุ่มและส่งฟอร์มจริงได้ · ask_advisor เสียเงินทุกคำถาม · second_check = โมเดลอีกตัวตรวจงานก่อนส่ง (dexcheck.js) ระบบทำเอง ไม่ใช่เครื่องมือที่โมเดลเรียก จึงไม่อยู่ใน KIT */
+const OPT_TOOLS = ['use_page', 'ask_advisor'];
+export const OPT_IN = [...OPT_TOOLS, 'second_check'];
 /** ความจำของบัญชีและแชตเก่า: มากับสวิตช์ Memory ของ Dex ไม่มีในรายการติ๊ก */
 export const MEM_KIT = ['search_chats', 'save_memory'];
 /** มาเองตามงาน ไม่ต้องติ๊ก: try_page = use_page เฉพาะหน้าที่ Dex เพิ่งเขียน (มากับสิทธิ์ดูหน้าเว็บ) · run_steps = เรียกเครื่องมืออ่านหลายตัวในโปรแกรมเดียว · start_helper = ผู้ช่วยทำงานข้าง ๆ (มากับจำนวนผู้ช่วยใน Studio) · code_map ถึง try_api = ลองโค้ดในกล่องปิด (มากับสิทธิ์ตรวจโค้ด) · page_speed, site_errors, site_style และเครื่องมือ 3 มิติ = มากับสิทธิ์ดูหน้าเว็บ */
 export const AUTO_KIT = ['try_page', 'run_steps', 'start_helper', 'code_map', 'try_sql', 'try_migration', 'try_api', 'api_docs', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE];
 /** เครื่องมือที่มาเองไปตามสวิตช์ตัวไหนใน Studio */
 export const FOLLOW = { try_page: 'see_page', page_speed: 'see_page', site_errors: 'see_page', site_style: 'see_page', check_scene: 'see_page', find_model: 'see_page', print_file: 'see_page', code_map: 'check_security', try_sql: 'check_security', try_api: 'check_security', try_migration: 'check_security', api_docs: 'check_security', ...Object.fromEntries(DEX_OFFICE.map(n => [n, 'web_fetch'])) };
-export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_IN], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats', 'code_map', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE]);
+export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_TOOLS], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats', 'code_map', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE]);
 /** ขั้นที่ทำให้ Dex ได้อ่านข้อความของคนนอก (ชนิดใน steps.js) */
 export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think', 'money', 'law', 'rota'].includes(s.k));
 /** รุ่นของรายการเครื่องมือใน extra_json: 2 = ผู้ใช้เห็นครบทุกตัวแล้วตอนบันทึก รายการจึงเป็นคำตอบสุดท้าย · ไม่มี = บันทึกก่อนมีเครื่องมือใหม่ */

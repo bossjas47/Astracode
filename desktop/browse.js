@@ -201,7 +201,8 @@ function createBrowser({ BrowserWindow, partition = 'kyber-browse-' + Math.rando
     if (act === 'inspect') { if (!a.selector) return { text: 'Error: give a selector' }; const r = await js(INSPECT(a.selector)).catch(() => null); if (!r) return { text: 'Error: no element matches ' + a.selector }; return { text: `${r.sel} box ${r.box.join(',')}${r.text ? ' "' + r.text + '"' : ''}\nstyle:\n${Object.entries(r.style).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\nhtml: ${r.html}` }; }
     return { text: 'Error: unknown action. Use open, click, double_click, hover, type, press, scroll, back, wait, screenshot, frames, animations, inspect, console or close.' };
   }
-  return { run, live, close: () => { if (win && !win.isDestroyed()) win.destroy(); win = null; cursors.clear(); } };
+  const small = async () => { if (!win || win.isDestroyed()) return null; const i = await win.webContents.capturePage(); return { at: lastAt, img: i.isEmpty() ? '' : 'data:image/jpeg;base64,' + i.resize({ width: 520 }).toJPEG(62).toString('base64') }; }; // ภาพเล็กสำหรับกระดานงานของ OpenDex
+  return { run, live, small, close: () => { if (win && !win.isDestroyed()) win.destroy(); win = null; cursors.clear(); } };
 }
 
 // ทีม AI: หน้าต่างเบราว์เซอร์แยกต่อ agent (คุกกี้แยกกัน) → ทำงานพร้อมกันได้จริง ไม่ต้องรอคิวหน้าต่างเดียว
@@ -222,7 +223,8 @@ function createBrowsers({ BrowserWindow, partition = 'kyber-browse-' + Math.rand
     const screens = (await Promise.all([...all].map(async ([id, b]) => { const s = await b.live().catch(() => null); return s && { id, name: names.get(id) || 'Kyber', ...s }; }))).filter(Boolean).sort((a, b) => b.at - a.at);
     return screens.length ? { ...screens[0], screens } : null;
   };
-  return { run, live, close: () => { for (const b of all.values()) b.close(); all.clear(); names.clear(); } };
+  const small = async () => (await Promise.all([...all.values()].map(b => b.small().catch(() => null)))).filter(x => x?.img).sort((a, b) => b.at - a.at)[0]?.img || null; // หน้าต่างที่ขยับล่าสุด
+  return { run, live, small, close: () => { for (const b of all.values()) b.close(); all.clear(); names.clear(); } };
 }
 
 module.exports = { createBrowser, createBrowsers, MAX_AGENT_WINDOWS, HOOK, ELEMS, ANIMS, INSPECT, LOCATE, CAPTCHA_RE, OPEN_PER_HOST, TERMS, isSensitive, isLocal, attackKind };

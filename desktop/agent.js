@@ -1,7 +1,7 @@
 // Kyber Harness · ตัวคุมรอบ (Loop Controller) แบบ Claude Code: ส่งงานให้โมเดลผ่าน /v1 → โมเดลขอใช้เครื่องมือ → ทำในเครื่อง → ส่งผลกลับ → วนจนโมเดลตอบโดยไม่ขอเครื่องมือ
 // ใช้ร่วมกันทั้งแอป Desktop (main.js) และเครื่องเสมือนบนคลาวด์ (astracode/container/server.js) · ไม่ผูก Electron จึงทดสอบด้วย node ได้ (fetchImpl / callTool / onEvent ฉีดเข้ามา)
 // ส่วนที่คุมให้ทำงานได้นานโดยไม่เปลือง: ลองใหม่แบบ backoff+jitter · ตรวจวนซ้ำ · เพดานรอบ/เวลา/token · ตรวจ argument กับ schema · อ่านพร้อมกัน/เขียนทีละอัน · ผลยาวเก็บลงไฟล์ · ย่อบทสนทนาแบบไม่ทิ้งงาน · บันทึก checkpoint
-const { manyPoints } = require('./workkit');
+const { manyPoints, fixFiles } = require('./workkit');
 const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวสุดที่ส่งเข้า context (กรณีไม่มีที่เก็บไฟล์)
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
 const COMPACT_AT = 1050000; // ~300K token · เดิม 350K (~100K token): งาน Agent ยาว ๆ ถูกย่อบ่อยจนลืมของต้นงาน · โมเดลหลักรับได้ 1M token และส่วนเก่าติดแคช (ถูก) // ตัวอักษรรวมของบทสนทนา (~100k token) เกินนี้ → ย่อส่วนเก่าก่อนรอบถัดไป
@@ -108,7 +108,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   // สถานะที่ต้องคงไว้เสมอแม้ย่อบทสนทนา: รายการงานล่าสุด · ไฟล์ที่แก้แล้ว · error ที่ยังไม่หาย
   const state = { pageTool: tools.some(t => t.function?.name === 'check_page'), todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
   const stats = { rounds: 0, toolCalls: 0, toolErrors: 0, perTool: {}, ttft: [], promptTokens: 0, cachedTokens: 0, outTokens: 0, stuck: 0, retries: 0 };
-  const last = [...messages].reverse().find(m => m.role === 'user' && !String(Array.isArray(m.content) ? m.content.find(c => c.type === 'text')?.text : m.content || '').startsWith('[Kyber')); state.asked = String((Array.isArray(last?.content) ? last.content.find(c => c.type === 'text')?.text : last?.content) || '').split(/\n\n\[(?:Kyber skill|ไฟล์ |โหมด)/)[0]; // คำขอรอบนี้ (ไม่รวมไฟล์และสกิลที่ระบบแนบ)
+  const last = [...messages].reverse().find(m => m.role === 'user' && !String(Array.isArray(m.content) ? m.content.find(c => c.type === 'text')?.text : m.content || '').startsWith('[Kyber')); state.asked = String((Array.isArray(last?.content) ? last.content.find(c => c.type === 'text')?.text : last?.content) || '').split(/\n\n\[(?:Kyber skill|Kyber rules|ไฟล์ |โหมด)/)[0]; // คำขอรอบนี้ (ไม่รวมไฟล์และสกิลที่ระบบแนบ)
   const recentSig = [], recentErr = [], hinted = new Set();
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
   const stop = text => { onEvent({ type: 'delta', text: `\n\n(หยุด: ${text} สั่ง "ทำต่อ" ได้)` }); };
@@ -265,10 +265,21 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
           state.workAgain = round + 1; state.doneHint = false; onEvent({ type: 'info', text: 'ผู้ตรวจงานภาพแนะนำจุดที่ควรเพิ่ม: ให้ AI ปรับก่อนจบ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
         }
       }
+      // ผู้ใช้เปิด "ตรวจงานก่อนส่ง" (agenttools.makeChecker): โมเดลอีกค่ายตรวจแทนผู้ตรวจรอบสองปกติ แม้เทสต์ผ่านแล้ว เจอจุดผิด = แก้แล้วตรวจซ้ำหนึ่งครั้ง
+      if (review?.check && depth === 0 && (state.edits || state.changed.size) && (state.checks || 0) < 2 && state.edits !== state.checkedAt && round < maxRounds - 1) {
+        const who = review.check, again = !!state.checks, id = 'chk' + ((state.checks || 0) + 1); onEvent({ type: 'check', id, st: 'run', app: who, ...(again && { again: 1 }) });
+        const v = await Promise.resolve(review({ changed: [...state.changed], final: msg.content || '', before: state.found || '' })).catch(() => null), us = v?.usage; state.checks = (state.checks || 0) + 1; state.checkedAt = state.edits; stats.checked = state.checks;
+        if (us) onEvent({ type: 'usage', agent: { id: 'check', name: who, role: 'checker' }, usage: us });
+        onEvent(v === undefined ? { type: 'check', id, st: 'off', app: who } : { type: 'check', id, st: v ? 'ok' : 'bad', app: who, ...(again && { again: 1 }), ...(v && { n: v.n, r: v.ok ? 'OK' : v.faults.slice(0, 4000), ...(!again && v.rule && { rule: v.rule }) }), ...(us?.astra?.charge_thb > 0 && { b: us.astra.charge_thb }), ...(us?.astra?.week_pct > 0 && { pct: us.astra.week_pct }) });
+        if (v && !v.ok && !again) {
+          state.found = v.faults; messages.push({ role: 'user', content: `[Kyber Harness · check] ${fixFiles(who, v.faults)}` });
+          state.workAgain = round + 1; state.doneHint = false; onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+        }
+      }
       // ผู้ตรวจรอบสอง (ครั้งเดียว): โมเดลอีกตัวอ่านสิ่งที่แก้หาบั๊ก/จุดที่ไม่ตรงคำสั่ง → ให้ Agent แก้ก่อนจบ
       const small = state.verifyRound >= 0 && state.verifyRound >= state.codeEditRound && !openErrors(state) && !state.pageBad; // เทสต์/ตรวจหน้าเว็บผ่านหลังแก้ล่าสุดแล้ว: เชื่อผลตรวจ ข้ามผู้ตรวจ Opus (วัดจริง: แพงแต่ไม่เพิ่มคุณภาพ) · ผู้ตรวจใช้เมื่อไม่มีอะไรให้ตรวจ
-      if (small && review && depth === 0 && !state.reviewed && state.changed.size) { state.reviewed = true; stats.reviewSkipped = 1; }
-      if (review && depth === 0 && !state.reviewed && state.changed.size && round < maxRounds - 1) {
+      if (small && review && !review.check && depth === 0 && !state.reviewed && state.changed.size) { state.reviewed = true; stats.reviewSkipped = 1; }
+      if (review && !review.check && depth === 0 && !state.reviewed && state.changed.size && round < maxRounds - 1) {
         state.reviewed = true; onEvent({ type: 'info', text: 'ผู้ตรวจรอบสองกำลังอ่านสิ่งที่แก้…' });
         const notes = await Promise.resolve(review({ changed: [...state.changed], final: msg.content || '', messages })).catch(() => null);
         if (notes && !/^\s*(LGTM|ไม่พบปัญหา)/i.test(notes)) {
@@ -430,6 +441,7 @@ function track(state, name, args, out, ok) {
   if (name === 'todo_write' && ok && Array.isArray(args.todos)) state.todos = args.todos.slice(0, 30).map(t => ({ content: String(t.content || '').slice(0, 200), status: t.status }));
   const target = String(args.path || args.command || args.url || '').slice(0, 200), k = name + ':' + target;
   if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
+  if (ok && (EDIT_TOOLS.has(name) || ['apply_patch', 'change_all', 'script', 'bash', 'make_document'].includes(name))) state.edits = (state.edits || 0) + 1; // มีอะไรให้ตรวจซ้ำไหม
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
   if (name === 'change_all' && ok) state.codeEditRound = state.round;
   if (name === 'try_ways' && /^Way \d+ \(.*\) is now in the project/.test(out)) state.codeEditRound = state.verifyRound = state.round; if (name === 'upgrade_packages' && ok && /\bupgraded\b.*each checked with|is now in the project/.test(out)) { state.codeEditRound = state.round; if (!args.keep_broken) state.verifyRound = state.round; } if (name === 'remove_unused' && /^REMOVED: /.test(out)) state.codeEditRound = state.verifyRound = state.round; // ทางที่ผ่านถูกใส่ลงโปรเจกต์แล้ว และคำสั่งตรวจผ่าน

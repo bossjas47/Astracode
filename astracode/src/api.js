@@ -140,7 +140,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
-    if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
+    if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done' && path !== '/v1/dex/shot') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
     if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเงินใน Wallet
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน, เครดิตเฉพาะโมเดล พร้อมกัน · เดิมรอทีละคำสั่ง
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
@@ -165,7 +165,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path.startsWith('/v1/models/')) { const m = models.find(x => slugIs(x, decodeURIComponent(path.slice(11)))); return m ? out({ id: slug(m), object: 'model', created: 0, owned_by: m.provider }) : fail(`ไม่พบโมเดล "${decodeURIComponent(path.slice(11)).slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404); }
     // สั่ง Agent จากมือถือ: แอป Desktop ส่งความคืบหน้า/คำถามขออนุญาตของแชตนี้ขึ้นมา แล้วรับคำตอบ/ข้อความที่พิมพ์จากมือถือกลับไป
     if (path === '/v1/cowork/file' || path === '/v1/cowork/memory' || path === '/v1/cowork/usage' || path === '/v1/transcribe') { const { coworkV1 } = await import('./cowork.js'); return coworkV1(req, env, k, path, new URL(req.url), out, fail); } // Kyber Harness: ไฟล์ใหญ่ (วิดีโอ) ตรงกับ R2 · ถอดเสียงพร้อมเวลา (ตัดคลิป)
-    if ((path === '/v1/dex/next' || path === '/v1/dex/done') && req.method === 'POST') { // OpenDex ใช้เครื่องผู้ใช้: แอปเดสก์ท็อปรับงานที่ผู้ใช้อนุมัติแล้ว
+    if ((path === '/v1/dex/next' || path === '/v1/dex/done' || path === '/v1/dex/shot') && req.method === 'POST') { // OpenDex ใช้เครื่องผู้ใช้: แอปเดสก์ท็อปรับงานที่ผู้ใช้อนุมัติแล้ว
       if (!/^Desktop Agent/.test(k.kname || '')) return fail('This endpoint is only for the Kyber desktop app.', 403, 'permission_error');
       return (await import('./dex.js')).dexV1(req, env, k, path, out, fail);
     }

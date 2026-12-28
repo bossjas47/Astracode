@@ -68,7 +68,7 @@ async function codeHome() {
     $('#neff').hidden = !efs.length;
     $('#neffort').value = effortFor(m, $('#neffort').value);
     effChip($('#neff'), $('#neffort').value); if (UI1) { const f = V1.pickFace(m, $('#neffort').value); $('#nmdl').innerHTML = f.mdl; $('#neff').innerHTML = f.eff; V1.wake(.7); }
-    $('#nflags').innerHTML = advBar(m)
+    $('#nflags').innerHTML = advBar(m) + chkBar(m)
       + (IDE.agent ? `<button type="button" class="flag agent-on" data-nf="agent">${ic('sparkles', 'sm')}Agent ON${ic('x', 'sm')}</button>` : '')
       + (_skillsCache ? IDE.skills.map(id => { const sk = _skillsCache.find(x => x.id === id); return sk ? `<button type="button" class="flag" data-nf="sk" data-id="${id}">${ic('sparkles', 'sm')}${esc(sk.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '')
       + (_mcpCache ? IDE.mcps.map(id => { const mc = _mcpCache.find(x => x.id === id); return mc ? `<button type="button" class="flag" data-nf="mc" data-id="${id}">${ic('server', 'sm')}${esc(mc.name)}${ic('x', 'sm')}</button>` : ''; }).join('') : '');
@@ -109,7 +109,7 @@ async function codeHome() {
     const r = await api('/projects', { method: 'POST', body }); delete sideCache.code; openProject(r.id, prompt, files);
   };
   $('#nf').onsubmit = async e => {
-    e.preventDefault(); const t = ta.value.trim() || pasteAsk(files), about = files.length ? `${ta.value} ${files[0].text.slice(0, 2000)}`.trim() : t; if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
+    e.preventDefault(); const t = ta.value.trim() || pasteAsk(files), about = files.length ? `${ta.value} ${files[0].text.slice(0, 2000)}`.trim() : t; if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (chkTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
     const btn = $('#ngo'); btn.disabled = true; $('#ne').textContent = '';
     try { const rp = codeRepo(); if (rp) await cloneRepo(rp, t, $('#ne'), files); else await create({ name: nameFor(about), template: tplFor(about) }, t); }
     catch (x) { $('#ne').textContent = x.message; btn.disabled = false; }
@@ -1253,7 +1253,7 @@ function cUI() {
   $('#ceffort').value = effortFor(m, $('#ceffort').value);
   effChip($('#ceff'), $('#ceffort').value); effChip($('#beff'), $('#ceffort').value); if (UI1) { const f = V1.pickFace(m, $('#ceffort').value); $('#cmdl').innerHTML = f.mdl; $('#ceff').innerHTML = f.eff; }
   $('#bmdl').innerHTML = $('#cmdl').innerHTML; $('#beff').hidden = !efs.length; // แถบสั่งเร็วใช้ค่าเดียวกับกล่อง AI
-  $('#cflags').innerHTML = advBar(m)
+  $('#cflags').innerHTML = advBar(m) + chkBar(m)
     + (/\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือแก้ไฟล์ · ประหยัดลิมิตในงานหลายรอบ">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (IDE.bgJob ? `<button type="button" class="flag agent-on" data-flag="bgagent" title="Agent กำลังทำงานบนเซิร์ฟเวอร์ · แตะเพื่อดู">${ic('server', 'sm')}${IDE.bgJob.role === 'lead' ? `ทีม Agent · ${AG_LABEL[IDE.bgJob.status]} · เสร็จ ${(IDE.bgJob.team || []).filter(k => k.role === 'worker' && !['waiting', 'queued', 'running', 'stopping'].includes(k.status)).length}/${(IDE.bgJob.team || []).filter(k => k.role === 'worker').length}` : `Agent ทำงานอยู่ · รอบ ${IDE.bgJob.rounds}/20`}</button>` : '')
     + (IDE.agent ? `<button type="button" class="flag agent-on" data-flag="agent" title="โหมด Agent เปิดอยู่: ทำงานต่อเนื่องได้ถึง 20 รอบ · แตะเพื่อปิด">${ic('sparkles', 'sm')}Agent ON</button>` : '')
@@ -1328,7 +1328,7 @@ async function bgAgentSheet() {
       const typed = box.querySelector('#agp').value.trim(); if (typed.length < 10) return toast('อธิบายงานให้ละเอียดขึ้นอีกหน่อย', 'bad');
       e.target.disabled = true; const prompt = (await clarifyRun(box.querySelector('.sheet-form'), 'agent', typed, { project_id: IDE.pid }))?.slice(0, 4000); if (prompt == null) { e.target.disabled = false; return; } if (box.querySelector('#agpush')?.checked) pushState().then(on => on || enablePush()).catch(x => toast(x.message, 'bad')); await saveNow();
       const team = box.querySelector('#agteam')?.checked, lead = team ? +box.querySelector('#aglead').value : +m; // ระดับความคิดตามโมเดลที่ทำงานจริง: หัวหน้าทีมอาจไม่ใช่โมเดลที่เปิดอยู่
-      try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: lead, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: effortFor(me.models.find(x => x.id === lead), $('#ceffort')?.value || ''), prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
+      try { await api('/agent', { method: 'POST', body: { project_id: IDE.pid, model_id: lead, worker_model_id: team ? +box.querySelector('#agwork').value || null : null, effort: effortFor(me.models.find(x => x.id === lead), $('#ceffort')?.value || ''), prompt, team: box.querySelector('#agteam')?.checked, confirm: box.querySelector('#agconfirm')?.checked, check: chkBody() } }); toast('ส่งงานให้ Agent แล้ว ปิดแอปได้เลย จะอีเมลเมื่อเสร็จ', 'ok'); agWatch(); draw(d); } catch (x) { toast(x.message, 'bad'); e.target.disabled = false; }
     });
     const est = async () => { const el = box.querySelector('#agest'); if (!el) return; const team = box.querySelector('#agteam').checked; const r = await api('/agent/estimate', { method: 'POST', body: { project_id: IDE.pid, team, model_id: team ? +box.querySelector('#aglead').value : +m, worker_model_id: team ? +box.querySelector('#agwork').value || null : null } }).catch(() => null); el.textContent = r?.ok ? `ประเมินคร่าวๆ: ใช้ประมาณ ${r.low}–${r.high}% ของลิมิตเดือน (ขึ้นกับความยากของงาน)` : ''; };
     const tg = box.querySelector('#agteam'); if (tg) { tg.onchange = () => { box.querySelector('#agms').hidden = !tg.checked; est(); }; box.querySelector('#aglead').onchange = box.querySelector('#agwork').onchange = est; est(); } // เปิดทีม = เลือกโมเดลหัวหน้า/ลูกทีมได้
@@ -1355,17 +1355,18 @@ function cloudApply(m, j) {
     else if (e.type === 'tool') steps.set(e.id, { name: e.name, args: e.args || {}, st: 'run' });
     else if (e.type === 'tool_result' && steps.has(e.id)) Object.assign(steps.get(e.id), { st: e.ok ? 'ok' : 'bad', out: e.preview });
     else if (e.type === 'info') steps.set('i' + steps.size, { name: 'info', text: e.text });
+    else if (e.type === 'check') { if (e.st === 'off') steps.delete(e.id); else steps.set(e.id, chkRow(e)); } // ผลตรวจแทนแถวที่กำลังตรวจ
   }
   Object.assign(m, { use: (j.events || []).filter(e => e.type === 'usage'), thinking: th, content: txt.join('\n\n') || j.final || '', steps: [...steps.values()], todos, status: j.status, error: j.error, changed: j.changed || [], streaming: j.status === 'running', model: j.model || m.model });
 }
 function cloudMsgHTML(m) {
   const arg = a => a.command || a.path || a.pattern || a.url || a.query || '';
   const st = s => s.st === 'run' ? '<span class="agsp" aria-label="กำลังทำ"></span>' : s.st === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>';
-  const steps = (m.steps || []).map(s => s.name === 'info' ? `<div class="agstep muted">${esc(s.text)}</div>` : `<details class="agstep"><summary>${st(s)} <b>${esc(s.name)}</b> <code>${esc(String(arg(s.args)).slice(0, 140))}</code></summary>${s.out ? `<pre>${esc(s.out)}</pre>` : ''}</details>`).join('');
+  const steps = (m.steps || []).map(s => s.name === 'check' ? `<div class="agstep">${s.st === 'run' ? st(s) : ic('shield', 'sm')} ${esc(chkSay(s))}</div>` : s.name === 'info' ? `<div class="agstep muted">${esc(s.text)}</div>` : `<details class="agstep"><summary>${st(s)} <b>${esc(s.name)}</b> <code>${esc(String(arg(s.args)).slice(0, 140))}</code></summary>${s.out ? `<pre>${esc(s.out)}</pre>` : ''}</details>`).join('');
   const todos = m.todos?.length ? `<div class="agtodo">${m.todos.map(t => `<div class="${t.status}">${t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '▶' : '☐'} ${esc(t.content)}</div>`).join('')}</div>` : '';
-  const n = (m.steps || []).filter(s => s.name !== 'info').length;
+  const n = (m.steps || []).filter(s => !['info', 'check'].includes(s.name)).length;
   return `<div class="msg ai">${thinkHTML(m)}<div class="agent">${todos}${steps ? `<details class="agsteps" ${m.streaming ? 'open' : ''}><summary>${ic('terminal', 'sm')} Agent บนคลาวด์ ${n} ขั้นตอน</summary>${steps}</details>` : m.streaming ? `<div class="agstep muted"><span class="agsp"></span> กำลังเปิดเครื่องบนคลาวด์ (ครั้งแรก ~20 วินาที)…</div>` : ''}</div>
-    <div class="b">${m.content ? md(m.content) : ''}</div>${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
+    <div class="b">${m.content ? md(m.content) : ''}</div>${m.streaming ? '' : chkCard(m)}${m.error ? `<p class="bad" style="margin:6px 0">${esc(m.error)}</p>` : ''}
     ${m.streaming ? '' : `<div class="acts"><span class="muted">${esc(m.model || '')} · คลาวด์${m.changed?.length ? ` · แก้ ${m.changed.length} ไฟล์: ${m.changed.slice(0, 6).map(esc).join(', ')} (ย้อนได้ที่ ประวัติโปรเจกต์)` : ''}</span></div>`}</div>`;
 }
 async function cloudSend(job, own) {
@@ -1373,10 +1374,10 @@ async function cloudSend(job, own) {
   if (!job && !own && IDE.att?.images.length) toast(L4('Agent บนคลาวด์ยังไม่รับรูปแนบ อัปโหลดรูปเข้าโปรเจกต์แล้วบอกชื่อไฟล์แทน', 'The cloud agent does not take attached pictures yet. Upload them to the project and name the file.')); // เดิมรูปหายไปเฉย ๆ
   const ai = { role: 'assistant', cloud: true, content: '', streaming: true, steps: [] }, g = IDE.gen;
   try {
-    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
+    if (!job) { await saveNow(); job = await api('/cloud-agent', { method: 'POST', body: { project_id: IDE.pid, prompt: text, files: files.map(f => ({ name: f.name, text: f.text })), model_id: cloudModel(), effort: $('#ceffort')?.value || null, check: chkBody() } }); if (!own) { t.value = ''; if (files.length) { IDE.att.files = []; drawAtt(); } } }
   } catch (x) { return toast(x.message, 'bad'); }
   if (IDE.gen !== g) return; // ออกจากโปรเจกต์ไปแล้ว งานทำต่อบนคลาวด์ เปิดกลับมาแล้วเห็นต่อ
-  IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
+  IDE.msgs.push({ role: 'user', content: withFiles(text, files) }, ai); IDE.busy = true; IDE.cloudJob = job.id; Work.touch('', true); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop'); drawAI();
   let fails = 0;
   for (;;) {
     const j = await api('/cloud-agent/' + job.id).catch(() => null); if (IDE.gen !== g) return;
@@ -1384,7 +1385,7 @@ async function cloudSend(job, own) {
     else if (++fails > 20) { ai.streaming = false; ai.error = 'ติดต่อเซิร์ฟเวอร์ไม่ได้ · งานยังทำต่อบนคลาวด์ ดูได้ที่ ประวัติงานบนคลาวด์'; break; }
     await new Promise(ok => setTimeout(ok, 2500));
   }
-  IDE.busy = false; IDE.cloudJob = null; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
+  IDE.busy = false; Work.seen(['a' + IDE.cloudJob]); IDE.cloudJob = null; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   if (ai.changed?.length && !IDE.busy) reloadFiles().catch(() => {});
 }
 function cloudSheet() {
@@ -1865,7 +1866,7 @@ async function openSession(s) {
   const id = s === 'new' ? null : +s || null;
   if (id && id === IDE.chatId) return;
   if (IDE.busy) codeStop();
-  mwReset(); IDE.chatId = id; IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
+  mwReset(); IDE.chatId = id; Work.look(); IDE.msgs = id ? await api('/chats/' + id).catch(() => []) : []; drawAI(); ctxMeter(); $('#ce').textContent = '';
   if (isPhone()) setPane('ai');
 }
 const sessionsChanged = () => { if (typeof refreshSessions === 'function') refreshSessions(IDE.pid); };
@@ -2042,6 +2043,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   if (IDE.busy && IDE.cloudJob) return api(`/cloud-agent/${IDE.cloudJob}/stop`, { method: 'POST' }).then(() => toast('สั่งหยุดแล้ว ไฟล์ที่ทำถึงตรงนั้นจะเข้าโปรเจกต์')).catch(() => {});
   if (!own && !auto && !IDE.busy && window.KD?.marked()) { const c = $('#ct'), x = c.value.trim(); c.value = ''; c.oninput?.(); return KD.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต
   if (!own && !auto && acTake($('#ct').value)) { $('#ct').value = ''; $('#ct').oninput?.(); return; } // /autocompact (app.js)
+  if (!own && !auto && chkTake($('#ct').value)) { $('#ct').value = ''; $('#ct').oninput?.(); return; } // /check (checker.js)
   let advFirst = false; if (!own && !auto) { const c = $('#ct'), x = advTake(c.value); if (x === '') { c.value = ''; c.oninput?.(); return; } if (x && !IDE.busy) { c.value = x; advFirst = true; } } // /advisor (advisor.js)
   if (!own && !auto && !IDE.busy && !IDE.cloud && waysGo($('#ct').value, { ok: codeCloudOk(), cloud: () => codeToCloud($('#ct').value) })) return; // /ways <งาน> (advisor.js)
   if (IDE.cloud && !auto && !IDE.busy) return cloudSend(null, own && own.text + own.block);
@@ -2081,10 +2083,10 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   $('#ce').textContent = '';
   if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto, look: auto?.look });
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
-  IDE.busy = true; IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
+  IDE.busy = true; if (IDE.chatId) Work.touch('c' + IDE.chatId, true); IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
   let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
-    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, lane: laneOf(m) || undefined, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
+    const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, lane: laneOf(m) || undefined, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), check: chkBody(auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
     if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy, live: !!d.live }); }
     started = true;
@@ -2098,9 +2100,9 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
         if (!line.startsWith('data: ')) continue;
         let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
         if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
-        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
+        if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { Work.touch('c' + d.chat_id, true); lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.forgot) (ai.forgot ||= []).push(d.forgot);
-        if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d, !!auto);
+        if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d, !!auto); if (d.checker || d.step?.k === 'chk') chkEvent(d);
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }
@@ -2143,7 +2145,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
     return;
   }
   if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); cqNext(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
-  IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
+  IDE.busy = false; if (IDE.chatId) Work.touch('c' + IDE.chatId, false); $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   // โหมดอัตโนมัติ: ใช้การแก้ไขทันที แล้วให้ AI ดูผลลัพธ์เอง (สูงสุด 3 รอบ)
   // Auto-apply: ใช้การแก้ไขทันที (และรันคำสั่งที่ AI ขอ) · ตรวจผลเอง: ใช้การแก้ไข แล้วรัน + จับภาพให้ AI ดู (สูงสุด 3 รอบ)
   const runs = ai.content ? runsOf(ai.content) : [], ch = ai.content && !ai.live ? changesOf(ai.content, undefined, activeRef()) : [], autoOn = (IDE.perm || 'auto') === 'auto' && (IDE.autoApply || IDE.autoMode || barAuto() || IDE.applyNext), imgs = ai.content ? imagesOf(ai.content) : [];
@@ -2604,7 +2606,7 @@ async function codeView(id, prompt, files) {
   const chats = await api('/chats?project=' + IDE.pid).catch(() => []); if (left()) return; // เปิดแชตล่าสุดของโปรเจกต์
   ctxMeter();
   const want = qs().get('s'), sess = want === 'new' ? null : chats.find(c => c.id === +want) || (want ? null : chats[0]); // ?s= เลือก session · new = เริ่มใหม่
-  if (sess) { IDE.chatId = sess.id; const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
+  if (sess) { IDE.chatId = sess.id; Work.look(); const ms = await api('/chats/' + sess.id).catch(() => []); if (left()) return; IDE.msgs = ms; drawAI(); if (IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); }
   else if (prompt && IDE.pid === d.id) { // มาจากหน้าเริ่มโปรเจกต์: AI เริ่มทำตามที่พิมพ์ทันที
     openAI(true); const t = $('#ct'); t.value = prompt; t.dispatchEvent(new Event('input')); if (files?.length) { IDE.att = { images: [], files: [...files] }; drawAtt(); } codeSend();
   }

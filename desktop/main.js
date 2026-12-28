@@ -19,8 +19,9 @@ const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { b
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
+const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE } = require('./agenttools');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -286,6 +287,9 @@ async function robloxLook(bridge, a, ctx = {}) {
   return computerTool({ actions: [{ action: 'screenshot' }] }, { ...ctx, goal: `Roblox Studio: look at ${a.path || 'the current view'} and describe what was built (shapes, colors, layout, anything broken or floating). ${ctx.goal || ''}` });
 }
 // ctx.seeing=false: โมเดลหลักอ่านรูปไม่ได้ → ส่งรายชื่อปุ่มจาก Windows + คำบรรยายจากตาช่วยเป็นข้อความแทนรูป
+// จอจริงมีจอเดียว: งานของ OpenDex รอให้งานอื่นที่กำลังคุมเมาส์อยู่จบก่อน (สูงสุด 10 นาที)
+let screenBy = null;
+async function screenTurn(a) { for (let i = 0; a.sid.startsWith('dex') && screenBy && screenBy !== a && screenBy.ac; i++) { if (i > 300 || !a.ac || a.ac.signal.aborted) return false; await new Promise(ok => setTimeout(ok, 2000)); } screenBy = a; return true; }
 async function computerTool(a, ctx = {}) {
   if (!screenOk && !await askScreen().catch(() => false)) return 'Error: ผู้ใช้ไม่อนุญาตให้ควบคุมหน้าจอ (ใช้คำสั่ง bash หรือเครื่องมืออื่นแทน)';
   const list = Array.isArray(a.actions) ? a.actions : [], wantUia = ctx.seeing === false || list.some(x => x?.action === 'elements'), acts = list.filter(x => x?.action !== 'elements');
@@ -418,9 +422,10 @@ async function shotUrl(url, width, wait = 1500) {
   finally { w.destroy(); }
 }
 h('desk:agentRun', (e, o = {}) => runTask({ ...o, preApproved: false }, e.sender)); // preApproved ใช้ได้เฉพาะงานที่แอปสั่งเอง (มือถือ / คิว) หน้าเว็บตั้งเองไม่ได้
-async function runTask(o = {}, sender) {
+// lane = { dir, home } งานของ OpenDex ที่ทำในสำเนาของโฟลเดอร์ (dexjobs.js) · ความจำ hook และสมุดงานยังเป็นของโฟลเดอร์จริง
+async function runTask(o = {}, sender, lane = null) {
   if (!settings.key) throw new Error('ยังไม่ได้เชื่อม API key ของแอป');
-  const sid = String(o.sid || '').slice(0, 80), mode = MODES.includes(o.mode) ? o.mode : 'ask', model = String(o.model || '').slice(0, 120), root = rootOf(o.slot || 'chat');
+  const sid = String(o.sid || '').slice(0, 80), mode = MODES.includes(o.mode) ? o.mode : 'ask', model = String(o.model || '').slice(0, 120), root = lane ? lane.dir : rootOf(o.slot || 'chat'), home = lane ? lane.home : root;
   if (!sid || !model) throw new Error('ข้อมูลไม่ครบ');
   let a = agents.get(sid);
   // หน้าเว็บส่งงานใหม่ทั้งที่งานเดิมยังวิ่ง = หน้าเว็บไม่รู้ว่างานเดิมยังทำอยู่ (รีเฟรช/เปิดแชตใหม่/งานค้าง) เพราะถ้ารู้ หน้าเว็บจะส่งเป็นข้อความแทรกแทน
@@ -443,9 +448,9 @@ async function runTask(o = {}, sender) {
     // hooks ในโฟลเดอร์ (.astra/hooks.json) = คำสั่งที่จะรันเองหลังแก้ไฟล์ → ต้องยืนยันครั้งแรกต่อโฟลเดอร์/เนื้อหา
     const ph = await projectHooks(root), sig = ph && [ph.after_edit, ph.before_bash].filter(Boolean).join('\n'); // จำทั้งสองคำสั่ง: แก้ไฟล์ hooks.json ทีหลังต้องยืนยันใหม่
     let hooks = ph || Object.values(settings.plugins || {}).find(p => p.hooks)?.hooks || null; // hook ของปลั๊กอินยืนยันแล้วตอนติดตั้ง
-    if (ph && settings.trustedHooks?.[path.resolve(root)] !== sig) {
+    if (ph && settings.trustedHooks?.[path.resolve(home)] !== sig) {
       const r = await dialog.showMessageBox(web, { type: 'warning', title: 'โปรเจกต์นี้มี hook', message: 'ให้ Agent รันคำสั่งของโปรเจกต์นี้เอง?', detail: [ph.after_edit && 'หลังแก้ไฟล์ทุกครั้ง: ' + ph.after_edit, ph.before_bash && 'ก่อนรันคำสั่งทุกครั้ง: ' + ph.before_bash].filter(Boolean).join('\n'), buttons: ['อนุญาต', 'ไม่ใช้ hook'], defaultId: 1, cancelId: 1, noLink: true });
-      if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(root)]: sig }; save(); } else hooks = null;
+      if (r.response === 0) { settings.trustedHooks = { ...settings.trustedHooks, [path.resolve(home)]: sig }; save(); } else hooks = null;
     }
     a.ws = new Workspace(root, { hooks, kyber: { site: SITE, key: () => settings.key }, ask: req => approve(a, req), browse: async x => await browseTermsOk() ? (a.browser ||= createBrowsers({ BrowserWindow })).run(x) : { text: BROWSE_TERMS.refused }, onTodos: t => { a.todos = t; tell({ type: 'todos', todos: t }); }, shot: shotUrl, pageCheck: async (u, wait) => { const r = await shotUrl(u, 1280, wait); r.mobile = (await shotUrl(u, 390, Math.min(wait, 800)).catch(() => null))?.layout || []; return r; }, // จอคอม + จอมือถือ (ตรวจการจัดวาง) // check_page: เปิดไฟล์ HTML/three.js จริง ดู error + ภาพ
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
@@ -455,10 +460,10 @@ async function runTask(o = {}, sender) {
         await runAgent({ base: SITE + '/v1', key: settings.key, model: (type === 'plan' && a.strong) || a.subModel || a.helper || a.model, agent: { id: 'helper-' + (a.helpers = (a.helpers || 0) + 1), name: title, role: 'helper' }, messages: sub, tools: AGENT_TOOLS.filter(t => SUB_TOOLS.has(t.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? a.ws.call(n, x) : 'Error: ผู้ช่วยใช้ได้แค่อ่าน/ค้น', onEvent: d => { if (d.type === 'tool') tell({ type: 'sub', title, name: d.name, args: d.args }); if (d.type === 'usage') tell(d); }, signal: a.ac?.signal, maxRounds: 25, depth: 1, spill: (t, i) => a.ws.spill(t, i) });
         return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
       } });
-    a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
+    if (lane) a.ws.home = home; a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
     if (!a.messages.length) {
       const deps = await fs.promises.readFile(path.join(a.ws.root, 'package.json'), 'utf8').catch(() => ''); a.threeOn = /"three"\s*:/.test(deps);
-      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(a.ws.root)) + await require('./deeptools').readNote(a.ws).then(n => n.text ? '\n\nNotebook of this project (project_notes):\n' + n.text : '').catch(() => ''), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
+      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(home)) + await require('./deeptools').readNote(a.ws).then(n => n.text ? '\n\nNotebook of this project (project_notes):\n' + n.text : '').catch(() => ''), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
       for (const m of (Array.isArray(o.history) ? o.history : []).slice(-10)) if (['user', 'assistant'].includes(m?.role) && typeof m.content === 'string') a.messages.push({ role: m.role, content: m.content.slice(0, 8000) }); // แชตเดิมที่ยังไม่เคยมีไฟล์ session
     }
     agents.set(sid, a);
@@ -475,6 +480,8 @@ async function runTask(o = {}, sender) {
   if (o.style === 'bar') text += BAR_NOTE;
   if (mode === 'plan') text += '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง: สำรวจโค้ดด้วยเครื่องมืออ่าน แล้วเขียนแผนเป็นขั้นตอนชัดเจน (ไฟล์ที่จะแก้ แก้อะไร ตรวจผลอย่างไร) ให้ผู้ใช้อนุมัติก่อนลงมือ';
   const imgs = (Array.isArray(o.images) ? o.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length < 4e6).slice(0, 4);
+  const rules = oldRules(model) || !Array.isArray(o.rules) ? [] : o.rules.filter(r => typeof r === 'string' && r.trim()).slice(0, 40).map(r => r.slice(0, 200)), said = rulesText(rules); // กฎที่ผู้ใช้เก็บไว้บนเว็บ: บอกครั้งแรกและเมื่อเปลี่ยน
+  if (said !== (a.rulesSaid || '')) { a.rulesSaid = said; text += '\n\n[Kyber rules]' + (said || '\nThe user removed all saved rules. Do not follow the earlier ones.'); }
   a.messages.push({ role: 'user', content: imgs.length ? [{ type: 'text', text }, ...imgs.map(url => ({ type: 'image_url', image_url: { url } }))] : text });
   const ac = a.ac = new AbortController(); a.ws.signal = ac.signal; let ended; a.running = new Promise(ok => { ended = ok; });
   a.lastOpts = { ...o, text: '', images: [], history: [] }; // งานจากมือถือใช้ค่าเดียวกับงานล่าสุดบนคอม (โมเดล โหมด โฟลเดอร์)
@@ -489,11 +496,11 @@ async function runTask(o = {}, sender) {
   if (rbxUp() && (a.rbxOn || rbx.connected() || ROBLOX_RE.test(text))) tools = [...tools, ROBLOX_TOOL];
   if (CLIP && (o.style === 'work' || /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|video|clip|\.(mp4|mov|mkv|webm)\b/i.test(text))) tools = [...tools, CLIP.CLIP_TOOL]; // ตัดคลิป: งาน Harness หรือพูดถึงวิดีโอ
   tools = [...tools, MAKE_PLUGIN_TOOL]; // AI สร้างปลั๊กอินให้ตัวเอง (สกิล/คำสั่งลัดติดตั้งเลย · MCP ต้องยืนยัน) // Roblox: ใส่เครื่องมือเมื่อ Studio ต่ออยู่หรือคำสั่งพูดถึง Roblox
-  a.asks = new Map(); a.outputs = new Set();
+  a.asks = new Map(); a.outputs = new Set(); a.failed = '';
   const callTool = async (name, args, c) => {
     if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
-    if (name === 'computer') { barAdopt(a); return computerTool(args, { ...await screenCtx(), agent: c?.agent, task: a }); }
+    if (name === 'computer') { if (!await screenTurn(a)) return 'Error: another job is using the real screen of this computer. Do the steps that do not need the screen first, use the browser tool for web pages, then try again.'; barAdopt(a); return computerTool(args, { ...await screenCtx(), agent: c?.agent, task: a }); }
     if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); return 'คำตอบของผู้ใช้: ' + ans; }
     if (name === 'make_document' || name === 'read_document') {
       const f = a.ws.abs(args.path), out = !a.ws.inside(f), kind = name === 'make_document' ? 'edit' : 'read';
@@ -525,6 +532,7 @@ async function runTask(o = {}, sender) {
   let sc = null; const screenCtx = async () => sc ||= await modelList().then(ms => { const me = ms.find(m => m.id === model); const seeing = me ? me.vision !== false : true; return { seeing, eyes: seeing ? null : pickEyes(ms), post, goal: String(o.text || '').slice(0, 600) }; }).catch(() => ({ seeing: true }));
   // ที่ปรึกษาโมเดลแรง (หน้าเว็บส่งชื่อโมเดลมา เมื่อผู้ใช้เปิดไว้และแพลนมีโมเดลนั้น) · ไม่ส่ง = ปิด
   const advisorModel = typeof o.advisor === 'string' && o.advisor && o.advisor !== model && mode !== 'plan' ? o.advisor.slice(0, 120) : null, advisor = advisorModel ? makeAdvisor({ post, model: advisorModel }) : null;
+  const checker = o.checker && typeof o.checker.model === 'string' && o.checker.model !== model && !oldRules(model) && !oldRules(o.checker.model) ? { model: o.checker.model.slice(0, 120), name: String(o.checker.name || o.checker.model).slice(0, 80) } : null; // /check: ตรวจงานก่อนส่ง
   try {
     const seeImages = (await screenCtx()).seeing !== false, ms0 = await modelList().catch(() => []), helperModel = pickHelper(ms0, model), strongModel = pickStrong(ms0, model), summaryModel = pickStrong(ms0, model, true); a.helper = helperModel; a.strong = strongModel && strongModel !== model ? strongModel : null; // strong = ผู้ตรวจรอบสองเมื่อตัวหลักเป็นรุ่นเล็ก · summary = ผู้สรุปตอนย่อบทสนทนา (Sonnet Eco)
     a.steer = {};
@@ -540,7 +548,7 @@ async function runTask(o = {}, sender) {
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง
-      review: o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || strongModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
+      review: checker && mode !== 'plan' ? makeChecker({ ws: a.ws, post, model: checker.model, name: checker.name, task: String(o.text || ''), rules, since: t0 }) : o.review === false || mode === 'plan' ? null : makeReviewer({ ws: a.ws, model: advisorModel || strongModel || model, task: String(o.text || '').slice(0, 4000), // ผู้ตรวจรอบสองใช้โมเดลเดียวกับงาน (รุ่นเล็กมักเตือนผิด)
         post: body => fetch(SITE + '/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body) }) }),
       onCheckpoint: () => { if (Date.now() - (a.savedAt || 0) > 5000) { a.savedAt = Date.now(); agentSave(a); } }, ...segOpts }); // บันทึกระหว่างทำ (ทุก ≥5 วินาที): แอปปิด/ค้างกลางงาน เปิดใหม่ทำต่อได้
     // งานยาว (ตั้งได้ถึง 24 ชม.): ครบรอบของช่วงแล้วไม่หยุด ต่อช่วงใหม่เองจนงานเสร็จ / ครบเวลา / ลิมิตหรือเพดานเงินหมด / ไม่คืบหน้า 2 ช่วงติด
@@ -561,12 +569,12 @@ async function runTask(o = {}, sender) {
         agentSave(a);
       }
     } finally { if (keepAwake != null) powerSaveBlocker.stop(keepAwake); }
-    if (mode !== 'plan' && mode !== 'ask' && o.memory !== false && a.ws.changed().length) memoryLearn({ post, model: a.helper || model, root: a.ws.root, task: String(o.text || ''), messages: a.messages }).then(l => { if (l?.length) tell({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)` }); }).catch(() => {}); // ความจำโปรเจกต์: จบงานที่แก้ไฟล์ → สรุปบทเรียนเก็บไว้ใช้งานหน้า
+    if (mode !== 'plan' && mode !== 'ask' && o.memory !== false && a.ws.changed().length) memoryLearn({ post, model: a.helper || model, root: home, task: String(o.text || ''), messages: a.messages }).then(l => { if (l?.length) tell({ type: 'info', text: `จำบทเรียนของโปรเจกต์ไว้ ${l.length} ข้อ (.kyber/memory.md)` }); }).catch(() => {}); // ความจำโปรเจกต์: จบงานที่แก้ไฟล์ → สรุปบทเรียนเก็บไว้ใช้งานหน้า
     phone(true, String(a.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || ''));
     tell({ type: 'done', changed: a.ws.changed(), outputs: [...new Set([...a.outputs, ...a.ws.changed()])].filter(p => !/\.(js|ts|py|css|json|lock|map)$/i.test(p) || a.outputs.has(p)).slice(0, 20), runFrom: a.ws.runFrom, final: String(a.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '').slice(0, 4000) });
   } catch (x) {
     tell({ type: 'error', text: ac.signal.aborted ? 'หยุดแล้ว' : x.message, changed: a.ws.changed(), runFrom: a.ws.runFrom });
-    if (!ac.signal.aborted) phone(false, x.message);
+    if (!ac.signal.aborted) { a.failed = String(x.message).slice(0, 400); phone(false, x.message); }
     if (!ac.signal.aborted) { stat.error = String(x.message).slice(0, 300); if (!/HTTP 4\d\d|ยอดเงิน|ลิมิต|API key/i.test(x.message)) report('agent', x); }
     if (/API key/i.test(x.message) && /ไม่ถูกต้อง|invalid/i.test(x.message)) { settings.key = ''; save(); } // key ถูกลบที่เว็บ: ให้สร้างใหม่รอบหน้า
   } finally {
@@ -599,40 +607,32 @@ setInterval(async () => {
   }
 }, 30e3);
 // ---------- OpenDex ใช้เครื่องนี้: ผู้ใช้เปิดเองในแอป (เลือกโฟลเดอร์ครั้งเดียว) · ดึงงานที่ผู้ใช้กดอนุมัติบนเว็บแล้วเท่านั้น · ทำในโฟลเดอร์นั้น แล้วส่งผลกลับเข้าเธรดของ Dex ----------
-let dexRun = null;
 async function dexSetup(on) {
   if (!on) { settings.dex = { ...settings.dex, on: false }; save(); return dexState(); }
   if (!settings.key) { await dialog.showMessageBox(web, { type: 'info', message: 'เปิด Agent ในแอปนี้สักครั้งก่อน', detail: 'OpenDex ใช้บัญชีและ key เดียวกับ Agent ในแอป', noLink: true }); return dexState(); }
-  const c = await dialog.showMessageBox(web, { type: 'warning', title: 'ให้ OpenDex ใช้เครื่องนี้?', message: 'ให้ Dex ทำงานบนเครื่องนี้เมื่อคุณกดอนุมัติบนเว็บ?', detail: 'ทุกงานต้องกดอนุมัติในหน้า OpenDex ก่อน · Agent ทำได้เฉพาะในโฟลเดอร์ที่เลือกต่อจากนี้ · แก้ไฟล์และรันคำสั่งเองได้ (คำสั่งอันตรายยังถาม) · ปิดได้ที่ไอคอนถาด', buttons: ['เลือกโฟลเดอร์', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
+  const c = await dialog.showMessageBox(web, { type: 'warning', title: 'ให้ OpenDex ใช้เครื่องนี้?', message: 'ให้ Dex ทำงานบนเครื่องนี้เมื่อคุณกดอนุมัติบนเว็บ?', detail: 'ทุกงานต้องกดอนุมัติในหน้า OpenDex ก่อน · Agent ทำได้เฉพาะในโฟลเดอร์ที่เลือกต่อจากนี้ · แก้ไฟล์และรันคำสั่งเองได้ (คำสั่งอันตรายยังถาม) · หลายงานทำพร้อมกันได้ แต่ละงานมีสำเนาของโฟลเดอร์ในเครื่องนี้ · ตอนเปิดกระดานงานบนเว็บ ภาพย่อของเบราว์เซอร์ที่ Dex ใช้จะขึ้นให้คุณเห็น · ปิดได้ที่ไอคอนถาด', buttons: ['เลือกโฟลเดอร์', 'ไม่'], defaultId: 1, cancelId: 1, noLink: true });
   if (c.response !== 0) return dexState();
   const r = await dialog.showOpenDialog(web, { title: 'โฟลเดอร์ที่ OpenDex ใช้ได้', properties: ['openDirectory', 'createDirectory'] });
   const dir = r.filePaths?.[0]; if (r.canceled || !dir) return dexState();
   if (path.dirname(dir) === dir || dir === app.getPath('home')) { await dialog.showMessageBox(web, { type: 'warning', message: 'เลือกทั้งไดรฟ์หรือโฟลเดอร์ผู้ใช้ทั้งหมดไม่ได้', detail: 'เลือกโฟลเดอร์โปรเจกต์โฟลเดอร์เดียว', noLink: true }); return dexState(); }
-  settings.links = { ...settings.links, dex: dir }; settings.dex = { on: true }; save(); dexPoll(); return dexState();
+  await browseTermsOk(); // ถามตอนที่ลูกค้านั่งอยู่ ไม่ใช่กลางงานตอนไม่มีใครกด
+  settings.links = { ...settings.links, dex: dir }; settings.dex = { ...settings.dex, on: true }; save(); dexJobs.poll().catch(() => {}); return dexState();
 }
-const dexState = () => ({ on: !!settings.dex?.on, folder: settings.dex?.on && settings.links?.dex ? path.basename(settings.links.dex) : null, busy: dexRun ? { id: dexRun.id, dex: dexRun.dex } : null });
+const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({ error: 'net' }));
+const dexLanes = () => path.join(app.getPath('userData'), 'dex-copies');
+const dexJobs = createDexJobs({
+  api: dexApi, agents, runTask: (o, lane) => runTask(o, null, lane), folder: () => settings.links?.dex || '', on: () => !!(settings.dex?.on && settings.key), want: () => +settings.dex?.jobs || 0, ram: require('os').totalmem(), get lanes() { return dexLanes(); }, version: app.getVersion(),
+  get desk() { if (!settings.dex?.id) { settings.dex = { ...settings.dex, id: require('crypto').randomBytes(9).toString('hex') }; save(); } return settings.dex.id; }, // แยกคอมของลูกค้าคนเดียวกันออกจากกัน
+  shot: async sid => await agents.get(sid)?.browser?.small?.() || null, // เฉพาะเบราว์เซอร์ซ่อนของงาน ไม่ใช่จอจริงของลูกค้า
+  run: (cmd, cwd) => new Promise(ok => { const c = require('child_process').exec(cmd, { cwd, timeout: 5 * 60e3, windowsHide: true, maxBuffer: 2e7 }, (e, out, err) => ok({ code: e ? 1 : 0, out: String(out || '') + String(err || '') })); c.stdin?.end(); }),
+  said: (job, ok, final) => { const n = new Notification({ title: `OpenDex · ${job.dex} ${ok ? 'ทำเสร็จแล้ว' : 'ทำไม่สำเร็จ'}`, body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); web.loadURL(SITE + '/dex'); }); n.show(); },
+  report: e => report('dex', e) });
+const dexState = () => { const s = dexJobs.state(); return { on: !!settings.dex?.on, folder: settings.dex?.on && settings.links?.dex ? path.basename(settings.links.dex) : null, busy: s.jobs[0] || null, jobs: s.jobs, slots: s.slots, want: +settings.dex?.jobs || 0 }; };
 h('desk:dexState', () => dexState());
 h('desk:dexSetup', (_, on) => dexSetup(!!on));
-const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({}));
-// ความคืบหน้าสั้นๆ ให้หน้า /dex: เครื่องมือล่าสุดที่ Agent เรียก
-const dexNote = a => { const f = a?.messages?.filter(m => m.role === 'assistant' && m.tool_calls?.length).at(-1)?.tool_calls?.at(-1)?.function; if (!f) return a ? 'Starting' : ''; let x = {}; try { x = JSON.parse(f.arguments || '{}'); } catch { /* ยังไม่ครบ */ } return `Step ${a.ws?.step || 1} · ${f.name} ${String(x.command || x.path || x.pattern || x.url || '').slice(0, 90)}`.trim(); };
-async function dexPoll() {
-  if (!settings.dex?.on || !settings.key || !settings.links?.dex) return;
-  if (dexRun) { const x = await dexApi('next', { running: dexRun.id, note: dexNote(agents.get('dex' + dexRun.id)), folder: path.basename(settings.links.dex), version: app.getVersion() }); if (x.stop) { const a = agents.get('dex' + dexRun.id); a?.ac?.abort(); a?.ws?.stopAll(); dexRun.stopped = true; } return; }
-  if (!fs.existsSync(settings.links.dex)) return;
-  const x = await dexApi('next', { ready: 1, folder: path.basename(settings.links.dex), version: app.getVersion() }); if (!x.run) return;
-  const run = dexRun = x.run, sid = 'dex' + run.id;
-  let ok = false, final = '';
-  try {
-    await runTask({ sid, text: `[OpenDex · ${run.dex}] งานที่ผู้ใช้อนุมัติบนเว็บแล้ว ผู้ใช้ไม่ได้นั่งดูอยู่ ทำให้เสร็จ แล้วปิดท้ายคำตอบด้วยบรรทัดเดียวที่ขึ้นต้นว่า "Summary:" บอกเป็นภาษาง่ายๆ 1-2 ประโยคว่าแก้อะไรและใช้ได้ไหม\n\n${run.task}`, model: run.model || 'claude-sonnet-5.5-pure', mode: 'auto', style: 'code', slot: 'dex', preApproved: true, maxRounds: 80, notify: false }, null);
-    const a = agents.get(sid); final = a?.messages.filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim()).at(-1)?.content || ''; ok = !run.stopped && !!final;
-  } catch (e) { final = e.message; }
-  const a = agents.get(sid), changed = a?.ws?.changed?.() || [];
-  await dexApi('done', { id: run.id, ok, stopped: !!run.stopped, final: String(final || '(no reply)').slice(0, 8000), changed: changed.slice(0, 200) });
-  agents.delete(sid); dexRun = null;
-  if (!run.stopped) { const n = new Notification({ title: `OpenDex · ${run.dex} ${ok ? 'ทำเสร็จแล้ว' : 'ทำไม่สำเร็จ'}`, body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); web.loadURL(SITE + '/dex'); }); n.show(); }
-}
-setInterval(() => { dexPoll().catch(e => { dexRun = null; report('dex', e); }); }, 20e3);
+h('desk:dexSlots', (_, n) => { settings.dex = { ...settings.dex, jobs: [1, 2, 3].includes(+n) ? +n : 0 }; save(); return dexState(); }); // 0 = ตามแรมของเครื่อง
+sweepLanes(dexLanes()).catch(() => {}); // แอปปิดกลางงาน: ลบสำเนาที่ค้าง (ถอดลิงก์แพ็กเกจก่อน)
+setInterval(() => { Promise.resolve(dexJobs.tick()).catch(e => report('dex', e)); }, 2e3);
 // ---------- สั่ง/อนุญาตจากมือถือ: แอปส่งความคืบหน้าขึ้นเซิร์ฟเวอร์ (ผูกกับแชต) มือถือเปิดแชตเดียวกันเห็นสด กดอนุญาต/พิมพ์แทรกได้ ----------
 // งานที่สั่งจากมือถือ: บันทึกคำตอบสุดท้ายลงแชตบนเซิร์ฟเวอร์ (ข้อความที่พิมพ์จากมือถือ เซิร์ฟเวอร์บันทึกให้แล้วตอนส่ง) → มือถือ/คอม/เว็บเห็นแชตเดียวกัน
 async function saveReply(a, n0) {

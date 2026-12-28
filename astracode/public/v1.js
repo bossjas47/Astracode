@@ -488,7 +488,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${it('memory', 
     return `<nav class="nav v-nav" aria-label="${T('เมนูหลัก', 'Main menu')}"><button type="button" class="nav-btn v-isle v-rnd v-menub" aria-label="${T('เปิดเมนู', 'Open menu')}" aria-expanded="false">${PLATE()}${vi('side')}</button><button type="button" class="nav-lim v-isle v-rnd v-ring"></button><div class="nav-scrim v-veil"></div>
 <div class="nav-panel v-isle v-big v-side">${PLATE(24)}<div class="v-sidein"><div class="v-shead"><a class="v-brand" href="/chat">${logo(32)}Kyber</a><button type="button" class="nav-bell v-rb" aria-label="${T('การแจ้งเตือน', 'Notifications')}">${vi('bell')}<i hidden></i></button><button type="button" class="nav-btn nav-x v-rb" aria-label="${T('ปิดเมนู', 'Close menu')}">${vi('x')}</button></div>
 <div class="v-secs">${lk('/chat', 'msg', 'Chat', p === '/chat')}${lk('/code', 'code', 'Code', p.startsWith('/code'))}${lk('/dex', 'users', 'Dex', p === '/dex').replace('<a ', '<a data-dex-mode ')}</div><div class="v-sep"></div>
-<div class="v-list v-scroll">${NAV().map(([h, l]) => `<div class="v-lbl">${h}</div>${l.map(([u, i, t]) => lk(u, i, t, on(u))).join('')}`).join('')}</div><div class="v-sfoot">${meRow()}</div></div></div></nav>`;
+<div class="v-list v-scroll"><section class="yw" data-work data-notr hidden></section>${NAV().map(([h, l]) => `<div class="v-lbl">${h}</div>${l.map(([u, i, t]) => lk(u, i, t, on(u))).join('')}`).join('')}</div><div class="v-sfoot">${meRow()}</div></div></div></nav>`;
   }
   function head({ here = location.pathname, home = false } = {}) { // ยังไม่ล็อกอิน (หรือหน้าสาธารณะ): แคปซูลลอยบนสุด
     const a = (h, t) => `<a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a>`, dl = window.astraDesktop || window.Capacitor?.isNativePlatform?.() ? '' : a('/#download', T('แอปบนคอม', 'Desktop app')), links = a('/try', T('ดูงานจริง', 'Real jobs')) + a('/plans', T('แพลน', 'Plans')) + a('/pricing', T('ราคาโมเดล', 'Model prices')) + a('/coding', T('ใช้เขียนโค้ด', 'For coding')) + a('/developers', 'API') + dl, lang = `<button type="button" class="v-lang" data-lang="${th() ? 'en' : 'th'}" data-notr>${th() ? 'English' : 'ไทย'}</button>`;
@@ -575,6 +575,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${it('memory', 
   // ── ทุกหน้า ──
   function after() { // หน้าวาดใหม่: เริ่มดูแผ่นแก้วใหม่ และบอกโครงว่ามีแถบซ้ายหรือแคปซูลบนไหม
     if (!document.body) return; const n = q('.v-nav'), h = q('.v-head'); app?.classList.toggle('v-in', !!n); app?.classList.toggle('v-out', !n && !!h); me && qa('.v-ring:empty, .v-ring:not([aria-label*="%"])').forEach(b => { b.innerHTML = PLATE() + ringHTML(); b.classList.toggle('low', left() <= .2); b.setAttribute('aria-label', T(`ลิมิตเหลือ ${pct(left())}`, `Limit left ${pct(left())}`)); }); Glass.start(); if (!q('.chat.view')) { F = R = G = R2 = null; scn = ''; Glass.mood('calm'); }
+    if (me && q('.v-nav [data-work]')) (typeof Work === 'object' ? Promise.resolve() : loadOnce('/work.js')).then(() => Work.start()).catch(() => {}); // งานของคุณ (work.js)
   }
   // แสงของหน้าอื่น (หน้าแรก เข้าสู่ระบบ): host = กล่องที่มี canvas 2 ใบ · src = ชิ้นที่แสงออกมา · quiet = ข้อความที่ต้องเว้นไฟ
   function glow(host, src, quiet = [], pow = .5) {

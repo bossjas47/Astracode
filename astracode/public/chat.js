@@ -40,7 +40,7 @@ for (const [k, t] of Object.entries({ setUrl: typeof setUrl, go: typeof go, qs: 
 let autoRetry = 0; // ลองซ้ำอัตโนมัติได้ครั้งเดียว กันวนไม่จบ
 // กดหยุด = สั่งเซิร์ฟเวอร์หยุดตอบจริง (แค่ปิดจอหรือหลุดเน็ต AI จะตอบต่อเบื้องหลัง)
 // สลับไปแชตอื่นระหว่างที่ AI ตอบ: ไม่หยุดคำตอบ (ตอบพร้อมกันได้ 3 แชต) แค่เลิกดูสตรีมนี้ · เซิร์ฟเวอร์ตอบจนจบแล้วบันทึกเอง
-function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
+function chatDetach() { if (chat.enhancing) return chat.enhancing.abort(); if (chat.id && chat.busy) Work.touch('c' + chat.id, true); if (chat.run) chat.run.detached = true; chat.ctrl?.abort(); chat.ctrl = null; chat.busy = false; }
 function stopRun() { if (chat.enhancing) return chat.enhancing.abort(); fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {}); chat.ctrl?.abort(); }
 // สลับแชตโดยไม่โหลดหน้าใหม่
 function openChat(id, space = null) { window.V1P?.libClose?.(); mwReset(); chat.spaceId = id ? null : space; chat.spaceName = chat.spaceId ? chat.folders?.find(f => f.id === space)?.name || 'this workspace' : null; if (curMode() === 'cowork') return switchMode('chat', id ? '/chat?id=' + id : '/chat'); /* อยู่ในแชตบน Kyber Cloud: สลับกลับมาหน้าแชตก่อน */ if (chat.agentBusy) agDetach(); else if (chat.busy) chatDetach(); setUrl(id ? '/chat?id=' + id : '/chat'); return chatView(id); }
@@ -253,6 +253,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneChat" ${sideMode !== 'code' ? '' : 'hidden'}>
         <a class="side-new25" href="/chat" data-chat="">${ic('plus', 'sm')}<span>New chat</span></a>
         ${sideQuick(true)}
+        <section class="yw" data-work data-notr hidden></section>
         <div class="side-sec k4-sec"><span>${L4('แชต', 'Chats')}</span><span class="side-sec-b"><button type="button" class="selb" id="selb" aria-label="Select chats" title="Select chats"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Select</span></button><button type="button" class="icon-btn xs ghost" id="newc" aria-label="New chat" title="New chat">${ic('plus')}</button></span></div>
         <div class="selbar" id="selbar" hidden><b id="seln"></b><button type="button" id="selall">All</button><button type="button" id="seldel" class="red" aria-label="Delete" title="Delete">${ic('trash', 'sm')}</button><button type="button" id="seldone">Done</button></div>
         <div class="list" id="list"></div>
@@ -260,6 +261,7 @@ async function chatView(id) {
       <div class="side-pane" id="paneCode" ${sideMode === 'code' ? '' : 'hidden'}>
         <a class="side-new" href="/code">${ic('plus', 'sm')}<span>${L4('โปรเจกต์ใหม่', 'New project')}</span></a>
         <nav class="side-nav"><button type="button" id="allp">${ic('folder')}<span>${L4('โปรเจกต์ทั้งหมด', 'All projects')}</span></button></nav>
+        <section class="yw" data-work data-notr hidden></section>
         <div class="side-sec"><span>${L4('โปรเจกต์', 'Projects')}</span></div>
         <div class="list" id="plist"><p class="muted" style="padding:8px 12px">Loading…</p></div>
       </div>
@@ -596,7 +598,7 @@ function modelUI() {
   $('#effort').value = effortFor(m, $('#effort').value);
   DOTS.mood($('.empty-pet'), '', $('#effort').value); effChip($('#eff'), $('#effort').value); if (UI1) { const f = V1.pickFace(m, $('#effort').value); $('#mdl').innerHTML = f.mdl; $('#eff').innerHTML = f.eff; V1.wake(.7); }
   const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
-  $('#flags').innerHTML = (typeof advBar === 'function' ? advBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) : '') + (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
+  $('#flags').innerHTML = (typeof advBar === 'function' ? advBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) : '') + chkBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) + (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
     + (localStorage.getItem('tutor') === '1' && !agentOn() ? `<button type="button" class="flag" data-flag="tut" aria-label="ปิดโหมดติวเตอร์">${ic('book', 'sm')}ติวเตอร์${ic('x', 'sm')}</button>` : '')
@@ -860,7 +862,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); Work.start(); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -989,14 +991,14 @@ function useRail(el, a, tps, live) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SB.pop) { SB.pop = false; sbDraw(); } });
 // แถบข้างโหมด Code: รายการโปรเจกต์ (เปิดในหน้า Code) · โหลดครั้งแรกที่เปิดแท็บ แล้วกรองด้วยช่องค้นหาเดียวกับแชต
 async function drawProjects(cached) {
-  const box = $('#plist'); if (!box) return;
+  const box = $('#plist'); if (!box) return; Work.paint();
   if (!cached || !chat.projects) chat.projects = await api('/projects').catch(() => null);
   if (!$('#plist')) return;
   const q = ($('#search')?.value || '').toLowerCase(), ps = (chat.projects || []).filter(p => p.name.toLowerCase().includes(q));
   const cur = curMode() === 'code' ? +qs().get('p') : 0, ss = cur ? (chat.sessions ||= {})[cur] : null;
   if (cur && !ss) api('/chats?project=' + cur).then(l => { chat.sessions[cur] = l; drawProjects(true); }).catch(() => {});
   const act = +qs().get('s') || (typeof IDE !== 'undefined' && IDE.pid === cur ? IDE.chatId : 0) || (qs().get('s') ? 0 : ss?.[0]?.id);
-  const sessHTML = pid => `<div class="sess"><a class="sess-new" href="/code?p=${pid}&s=new">${ic('plus', 'sm')}<span>New session</span></a>${(ss || []).slice(0, 15).map(c => `<a class="sess-i${c.id === act ? ' on' : ''}" href="/code?p=${pid}&s=${c.id}"><span>${esc(String(c.title || 'Untitled').replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span></a>`).join('')}</div>`; // session ของโปรเจกต์ที่เปิดอยู่
+  const sessHTML = pid => `<div class="sess"><a class="sess-new" href="/code?p=${pid}&s=new">${ic('plus', 'sm')}<span>New session</span></a>${(ss || []).slice(0, 15).map(c => `<a class="sess-i${c.id === act ? ' on' : ''}" href="/code?p=${pid}&s=${c.id}"><span>${esc(String(c.title || 'Untitled').replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span>${Work.light('c' + c.id)}</a>`).join('')}</div>`; // session ของโปรเจกต์ที่เปิดอยู่
   box.innerHTML = !chat.projects ? '<p class="muted" style="padding:8px 12px">Could not load projects</p>'
     : ps.length ? ps.map(p => `<div class="item${p.id === cur ? ' on' : ''}"><a href="/code?p=${p.id}">${ic(p.shared ? 'users' : 'code', 'sm ci')}<span class="pi"><b>${esc(p.name)}</b><small>${when(p.updated_at)} · ${nFiles(p.files)}${p.shared ? L4(' · แชร์กับฉัน', ' · shared with me') : ''}</small></span></a></div>${p.id === cur ? sessHTML(p.id) : ''}`).join('')
     : `<p class="muted" style="padding:8px 12px">${q ? L4('ไม่พบโปรเจกต์', 'No projects found') : L4('ยังไม่มีโปรเจกต์ กดโปรเจกต์ใหม่เพื่อเริ่ม', 'No projects yet · tap New project')}</p>`;
@@ -1170,18 +1172,17 @@ const chatActs = window.chatActs = {
 async function chatCompact(id) { try { const r = await api(`/chats/${id}/compact`, { method: 'POST' }); toast(r.ok ? 'ย่อแชตแล้ว ข้อความเก่าถูกสรุปไว้' : 'แชตยังสั้นเกินกว่าจะย่อ', r.ok ? 'ok' : ''); if (r.ok && chat.id === id) chat.ctx = null; } catch (x) { toast(x.message, 'bad'); } head(); }
 function drawSide() {
   const wn = $('#spcN'); if (wn) wn.textContent = chat.folders?.length ? chat.folders.length + (chat.folders.length > 1 ? ' workspaces' : ' workspace') + ' · เครื่องมือ' : 'เครื่องมือ + โฟลเดอร์งาน';
-  const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return;
+  const q = ($('#search')?.value || '').toLowerCase(), list = $('#list'); if (!list) return; Work.paint();
   const inCw = curMode() === 'cowork', cwId = inCw && typeof CW === 'object' ? CW.id : null; // งานบน Kyber Cloud อยู่ในรายการเดียวกับแชต (ไอคอนเมฆ) เรียงตามเวลา
   const item = c => c.cw ? `<div class="item ${c.id === cwId ? 'on' : ''}"><a href="/chat?mode=cowork&task=${c.id}" data-cwt="${c.id}">${c.status === 'running' ? '<span class="cw-dot"></span>' : ic('cloud', 'sm ci')}<span>${esc(c.title)}</span></a></div>` : `<div class="item ${c.id === chat.id && !inCw ? 'on' : ''}" data-id="${c.id}">${c.pinned ? `<button class="bm-star" data-unbm="${c.id}" aria-label="Remove bookmark" title="Remove bookmark">${ic('star', 'sm bm-on')}</button>` : ''}<a href="/chat?id=${c.id}" data-chat="${c.id}">${c.pinned ? '' : ic( { '🤖': 'server', '⏰': 'bell', '📥': 'inbox', '🎨': 'palette' }[[...c.title][0]] || (c.has_code ? 'code' : 'msg'), 'sm ci')}<span>${esc(c.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))}</span></a>
     <button data-cmenu="${c.id}" aria-label="Chat options">${ic('more')}</button></div>`;
   const shown = [...chat.chats, ...(chat.cw || []).map(t => ({ ...t, cw: 1, created_at: t.updated_at }))].filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.created_at || 0) - (a.created_at || 0)), open = JSON.parse(localStorage.getItem('fopen') || '{}');
   const inSpace = c => !q && chat.folders.some(f => f.id === c.folder_id); // แชตใน Space แสดงเฉพาะในหน้า Spaces (ค้นหายังเจอ)
-  const running = shown.filter(c => c.cw ? c.status === 'running' : AGBG.has(c.id) || (c.id === chat.id && chat.busy)), isRun = c => running.includes(c); // งานที่ AI กำลังทำ (สลับแชตแล้วยังวิ่งต่อ)
-  const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isRun(c));
-  const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isRun(c));
-  list.innerHTML = (running.length ? `<div class="side-sub run">กำลังทำงาน</div>${running.map(c => item(c).replace('class="item ', 'class="item running ')).join('')}` : '')
-    + (pinned.length ? `<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>Pinned</div>${pinned.map(item).join('')}` : '')
-    + (recent.length && (pinned.length || running.length) ? '<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
+  const isUp = c => !q && !SEL && Work.has((c.cw ? 'w' : 'c') + c.id); // อยู่ใน "งานของคุณ" ข้างบนแล้ว (work.js) · ตอนค้นหาหรือเลือกหลายแชต แสดงครบในรายการเดียว
+  const pinned = shown.filter(c => c.pinned && !inSpace(c) && !isUp(c));
+  const recent = shown.filter(c => !c.pinned && !inSpace(c) && !isUp(c));
+  list.innerHTML = (pinned.length ? `<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>Pinned</div>${pinned.map(item).join('')}` : '')
+    + (recent.length && pinned.length ? '<div class="side-sub"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Recent</div>' : '') + (recent.map(item).join('') || (shown.length ? '' : '<p class="muted" style="padding:8px 12px">No chats yet</p>'))
     + (q && chat.hits?.length ? `<div class="side-sub">ในข้อความ</div>${chat.hits.map(h => `<div class="item hit"><a href="/chat?id=${h.chat_id}" data-chat="${h.chat_id}">${ic('msg', 'sm ci')}<span><b>${esc(h.title)}</b><small>${esc(h.snippet)}</small></span></a></div>`).join('')}` : '');
   const items = [...list.querySelectorAll('.item:not(.hit)')], bar = $('#selbar');
   list.classList.toggle('selecting', !!SEL); items.forEach(it => it.classList.toggle('picked', !!SEL?.has(selKey(it))));
@@ -1561,7 +1562,7 @@ function msgHTML(m, i, isNew) {
   const W = wkOn(m), folded = t0 => { const t = t0.replace(/[ \t]*(?:[—–:-][ \t]*)?(?:\(`?file_id ?[=:] ?\d+`?\)|`file_id ?[=:] ?\d+`)/g, ''), f = !m.streaming && typeof splitSummary === 'function' ? splitSummary(t) : null; return f ? `${md(f.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(f.rest)}</details>` : md(t); };
   const did = dlFiles.length || pyCodes.length || approves.length || arts.length || m.pyOut || /\[\[(?:vid|uf|gf|qz|bg|tool|mem):/.test(m.content || ''); // สั่งรันโค้ด/ทำไฟล์โดยไม่พูดอะไร = ไม่ใช่คำตอบว่าง
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
-  return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP || did ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? folded(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : did ? '' : emptyHTML(m)}</div>${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
+  return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP || did ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? folded(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : did ? '' : emptyHTML(m)}</div>${m.agent && !m.streaming ? chkCard(m) : ''}${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
     ${vidCards(m.content)}${ufCards(m.content)}${gfCards(m.content)}${qzCards(m.content)}${arts.map((a, n) => artCard(a, n === arts.length - 1 && m.look && window.KD ? KD.card(m) : '')).join('')}${!arts.length && m.look && window.KD ? KD.card(m) : ''}${toolCards(m, i, dlFiles, pyCodes, approves)}${toolNew(m.content)}${bgChips(m.content)}${memNotes(m)}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
@@ -1675,12 +1676,12 @@ function chatWorkTick() {
   el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && qHas(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
 let cqN = 0; const CQ = new Map(), cqKey = () => chat.id || (chat.qk ||= 'new' + ++cqN);
-function setChatId(id) { const k = cqKey(), q = CQ.get(k); chat.id = id; if (q) { CQ.delete(k); CQ.set(id, [...(CQ.get(id) || []), ...q]); qDraw(); } }
+function setChatId(id) { const k = cqKey(), q = CQ.get(k); chat.id = id; if (q) { CQ.delete(k); CQ.set(id, [...(CQ.get(id) || []), ...q]); qDraw(); } if (chat.busy) Work.touch('c' + id, true); }
 function qDraw() {
   const el = $('#queue'); if (!el) return; const q = CQ.get(cqKey()) || []; el.hidden = !q.length; if (!q.length) { el.innerHTML = ''; return; }
   el.innerHTML = q.map((t, i) => `<div class="cq-item"><span class="cq-n">คิว ${i + 1}</span><span class="cq-t">${esc(t.text.slice(0, 160))}${t.images?.length ? ` <small class="muted">+ รูป ${t.images.length}</small>` : ''}${t.files?.length ? ` <small class="muted">+ ${esc(t.files.map(f => f.name).join(', ').slice(0, 80))}</small>` : ''}</span><button type="button" data-cqedit="${i}" title="แก้ไขข้อความในคิว" aria-label="แก้ไขคิว ${i + 1}">${ic('pen', 'sm')}</button>${chat.agentBusy ? `<button type="button" data-cqnow="${i}" title="ส่งเข้างานที่กำลังทำ ให้ Agent เห็นก่อนขั้นถัดไป">แทรกเลย</button>` : ''}<button type="button" data-cqdel="${i}" aria-label="ลบออกจากคิว">${ic('x', 'sm')}</button></div>`).join('') + `<small class="muted">${chat.busy ? 'จะส่งให้เองทีละข้อเมื่องานปัจจุบันเสร็จ' : 'รอส่ง'}</small>`;
@@ -1790,6 +1791,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
   if (!own && !regenerate && !resume && !edit_id && acTake($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return; } // /autocompact (app.js)
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
+  if (!own && !regenerate && !resume && !edit_id && chkTake($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return; } // /check (checker.js)
   let advFirst = false; if (!own && !regenerate && !resume && !edit_id && !agentOn()) { const x = advTake($('#t').value); if (x === '') { $('#t').value = ''; $('#t').oninput?.(); return; } if (x && !chat.busy) { $('#t').value = x; advFirst = true; } } // /advisor (advisor.js)
   if (!own && !regenerate && !resume && !edit_id && !agentOn() && !chat.busy && waysGo($('#t').value, { ok: cloudOk(), cloud: () => switchMode('cowork', '/chat?mode=cowork&text=' + encodeURIComponent($('#t').value.trim().slice(0, 4000))), pc: PCD?.agent ? async () => { const t = $('#t').value; localStorage.setItem('pcAgent', '1'); if (chatLocked()) { go('/chat'); await new Promise(ok => setTimeout(ok, 400)); } await chatEnvPick('pc'); prefill('#t', t); } : null })) return; // /ways <งาน> (advisor.js)
   if (!own && !regenerate && !resume && !edit_id && !chat.busy) { if (bigPics.on) return; if (SHOP_SAY.test($('#t').value) && chat.images.some(u => PIC_RAW.has(u))) await bigPics(); }
@@ -1847,12 +1849,12 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, advisor: advBody(advFirst), bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, advisor: advBody(advFirst), check: chkBody(), bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
       effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
       started = true;
       if (d.chat_id && !chat.id) { setChatId(d.chat_id); lateUrl('chat', '/chat?id=' + d.chat_id, true); }
       if (d.model) ai.model = d.model;
-      if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d);
+      if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d); if (d.checker || d.step?.k === 'chk') chkEvent(d);
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
       if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
@@ -2132,14 +2134,14 @@ const agDiffN = p => { const l = String(p || '').split('\n'); const a = l.filter
 function agentHTML(m, i) {
   const done = !m.streaming, last = i === chat.msgs.length - 1;
   const spin = '<span class="agsp" aria-label="กำลังทำ"></span>', stIc = s => s.st === 'run' ? spin : s.st === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>';
-  const tools = (m.steps || []).filter(s => !['info', 'sub'].includes(s.name)), n = tools.length, cur = [...tools].reverse().find(s => s.st === 'run');
+  const tools = (m.steps || []).filter(s => !['info', 'sub', 'check'].includes(s.name)), n = tools.length, cur = [...tools].reverse().find(s => s.st === 'run');
   const cost = m.cost ? `${m.cost.charge ? '฿' + m.cost.charge.toFixed(2) : ''}${m.cost.charge && m.cost.pct ? ' + ' : ''}${m.cost.pct ? 'ลิมิต ' + m.cost.pct.toFixed(2) + '%' : ''}` : '';
   const state = !done ? 'run' : m.error ? 'bad' : 'ok', title = { run: 'Agent กำลังทำงาน', bad: 'Agent หยุด', ok: 'Agent ทำงานเสร็จ' }[state];
   const sub = !done ? (cur ? `ขั้นที่ ${n} · ${agName(cur.name)}` : n ? `ขั้นที่ ${n} · กำลังคิด` : 'กำลังเริ่ม…') : `${n} ขั้นตอน`;
   const time = m.t0 ? `<span${done ? '' : ` data-t0="${m.t0}"`}><b>${agDur((done ? m.dur || 0 : Date.now() - m.t0))}</b> นาที</span>` : '';
   const head = `<div class="agh ${state}">${state === 'run' ? spin : state === 'bad' ? '<b class="bad">✕</b>' : '<b class="ok">✓</b>'}<b>${title}</b><span class="m">${esc(sub)}</span><span class="k">${time}${m.tin ? `<span>↑<b>${kTok(m.tin)}</b> ↓<b>${kTok(m.tout)}</b></span>` : ''}${cost ? `<span>${cost}</span>` : ''}</span></div>`;
   const plan = m.todos?.length ? `<div class="agplan">${m.todos.map(t => `<span class="${t.status === 'completed' ? 'd' : t.status === 'in_progress' ? 'n' : ''}">${t.status === 'completed' ? '✓ ' : t.status === 'in_progress' ? '● ' : ''}${esc(t.content)}</span>`).join('')}</div>` : '';
-  const row = s => s.name === 'info' ? `<div class="agi">${esc(s.text)}</div>` : s.name === 'sub' ? `<div class="agi sub">↳ ${esc(s.title)} · ${esc(agName(s.tool))} <code>${esc(String(agArg(s)).slice(0, 90))}</code></div>`
+  const row = s => s.name === 'check' ? `<div class="agi">${s.st === 'run' ? spin : ic('shield', 'sm')} ${esc(chkSay(s))}</div>` : s.name === 'info' ? `<div class="agi">${esc(s.text)}</div>` : s.name === 'sub' ? `<div class="agi sub">↳ ${esc(s.title)} · ${esc(agName(s.tool))} <code>${esc(String(agArg(s)).slice(0, 90))}</code></div>`
     : `<details class="agr${s.st === 'run' ? ' now' : ''}"><summary><span class="ic">${stIc(s)}</span><span class="tag">${esc(agName(s.name))}</span><code>${esc(String(agArg(s)).slice(0, 160))}</code><em>${['edit_file', 'write_file', 'multi_edit'].includes(s.name) ? agDiffN(s.preview) : ''}</em>${done && last && s.step && ['edit_file', 'write_file', 'multi_edit'].includes(s.name) && s.st === 'ok' && m.changed?.length ? `<button type="button" class="agback" data-agstep="${s.step}" title="ย้อนไฟล์กลับไปก่อนขั้นนี้">${ic('undo', 'sm')}</button>` : ''}</summary>${s.preview ? `<pre>${diffPre(s.preview)}</pre>` : ''}</details>`;
   const all = m.steps || [], SHOW = 8, hidden = all.length > SHOW ? all.slice(0, all.length - SHOW) : [];
   const steps = all.length ? `<div class="agrows">${hidden.length ? `<details class="agmore"><summary>ดูขั้นตอนก่อนหน้า ${hidden.length} รายการ</summary>${hidden.map(row).join('')}</details>` : ''}${all.slice(-SHOW).map(row).join('')}</div>` : '';
@@ -2234,14 +2236,15 @@ async function agentSend(text0, { mode = agMode() } = {}) {
     if (d.type === 'usage') { const u = d.usage || {}, now = Date.now(), sec = (now - (ai.rt || ai.t0)) / 1000; (ai.use ||= []).push({ type: 'usage', agent: d.agent || null, usage: u }); ai.tin += u.prompt_tokens || 0; ai.tout += u.completion_tokens || 0; ai.tcr = (ai.tcr || 0) + (u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0); const main = !d.agent || d.agent.role === 'main'; if (main) ai.rounds = (ai.rounds || 0) + 1; if (main && u.completion_tokens && sec >= 0.5) ai.tps = u.completion_tokens / sec; if (main && u.prompt_tokens) chat.ctx = { used: u.prompt_tokens + (u.completion_tokens || 0), max: (m.ctx_k > 0 ? m.ctx_k : 128) * 1000, id: cid }; if (main) ai.rt = now; }
     if (d.type === 'tool_result') ai.rt = Date.now();
     if (d.type === 'cost') ai.cost = { charge: (ai.costBase?.charge || 0) + (d.charge || 0), pct: (ai.costBase?.pct || 0) + (d.pct || 0) };
-    if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text });
+    if (d.type === 'info') ai.steps.push({ name: 'info', text: d.text }); if (d.type === 'check') chkStep(ai.steps, d);
     if (d.type === 'text_end' && ai.content && !/\n$/.test(ai.content)) ai.content += '\n\n';
     if (d.type === 'ask') ai.ask = { id: d.id, question: d.question, options: d.options || [] };
     if (d.type === 'answered') { ai.ask = null; ai.steps.push({ name: 'info', text: 'คุณตอบ: ' + d.text }); }
     if (d.type === 'done' || d.type === 'error') { ai.changed = [...new Set([...(ai.changed || []), ...(d.changed || [])])]; ai.outputs = [...new Set([...(ai.outputs || []), ...(d.outputs || [])])]; ai.ask = null; if (d.type === 'error') ai.error = d.text; }
     paint();
   });
-  const run = txt => { rid = Math.random().toString(36).slice(2, 10); return PCD.agent.run({ sid, rid, chatId: cid, text: txt, images, style: localStorage.getItem('pcAgentStyle') === 'work' ? 'work' : 'code', model: vslug(m), subModel: cheap ? vslug(cheap) : null, mode, effort: m.effort !== 'none' ? $('#effort')?.value || (m.effort === 'deepseek' ? 'high' : null) : null, budget: +localStorage.getItem('pcAgentBudget') || 0, remote: localStorage.getItem('pcAgentRemote') === '1', maxRounds: +localStorage.getItem('pcAgentMax') || 80, hours: +localStorage.getItem('pcAgentHours') || 0, slot: 'chat', history, advisor: agAdvisor(m), memory: localStorage.getItem('pcMemory') !== '0' }); };
+  const check = await chkAgent(m); // ตรวจงานก่อนส่ง + กฎที่เก็บไว้ (checker.js)
+  const run = txt => { rid = Math.random().toString(36).slice(2, 10); return PCD.agent.run({ ...check, sid, rid, chatId: cid, text: txt, images, style: localStorage.getItem('pcAgentStyle') === 'work' ? 'work' : 'code', model: vslug(m), subModel: cheap ? vslug(cheap) : null, mode, effort: m.effort !== 'none' ? $('#effort')?.value || (m.effort === 'deepseek' ? 'high' : null) : null, budget: +localStorage.getItem('pcAgentBudget') || 0, remote: localStorage.getItem('pcAgentRemote') === '1', maxRounds: +localStorage.getItem('pcAgentMax') || 80, hours: +localStorage.getItem('pcAgentHours') || 0, slot: 'chat', history, advisor: agAdvisor(m), memory: localStorage.getItem('pcMemory') !== '0' }); };
   const clean = x => String(x.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const attempt = async txt => {
     ai.error = null;
@@ -2268,7 +2271,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const did = ai.steps.filter(s => !['info', 'sub'].includes(s.name)), sum = did.length ? `> Agent ${did.length} ขั้นตอน: ${[...new Set(did.map(s => s.name))].join(', ')}${ai.changed?.length ? ' · แก้ ' + ai.changed.slice(0, 10).join(', ') : ''}\n\n` : '';
   api('/chats/append', { method: 'POST', body: { chat_id: cid, messages: [{ role: 'assistant', content: sum + (ai.content || ai.error || '(ไม่มีข้อความ)') }] } }).then(() => loadSide()).catch(() => {});
   if (chat.id === cid) { setBusy(false); chat.agentBusy = false; chat.ctrl = null; renderAll(); }
-  else { drawSide(); } if (chat.id !== cid) toast(`Agent ในแชต "${String(text0).slice(0, 30)}" ${ai.error ? 'หยุดแล้ว' : 'ทำงานเสร็จแล้ว'} · แตะเพื่อเปิด`, ai.error ? 'bad' : 'ok', { ms: 15000, onClick: () => openChat(cid) });
+  else { Work.touch('c' + cid, false); if (!userStop) api('/work/mark', { method: 'POST', body: { chat_id: cid, st: ai.error ? 'fail' : 'done' } }).catch(() => {}); } if (chat.id !== cid) toast(`Agent ในแชต "${String(text0).slice(0, 30)}" ${ai.error ? 'หยุดแล้ว' : 'ทำงานเสร็จแล้ว'} · แตะเพื่อเปิด`, ai.error ? 'bad' : 'ok', { ms: 15000, onClick: () => openChat(cid) });
   api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {});
   if (Date.now() - t0 > 15000) PCD.notify('Agent ทำงานเสร็จแล้ว', (ai.content || ai.error || '').replace(/[#*`>]/g, '').slice(0, 140));
   if (!ai.error && !userStop) setTimeout(() => qNext(cid), 800); else if (chat.id === cid) qDraw(); // งานเสร็จ: ส่งข้อความถัดไปในคิว (หยุด/ผิดพลาด = คิวรอไว้ให้ลูกค้าตัดสินใจ)

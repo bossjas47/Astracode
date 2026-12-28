@@ -42,7 +42,7 @@ function snapshot(row, targets) {
     extra: { custom: text('custom', 8000), personality: text('personality', 500), tone: text('tone', 80), language,
       format: ['markdown','json'].includes(c.format) ? c.format : 'text', temperature: Number.isFinite(c.temperature) ? c.temperature : null,
       effort: level(c.effort), subEffort: level(c.subEffort), subagents: Number.isInteger(c.subagents) && c.subagents >= 0 && c.subagents <= 4 ? c.subagents : 4,
-      tools: c.tools.filter(k => k === 'search' || (k !== 'ask_advisor' && TOOL_NAMES.includes(k))), toolset: TOOLSET, rules, scheduled: !!c.scheduled, memoryEnabled: !!c.memoryEnabled, check } };
+      tools: c.tools.filter(k => k === 'search' || (!['ask_advisor', 'second_check'].includes(k) && TOOL_NAMES.includes(k))), toolset: TOOLSET, rules, scheduled: !!c.scheduled, memoryEnabled: !!c.memoryEnabled, check } };
 }
 
 export async function teamApi(req, env, uid, path, allowed) {

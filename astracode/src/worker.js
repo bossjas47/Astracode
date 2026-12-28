@@ -4,7 +4,7 @@ import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
-import { UPDATES, unseenUpdates } from './updates.js';
+import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
 import { handoffApi } from './handoff.js';
 import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
@@ -12,6 +12,7 @@ import { gh, github, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
 import { bgApi, dropTasks } from './bg.js';
+import { workApi } from './workstate.js';
 import { toolsApi } from './mytools.js';
 import { clarifyApi } from './clarify.js';
 import { contextApi, estimateApi, modelStatsApi } from './context.js';
@@ -279,7 +280,7 @@ export async function route(req, env, ctx, url, path, M) {
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
         const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
-        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(UPDATES[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
+        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
         await ensureRoadmap(env); const me0 = await getUser(req, env).catch(() => null);
@@ -287,8 +288,8 @@ export async function route(req, env, ctx, url, path, M) {
         const mine = me0 ? new Set((await env.DB.prepare('SELECT item_id FROM roadmap_votes WHERE user_id=?').bind(me0.id).all()).results.map(x => x.item_id)) : new Set();
         return json(rows.map(r => ({ ...r, mine: mine.has(r.id) })));
       }
-      if (path === '/api/updates') return json(UPDATES.slice(0, 8), 200, { 'cache-control': 'public, max-age=300' }); // หน้าต่างประกาศอัปเดต (public/updates-ui.js) และแอปมือถือ
-      if (path === '/api/changelog') return json([...UPDATES.map(x => ({ v: x.v, t: x.t, d: x.d, created_at: x.at })), ...(await env.DB.prepare('SELECT slug,title,summary,body,created_at FROM posts WHERE published=1 AND changelog=1 ORDER BY created_at DESC LIMIT 30').all()).results].sort((a, b) => b.created_at - a.created_at)); // เวอร์ชันจาก updates.js + โพสต์ที่ติ๊ก changelog
+      if (path === '/api/updates') return json(outUpdates().slice(0, 8), 200, { 'cache-control': 'public, max-age=300' }); // หน้าต่างประกาศอัปเดต (public/updates-ui.js) และแอปมือถือ
+      if (path === '/api/changelog') return json([...outUpdates().map(x => ({ v: x.v, t: x.t, d: x.d, created_at: x.at })), ...(await env.DB.prepare('SELECT slug,title,summary,body,created_at FROM posts WHERE published=1 AND changelog=1 ORDER BY created_at DESC LIMIT 30').all()).results].sort((a, b) => b.created_at - a.created_at)); // เวอร์ชันจาก updates.js + โพสต์ที่ติ๊ก changelog
       if (path === '/api/blog') return json((await env.DB.prepare('SELECT slug,title,summary,cover,created_at FROM posts WHERE published=1 ORDER BY created_at DESC LIMIT 100').all()).results);
       if (path.startsWith('/api/blog/')) { const p = await env.DB.prepare('SELECT slug,title,summary,body,cover,created_at FROM posts WHERE slug=? AND published=1').bind(path.slice(10)).first(); return p ? json(p) : err('ไม่พบบทความ', 404); }
       if (path === '/api/pricing/calc' && M === 'POST') { // เครื่องคิดเลขหน้าราคา: คำนวณฝั่งเซิร์ฟเวอร์ ไม่ส่งราคาทุนออกไป
@@ -394,6 +395,8 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if (path === '/api/recap' && M === 'GET') { const cy = new Date(Date.now() + BKK).getUTCFullYear(), y = +url.searchParams.get('year'); return json(await (await import('./recap.js')).recap(env, u, y === cy - 1 ? y : cy)); } // สรุปปีของตัวเอง (หน้า /recap)
       if (path === '/api/advisors' && M === 'GET') return json(await (await import('./advisor.js')).advisorList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /advisor
+      if (path === '/api/checkers' && M === 'GET') return json(await (await import('./checker.js')).checkerList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /check
+      if (path === '/api/rules' || path.startsWith('/api/rules/')) { const r = await (await import('./workrules.js')).rulesApi(req, env, u, path, M); if (r) return r; }
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);
@@ -465,6 +468,7 @@ export async function route(req, env, ctx, url, path, M) {
         const pj = url.searchParams.get('project');
         return json((await env.DB.prepare(`SELECT id,title,folder_id,pinned,share_token,instructions,task,created_at,COALESCE(has_code,0) has_code,COALESCE(team_shared,0) team_shared FROM chats WHERE user_id=? AND deleted_at IS NULL AND COALESCE(archived,0)=0 AND title NOT LIKE '◆ %' AND ${pj ? 'project_id=?' : 'project_id IS NULL'} ORDER BY pinned DESC, id DESC LIMIT 100`).bind(...(pj ? [u.id, pj] : [u.id])).all()).results);
       }
+      if (path === '/api/work' || path.startsWith('/api/work/')) return await workApi(req, env, u, path) || err('ไม่พบหน้านี้', 404); // กำลังทำ รอคุณ เสร็จแล้ว ของทุกโหมดในรายการเดียว
       if (path === '/api/tasks' || path.startsWith('/api/tasks/')) return await bgApi(req, env, u, path, url, ctx); // งานเบื้องหลังของแชตและ Code
       if (path === '/api/tools' || path.startsWith('/api/tools/')) return await toolsApi(req, env, u, path, M) || err('ไม่พบหน้านี้', 404); // เครื่องมือที่ลูกค้าให้ AI สร้าง
       if (path.startsWith('/api/projects')) return await projects(req, env, u, path, url);
