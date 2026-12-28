@@ -10,7 +10,7 @@ const DEMO = /เพศ|อายุ|การศึกษา|อาชีพ|�
 const plain = h => h.replace(/^\s*(?:ข้อ(?:ที่)?\s*)?\d+(?:\.\d+)*[.)]\s*/, '').trim() || h;
 const LEVELS = { 5: ['น้อยที่สุด', 'น้อย', 'ปานกลาง', 'มาก', 'มากที่สุด'], 4: ['น้อยที่สุด', 'น้อย', 'มาก', 'มากที่สุด'], 3: ['น้อย', 'ปานกลาง', 'มาก'], 7: ['น้อยที่สุด', 'น้อย', 'ค่อนข้างน้อย', 'ปานกลาง', 'ค่อนข้างมาก', 'มาก', 'มากที่สุด'], 10: ['น้อยที่สุด', 'น้อย', 'ปานกลาง', 'มาก', 'มากที่สุด'] };
 const f2 = x => Number.isFinite(x) ? (Math.round(x * 100 + (x < 0 ? -1e-9 : 1e-9)) / 100).toFixed(2) : '-', f3 = x => Number.isFinite(x) ? x.toFixed(3) : '-', pc = (n, N) => f2(n / N * 100), int = x => x.toLocaleString('en-US'), dfs = x => Number.isInteger(x) ? String(x) : f2(x), low = same, cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s, uniq = L => [...new Set(L)], list = (L, n, f = x => x) => L.slice(0, n).map(f).join(', ') + (L.length > n ? ` and ${L.length - n} more` : '');
-const colAt = c => (c > 25 ? String.fromCharCode(64 + Math.floor(c / 26)) : '') + String.fromCharCode(65 + c % 26), atCol = s => /^[A-Z]{1,2}$/.test(s) ? [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : -1;
+const atCol = s => /^[A-Z]{1,2}$/.test(s) ? [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : -1;
 
 /** คำตอบ → คะแนน · set = ชุดคำที่ใช้กับคอลัมน์นี้ */
 const scoreOf = (v, set) => { if (typeof v === 'number') return v; const t = String(v ?? '').trim(); if (!t) return null; const n = asNumber(t); if (n != null) return n; if (set) { const i = set.findIndex(w => w.includes(low(t.replace(/^\(?\d+\)?[\s.=:-]*|\s*\(\d+\)$/g, '')))); if (i >= 0) return i + 1; } const m = /^\(?(\d{1,2})\)?\s*(?:[=.:)-]|\s)\s*\D+$|^\D+\((\d{1,2})\)$/.exec(t); return m ? +(m[1] || m[2]) : NaN; };

@@ -156,4 +156,4 @@ async function projectNotes(ws, a, by = '') {
 }
 
 const NAMES = Object.keys(work.WORK_TOOLS);
-module.exports = { ...require('./testgaps'), ...require('./upgrade'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
+module.exports = { ...require('./testgaps'), ...require('./upgrade'), ...require('./setupproj'), ...require('./deadcode'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };

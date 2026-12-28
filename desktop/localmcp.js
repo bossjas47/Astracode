@@ -23,6 +23,8 @@ const LOCAL_MORE = {
   try_ways: { ...work.WORK_TOOLS.try_ways, line: 'try 2 to 4 different fixes at once and keep the one that passes; only when the user asked for several ways' },
   test_gaps: { ...work.WORK_TOOLS.test_gaps, line: 'find the code no test reaches; after writing tests, break the code on purpose in a copy and see which mistakes they miss' },
   upgrade_packages: { ...work.WORK_TOOLS.upgrade_packages, line: 'upgrade packages one at a time in a copy, run the tests after each, roll back the one that breaks and say why' },
+  setup_project: { ...work.WORK_TOOLS.setup_project, line: 'make a downloaded project run: right Node or Python version, packages, .env, database, then start it and open the page' },
+  remove_unused: { ...work.WORK_TOOLS.remove_unused, line: 'find files, functions, imports and packages nobody uses; take them out batch by batch with tests, put back what breaks, undo' },
 };
 const defOf = t => { const f = t.function || t; return { description: f.description, parameters: f.parameters || f.inputSchema, line: t.line }; };
 const sigOf = (name, p) => { const need = new Set(p?.required || []); return `${name}(${Object.keys(p?.properties || {}).map(k => k + (need.has(k) ? '' : '?')).join(', ')})`; };
@@ -102,6 +104,7 @@ function server({ root = process.cwd(), key = process.env.KYBER_KEY || '', site 
     if (name === 'try_api') { const p = await W.apiPlan(w, a); return p.error ? 'Error: ' + p.error : W.tryApi(w, a, p); }
     if (name === 'race_check' || name === 'try_ways') { const p = await (name === 'race_check' ? D.racePlan : D.waysPlan)(w, a); return p.error ? 'Error: ' + p.error : (name === 'race_check' ? D.raceCheck : D.tryWays)(w, a, p); }
     if (name === 'test_gaps' || name === 'upgrade_packages') { const t = name === 'test_gaps', p = await (t ? D.gapsPlan : D.upgradePlan)(w, a); return p.error ? 'Error: ' + p.error : (t ? D.testGaps : D.upgradePackages)(w, a, p); }
+    if (name === 'setup_project' || name === 'remove_unused') { const s = name === 'setup_project', p = await (s ? D.setupPlan : D.unusedPlan)(w, a); return p.error ? 'Error: ' + p.error : (s ? D.setupProject : D.removeUnused)(w, a, p); }
     return { debug_run: D.debugRun, check_done: D.checkDone, find_break: D.findBreak }[name](w, a);
   }
   async function use(name, a, signal) {

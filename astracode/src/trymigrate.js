@@ -2,7 +2,7 @@
 // บอก: คำสั่งที่จะพังเมื่อมีข้อมูล · ข้อมูลที่หายถาวร · ถอยกลับแล้วอะไรไม่เหมือนเดิม · โค้ดจุดไหนยังใช้ชื่อเดิม · คำสั่งที่ล็อกตารางใหญ่ · คำสั่งที่ควรรันเช็กบนของจริงก่อน
 // ฐานจำลองเป็น SQLite (ScratchDb ใน trysql.js) · สิ่งที่ SQLite ทำไม่ได้แต่ Postgres/MySQL ทำได้ (เปลี่ยนชนิด บังคับห้ามว่าง เพิ่มข้อกำหนด) จำลองเองที่นี่
 import { limited } from './core.js';
-import { SQL_HOUR, fill, msg, num, outside, bare, q, shapeOf, splitSql, tables, toLite } from './trysql.js';
+import { SQL_HOUR, fill, msg, num, bare, q, shapeOf, splitSql, tables, toLite } from './trysql.js';
 
 const ID = '(?:"[^"]+"|`[^`]+`|\\[[^\\]]+\\]|[\\w$]+)', NAME = `(?:${ID}\\.)?(${ID})`, un = s => String(s || '').replace(/^["`[]|["`\]]$/g, ''), re = s => new RegExp(s, 'i'), low = s => String(s).toLowerCase(), flat = (s, n = 130) => { const t = bare(s).replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n) + '…' : t; };
 /** ตัดที่จุลภาคชั้นนอกสุด */
