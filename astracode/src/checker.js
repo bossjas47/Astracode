@@ -71,20 +71,20 @@ the text that replaces it
 >>>>>>> END
 Keep each block small. Keep the language, tone and form of the answer. Never mention the checker or that something was corrected. When every point is wrong, reply only NONE.`;
 export const fixAsk = (request, answer, name, t) => `<request>\n${cutTo(String(request || ''), 20000)}\n</request>\n\n<answer>\n${answer}\n</answer>\n\n<faults reported_by="${name}">\n${t}\n</faults>`;
-const EDIT = /<{4,}[ \t]*FIND[ \t]*\n([\s\S]*?)\n={4,}[ \t]*\n(?:([\s\S]*?)\n)?>{4,}[ \t]*END/g, esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const EDIT = /<{4,}[ \t]*FIND[ \t]*\n([\s\S]*?)\n={4,}[ \t]*\n(?:([\s\S]*?)\n)??>{4,}[ \t]*END/g, esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), MARK = /^(?:<{4,}[ \t]*FIND|>{4,}[ \t]*END)[ \t]*$/m; // เครื่องหมายของการแก้หลุดเข้าไปในคำตอบ = ไม่ใช้
 const dexOk = t => [...t.matchAll(/```[ \t]*dex[^\n]*\n([\s\S]*?)```/gi)].every(m => { try { JSON.parse(m[1]); return true; } catch { return false; } });
 /** ใส่การแก้ลงในคำตอบ: แต่ละข้อต้องเจอที่เดียว (ช่องว่างต่างกันได้) · แก้แล้วบล็อกของ OpenDex อ่านไม่ออก หรือวงเล็บที่เคยครบไม่ครบ = ไม่ใช้การแก้ทั้งชุด → { text, n, miss: สิ่งที่ต้องบอกให้เขียนใหม่ } */
 export function putEdits(answer, reply) {
-  let text = answer, n = 0; const lost = [], miss = m => lost.push(m[1].slice(0, 400));
+  let text = answer, n = 0; const lost = [], same = [], miss = m => lost.push(m[1].slice(0, 400)), why = () => [lost.length && `These FIND texts are not in the answer exactly once:\n${lost.join('\n---\n')}`, same.length && `These edits put back the same text, so nothing changes:\n${same.join('\n---\n')}`].filter(Boolean).join('\n');
   for (const m of String(reply || '').replace(/\r/g, '').matchAll(EDIT)) {
-    const find = m[1].trim() ? m[1] : '', put = m[2] || ''; if (!find) continue; const i = text.indexOf(find);
+    const find = m[1].trim() ? m[1] : '', put = m[2] || ''; if (!find) continue; if (MARK.test(put) || MARK.test(find)) { miss(m); continue; } if (find.trim() === put.trim()) { same.push(m[1].slice(0, 400)); continue; } const i = text.indexOf(find);
     if (i >= 0) { if (text.indexOf(find, i + 1) < 0) { text = text.slice(0, i) + put + text.slice(i + find.length); n++; } else miss(m); continue; }
     const words = find.trim().split(/\s+/); if (words.length > 1500) continue; const hits = [...text.matchAll(new RegExp(words.map(esc).join('[\\s\\u2063]+'), 'g'))]; if (hits.length !== 1) { miss(m); continue; }
     text = text.slice(0, hits[0].index) + put.trim() + text.slice(hits[0].index + hits[0][0].length); n++;
   }
-  if (!n || !text.trim() || dexOk(answer) && !dexOk(text)) return { text: answer, n: 0, miss: lost.length ? `These FIND texts are not in the answer exactly once:\n${lost.join('\n---\n')}` : '' };
+  if (!n || !text.trim() || dexOk(answer) && !dexOk(text)) return { text: answer, n: 0, miss: why() };
   const bad = broken(text); if (bad.length && !broken(answer).length) return { text: answer, n: 0, miss: `With your edits the code no longer runs, brackets do not match:\n${bad.join('\n')}` };
-  return { text, n, miss: lost.length ? `These FIND texts are not in the answer exactly once:\n${lost.join('\n---\n')}` : '' };
+  return { text, n, miss: why() };
 }
 /** การแก้ที่ใส่ไม่ลง: ให้เขียนใหม่หนึ่งครั้งพร้อมบอกว่าทำไม · ask(ข้อความ) → คำตอบของโมเดลหลัก */
 export async function mendWith(answer, question, ask) {
