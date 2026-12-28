@@ -5,13 +5,14 @@
 // ปล่อยหลายรอบในวันเดียว = เติมข้อในเวอร์ชันของวันนั้น ไม่ขึ้นเลขใหม่ (คนที่ปิดไปแล้วไม่โดนซ้ำ) · at = เวลาที่ขึ้นเว็บจริงโดยประมาณ ห้ามเป็นอนาคต
 /** @type {{ v: string, at: number, t: { th: string, en: string }, d: { th: string, en: string }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
-  { v: '1.1', at: Date.parse('2026-12-28T06:30:00+07:00'),
-    t: { th: 'เครื่องมืองานเอกสาร 10 อย่าง และแอป Android รุ่นทดลอง', en: '10 tools for office work, and a new Android app in beta' },
+  { v: '1.1', at: Date.parse('2026-12-28T07:40:00+07:00'),
+    t: { th: 'เครื่องมืองานเอกสาร 12 อย่าง และแอป Android รุ่นทดลอง', en: '12 tools for office work, and a new Android app in beta' },
     d: [
       { th: 'แนบไฟล์ในแชตแล้วให้ AI ตรวจ Excel ตรวจสไลด์ เทียบเอกสารสองฉบับ หรือกรอกแบบฟอร์ม PDF และ Word ลงในไฟล์เดิม', en: 'Attach a file in Chat and ask the AI to check an Excel file or slides, compare two documents, or fill in a PDF or Word form.' },
+      { th: 'ให้ AI แก้หรือตรวจทานไฟล์ Word โดยทำเป็นการติดตามการแก้ไข เปิดใน Word แล้วกดรับหรือไม่รับได้ทีละจุด', en: 'Have the AI edit or review a Word file with tracked changes. Open it in Word and accept or reject each one.' },
+      { th: 'รวม แยก จัดหน้า และลดขนาด PDF หรือลบเลขบัตร เบอร์โทร และที่อยู่ออกจากไฟล์จริงก่อนส่งต่อ', en: 'Merge, split, reorder and shrink PDF files, or remove ID numbers, phone numbers and addresses from a file before you send it on.' },
       { th: 'ออกใบเสนอราคา ใบแจ้งหนี้ และใบเสร็จ ลบพื้นหลังรูปสินค้า และจัดตารางเวรตามเงื่อนไข', en: 'Make quotations, invoices and receipts, remove the background of product photos, and plan a rota that meets your rules.' },
       { th: 'คำนวณภาษีบุคคล ค่าผ่อนบ้านและรถ ค้นตัวบทกฎหมายไทย และติวสอบจากไฟล์เรียน', en: 'Work out Thai income tax and loan payments, look up the text of Thai laws, and study for exams from your own files.' },
-      { th: 'วางข้อความยาวเกิน 20,000 ตัวอักษร ระบบเปลี่ยนเป็นไฟล์แนบให้ทันที', en: 'Text longer than 20,000 characters becomes an attached file as soon as you paste it.' },
       { th: 'แอป Android ตัวใหม่เปิดให้ทดลองแล้ว ดาวน์โหลดได้จากหน้าแรกของเว็บ', en: 'The new Android app is open for testing. Download it from the home page.' },
     ] },
 ];
