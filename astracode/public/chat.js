@@ -1393,7 +1393,7 @@ async function readFile(f, item) {
     if (item) item.orig = await origUp(f); text = (item?.orig ? `[ไฟล์ต้นฉบับ slides_id=${item.orig} · ดูหน้าตาและแก้การจัดหน้าของสไลด์ด้วย check_slides]\n` : '') + text;
   } else if (/\.ppt$/.test(n)) { throw new Error('ไฟล์ .ppt แบบเก่ายังอ่านไม่ได้ เปิดใน PowerPoint แล้วบันทึกเป็น .pptx ก่อน');
   } else if (/\.(xlsx|xlsm|xls|ods)$/.test(n)) {
-    await lib('xlsx'); const wb = XLSX.read(await f.arrayBuffer());
+    await lib('xlsx'); const wb = wbRead(await f.arrayBuffer());
     text = wb.SheetNames.map(s => `--- ชีต ${s} ---\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s])).join('\n');
     if (/\.xlsx?$|\.xlsm$|\.ods$/.test(n)) text = ufNote(await ufUpload(f.name.replace(/\.(xls|xlsm|ods)$/i, '.xlsx'), 'sheet', wbBook(wb))) + text; // เก็บเข้าบัญชี: AI แก้ไฟล์นี้ได้ตรง ๆ
   } else if (TEXT_EXT.test(n) || f.type.startsWith('text/') || /json|xml|javascript/.test(f.type) || !n.includes('.') || /^(dockerfile|makefile|\.\w+)$/.test(n)) {
@@ -2484,7 +2484,7 @@ async function pyOutSave(outs) {
   for (const o of outs || []) {
     try {
       let kind = 'doc', data, name = o.name;
-      if (/\.(xlsx|xls|csv)$/i.test(name)) { await lib('xlsx'); const wb = /\.csv$/i.test(name) ? XLSX.read(new TextDecoder().decode(o.bytes), { type: 'string' }) : XLSX.read(o.bytes); kind = 'sheet'; data = wbBook(wb); name = name.replace(/\.(xls|csv)$/i, '.xlsx'); }
+      if (/\.(xlsx|xls|csv)$/i.test(name)) { await lib('xlsx'); const wb = /\.csv$/i.test(name) ? wbRead(new TextDecoder().decode(o.bytes), { type: 'string' }) : wbRead(o.bytes); kind = 'sheet'; data = wbBook(wb); name = name.replace(/\.(xls|csv)$/i, '.xlsx'); }
       else if (/\.(md|txt)$/i.test(name)) data = { md: new TextDecoder().decode(o.bytes).slice(0, 1e6) };
       else { const f = await pyOutKeep(o); f ? made.push(f) : lost.push(name); continue; }
       const id = await ufUpload(name, kind, data); if (id) { res.push({ id, name }); ufOpen(id, 0, true); } else lost.push(name);
@@ -2668,8 +2668,11 @@ function ufEval(book, sh) {
   const K = shCalc?.calcBook(book); return (c, r) => { const raw = sh.rows[r]?.[c] ?? ''; if (typeof raw !== 'string' || raw[0] !== '=' || !K) return raw;
     const v = K.value(sh, r, c), x = Array.isArray(v) ? v.flat(9)[0] ?? '' : v; return shCalc.isE(x) ? x.e === shCalc.UNKNOWN ? raw : x.e : typeof x === 'number' && !isFinite(x) ? raw : x; };
 }
+const ufDay = f => { const x = String(f || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''); return /[dy]/i.test(x) && !/[0#]/.test(x); }; // คอลัมน์วันที่: แก้ในช่องเป็น 31/12/2026 หรือ 31/12/2569 ได้
 const ufFmt = (v, f) => { if (typeof v !== 'number' || !isFinite(v)) return v;
-  if (f && /[dy]/i.test(f) && !/[0#]/.test(f) && shCalc) return shCalc.dateText(v);
+  const bud = /\[\$-[0-9A-F]?07[0-9A-F]{4}\]|bb/i.test(f || ''); f = f && f.split(';')[0].replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''); // ส่วนแรกของรูปแบบ ไม่รวมข้อความในเครื่องหมายคำพูดและชื่อสี
+  if (f && /[dyhb]/i.test(f) && !/[0#]/.test(f) && shCalc) { const m = Math.round((v % 1) * 1440), t = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, d = shCalc.dateText(v); return !/[dyb]/i.test(f) ? t : (bud ? d.replace(/\d{4}$/, y => +y + 543) : d) + (/h/i.test(f) ? ' ' + t : ''); }
+  if (f && !/[0#]/.test(f)) f = ''; if (f && /^0{2,}$/.test(f)) return v.toFixed(0).padStart(f.length, '0');
   if (f && /%/.test(f)) return (v * 100).toFixed((f.split('.')[1] || '').replace(/[^0]/g, '').length) + '%';
   const d = f ? (f.split('.')[1] || '').replace(/[^0]/g, '').length : Number.isInteger(v) ? 0 : 2;
   return f && !/,/.test(f) ? v.toFixed(d) : v.toLocaleString(LOC, { minimumFractionDigits: f ? d : 0, maximumFractionDigits: d }); };
@@ -2724,8 +2727,8 @@ async function ufPut() { if (!ufJob) return; clearTimeout(ufT); const { f, note 
 document.addEventListener('dblclick', e => {
   const td = e.target.closest?.('#cv-s td[data-r]'); if (!td || chat.uf?.shown !== chat.uf?.ver) return;
   const sh = chat.uf.data.sheets[chat.ufSheet], r = +td.dataset.r, c = +td.dataset.c, raw = sh.rows[r]?.[c] ?? '';
-  const inp = Object.assign(document.createElement('input'), { value: String(raw), className: 'uf-in' }); td.textContent = ''; td.append(inp); inp.focus(); inp.select();
-  const done = keep => { if (!inp.isConnected) return; if (keep) { const v = inp.value.trim(), val = v !== '' && !/^0\d/.test(v) && !isNaN(v) ? +v : inp.value; while (sh.rows.length <= r) sh.rows.push([]); while (sh.rows[r].length < c) sh.rows[r].push(''); if (sh.rows[r][c] !== val) { sh.rows[r][c] = val; if (sh.marks) delete sh.marks[colL(c) + (r + 1)]; ufSave(); } } drawFile($('#cv-s')); };
+  const day = ufDay(sh.fmt?.[colL(c)]) && shCalc, inp = Object.assign(document.createElement('input'), { value: day && typeof raw === 'number' ? shCalc.dateText(raw) : String(raw), className: 'uf-in' }); td.textContent = ''; td.append(inp); inp.focus(); inp.select();
+  const done = keep => { if (!inp.isConnected) return; if (keep) { const v = inp.value.trim(), date = day && r && isNaN(v) ? shCalc.dateOf(v) : null, val = date != null ? (typeof raw === 'number' && Math.floor(raw) === date ? raw : date) : v !== '' && !/^0\d/.test(v) && !isNaN(v) ? +v : inp.value; while (sh.rows.length <= r) sh.rows.push([]); while (sh.rows[r].length < c) sh.rows[r].push(''); if (sh.rows[r][c] !== val) { sh.rows[r][c] = val; if (sh.marks) delete sh.marks[colL(c) + (r + 1)]; ufSave(); } } drawFile($('#cv-s')); };
   inp.onkeydown = k => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); }; inp.onblur = () => done(true);
 });
 // ช่องที่ check_sheet ทำเครื่องหมายไว้: แตะช่องหรือแตะชื่อช่องในแถบ = เลื่อนไปที่ช่องและบอกว่าผิดตรงไหน
@@ -2752,7 +2755,7 @@ async function bookXlsx(book, name) {
   for (const sh of book.sheets) {
     const ws = {}, V = ufEval(book, sh), w = Math.max(1, ...sh.rows.map(r => r.length)), fmt = sh.fmt || {}, line = { style: 'thin', color: { rgb: 'D0D7E2' } };
     sh.rows.forEach((row, r) => row.forEach((v, c) => {
-      const mark = sh.marks?.[colL(c) + (r + 1)]; if ((v === '' || v == null) && !mark) return; const isF = typeof v === 'string' && v[0] === '=' && v.length > 1, a = X.utils.encode_cell({ r, c }), z = fmt[colL(c)] || (isF && shCalc?.isDateF(v) ? 'dd/mm/yyyy' : ''), hd = r === 0 && sh.header !== false;
+      const mark = sh.marks?.[colL(c) + (r + 1)]; if ((v === '' || v == null) && !mark) return; const isF = typeof v === 'string' && v[0] === '=' && v.length > 1, a = X.utils.encode_cell({ r, c }), z = (fmt[colL(c)] || (isF && shCalc?.isDateF(v) ? 'dd/mm/yyyy' : '')).replace(/^(0{2,})$/, '$1;-$1'), hd = r === 0 && sh.header !== false;
       const cell = isF ? fCell(v, V(c, r)) : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v ?? '') };
       if (z && !hd) cell.z = z;
       cell.s = hd ? { font: { bold: true, color: { rgb: '1F2937' } }, fill: { fgColor: { rgb: 'E8EEF7' } }, border: { bottom: { style: 'medium', color: { rgb: '9AA8BD' } } }, alignment: { vertical: 'center', wrapText: true } }
@@ -2769,9 +2772,14 @@ async function bookXlsx(book, name) {
   X.writeFile(wb, name.replace(/\.(xls|xlsm|ods|csv)$/i, '') .replace(/(\.xlsx)?$/i, '.xlsx'));
 }
 // ไฟล์ Excel ที่แนบ → ข้อมูลตาราง (เก็บสูตร + ความกว้างคอลัมน์)
-const wbBook = wb => ({ sheets: wb.SheetNames.slice(0, 30).map(n => { const ws = wb.Sheets[n], rows = []; if (ws['!ref']) { const R = XLSX.utils.decode_range(ws['!ref']);
-  for (let r = R.s.r; r <= Math.min(R.e.r, 20000); r++) { const row = []; for (let c = R.s.c; c <= Math.min(R.e.c, 199); c++) { const x = ws[XLSX.utils.encode_cell({ r, c })]; row.push(!x ? '' : x.f ? '=' + x.f : x.v instanceof Date ? x.w || x.v.toISOString().slice(0, 10) : x.v ?? ''); } while (row.length && row.at(-1) === '') row.pop(); rows.push(row); } }
-  while (rows.length && !rows.at(-1).length) rows.pop(); return { name: n, rows, widths: (ws['!cols'] || []).map(c => Math.round(c?.wch || 0)) }; }) });
+// รูปแบบตัวเลขของแต่ละคอลัมน์ (วันที่ เงิน เปอร์เซ็นต์): ไม่เก็บ = วันที่กลายเป็นเลข 46204 ทั้งในหน้าดูไฟล์และในไฟล์ที่ดาวน์โหลด
+// sheetStubs: สูตรที่ยังไม่มีผลลัพธ์ (ไฟล์จาก Python ที่ยังไม่เคยเปิดใน Excel) เป็นช่องว่างในสายตาตัวอ่าน ไม่เปิดไว้สูตรจะหายไปเงียบ ๆ
+const wbRead = (b, o) => { const wb = XLSX.read(b, { cellNF: true, sheetStubs: true, dateNF: 'dd/mm/yyyy', ...o }); for (const ws of Object.values(wb.Sheets)) for (const a in ws) { const x = ws[a]; if (x?.t !== 'z') continue; if (x.f) delete x.v; else delete ws[a]; } return wb; }, colFmts = (ws, R) => { const F = {}; for (let c = R.s.c; c <= Math.min(R.e.c, 199); c++) { const n = new Map(); let all = 0; for (let r = R.s.r; r <= Math.min(R.e.r, 2000); r++) { const x = ws[XLSX.utils.encode_cell({ r, c })]; if (!x || x.t !== 'n') continue; all++; const z = !x.z || x.z === 'General' || x.z === '@' ? '' : String(x.z).replace(/^m\/d\/yy(?= |$)/, 'dd/mm/yyyy'); n.set(z, (n.get(z) || 0) + 1); }
+  const [z, k] = [...n].sort((a, b) => b[1] - a[1])[0] || []; if (z && k >= all * 0.6 && z.length <= 120) F[colL(c)] = z; } return Object.keys(F).length ? { fmt: F } : {}; };
+const wbBook = wb => ({ sheets: wb.SheetNames.slice(0, 30).map(n => { const ws = wb.Sheets[n], rows = []; let f = {}; if (ws['!ref']) { const R = XLSX.utils.decode_range(ws['!ref']); f = colFmts(ws, R);
+  for (let r = 0; r <= Math.min(R.e.r, 20000); r++) { const row = []; for (let c = 0; c <= Math.min(R.e.c, 199); c++) { // เริ่มที่ A1 เสมอ: ตารางที่เริ่มตรง B3 ต้องอยู่ที่ B3 ไม่งั้นสูตรชี้ผิดช่อง
+    const x = ws[XLSX.utils.encode_cell({ r, c })]; row.push(!x ? '' : x.f ? '=' + x.f : x.v instanceof Date ? x.w || x.v.toISOString().slice(0, 10) : x.v ?? ''); } while (row.length && row.at(-1) === '') row.pop(); rows.push(row); } }
+  while (rows.length && !rows.at(-1).length) rows.pop(); return { name: n, rows, ...f, widths: (ws['!cols'] || []).map(c => Math.round(c?.wch || 0)) }; }) });
 async function ufUpload(name, kind, data) { if (window.DEMO) return null; try { return (await api('/files', { method: 'POST', body: { name, kind, data, chat_id: chat.id || null } })).id; } catch { return null; } }
 const ufNote = id => id ? `[ไฟล์นี้บันทึกในบัญชีแล้ว file_id=${id} · ถ้าลูกค้าขอให้แก้ไฟล์นี้ ใช้ edit_account_file กับ file_id นี้ ไม่ต้องสร้างไฟล์ใหม่]\n` : '';
 // แถบข้าง: ไฟล์ของฉัน
