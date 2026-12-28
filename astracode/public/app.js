@@ -2315,11 +2315,13 @@ function whatsNew() {
 // อัปเดตใหม่ของ Kyber (src/updates.js → /api/me: updates): เลขเวอร์ชันกับรายละเอียด ขึ้นครั้งเดียวต่อบัญชี ย้อนดูได้ที่กระดิ่งและ /blog?c=1 · แอปมือถือตัวใหม่มีแผ่นของตัวเอง
 const updateHTML = l => l.map(x => `<section class="v-upd" data-notr><h3>Kyber ${esc(x.v)}</h3><p class="v-updt">${esc(L4(x.t.th, x.t.en))}</p><ul>${x.d.map(i => `<li>${esc(L4(i.th, i.en))}</li>`).join('')}</ul></section>`).join('');
 let updT = 0;
+// กำลังพิมพ์อยู่ไหม: มีข้อความค้างในช่อง หรือแตะช่องไว้บนมือถือ (บนคอมช่องแชตโฟกัสเองตั้งแต่เปิดหน้า จึงดูแค่ข้อความ)
+const writing = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return !!document.querySelector('#t')?.value || !!a?.matches('input, textarea, select, [contenteditable]') && (!!a.value || matchMedia('(pointer: coarse)').matches); };
 function updateNote() {
   clearTimeout(updT); const l = me?.updates; if (!l?.length || window.DEMO || window.__kyberApp) return;
   try { if (UI1 && localStorage.getItem('kyberWhatsNew') !== K4_WN) return; } catch { /* ไม่มีที่เก็บ */ } // เครื่องใหม่: แผ่นแนะนำหน้าตาขึ้นก่อน อัปเดตรอเปิดครั้งหน้า
   updT = setTimeout(() => { // รอหน้าวาดเสร็จ · ไม่ทับแผ่นอื่น ไม่ขัดคนที่กำลังพิมพ์หรือจ่ายเงิน (ขึ้นหน้าถัดไปแทน)
-    if (!me?.updates?.length || !['home', 'chat', 'cowork', 'code', 'dex', 'account', 'developers', 'coding'].includes(pageName()) || document.querySelector('.sheet-bg, .v-open, dialog[open]') || document.querySelector('#t')?.value) return;
+    if (!me?.updates?.length || !['home', 'chat', 'cowork', 'code', 'dex', 'account', 'developers', 'coding'].includes(pageName()) || document.querySelector('.sheet-bg, .v-open, dialog[open]') || writing()) return;
     me.updates = []; api('/me', { method: 'PUT', body: { upd: l[0].v } }).catch(() => {});
     sheet(L4('Kyber มีอัปเดตใหม่', 'Kyber has been updated'), `${updateHTML(l)}<div class="v-updf"><button type="button" class="v-btn ink" data-ok>${L4('ตกลง', 'Got it')}</button><a class="v-btn" href="/blog?c=1">${L4('ดูอัปเดตทั้งหมด', 'All updates')}</a></div>`, (d, close) => { d.classList.add('v-updbg'); d.querySelector('[data-ok]').onclick = close; });
   }, 1200);

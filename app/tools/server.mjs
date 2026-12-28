@@ -8,7 +8,9 @@ import { makeWorld, WEB } from './world.mjs';
 // Maestro อ่านหน้าจอได้เมื่อจอนิ่งครึ่งวินาที คำตอบช้าจึงมาทีละบรรทัดทุก 1.3 วินาที
 process.env.SLOW_MS ||= '1300'; process.env.SLOW_LINES ||= '24';
 const [cert, key, log, port = '443', control = ''] = process.argv.slice(2), BASE = 'https://kyber.hypatir.dev';
-const w = await makeWorld({ base: BASE }), { t, user, db } = w, { sessionCookie } = await import(WEB + 'src/core.js');
+const w = await makeWorld({ base: BASE }), { t, user, db } = w, { sessionCookie } = await import(WEB + 'src/core.js'), { UPDATES } = await import(WEB + 'src/updates.js');
+const after = () => Math.max(Date.now(), UPDATES[0].at); // คนทดสอบสมัครหลังอัปเดตล่าสุดเสมอ แผ่นอัปเดตจึงไม่ขึ้นมาทับการทดสอบเรื่องอื่น
+db.prepare('UPDATE users SET created_at=? WHERE id=?').run(after(), user.id);
 writeFileSync(log, '');
 
 const sockets = new Set();
@@ -58,7 +60,7 @@ async function orders(u) {
   }
   if (u.pathname === '/ended') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() - 864e5, user.id); // แพลนหมดเมื่อวานและยังไม่ต่อ
   if (u.pathname === '/renewed') db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() + 20 * 864e5, user.id);
-  if (u.pathname === '/joined') { db.prepare('UPDATE users SET created_at=? WHERE id=?').run(+u.searchParams.get('at') || Date.now(), user.id); out.seen = JSON.parse(db.prepare('SELECT prefs FROM users WHERE id=?').get(user.id).prefs || '{}').upd || ''; } // สมัครมาตั้งแต่เมื่อไร: คนที่สมัครก่อนอัปเดตเท่านั้นที่เห็นแผ่นอัปเดต
+  if (u.pathname === '/joined') { db.prepare('UPDATE users SET created_at=? WHERE id=?').run(+u.searchParams.get('at') || after(), user.id); out.seen = JSON.parse(db.prepare('SELECT prefs FROM users WHERE id=?').get(user.id).prefs || '{}').upd || ''; } // สมัครมาตั้งแต่เมื่อไร: คนที่สมัครก่อนอัปเดตเท่านั้นที่เห็นแผ่นอัปเดต
   if (u.pathname === '/office') Object.assign(out, await w.office());
   if (u.pathname === '/computer') { job ??= await w.computer(); Object.assign(out, job); }
   return out;

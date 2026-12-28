@@ -14,5 +14,5 @@ test('อัปเดตใหม่มาถึงแอปครบสอง�
   const bell = (await c.api<Notice[]>('/api/notifications')).data.find(n => n.kind === 'update')!; assert.match(bell.en!, new RegExp('Kyber ' + now.v.replace('.', '\\.'))); assert.equal(bell.href, '/blog?c=1');
 });
 test('แผ่นอัปเดตไม่ขึ้นทับแผ่นอื่นหรือตอนกำลังพิมพ์', () => {
-  const s = readFileSync(new URL('../src/ui/chat/Banner.tsx', import.meta.url), 'utf8'); assert.match(s, /!covered\(\) && !typing\(\)\) openUpdates\(\)/);
+  const s = readFileSync(new URL('../src/ui/chat/Banner.tsx', import.meta.url), 'utf8'); assert.match(s, /free = \(\) => !covered\(\) && !typing\(\) && !Keyboard\.isVisible\(\)/); assert.match(s, /if \(free\(\)\) openUpdates\(\)/);
 });
