@@ -87,7 +87,7 @@ export function recorder(env, live, lane = null) {
     round() { base = all.at(-1)?.id || 0; from = Date.now() - t0; }, // เรียกโมเดลรอบใหม่: เลขขั้นเริ่มที่ 1 อีกครั้ง
     onStep(s) { if (!SKIP.has(s.k)) set(base + s.id, { ...s, at: from + (s.at || 0) }); },
     /** ขั้นที่ dex.js ทำเอง (เปิดดูไฟล์ที่ประกอบแล้ว) */
-    start(k, q) { const id = (all.at(-1)?.id || 0) + 1; set(id, { k, q, st: 'run', at: Date.now() - t0 }); return id; },
+    start(k, q, more = {}) { const id = (all.at(-1)?.id || 0) + 1; set(id, { k, q, ...more, st: 'run', at: Date.now() - t0 }); return id; },
     end(id, ok, more = {}) { const s = all.find(x => x.id === id); if (s) set(id, { ...s, ...more, st: ok ? 'ok' : 'bad', ms: Date.now() - t0 - s.at }); },
     /** รอเขียนให้จบ · ขั้นที่ค้างอยู่ = ถูกหยุดกลางทาง */
     async flush(end = false) { if (end) for (const s of all) if (s.st === 'run') { s.st = 'off'; dirty = true; } await busy; if (dirty && live?.task_id) { dirty = false; last = Date.now(); await save(); } },
@@ -247,7 +247,7 @@ export async function runRetro(env, u, taskId, { ask } = {}) {
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(t.dex_id, u.id).first();
   if (!d) return { error: 'Dex not found', status: 404 };
   const old = await DB.prepare('SELECT * FROM dex_retros WHERE user_id=? AND task_id=?').bind(u.id, t.id).first();
-  if (old && old.status !== 'failed') return { retro: retroOut(old) };
+  if (old && !['failed', 'check'].includes(old.status)) return { retro: retroOut(old) }; // check = มีแค่กฎที่ผู้ตรวจเสนอ (dexcheck.js) ยังไม่เคยทบทวน
   const { spentToday } = await import('./dex.js');
   if (await spentToday(env, d.id, u.id) >= d.budget) return { error: `${d.name} reached today's cap.`, status: 409 };
   const thread = t.thread || t.dex_id, end = t.done_at || Date.now();
@@ -257,12 +257,12 @@ export async function runRetro(env, u, taskId, { ask } = {}) {
   const { quickAsk, refCost } = await import('./dexsub.js'), t0 = Date.now(), ref = crypto.randomUUID();
   const r = await (ask || quickAsk)(env, d, u, RETRO_PROMPT(d, { ask: t.text || t.title, report: t.report, status: t.status, notes, after, custom: cfg.custom }), ref);
   const cost = await refCost(env, u.id, t0, ref);
-  const p = r.text ? parseRetro(r.text) : null, now = Date.now();
+  const p = r.text ? parseRetro(r.text) : null, now = Date.now(), kept = parse(old?.rules, []).filter(x => x.by); // กฎจากผู้ตรวจอยู่ต่อ
   await DB.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at,done_at) VALUES (?,?,'log',?,'done',?,?,?)").bind(d.id, u.id, p ? `Reviewed a run: ${p.rules.length} suggestion${p.rules.length === 1 ? '' : 's'}.` : 'Run review failed.', cost, now, now).run();
   if (cost > 0) await budgetWatch(env, d);
   const row = await DB.prepare(`INSERT INTO dex_retros(user_id,dex_id,task_id,status,went_well,issues,rules,cost,created_at) VALUES (?,?,?,?,?,?,?,?,?)
     ON CONFLICT(user_id,task_id) DO UPDATE SET status=excluded.status, went_well=excluded.went_well, issues=excluded.issues, rules=excluded.rules, cost=cost+excluded.cost, created_at=excluded.created_at RETURNING *`)
-    .bind(u.id, d.id, t.id, p ? 'ready' : 'failed', p?.went_well || clip(r.status, 200), JSON.stringify(p?.issues || []), JSON.stringify(p?.rules || []), cost, now).first();
+    .bind(u.id, d.id, t.id, p ? 'ready' : 'failed', p?.went_well || clip(r.status, 200), JSON.stringify(p?.issues || []), JSON.stringify([...kept, ...(p?.rules || [])]), cost, now).first();
   return { retro: retroOut(row) };
 }
 
@@ -298,6 +298,7 @@ export async function retroApi(req, env, u, path, M) {
     }
     rules[i] = { ...x, state: b.action === 'add' ? 'added' : 'skipped' };
     await DB.prepare('UPDATE dex_retros SET rules=? WHERE id=?').bind(JSON.stringify(rules), r.id).run();
+    if (x.by) await DB.prepare("UPDATE dex_msgs SET data=json_set(data,'$.chk.rs',?) WHERE user_id=? AND kind='report' AND json_valid(data) AND json_extract(data,'$.task_id')=? AND json_extract(data,'$.chk.rule') IS NOT NULL").bind(rules[i].state, u.id, r.task_id).run().catch(e => console.log('dex rule', e.message)); // บรรทัดใต้รายงานไม่ถามซ้ำ
     return json({ retro: retroOut({ ...r, rules: JSON.stringify(rules) }) });
   }
   return null;

@@ -14,6 +14,7 @@ import { SUB_MAX, refCost, spawnSubs, subLimit } from './dexsub.js';
 import { previewApi, revisionInput, revisedFiles, htmlNames } from './dexpreview.js';
 import { AUTO_KIT, fitTools, kitNote, LOOK_FOR, MEM_KIT, picNames, READ_KIT, readOutside, runFit, seeWork, wantsTry } from './dextools.js';
 import { squeezeOut } from './logs.js';
+import { checkAsk, checkLine, checkMade, madeFaults, wantsCheck } from './dexcheck.js';
 import { wantsLike } from './likeness.js';
 import { asks, clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
@@ -236,7 +237,8 @@ export async function askModel(env, d, u, extra, draft = null) {
   const noKit = extra.summary || extra.revision, run = runFit(extra), names = noKit ? [] : compiled ? compiled.studio.kit.filter(n => !draft || READ_KIT.includes(n)) : fitTools([...READ_KIT, ...MEM_KIT, ...AUTO_KIT], d, run);
   const files = [...(extra.prior || []), ...(extra.assembled ? [{ list: extra.assembled.files }] : [])].flatMap(p => (p.list || []).map(f => [f.name, f.content])), look = !draft && !noKit && !extra.lead && !extra.assembled && (compiled ? compiled.studio.look : !isWriter(d));
   const ask = [extra.text, extra.item?.title, extra.job?.ask].filter(Boolean).join('\n');
-  if (names.length || look) ctx.dexKit = { names, look, files, asked: extra.asked || 0, pictures: extra.sees ? [] : extra.pictures || [], like: look && !!extra.sees && !!extra.pictures?.length && names.includes('match_picture') && wantsLike(ask), tryIt: look && (names.includes('use_page') || names.includes('try_page')) && wantsTry(ask), out: run.out,
+  const check = !draft && !noKit && !extra.lead && !extra.assembled && wantsCheck(d); // งานที่ประกอบจากผู้ช่วยตรวจทั้งไฟล์ใน work()
+  if (names.length || look || check) ctx.dexKit = { ...(check && { check: checkAsk(d, extra) }), names, look, files, asked: extra.asked || 0, pictures: extra.sees ? [] : extra.pictures || [], like: look && !!extra.sees && !!extra.pictures?.length && names.includes('match_picture') && wantsLike(ask), tryIt: look && (names.includes('use_page') || names.includes('try_page')) && wantsTry(ask), out: run.out,
     helper: names.includes('start_helper') ? { dex_id: d.id, thread: extra.thread, task_id: extra.task_id || null, job_id: extra.job_id || null, text: clip(extra.text, 1200), max: extra.helpers } : null };
   const pics = [...(extra.sees ? extra.pictures || [] : []), ...(extra.shots || [])];
   const brain = await brainOf(env, d.model);
@@ -264,7 +266,7 @@ export async function askModel(env, d, u, extra, draft = null) {
             const x = JSON.parse(line);
             if (x.done) { complete = true; billed = x.cost || 0; }
             if (x.dexTrace) trace.push(...x.dexTrace);
-            if (x.step) extra.steps?.onStep(x.step);
+            if (x.step) { extra.steps?.onStep(x.step); if (x.step.k === 'chk' && x.step.st === 'run' && !x.step.again) await stage(env, extra.task_id ? { task_id: extra.task_id, user_id: u.id, dex_id: d.id } : null, 'check'); }
             if (x.dexMem) extra.mem?.push(x.dexMem);
             if (x.chat_id) cid = x.chat_id;
             if (x.cut) text = text.slice(0, -x.cut);
@@ -431,9 +433,8 @@ export function assembleParts(skel, results) {
 
 // คิดหนึ่งรอบ แล้วจัดการผล: ข้อความในเธรด · การ์ด · คำขออนุมัติ · ส่งงานต่อ · แผนของ Lead
 async function think(env, d, u, x) {
-  if (isWriter(d) && !x.revision) return writeRun(env, d, u, x); // งานเขียนมีวิธีของตัวเอง (dexwrite.js)
   const steps = recorder(env, x.task_id ? { task_id: x.task_id, user_id: u.id, dex_id: d.id } : null);
-  try { return await work(env, d, u, { ...x, steps }); } finally { await steps.flush(true); }
+  try { return await (isWriter(d) && !x.revision ? writeRun : work)(env, d, u, { ...x, steps }); } finally { await steps.flush(true); } // งานเขียนมีวิธีของตัวเอง (dexwrite.js)
 }
 // ถามที่ปรึกษาไปแล้วกี่ครั้งในงานทีมนี้ (ทุกขั้นรวมกัน) · เพดาน 3 ครั้งนับทั้งงาน ไม่ใช่ต่อขั้น
 const askedIn = async (env, uid, jid) => jid ? (await env.DB.prepare('SELECT text FROM dex_lanes WHERE user_id=?1 AND idx=-2 AND task_id IN (SELECT id FROM dex_items WHERE job_id=?2 AND user_id=?1)').bind(uid, jid).all().catch(() => ({ results: [] }))).results.reduce((n, r) => n + asks(JSON.parse(r.text || '[]')), 0) : 0;
@@ -509,6 +510,14 @@ async function work(env, d, u, x) {
         const was = seen?.errs.length || 0; if (!round && (was || q.fixes.length)) { seen = await open(false); if (seen && seen.errs.length > was && !was) { a.files = before; seen = null; } } else seen = null;
         if (!fx.failed.length && !left.length && !seen?.errs.length) break;
       }
+      if (a && r2.status === 'ok' && wantsCheck(d)) { // โมเดลอีกตัวอ่านไฟล์ที่ประกอบแล้ว · พบจุดผิด = Dex แก้เฉพาะจุด แล้วตรวจซ้ำครั้งเดียว
+        const ask = checkAsk(d, base), id = await brainOf(env, d.model), row = id === 'auto' ? null : await env.DB.prepare('SELECT * FROM models WHERE id=?').bind(+id).first().catch(() => null); let before = '';
+        for (let k = 0; k < 2; k++) {
+          await stage(env, live, 'check'); const v = await checkMade(env, d, u, { steps: x.steps, main: row, files: a.files.map(f => [f.name, f.content]), ask, before }).catch(e => { console.log('dex check', e.message); return null; }); cost += v?.cost || 0; if (!v?.n || k) break;
+          before = v.faults; const rr = await askModel(env, d, u, { ...base, subOk: 0, helpers: 0, subs: [], assembled: { ...a, failed: [], warnings: [madeFaults(v)] }, onText: mainTicker(env, live) }); cost += rr.cost; if (rr.status !== 'ok') break;
+          const q = parseReply(rr.text), whole = rewrittenFile(rr.text, a.files[0]); if (whole && !q.fixes.length) a.files[0] = { ...a.files[0], content: whole }; else { const fx = applyFixes(a.files, q.fixes); if (fx.failed.length === q.fixes.length) break; a = { ...a, files: fx.files, missing: openSlots(fx.files[0].content).map(s => ({ slot: s, reason: 'still empty' })) }; }
+        }
+      }
       r = { ...r2, cost };
       approvals = await pendingCalls(env, dexPolicy);
       if (r2.status !== 'ok') {
@@ -538,7 +547,7 @@ async function work(env, d, u, x) {
   const shown = w ? w.work.summary : out.files.length ? noCode(prose) : prose;
   if (r.image) out.summary = `${out.summary || 'Made an image.'} Image: ${siteUrl(env)}${r.image}`; // ขั้นต่อไปใน job เห็นลิงก์รูป
   const kept = base.mem.filter(n => n.id).slice(0, 6); // จำไปแล้ว: บรรทัดใต้รายงานพร้อมปุ่มเอาออก
-  await say(env, u.id, x.thread, d.id, 'report', (x.task_id ? shown : p.summary) || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(kept.length ? { mem: kept } : {}), ...(x.task_id ? { task_id: x.task_id, ...(x.steps.all.length ? { steps: x.steps.all.length } : {}) } : {}), ...(r.image ? { image: r.image } : {}), ...(out.files.length ? { files: out.files.map(f => f.name) } : {}), ...(w ? { work: w.work } : {}) } : null, r.cid);
+  await say(env, u.id, x.thread, d.id, 'report', (x.task_id ? shown : p.summary) || (r.image ? 'Made an image.' : 'Checked. Nothing new.'), x.task_id || r.image ? { ...(kept.length ? { mem: kept } : {}), ...(x.task_id ? { task_id: x.task_id, ...(x.steps.all.length ? { steps: x.steps.all.length } : {}), ...await checkLine(env, u, d, x) } : {}), ...(r.image ? { image: r.image } : {}), ...(out.files.length ? { files: out.files.map(f => f.name) } : {}), ...(w ? { work: w.work } : {}) } : null, r.cid);
   for (const n of base.mem.filter(n => n.ask).slice(0, 3)) await addCard(env, d, { sev: 'info', key: `mem:${n.replaces || 0}:${/^(?:you|like|work)$/.test(n.kind) ? n.kind : ''}:${(await sha(n.ask)).slice(0, 16)}`, title: 'Remember this?', body: n.ask }, x.thread); // เรื่องที่ต้องถามก่อนจำ
   if (p.connect && x.text) await connectMessage(env, u, d, p.connect, x.thread);
   if (r.imageErr) await say(env, u.id, x.thread, d.id, 'note', `I could not create the image: ${r.imageErr}`);

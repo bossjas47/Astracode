@@ -7,6 +7,7 @@ import { askModel, jobSpent, say } from './dex.js';
 import { mainTicker, stage } from './dexlive.js';
 import { bookSpent, budgetWatch, spentToday } from './dexcost.js';
 import { ensureRules } from './dexrules.js';
+import { checkLine } from './dexcheck.js';
 import { secretGate } from './dexvault.js';
 import { stuckEnd } from './stuck.js';
 
@@ -167,7 +168,7 @@ const halted = async (env, x) => !!x.task_id && !await env.DB.prepare("SELECT 1 
 async function deliver(env, d, u, x, text, meta, raw = '') {
   const w = asWork(text, meta), files = w ? [w.file] : [];
   // เรื่องแต่ง: โชว์บรรทัดเปิด ไม่โชว์สรุป (เฉลยเนื้อเรื่องก่อนอ่าน)
-  await say(env, u.id, x.thread, d.id, 'report', w ? (d.role === 'writer' ? opening(text) : w.work.summary) : text, { ...(x.task_id ? { task_id: x.task_id } : {}), ...(w ? { files: [w.file.name], work: w.work } : {}) });
+  await say(env, u.id, x.thread, d.id, 'report', w ? (d.role === 'writer' ? opening(text) : w.work.summary) : text, { ...(x.task_id ? { task_id: x.task_id } : {}), ...await checkLine(env, u, d, x), ...(w ? { files: [w.file.name], work: w.work } : {}) });
   if (new RegExp(STUCK.source).test(raw)) await say(env, u.id, x.thread, d.id, 'note', 'The model started repeating itself, so the repeated part was removed and the text may end early. Ask for it again or pick another model.');
   return { status: 'ok', cost: 0, summary: text, cards: 0, files, work: w?.work || null };
 }

@@ -61,8 +61,8 @@ async function streamAsk(env, d, u, prompt, studio, onText = null, ref = null, {
   return { status, text };
 }
 // คำถามสั้นถึงโมเดลของ Dex โดยไม่มีเครื่องมือ (เช่น ทบทวนงาน) · effort ค่าเริ่มต้นของโมเดล
-export async function quickAsk(env, d, u, prompt, ref = null) {
-  const studio = { draft: false, connectors: [], tools: [], append: '', effort: null, temperature: null };
+export async function quickAsk(env, d, u, prompt, ref = null, effort = null) {
+  const studio = { draft: false, connectors: [], tools: [], append: '', effort, temperature: null };
   return streamAsk(env, d, u, prompt, studio, null, ref);
 }
 

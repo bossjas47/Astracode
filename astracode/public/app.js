@@ -1183,9 +1183,12 @@ for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown']) addEventListen
 const maxOf = b => b.scrollHeight - b.clientHeight, leftOf = b => maxOf(b) - b.scrollTop, noteTop = (b, on, log = [], pin = false) => AWAY.set(b, { top: b.scrollTop, max: maxOf(b), on, log, pin }); // pin = อยู่ท้ายสุดและยังไม่มีใครเลื่อนขึ้น
 const lately = (b, o) => { const t = performance.now(); o.log = o.log.filter(x => t - x[0] < 400); o.log.push([t, maxOf(b)]); return o.log[0][1]; };
 const toEnd = b => {
-  b.scrollTop = b.scrollHeight; noteTop(b, false, [], true); if (!b.id || b._keep) return; b._keep = true;
+  b.scrollTop = b.scrollHeight; noteTop(b, false, [], true);
+  if (!b.id) return;
   // ตัวที่ตั้งความสูงช่องพิมพ์ (--v-dock ฯลฯ) ต้องตั้งในเฟรมถัดไป ไม่งั้นกล่องนี้เปลี่ยนขนาดซ้อนในรอบวัดเดียวกัน แล้วเบราว์เซอร์แจ้ง "ResizeObserver loop"
-  (AWAY.ro ||= new ResizeObserver(es => { for (const e of es) { const o = AWAY.get(e.target); if (o?.pin && !o.on) toEnd(e.target); } })).observe(b); // คีย์บอร์ดเปิดหรือช่องพิมพ์สูงขึ้น: ท้ายบทสนทนาต้องยังอยู่เหนือช่องพิมพ์
+  AWAY.ro ||= new ResizeObserver(es => { for (const e of es) { const at = e.target._box || e.target, o = AWAY.get(at); if (o?.pin && !o.on) toEnd(at); } }); // คีย์บอร์ดเปิดหรือช่องพิมพ์สูงขึ้น: ท้ายบทสนทนาต้องยังอยู่เหนือช่องพิมพ์
+  if (!b._keep) { b._keep = true; AWAY.ro.observe(b); }
+  const z = b.lastElementChild; if (z !== b._last) { if (b._last) AWAY.ro.unobserve(b._last); b._last = z; if (z) { z._box = b; AWAY.ro.observe(z); } } // ชิ้นสุดท้ายสูงขึ้นหรือถูกวาดใหม่ทีหลัง (เช่นการ์ดผลตรวจ): ต้องไม่จมใต้ช่องพิมพ์
 }; // จดตำแหน่งทันที: คำตอบที่ไหลเร็วบนเครื่องช้าต้องไม่กลบการเลื่อนทีละนิดของนิ้ว
 const followEnd = (root, sel) => {
   root.addEventListener('scroll', e => {
