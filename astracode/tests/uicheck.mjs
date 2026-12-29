@@ -19,7 +19,11 @@ const asset = p => { let f = join(pub, p); if (!extname(p) && existsSync(f + '.h
 const t = await makeEnv({ K: 'k' });
 t.env.ASSETS = { fetch: async r => asset(new URL(r.url).pathname) };
 const ids = ['Claude Sonnet 5.5 Eco', 'Claude Opus 5.5', 'ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash 1017', 'DeepSeek 4.1 Flash Uncen'].map(n => addModel(t.DB, { name: n, base_url: 'http://127.0.0.1:9' }).id);
-const plan = addPlan(t.DB, { name: 'Pro', price: 749, limit_4h: 16, limit_week: 64, models: ids }); t.DB.raw.prepare('UPDATE plans SET cowork=1 WHERE id=?').run(plan.id);
+const plan = addPlan(t.DB, { name: 'Pro', price: 749, limit_4h: 16, limit_week: 64, models: ids }); t.DB.raw.prepare('UPDATE plans SET cowork=1, price_year=7490, compare=? WHERE id=?').run('แชต Claude Sonnet ~40 ข้อความ/วัน · งาน Agent ~43–103 งาน/เดือน', plan.id);
+// หน้าแพลนมีของครบแบบเว็บจริง: แถบเลื่อนหลายขั้น รายปี แพลนทีม แพลนลอง 7 วัน
+[['Lite', 169, 8, 1690, 'DeepSeek Flash ~105 ข้อความ/วัน'], ['Max', 1490, 128, 14900, 'แชต Claude Sonnet ~80 ข้อความ/วัน'], ['Team 3', 1090, 96, 10900, 'งบรวม 3 คน'], ['Go', 69, 4, null, 'แชต Claude Sonnet ~16 ข้อความ/วัน ตลอด 7 วัน']].forEach(([name, price, limit_week, year, cmp], i) => {
+  const p = addPlan(t.DB, { name, price, limit_week, sort: i + 2, seats: name === 'Team 3' ? 3 : 1, models: ids }), go = name === 'Go'; t.DB.raw.prepare('UPDATE plans SET price_year=?, compare=?, days=?, once=? WHERE id=?').run(year, cmp, go ? 7 : null, go ? 1 : 0, p.id);
+});
 const u = await t.user({ email: 'ui@kyber.test' }); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 20 * 864e5, u.id);
 const now = Date.now();
 t.DB.raw.prepare('UPDATE models SET price_in=cost_in*4.7 WHERE 1').run(); t.DB.raw.prepare('UPDATE users SET balance=150 WHERE id=?').run(u.id);
@@ -77,12 +81,12 @@ const base = 'http://localhost:' + srv.address().port, sid = u.cookie.split('=')
 const PAGES = process.env.SHOTS_ONLY ? [process.env.SHOTS_ONLY.replace('PROJ', proj)] : [...(String(process.env.SHOTS).includes('/admin') ? ['/admin?tab=tokenpacks'] : []), `/app/auth?c=${'ab'.repeat(32)}&s=${'cd'.repeat(16)}`, '/app/return', '/chat', '/chat?id=' + chat, '/chat?mode=cowork', '/chat?mode=cowork&task=1', ...(proj ? ['/code?p=' + proj] : []), '/coding', '/try', '/try?job=shop&step=4', '/developers', '/account', '/plans', '/plans?packs=1', '/tiktok', '/arena', '/pricing', '/status', '/recap', '/support', '/kyber25', '/kyber35', '/'];
 const THEMES = process.env.SHOTS_THEME ? [process.env.SHOTS_THEME] : ['light', 'dark'], SIZES = [['desktop', { width: 1440, height: 900 }], ['phone', { width: +process.env.SHOTS_PW || 390, height: 844 }]];
 
-// ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
+// ในหน้า: หาข้อความที่มองเห็นได้แต่สีตัวอักษรกลืนกับพื้นหลังจริง หรือไม่ได้ใช้ฟอนต์ของเว็บ (เดินขึ้นหาพื้นหลังทึบ · ข้ามพื้นรูป/ไล่สีเพราะคำนวณไม่ได้)
 const SCAN = () => {
   const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const parse = s => { const q = s.match(/color\(srgb ([^)]+)\)/); if (q) { const p = q[1].split(/[ /]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3).map(v => v * 255), a: p.length > 3 ? p[3] : 1 }; } const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
   const bgOf = el => { const stack = []; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; const p = parse(cs.backgroundColor); if (p && p.a > 0) { stack.push(p); if (p.a >= 0.95) break; } } let c = [255, 255, 255]; for (const p of stack.reverse()) c = c.map((v, i) => v * (1 - p.a) + p.c[i] * p.a); return c; };
-  const bad = [], seen = new Set();
+  const bad = [], seen = new Set(), tagOf = el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(/\s+/).slice(0, 2).join('.') : '');
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const txt = n.textContent.trim(); if (txt.length < 2) continue;
@@ -90,9 +94,10 @@ const SCAN = () => {
     const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight * 3) continue;
     const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity < 0.3 || cs.display === 'none') continue;
     let hidden = false; for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.3 || e.hidden) { hidden = true; break; } } if (hidden) continue;
+    if (/^(Arial|"?Times New Roman"?|monospace)$/.test(cs.fontFamily) && el.tagName !== 'OPTION') bad.push({ text: txt.slice(0, 50), tag: tagOf(el), font: cs.fontFamily }); // ปุ่มไม่รับฟอนต์จากหน้าเอง: ตัวหนังสือข้างในหลุดไปใช้ฟอนต์ของเบราว์เซอร์ได้
     const fg = parse(cs.color), bg = bgOf(el); if (!fg || !bg || fg.a < 0.3) continue;
     const f = fg.c.map((v, i) => v * fg.a + bg[i] * (1 - fg.a)), l1 = lum(f), l2 = lum(bg), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-    if (ratio < 1.6) bad.push({ text: txt.slice(0, 50), tag: el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(/\s+/).slice(0, 2).join('.') : ''), ratio: Math.round(ratio * 100) / 100 });
+    if (ratio < 1.6) bad.push({ text: txt.slice(0, 50), tag: tagOf(el), ratio: Math.round(ratio * 100) / 100 });
   }
   return bad;
 };
@@ -126,7 +131,7 @@ await ctx.addInitScript(() => { try { if (!localStorage.getItem('lang')) localSt
     const tag = `${theme}/${sz} ${path}`;
     if (bad.length || errs.length) {
       const shot = join(outDir, `${theme}-${sz}-${path.replace(/[^a-z0-9]+/gi, '_')}.png`); await p.screenshot({ path: shot }).catch(() => {});
-      for (const b of bad) problems.push(`${tag} · อ่านไม่ได้ (contrast ${b.ratio}) <${b.tag}> "${b.text}"`);
+      for (const b of bad) problems.push(`${tag} · ${b.font ? 'ฟอนต์ของเบราว์เซอร์ ' + b.font : `อ่านไม่ได้ (contrast ${b.ratio})`} <${b.tag}> "${b.text}"`);
       for (const e of [...new Set(errs)]) problems.push(`${tag} · ${e}`);
     }
     await p.close();

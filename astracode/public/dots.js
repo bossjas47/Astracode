@@ -51,7 +51,8 @@ window.DOTS = (() => {
     function draw(dt, now) {
       const { stops, off, knob, track, line, shade } = look(cv), kx = lerp(k0, k1, pos), hot = clamp(pow), calm = still(); let busy = false;
       g.clearRect(0, 0, W, H);
-      if (hot > .05) { const R = 24 + 48 * hot, gl = g.createRadialGradient(kx, H / 2, 6, kx, H / 2, R), c = ramp(stops, .55); gl.addColorStop(0, rgba(c, .5 * hot)); gl.addColorStop(.45, rgba(c, .2 * hot)); gl.addColorStop(1, rgba(c, 0)); g.fillStyle = gl; g.fillRect(kx - R, H / 2 - R, R * 2, R * 2); }
+      if (hot > .05) { const R = 24 + 48 * hot, gl = g.createRadialGradient(kx, H / 2, 6, kx, H / 2, R), c = ramp(stops, .55); gl.addColorStop(0, rgba(c, .5 * hot)); gl.addColorStop(.45, rgba(c, .2 * hot)); gl.addColorStop(1, rgba(c, 0)); g.fillStyle = gl; g.fillRect(kx - R, H / 2 - R, R * 2, R * 2);
+        g.globalCompositeOperation = 'destination-out'; [[0, 40], [W, W - 40]].forEach(([a, b]) => { const m = g.createLinearGradient(a, 0, b, 0); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(Math.min(a, b), 0, 40, H); }); g.globalCompositeOperation = 'source-over'; } // แสงกว้างกว่าที่ว่างข้างราง: ให้จางหมดก่อนถึงขอบ canvas ไม่งั้นปุ่มที่สุดรางมีเส้นตัดตั้งฉาก
       g.beginPath(); g.roundRect(ox - 5, oy - 5, C * PITCH + 10, ROWS * PITCH + 10, 15); g.fillStyle = track; g.fill(); g.lineWidth = 1; g.strokeStyle = line; g.stroke();
       const floor = clamp((hot - .3) / .5), knobC = (kx - ox) / PITCH;
       for (let c = 0; c < C; c++) for (let r = 0; r < ROWS; r++) {
