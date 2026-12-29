@@ -71,5 +71,5 @@ test('หน้าต่างยืนยัน: ทุกป้ายปุ่
       for (const [, w] of s.slice(from, j).matchAll(/\b(?:ok|cancel|title): '([A-Za-z][A-Za-z ]*)'/g)) { n++; if (!th[w] && !['Commit', 'Google'].includes(w)) miss.push(`${f}: ${w}`); }
     }
   }
-  assert.ok(n > 30, 'หาไม่เจอ ' + n); assert.deepEqual([...new Set(miss)], []);
+  assert.ok(n > 30, 'หาไม่เจอ ' + n); assert.deepEqual([...new Set(miss)], [], 'เพิ่มคำไทยของป้ายเหล่านี้ใน SHEET_TH ของ public/app.js');
 });
