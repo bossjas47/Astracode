@@ -62,7 +62,7 @@ export const UPDATES = [
       { th: 'ให้ AI ค้นเว็บแล้วทำหน้าเว็บ สไลด์ หรือไฟล์ Word ต่อ AI ใส่โลโก้ของเว็บที่พูดถึงให้ได้', en: 'When you ask the AI to look something up and build a page, slides or a Word file from it, it can put in the logos of the sites it talks about.' },
       { th: 'ไฟล์ Word ที่ AI ทำมีรูปและลิงก์ที่กดได้แล้ว เดิมรูปกับลิงก์ออกมาเป็นข้อความ', en: 'Word files made by the AI now keep their pictures and working links. Before, both came out as plain text.' },
       { th: 'Wallet เปลี่ยนชื่อเป็นเครดิต ยอดเงิน ราคา และวิธีใช้เหมือนเดิม และยังแสดงเป็นบาท ส่วนยอดที่ใช้ได้กับโมเดลเดียวเรียกว่ายอดเฉพาะโมเดล และยอดที่ได้เพิ่มเรียกว่ายอดแถม', en: 'Wallet is now called credit. Your balance, the prices and how it works stay the same, still in baht. A balance for one model and a bonus have their own names.' },
-      { th: 'ปุ่ม Publish เปลี่ยนจากรูปลูกโลกเป็นจรวด จึงไม่ซ้ำกับปุ่มค้นเว็บและเว็บของฉัน', en: 'The Publish button now shows a rocket. The globe it had before also stood for web search and My sites.' },
+      { th: 'ปุ่ม Publish เปลี่ยนจากรูปลูกโลกเป็นจรวด และทุกหน้าบอกตรงกันแล้วว่าเผยแพร่เว็บ แชร์ Artifact บอทตอบแชต และตั้งเวลางาน เริ่มใช้ได้ที่แพลน Lite ไม่รวมแพลน Go', en: 'The Publish button now shows a rocket. Every page now says that publishing, sharing Artifacts, chat bots and scheduled jobs start with the Lite plan. The Go plan does not include them.' },
     ] },
   { v: '1.2', at: Date.parse('2026-12-29T00:30:00+07:00'),
     t: { th: 'AI ตัวที่สองตรวจงานก่อนส่ง เห็นสถานะทุกงานในที่เดียว และ Dex หลายตัวทำงานพร้อมกันบนคอมของคุณ', en: 'A second AI checks the work, one list for every job, and several Dex at once on your computer' },
