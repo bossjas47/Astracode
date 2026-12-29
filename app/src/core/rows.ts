@@ -3,6 +3,7 @@ import type { Message } from './chat.ts';
 import { summedUp } from './compact.ts';
 import { autoSaid, cardsOf, hideMarks, memNotesOf, paintable, parseAsk, parseFollow, parseImage, saidOf, sourcesOf, splitSummary, taskResults, type Ask, type Card, type MemNote, type PictureSize, type Said, type SourceRow, type TaskResult } from './marks.ts';
 import { Blocks, splitBlocks } from './segments.ts';
+import { cited, citesOf } from './sites.ts';
 import { partsOf, stepsFromThinking, type Step } from './steps.ts';
 
 export type ListRow = { key: string; m: Message } & (
@@ -32,14 +33,14 @@ function answer(m: Message, last: boolean, busy: boolean, open: boolean): ListRo
   const live = !!m.streaming, out: ListRow[] = [], add = (r: object) => { out.push({ key: `${m.key}:${out.length}`, m, ...r } as ListRow); };
   const img = parseImage(hideMarks(m.content, live), live), { text: t1, asks } = parseAsk(img.text, live), { text, follows } = parseFollow(t1, live), work = workOf(m);
   if (m.todos?.length) add({ type: 'todos' });
-  const parts = partsOf({ ...m, work }, text);
+  const parts = partsOf({ ...m, work }, text), no = /\[\d{1,2}\]/.test(m.content) ? citesOf(m.content, m.sources, work) : {};
   parts.forEach((p, i) => {
     if (p.kind === 'steps') { out.push({ key: `${m.key}:s${i}`, m, type: 'steps', steps: p.steps, live: p.live }); if (!p.live) for (const step of p.steps) if (step.k === 'adv' && step.st === 'ok') out.push({ key: `${m.key}:v${step.id}`, m, type: 'advice', step }); return; }
     const flowing = live && p.last, fold = !live && p.last ? splitSummary(p.text) : null, key = `${m.key}:t${i}`;
     let blocks: string[];
     if (flowing) { let f = flows.get(key); if (!f) { if (flows.size > 8) flows.clear(); flows.set(key, f = new Flow()); } blocks = f.blocks(p.text); } else blocks = splitBlocks(fold ? fold.head : p.text);
-    blocks.forEach((b, k) => out.push({ key: `${key}.${k}`, m, type: 'text', text: b, live: flowing && k === blocks.length - 1, ...(k ? { gap: true } : {}) }));
-    if (fold) { out.push({ key: key + '.more', m, type: 'more', open }); if (open) splitBlocks(fold.rest).forEach((b, k) => out.push({ key: `${key}.r${k}`, m, type: 'text', text: b, live: false, ...(k ? { gap: true } : {}) })); }
+    blocks.forEach((b, k) => out.push({ key: `${key}.${k}`, m, type: 'text', ...(flowing && k === blocks.length - 1 ? { text: b, live: true } : { text: cited(b, no), live: false }), ...(k ? { gap: true } : {}) }));
+    if (fold) { out.push({ key: key + '.more', m, type: 'more', open }); if (open) splitBlocks(fold.rest).forEach((b, k) => out.push({ key: `${key}.r${k}`, m, type: 'text', text: cited(b, no), live: false, ...(k ? { gap: true } : {}) })); }
   });
   if (!live && !text.trim() && !asks.length && !img.prompt && !cardsOf(m.content).length) add({ type: 'blank' });
   if (asks.length) add({ type: 'ask', asks, active: last && !live });

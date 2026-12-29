@@ -11,6 +11,8 @@ export type Step = {
   /** จำนวนหน้าที่เจอ บรรทัดที่เขียน หรือจุดผิด */
   n?: number;
   hosts?: string[];
+  /** ค้นเว็บ: เลข [n] ในคำตอบนับต่อกันทุกครั้งที่ค้น (sites.ts) */
+  no?: number;
   app?: string;
   /** ถามที่ปรึกษา: จ่ายไปเท่าไร (บาท หรือ % ของลิมิต) · full = ถามครบแล้ว ไม่ได้ถามจริง */
   b?: number; pct?: number; full?: number;
@@ -196,13 +198,13 @@ export const topic = (m: Working, s: Step): string => (s.st === 'run' ? topicOf(
 
 /** บรรทัดรอง: เกิดอะไรขึ้นในขั้นนั้น */
 export function info(s: Step, lang: Lang): string {
-  const run = s.st === 'run', hosts = (s.hosts ?? []).join(', '), n = s.n ?? 0, th = lang === 'th', o: string[] = [];
+  const run = s.st === 'run', n = s.n ?? 0, th = lang === 'th', o: string[] = [];
   if (s.st === 'ask') o.push(th ? 'รอคุณอนุญาต' : 'Waiting for your permission');
   else if (s.st === 'off') o.push(th ? 'หยุดก่อนเสร็จ' : 'Stopped before it finished');
   if (s.k === 'search') {
-    if (run) o.push(hosts ? (th ? 'กำลังเปิด ' : 'Opening ') + hosts : th ? 'กำลังหาเว็บที่ตรงกับคำถาม' : 'Looking for pages that match');
+    if (run) o.push(s.hosts?.length ? (th ? 'กำลังเปิด' : 'Opening') : th ? 'กำลังหาเว็บที่ตรงกับคำถาม' : 'Looking for pages that match'); // ชื่อกับโลโก้ของเว็บอยู่ข้างหลัง (sitesOf)
     else if (s.st === 'bad') o.push(th ? 'ไม่เจอหน้าที่ตรงกับคำถาม' : 'No page matched');
-    else if (s.st === 'ok' && s.n != null) o.push(`${th ? `เจอ ${n} หน้า` : `${n} ${n === 1 ? 'page' : 'pages'}`}${hosts ? ': ' + hosts : ''}`);
+    else if (s.st === 'ok' && s.n != null) o.push(th ? `เจอ ${n} หน้า` : `${n} ${n === 1 ? 'page' : 'pages'}`);
   } else if (s.k === 'test' && !run) o.push(n ? (th ? `เจอจุดผิด ${n} จุด` : `${n} ${n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? (th ? 'ไม่เจอจุดผิด' : 'No errors') : '');
   else if (s.k === 'adv' && !run) o.push(s.full ? (th ? 'ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง' : 'All questions used, so the model decided alone') : s.st === 'bad' ? (th ? 'ไม่ได้คำแนะนำ โมเดลทำต่อเอง' : 'No advice this time, the model went on alone') : '', money(s, lang));
   else if (s.k === 'chk' && !run && s.st !== 'off') o.push(s.st === 'bad' ? (th ? 'ตรวจไม่สำเร็จ' : 'The check did not work') : n ? (th ? `พบ ${n} จุด` : `Found ${n} ${n === 1 ? 'fault' : 'faults'}`) : th ? 'ไม่พบจุดผิด' : 'No faults found', money(s, lang));
@@ -244,7 +246,7 @@ export function info(s: Step, lang: Lang): string {
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? (th ? `ติดที่ขั้น ${s.halt} จาก ${s.of}` : `Stuck at step ${s.halt} of ${s.of}`) : s.held ? (th ? `หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง` : `Stopped before step ${s.held}: it pays or deletes for real`) : th ? `ผ่านครบ ${s.of} ขั้น` : `All ${s.of} steps worked`);
   else if (s.k === 'many' && !run && n) o.push(th ? `ค้นและเปิดดู ${n} ครั้ง` : `${n} ${n === 1 ? 'look-up' : 'look-ups'}`, s.st === 'bad' ? (th ? 'หยุดกลางทาง' : 'Stopped part way') : '');
   else if (s.k === 'sec' && s.st === 'ok') o.push(n ? (th ? `เจอ ${n} จุดที่ควรแก้` : `${n} ${n === 1 ? 'thing' : 'things'} to fix`) : th ? 'ไม่เจอจุดเสี่ยง' : 'Nothing found');
-  else if (/^(?:fix|docs)$/.test(s.k) && !run) o.push(s.st === 'bad' ? (th ? 'ไม่เจอข้อมูลที่ตรง' : 'Nothing that matches') : hosts);
+  else if (/^(?:fix|docs)$/.test(s.k) && !run) o.push(s.st === 'bad' ? (th ? 'ไม่เจอข้อมูลที่ตรง' : 'Nothing that matches') : '');
   else if (s.st === 'bad') o.push(th ? 'ไม่สำเร็จ' : 'Did not work');
   else if (n > 1 && /^(?:write|edit|page|file|python|tool)$/.test(s.k)) o.push(th ? `${n} บรรทัด` : `${n} lines`);
   return o.filter(Boolean).join(' · ');

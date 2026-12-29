@@ -9,6 +9,7 @@ import { compactCommand, parseSize, short } from '../src/core/compact.ts';
 import { EFFORTS, effortFor, effortsOf, laneUse, unlaned, type Effort, type Model } from '../src/core/models.ts';
 import { FIELDS, KINDS, allRows, info, now, partsOf, span, summary, word, type Step, type Working } from '../src/core/steps.ts';
 import { codeOf } from '../src/core/errors.ts';
+import { cited, citesOf, siteLetter, siteOf, sitesOf } from '../src/core/sites.ts';
 import { applyEvent, newAnswer, type StreamEvent } from '../src/core/stream.ts';
 
 const file = (f: string) => readFileSync(new URL('../../astracode/' + f, import.meta.url), 'utf8');
@@ -19,12 +20,14 @@ const web = (lang: 'th' | 'en', saved: string | null = null): Web => {
   const box = vm.createContext({ URL, atob, TextDecoder, Uint8Array, console, window: { LANG: lang }, localStorage: { getItem: () => saved, setItem() {} } });
   vm.runInContext(`const esc = s => String(s ?? ''), ic = () => '', md = t => t, num = String, me = { models: [] }, isUncen = m => /uncen/i.test(m?.name || '');
 ${grab(app, 'const acK', '\n')}
+${grab(app, 'let CITE = null', 'const cells = ')}
+${grab(app, 'const LOGOS = ', 'logoWatch(document)')}
 ${grab(app, 'const L4 = ', '\n')}\n${grab(app, 'const thinkTopic = ', '\n')}\n${grab(app, 'const thinkText = ', '\nconst thinkHTML')}\n${grab(app, 'const SEG_MARK', '\n')}\n${grab(app, 'const BG_RES', '\n')}\n${grab(app, 'const MEM_ASK', '\n')}\n${grab(app, 'const hideMarks', '\n')}\n${grab(app, 'function bgParts', '\n}')}\n}
 ${grab(app, 'function parseFollow', '\nconst followHTML')}\n${grab(app, 'const FOLD_MIN', '\n// แยกบล็อก')}\n${grab(app, "if (typeof globalThis.parseAsk", '\n}\n')}\n}\n${grab(app, 'function askOpt', '\nfunction askHTML')}
 ${grab(adv, 'const ADV = ', '\n/** แถบเหนือ').replaceAll('localStorage', 'store')}\nvar store = { getItem: k => me.store?.[k] ?? null, setItem() {} };\n${auto.replace('window.ACOMP =', 'var ACOMP =')}
 ${grab(app, 'const EFFORT_INFO', '\n// แผ่นเลือก')}\n${grab(app, 'function onStreamEvent', '\n}')}\n}\nconst IMG_SIZES = {};\n${grab(chat, 'function parseImg', '\n}')}\n}\n${steps.replace(/if \(typeof document[\s\S]*$/, '')}\n${grab(chat, 'const srcHost', 'const sourcesHTML')}
 ${grab(chat, 'const laneUse', '\n')}
-globalThis.X = { hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO, laneUse, advCan, advSkip, advPick, advMoney, advBody, parse: s => ACOMP.parse(s), acK, set: v => Object.assign(me, v) };`, box);
+globalThis.X = { siteOf, siteLetter, wkSites, wkSite, citesOf, inline, hideMarks, bgParts, parseFollow, splitSummary, parseAsk, askOpt, parseImg, modelEfforts, effortFor, wkSum, wkInfo, wkWord, wkSec, wkAll, wkNow, onStreamEvent, sourcesUsed, kinds: () => WK_K, fields: () => WK_A, info: () => EFFORT_INFO, laneUse, advCan, advSkip, advPick, advMoney, advBody, parse: s => ACOMP.parse(s), acK, set: v => Object.assign(me, v) };`, box);
   return (box as unknown as { X: Web }).X;
 };
 const T = web('th'), E = web('en'), same = (a: unknown, b: unknown, msg?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
@@ -126,4 +129,19 @@ test('เหตุผลที่ส่งไม่ได้: ข้อควา
   const lost = texts.filter(t => codeOf(t) === 'other' && !/ข้อความว่าง|vote|^Not run/.test(t)); assert.deepEqual(lost, []);
   const core = readFileSync(new URL('../../astracode/src/core.js', import.meta.url), 'utf8'), plain = core.slice(core.indexOf('export const plainErr'), core.indexOf('\n};', core.indexOf('export const plainErr'))), said = [...plain.matchAll(/return '([^']+)'/g)].map(m => m[1]!); // ประโยคที่ลูกค้าเห็นแทนข้อความดิบของผู้ให้บริการ
   assert.ok(said.length >= 6); assert.deepEqual(said.map(codeOf), ['refused', 'paused', 'crowded', 'model', 'unfit', 'model']);
+});
+test('โลโก้ของเว็บ: ชื่อเว็บ ตัวอักษรแทนโลโก้ และเว็บของแต่ละขั้นตรงกับหน้าเว็บ', () => {
+  for (const u of ['https://www.Zub.dev/a?b', 'docs.zub.dev/x', 'zub.co.th', 'http://localhost:3000/', '127.0.0.1/a', 'index.html', 'src/app.js', 'worker.ts', 'หน้าแรก', '', null, 'a b.dev', 'm.co', 'ธนาคาร.ไทย']) { const h = siteOf(u); assert.equal(h, T.siteOf!(u), String(u)); if (h) assert.equal(siteLetter(h), T.siteLetter!(h)); }
+  const step = (o: object) => ({ id: 1, q: '', g: 0, st: 'ok', at: 0, ...o }) as Step, hosts = ['a.dev', 'docs.b.dev'];
+  for (const k of Object.keys(KINDS)) for (const st of ['run', 'ok', 'bad'] as const) for (const q of ['a.dev/x', 'index.html', 'ค้นอะไรสักอย่าง']) { const s = step({ k, st, q, hosts }), one = T.wkSite!(s), many = [...T.wkSites!(s).matchAll(/<\/i>([^<]+)<\/span>/g)].map((x: string[]) => x[1]); assert.deepEqual(sitesOf(s), one ? [one] : many, `${k} ${st} ${q}`); }
+});
+test('เลขอ้างอิงแตะเปิดหน้าเดียวกับหน้าเว็บ และไม่ทำลิงก์เมื่อเลขเดียวหมายถึงได้หลายหน้า', () => {
+  const sources = ['https://a.dev/1', 'https://b.dev/2', 'https://c.dev/3?x=1&y=(2)'].map((url, i) => ({ url, title: 'T' + i })), find = (id: number, o: object = {}) => ({ id, k: 'search', g: 0, st: 'ok', q: 'q' + id, n: 2, hosts: ['a.dev'], at: 0, ...o }) as Step;
+  const texts = ['ก [2] ข [3][1] ค [9] `a[1]` x[2](y)', 'ก [1]\n\n[1] [Own](https://own.dev/z)\n[2] https://b.dev/2', 'ก [[4]](https://d.dev/4) ข [5](https://e.dev/5) [ชื่อ](https://a.dev/1) [2]', '| ร้าน | ราคา |\n|---|---|\n| ก | 1.45% [2] |', '```\na[1]\n```\nจบ [1]'];
+  for (const work of [[find(1)], [find(1), find(2)], [find(1, { no: 1 }), find(2, { no: 1 })], []]) for (const text of texts) {
+    const no = citesOf(text, sources, work), web = T.citesOf!({ content: text, sources, work }); same(no, Object.fromEntries(Object.entries((web?.no ?? {}) as Record<string, { url: string }>).map(([n, x]) => [n, x.url])), text);
+    const got = [...cited(text, no).matchAll(/\[\\\[(\d+)\\\]\]\(([^)]+)\)/g)].map(x => [x[1], decodeURIComponent(x[2]!)]), plain = text.replace(/```[\s\S]*?```|`[^`]*`/g, '');
+    const want = [...plain.matchAll(/\[(?:\[(\d)\]|(\d))\]\((https?:[^)\s]+)\)|\[(\d)\](?!\(|:?\s*(?:\[[A-Zก]|https?:))/g)].map(x => [x[1] || x[2] || x[4]!, x[3] || no[x[4]!]]).filter(x => x[1]); assert.deepEqual(got, want, text);
+  }
+  assert.equal(cited('ก [1] `[1]`', {}), 'ก [1] `[1]`'); assert.equal(cited('ก [1]', { 1: 'https://a.dev/(x)' }), 'ก [\\[1\\]](https://a.dev/%28x%29)');
 });

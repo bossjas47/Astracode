@@ -6,6 +6,7 @@ import { optionOf, type Ask, type Card, type MemNote, type SourceRow, type TaskR
 import { baht, L } from '@/i18n';
 import { Button, Press, Txt } from '../bits';
 import { Icon, type IconName } from '../Icon';
+import { Logo, Logos } from '../Logo';
 import { kyber, useKyber } from '../kyber';
 import { bad } from '../load';
 import { Markdown } from '../Markdown';
@@ -176,12 +177,12 @@ export function Follow({ follows }: { follows: string[] }) {
 
 // ---------- แหล่งที่มา: หน้าที่ใช้จริงมาก่อน ----------
 export function Sources({ sources }: { sources: SourceRow[] }) {
-  const { c } = useTheme(), used = sources.filter(x => x.used), n = used.length || sources.length, hosts = [...new Set((used.length ? used : sources).map(x => x.host))].slice(0, 3);
+  const { c } = useTheme(), used = sources.filter(x => x.used), n = used.length || sources.length, hosts = (used.length ? used : sources).map(x => x.host);
   const text = used.length ? L(`${n} ${n === 1 ? 'source' : 'sources'} used`, `อ้างอิง ${n} หน้า`) : L(`${n} pages read`, `เปิดดู ${n} หน้า`);
-  return <Press onPress={() => openSheet(L('Sources', 'แหล่งที่มา'), () => <SourceList sources={sources} />)} label={text} testID="sources" style={[s.pill, { backgroundColor: c.solid, borderColor: c.line }]}><Icon name="globe" size={16} color={c.muted} /><Txt kind="small" tone="body">{text}</Txt>{hosts.map(h => <View key={h} style={[s.fav, { backgroundColor: c.fill2 }]}><Txt kind="tiny" maxFontSizeMultiplier={1.1} style={{ fontSize: 11, lineHeight: 16, fontFamily: 'KyberSans-SemiBold' }}>{h[0]!.toUpperCase()}</Txt></View>)}</Press>;
+  return <Press onPress={() => openSheet(L('Sources', 'แหล่งที่มา'), () => <SourceList sources={sources} />)} label={text} testID="sources" style={[s.pill, { backgroundColor: c.solid, borderColor: c.line }]}><Logos hosts={hosts} /><Txt kind="small" tone="body">{text}</Txt><Icon name="right" size={14} color={c.muted} /></Press>;
 }
 function SourceList({ sources }: { sources: SourceRow[] }) {
-  const used = sources.filter(x => x.used), rest = sources.filter(x => !x.used), row = (x: SourceRow) => <Press key={x.n} accessibilityRole="link" label={x.title || x.host} onPress={() => void Linking.openURL(x.url)} style={{ flexDirection: 'row', gap: 12, paddingVertical: 10, minHeight: 48 }}><Txt kind="small" tone="muted" style={{ width: 20 }}>{x.n}</Txt><View style={{ flex: 1 }}><Txt kind="label" numberOfLines={2}>{x.title || x.host}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{x.host}</Txt></View></Press>;
+  const used = sources.filter(x => x.used), rest = sources.filter(x => !x.used), row = (x: SourceRow) => <Press key={x.n} accessibilityRole="link" label={x.title || x.host} onPress={() => void Linking.openURL(x.url)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 }}><Logo host={x.host} size={24} /><View style={{ flex: 1 }}><Txt kind="label" numberOfLines={2}>{x.title || x.host}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{`[${x.n}] ${x.host}`}</Txt></View></Press>;
   return <View>{(used.length ? used : rest).map(row)}{used.length > 0 && rest.length > 0 && <><Txt kind="small" tone="muted" style={{ marginTop: 14, marginBottom: 2 }}>{L(`${rest.length} more read, not used in the answer`, `อ่านแล้วแต่ไม่ได้ใช้ในคำตอบ ${rest.length} หน้า`)}</Txt>{rest.map(row)}</>}</View>;
 }
 
@@ -204,5 +205,5 @@ export function Pictures({ list }: { list: string[] }) {
 const s = StyleSheet.create({
   get: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, made: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', maxWidth: 460 }, madeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, padding: 10 }, tile: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 10 }, tileIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, card: { borderRadius: 20, overflow: 'hidden' }, taskHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 56 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, marginHorizontal: 10, marginBottom: 8 }, args: { borderRadius: 14, padding: 12, gap: 8 }, opt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 10, minHeight: 48 }, radio: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  follow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth }, pill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 13, marginVertical: 4 }, fav: { width: 20, height: 20, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, mem: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 16, paddingLeft: 12, minHeight: 44 },
+  follow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth }, pill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 13, marginVertical: 4 }, mem: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 16, paddingLeft: 12, minHeight: 44 },
 });
