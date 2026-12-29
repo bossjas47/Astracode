@@ -1,7 +1,7 @@
 // ภาษาอังกฤษเป็นค่าเริ่มต้นของเว็บ: ข้อความบนหน้าที่คนเจอบ่อยต้องแปลครบ (รวมข้อความที่มีตัวเลขหรือชื่อแทรก) ด้วยตัวแปลตัวจริงของหน้าเว็บ
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { pageTexts } from './pagetexts.mjs';
 const src = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), window = { LANG: 'en' };
 new Function('window', src('i18n-en.js'))(window);
@@ -59,4 +59,17 @@ test('English: no text on a page is glued together from pieces ("In progressTask
 test('English: pieces that touch get a space, and the more exact whole text wins', () => {
   assert.deepEqual(read(['กำลังทำงาน', 'Agent กำลังทำงาน', 'เปิดไฟล์', 'ไฟล์A', 'ชวนแล้ว 5 คน', 'ชวนแล้ว 5 คน · จ่ายแล้ว 2 คน', 'งานระบบ']), ['Working', 'The Agent is working', 'Open file', 'File A', '5 invited', '5 invited · 2 paid', 'Task System']);
   assert.deepEqual(read(['AI กำลังเขียน…', 'AI กำลังคิด…', 'กำลังเตรียมขั้นต่อไป…', 'คิดไป 5 วินาที']), ['The AI is writing…', 'The AI is thinking…', 'Getting ready for the next step…', 'Thought for 5 s']); // แถบสถานะเติม … ท้ายข้อความเอง
+});
+
+test('หน้าต่างยืนยัน: ทุกป้ายปุ่มและหัวข้อภาษาอังกฤษที่โค้ดส่งให้ confirmSheet / promptSheet มีคำไทยสำหรับหน้าไทย', () => {
+  const dir = new URL('../public/', import.meta.url), app = readFileSync(new URL('app.js', dir), 'utf8'), th = new Function('return ' + /const SHEET_TH = (\{[\s\S]*?\});/.exec(app)[1])(), miss = []; let n = 0;
+  for (const f of readdirSync(dir).filter(x => /\.js$/.test(x) && !/^(i18n-en|node-runner)/.test(x))) {
+    const s = readFileSync(new URL(f, dir), 'utf8');
+    for (const m of s.matchAll(/\b(?:confirmSheet|promptSheet)\(/g)) {
+      let j = m.index + m[0].length, d = 1, q = ''; const from = j; // จบวงเล็บของการเรียกครั้งนั้น ข้ามวงเล็บที่อยู่ในข้อความ
+      for (; j < s.length && d && j < from + 3000; j++) { const c = s[j]; if (q) { if (c === '\\') j++; else if (c === q) q = ''; } else if (c === "'" || c === '"' || c === '`') q = c; else if (c === '(') d++; else if (c === ')') d--; }
+      for (const [, w] of s.slice(from, j).matchAll(/\b(?:ok|cancel|title): '([A-Za-z][A-Za-z ]*)'/g)) { n++; if (!th[w] && !['Commit', 'Google'].includes(w)) miss.push(`${f}: ${w}`); }
+    }
+  }
+  assert.ok(n > 30, 'หาไม่เจอ ' + n); assert.deepEqual([...new Set(miss)], []);
 });
