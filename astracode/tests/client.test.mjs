@@ -217,6 +217,14 @@ test('levels: only what a model really does is offered, and a saved level it doe
   for (const saved of [null, '', 'low', 'medium', 'high', 'max', 'on']) assert.equal(pick(saved, { effort: 'deepseek', effort_levels: 'high' }), 'high', 'a model with one level always uses it, whatever is saved: ' + saved);
 });
 
+test('a file the AI names with spaces or in quotes keeps its whole name, on the box, when downloaded and in the zip', () => {
+  const at = join(dirname(fileURLToPath(import.meta.url)), '../public'), app = readFileSync(at + '/app.js', 'utf8'), line = (s, k) => s.slice(s.indexOf(k), s.indexOf('\n', s.indexOf(k)));
+  const { blockFile, fileBlocks } = new Function(`${line(app, 'const blockFile')}\n${line(readFileSync(at + '/chat.js', 'utf8'), 'const fileBlocks')}\nreturn { blockFile, fileBlocks };`)();
+  for (const [info, want] of [['csv file=data.csv', 'data.csv'], ['html file="index.html"', 'index.html'], ["css file='css/site.css' v2", 'css/site.css'], ['csv file="ยอดขาย ธ.ค. 2569.csv"', 'ยอดขาย ธ.ค. 2569.csv'], ['csv file=ยอดขาย ธันวาคม.csv', 'ยอดขาย ธันวาคม.csv'], ['md file=report v1.2 final.md', 'report v1.2 final.md'], ['python file=app.py # entry of main.txt', 'app.py'],
+    ['file=Dockerfile', 'Dockerfile'], ['make file=Makefile path=src/a.c', 'Makefile'], ['text file=.env', '.env'], ['html {file=index.html}', 'index.html'], ['json', ''], ['html file=', ''], ['html profile=x.html', '']]) assert.equal(blockFile(info), want, info);
+  const F = '`'.repeat(3), said = `${F}csv file="ยอดขาย ธันวาคม.csv"\nก,ข\n${F}\n${F}js file=../../src/a.js\nx\n${F}\n${F}js\ny\n${F}`; assert.deepEqual(fileBlocks(said), [{ path: 'ยอดขาย ธันวาคม.csv', text: 'ก,ข\n' }, { path: 'src/a.js', text: 'x\n' }]);
+});
+
 test('chat display: callouts, charts, follow-up buttons and summary fold', () => {
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
   const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));

@@ -555,6 +555,19 @@ const FLOWS = [
     for (const theme of ['light', 'dark']) { await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); for (const q of ['.run-code', '.art-up', '.run-py', '.cp-code', '.dl-code:not(.main)', '.dl-code.main']) { const b = page.locator('.msg.ai .code-h ' + q).first(); for (const on of ['', ' with the mouse on it']) { if (on) await b.hover(); else await page.mouse.move(2, 2); await page.waitForTimeout(220); const c = await b.evaluate(ratio); if (c < 4.5) out.push(`${theme}: ${q}${on} ${c.toFixed(2)}`); } } }
     if (errs.length) out.push(errs.join(' | ')); return [!out.length || out.join(' · ')];
   }],
+  ['Chat: Download on a code box saves the file under its whole name, also with spaces or in quotes, and leaves the page and its language alone', async () => {
+    const box = (t, c) => '```' + t + '\n' + c + '\n```', out = [], { page, errs } = await open('/chat?id=82', { '/api/chats': [{ id: 82, title: 'ยอดขาย' }], '/api/chats/82': [{ id: 1, role: 'user', content: 'ทำไฟล์ยอดขายให้หน่อย' }, { id: 2, role: 'assistant', model: 'M', content: [box('csv file="ยอดขาย ธันวาคม.csv"', 'วัน,แก้ว\n1,84'), box('html file="index.html"', '<!doctype html><title>x</title>')].join('\n\n') }] });
+    await page.waitForSelector('.msg.ai .code-h'); const shown = await page.evaluate(() => [...document.querySelectorAll('.msg.ai .code-h .fname')].map(x => x.innerText.trim()).join(' | ')); if (shown !== 'ยอดขาย ธันวาคม.csv | index.html') out.push('on the boxes: ' + shown);
+    await page.evaluate(() => { window.__names = []; HTMLAnchorElement.prototype.click = function () { window.__names.push(this.download); }; }); // เครื่องทดสอบที่ไม่ใช้ UTF-8 บันทึกชื่อไทยไม่ได้: ดูชื่อที่หน้าเว็บสั่งแทน
+    for (const i of [0, 1]) await page.locator('.msg.ai .dl-code.main').nth(i).click(); await page.waitForTimeout(400); const [names, lang] = await page.evaluate(() => [window.__names?.join(' | '), localStorage.getItem('lang')]);
+    if (names === undefined) out.push('pressing Download loaded the page again'); else if (names !== shown) out.push('downloaded as ' + names); if (lang !== 'th') out.push('the language of the site became ' + lang); // เคยเกิดจริง: ปุ่มใช้ data-lang ชื่อเดียวกับปุ่มสลับภาษา
+    if (errs.length) out.push(errs.join(' | ')); return [!out.length || out.join(' · ')];
+  }],
+  ['Library: an Artifact opened from it is asked for once', async () => {
+    const art = { id: 1, title: 'Tea', ver: 1, shown: 1, chat_id: 80, html: '<h1>Tea</h1>', versions: [{ ver: 1 }], updated_at: Date.now() }, { page, errs, calls } = await open('/chat', { '/api/artifacts': [art], '/api/artifacts/1': art, '/api/artifacts/1/raw': { _html: '<h1>Tea</h1>' }, '/api/artifacts/frame': { _html: '<script>addEventListener("message", e => { if (e.data.html) document.body.innerHTML = e.data.html; });</script>' } });
+    await page.evaluate(() => v1Lib('arts')); await page.click('.v-art', { timeout: 5000 }); await page.waitForSelector('#canvas:not([hidden])', { timeout: 5000 }); await page.waitForTimeout(500); const n = calls.filter(c => c.p === '/api/artifacts/1').length;
+    return [!errs.length || errs.join(' | '), n === 1 || `asked for ${n} times`];
+  }],
   ['copy an AI answer gives clean text without markdown symbols', async () => {
     const { page, errs } = await open('/chat?id=81', { '/api/chats': [{ id: 81, title: 'คัดลอก' }], '/api/chats/81': [{ id: 1, role: 'user', content: 'ถาม' }, { id: 2, role: 'assistant', content: '## หัวข้อ\n\n**ตัวหนา** และ `โค้ด`\n\n- ข้อหนึ่ง' }] });
     await page.evaluate(() => { window.__clip = ''; const cb = { writeText: async t => { window.__clip = t; }, write: async items => { window.__clip = await (await items[0].getType('text/plain')).text(); } }; Object.defineProperty(navigator, 'clipboard', { value: cb, configurable: true }); }); // http://t.test ไม่ใช่ secure context: จำลอง clipboard
