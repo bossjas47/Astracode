@@ -342,6 +342,8 @@ test('Kyber V1: OpenDex wears the same glass as the site, and a shared class nam
   const flat = t => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' '), glass = flat(v1.slice(from, to)).replace(/html\.v1((?:\[[^\]]+\])+)/g, (_, a) => `:host(.v1${a})`).replaceAll('html.v1', ':host(.v1)');
   const dex = flat(rd('dex.js').match(/const DEX_V1 = `([\s\S]*?)`/)[1]), rules = glass.split(/(?<=\})\s+/).map(r => r.trim()).filter(r => r.startsWith(':host'));
   assert.ok(rules.length > 15); for (const r of rules) assert.ok(dex.includes(r), 'missing in DEX_V1: ' + r.slice(0, 120));
+  // the logos of the sites the search found: the steps in Chat and in OpenDex are drawn by the same code (steps.js)
+  const cut = (t, x, y) => { const i = t.indexOf(x), j = t.indexOf(y, i); assert.ok(i > 0 && j > i, x); return flat(t.slice(i, j)).trim(); }; assert.equal(cut(rd('dex.js'), '\n.s-lg {', '\n.did '), cut(css, '\n.s-lg {', '\n/* ขั้นตอนที่ AI ทำ'), 'logo rules in style.css and DEX_CSS (dex.js) must stay the same');
   // `.v-hero` of the home page once broke the model panel on every page: a class without a page in front sets each property once
   let s = v1.replace(/\/\*[\s\S]*?\*\//g, ''), top = ''; for (let i = 0; i < s.length; i++) { if (s[i] !== '@') { top += s[i]; continue; } let k = 0; for (; i < s.length; i++) { if (s[i] === '{') k++; if (s[i] === '}' && --k === 0) break; } }
   const seen = new Set(), twice = []; for (const [, sel, body] of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const one of sel.split(/,(?![^(]*\))/)) { const c = one.trim().match(/^html\.v1 (?:#app )?(\.v-[\w-]+)$/)?.[1]; if (!c) continue;
