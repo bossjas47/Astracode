@@ -38,7 +38,7 @@ function planCards(list, sel, period = 'month') {
   const amt = p => period === 'year' && p.price_year ? p.price_year : p.price, per = p => period === 'year' && p.price_year ? L('/ ปี', '/ year') : p.days && p.days !== 30 ? L(`/ ${p.days} วัน`, `/ ${p.days} days`) : L('/ เดือน', '/ month');
   const cur = p => me?.plan?.id === p.id && !(me.plan.expired);
   const row = p => `<article class="plan-row${cur(p) ? ' is-current' : ''}${sel === p.id ? ' k4-sel' : ''}">
-      <div class="plan-id"><h3>${esc(p.name)}${p.featured ? `<span class="badge">${L('คนส่วนใหญ่เริ่มที่นี่', 'Most people start here')}</span>` : ''}</h3>${p.description ? `<p>${esc(p.description)}</p>` : ''}
+      <div class="plan-id"><h3>${esc(p.name)}${p.featured ? `<span class="badge">${L('รายเดือนที่คนเลือกมากที่สุด', 'Most chosen monthly plan')}</span>` : ''}</h3>${p.description ? `<p>${esc(p.description)}</p>` : ''}
         <div class="plan-buy"><p class="cost"><b>${fmtPlanPrice(amt(p))}</b><span>${per(p)}</span></p><button type="button" class="k-btn small ${sel === p.id || (p.featured && !sel) ? 'primary' : 'secondary'}" data-plan="${p.id}">${sel === p.id ? 'Selected' : cur(p) ? 'Renew ' + esc(p.name) : 'Choose ' + esc(p.name)}</button>${cur(p) ? `<span class="current-tag">${k4i('check', 'icon check')}Current plan</span>` : ''}</div></div>
       <ul class="plan-feats">${feats(p).map(([ic0, t, off]) => `<li${off ? ' class="off"' : ''}>${k4F(ic0)}<span>${t}</span></li>`).join('')}</ul></article>`;
   return `<div class="k4 k4-inshop k4-bill"><div class="plan-list">${all.map(row).join('')}</div></div>`;
