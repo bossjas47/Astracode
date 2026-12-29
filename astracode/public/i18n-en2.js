@@ -398,6 +398,8 @@ window.I18N_WHOLE = {
 "Word / PowerPoint / Excel คงรูปแบบ":"Word / PowerPoint / Excel, layout kept",
 "ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล":"Ask once, see 2-3 models answer",
 "บอทตอบแชตร้าน":"Shop chat bot",
+"AI ตอบลูกค้าบนเว็บของคุณ 24 ชม. จากข้อมูลร้านที่คุณสอน ไม่แน่ใจก็ขอเบอร์ลูกค้าส่งให้คุณทางอีเมล":"The AI answers customers on your site day and night from the shop details you teach it. When it is not sure, it asks for the customer's phone number and emails it to you",
+"หักลิมิตแพลนของคุณตามที่บอทตอบ · ลูกค้าแต่ละคนถามได้ 30 ข้อความ/ชม.":"The bot's answers count toward your plan limit · each customer can ask 30 messages an hour",
 "ใส่ในเว็บร้าน ตอบลูกค้าแทน":"Sits on your shop's site and answers customers",
 "สร้างวิดีโอ":"Make a video",
 "คลิป 5 วินาที 1080p":"5-second clip, 1080p",
