@@ -34,6 +34,7 @@ function planCards(list, sel, period = 'month') {
     p.cloud && ['cloud', L('Kyber Cloud: AI ทำงานให้บนคลาวด์', 'Kyber Cloud: AI works for you in the cloud')],
     p.api_limit && ['key', L('API key ใช้ลิมิตแพลนได้', 'API keys can use your plan limit')],
     !p.agent && ['off', L('ไม่รวมโหมด Agent', 'Agent mode not included'), 1],
+    p.once && ['off', L('ไม่รวม OpenDex, Artifact, เผยแพร่เว็บ, บอท และตั้งเวลางาน', 'OpenDex, Artifacts, publishing, chat bots and scheduled jobs not included'), 1],
   ].filter(Boolean);
   const amt = p => period === 'year' && p.price_year ? p.price_year : p.price, per = p => period === 'year' && p.price_year ? L('/ ปี', '/ year') : p.days && p.days !== 30 ? L(`/ ${p.days} วัน`, `/ ${p.days} days`) : L('/ เดือน', '/ month');
   const cur = p => me?.plan?.id === p.id && !(me.plan.expired);
