@@ -151,9 +151,9 @@ const V1 = (() => {
       soft1(m, p); p.style.backdropFilter = `url(#${m.id}) var(--v-tune)`;
     }
     const all = f => { for (const r of [document, document.getElementById('dx')?.shadowRoot]) r?.querySelectorAll('.v-plate').forEach(f); }; // หน้า Dex อยู่ใน Shadow DOM
-    const ro = new ResizeObserver(es => es.forEach(({ target: p }) => { p.toggleAttribute('data-tall', p.offsetHeight > 130 && p.parentNode?.tagName === 'FORM'); if (p.dataset.busy == null) fit(p); })); // ช่องพิมพ์ที่มีข้อความยาว = แผ่นที่มีไว้อ่าน จึงขุ่นขึ้น
+    const ro = new ResizeObserver(es => es.forEach(({ target: p }) => { tall(p); if (p.dataset.busy == null) fit(p); })), tall = p => p.toggleAttribute('data-tall', !!p.over || (p.offsetHeight > 130 && p.parentNode?.tagName === 'FORM')); // ช่องพิมพ์ที่มีข้อความยาว = แผ่นที่มีไว้อ่าน จึงขุ่นขึ้น
     return {
-      start() { if (!svg.isConnected) { document.body.append(svg); if (can()) root.style.setProperty('--v-full', 'url(#v-full)'); } this.scan(); }, fit, can,
+      start() { if (!svg.isConnected) { document.body.append(svg); if (can()) root.style.setProperty('--v-full', 'url(#v-full)'); } this.scan(); }, fit, can, over(p, on) { p.over = on; tall(p); fit(p); }, // แถบที่ลอยทับเนื้อหาตอนเลื่อนลงไปอ่าน: ขุ่นขึ้นเหมือนกัน
       scan() { made.forEach((m, p) => { if (!p.isConnected) { m.f.remove(); made.delete(p); ro.unobserve(p); } }); all(p => { if (!p.v1) { p.v1 = 1; ro.observe(p); } }); }, // หน้าใหม่วาดทับ: ทิ้งแผนที่ของแผ่นที่หายไป แล้วเริ่มดูแผ่นใหม่ get tier() { return tier; },
       set(t) { tier = t === 'lens' && !can() ? 'frost' : t; root.dataset.vglass = tier; all(fit); },
       mood(m) { mood = m; root.dataset.vmood = m; if (tier === 'lens') made.forEach(soft1); }, // clear = มีไฟอยู่ข้างหลัง เห็นการหักแสงชัด · calm = ตอนอ่าน ฝ้ากว่า
@@ -580,7 +580,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${it('memory', 
   // แสงของหน้าอื่น (หน้าแรก เข้าสู่ระบบ): host = กล่องที่มี canvas 2 ใบ · src = ชิ้นที่แสงออกมา · quiet = ข้อความที่ต้องเว้นไฟ
   function glow(host, src, quiet = [], pow = .5) {
     host.innerHTML = '<canvas></canvas><canvas></canvas>'; const box = (r, rad, m) => { const s = host.getBoundingClientRect(); return { x: r.x - s.x, y: r.y - s.y, w: r.width, h: r.height, r: rad, ...m }; };
-    const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); G = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); return f;
+    const f = lightField(host, { src: () => box(src.getBoundingClientRect(), parseFloat(getComputedStyle(src).borderTopLeftRadius) || 29), look: FIELD, power: () => typeof pow === 'function' ? pow() : pow, settled: () => {}, quiet: () => quiet.filter(x => x?.isConnected).map(x => box(x.getBoundingClientRect(), 30, { pad: 4, soft: 84 })) }); G = f; Glass.mood('clear'); f.lay(); f.to(1, 1.2); document.fonts?.ready?.then(() => { if (host.isConnected) f.lay(); }); const to = f.to, p = q(':scope > .v-plate', src); f.to = (v, s) => { to(v, s); Glass.mood(v ? 'clear' : 'calm'); if (p?.isConnected) Glass.over(p, !v); }; return f; // ไฟดับ = กำลังอ่าน: แก้วทุกแผ่นฝ้าขึ้น แถบที่ไฟออกมาทึบขึ้นด้วย
   }
   // โลโก้โฮโลแกรมในหน้าอื่น
   const holo = (cv, k, o = {}) => { const h = hologram(cv, { look: LOOK, mode, power: () => o.power ?? .62, get y() { return o.y ?? 90; }, get size() { return o.size ?? 120; }, eyes: o.eyes }); h.show(k); h.open(o.from ?? o.y ?? 90); return h; };
