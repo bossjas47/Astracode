@@ -81,18 +81,20 @@ const noAttImgs = s => String(s || '').replace(ATT_IMG_RE, '');
 let CITE = null;
 const withCites = (c, draw) => { const was = CITE; CITE = c; try { return draw(); } finally { CITE = was; } };
 /** เลขอ้างอิงที่กดเปิดหน้าต้นทางได้ (url กับ title escape แล้ว) · วงเล็บมองไม่เห็นแต่ติดไปตอนคัดลอกและตอนทำ Excel */
-const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url)}<i>[</i>${n}<i>]</i></a>`;
+// เว็บที่ระบบค้นเจอหรือเปิดอ่านจริงในคำตอบนี้ · ที่อยู่ที่ AI เขียนเองใช้ได้แต่โลโก้ที่เคยเก็บไว้แล้ว: หน้าเว็บที่หลอก AI ให้แอบใส่ข้อมูลลูกค้าในชื่อเว็บ จะได้ไม่มีใครไปเปิดที่อยู่นั้นให้
+const citeHas = u => !!CITE?.hosts.has(siteOf(u));
+const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url, citeHas(url))}<i>[</i>${n}<i>]</i></a>`;
 function inline(s) { // s escape แล้ว
   const codes = [], maths = [];
   s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `\u0004${maths.push([1, m]) - 1}\u0004`)
     .replace(/(^|[^$\\])\$([^$\s\n][^$\n]*?[^$\s\n]|[^$\s\n\d])\$/g, (all, pre, m) => `${pre}\u0004${maths.push([0, m]) - 1}\u0004`);
-  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h)); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
+  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h, citeHas(h))); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
   s = s.replace(/!\[([^\]]*)\]\(((?:\/api\/img\/[\w/.-]+)|(?:data:image\/(?:png|jpeg|webp);base64,[\w+/=]+))\)/g, '<figure class="genfig"><img class="gen" src="$2" alt="$1" loading="lazy"><button type="button" class="img-dl" aria-label="ดาวน์โหลดรูป" title="ดาวน์โหลดรูป">' + ic('download') + '</button></figure>'); // รูปที่ AI สร้าง + ปุ่มดาวน์โหลด (เฉพาะจากเว็บเรา)
   s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/\[(?:\[(\d{1,2})\]|(\d{1,2}))\]\((https?:\/\/[^)\s]+)\)/g, (_, a, b, u) => citeChip(a || b, u))
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${CITE?.hosts.has(siteOf(u)) ? siteLogo(u) : ''}${t}</a>`);
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${citeHas(u) ? siteLogo(u) : ''}${t}</a>`);
   if (CITE) s = s.replace(/\[(\d{1,2})\](?!\(|:?\s*(?:<a |https?:))/g, (all, n) => { const x = CITE.no[n]; return x ? citeChip(n, esc(x.url), esc(x.title || '')) : all; });
   s = s.replace(/\u0004(\d+)\u0004/g, (_, i) => { const [blk, m] = maths[i]; return `<span class="${blk ? 'math-b' : 'math-i'}" data-tex="${m}">${m}</span>`; });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
@@ -1754,18 +1756,18 @@ function vendorLogo(name, cls = '') {
 }
 // ---------- โลโก้ของเว็บที่ค้นเจอ ----------
 // ขอผ่านเซิร์ฟเวอร์ของเรา (/logo/<โดเมน> · src/sitelogo.js) เบราว์เซอร์ลูกค้าจึงไม่แตะเว็บนั้น · ระหว่างรอและเว็บที่ไม่มีโลโก้ = ตัวอักษรแรก
-const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
+const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี · 0 ยังไม่เคยเก็บไว้ (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
 const siteOf = s => { const h = String(s || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#\s]/)[0].replace(/^www\./, ''); return /^(?:[^.\s:@]+\.)+[^.\s:@\d]{2,}$/.test(h) && !/\.(?:html?|[cm]?[jt]sx?|css|php|py|vue|svelte|md|json|txt|pdf|csv|xlsx?|docx?)$/.test(h) ? h : ''; };
 const siteLetter = h => { const p = h.split('.'), i = p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? 1 : 0; return (p[i][0] || '?').toUpperCase(); };
-const siteLogo = host => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false ? '' : `<img src="/logo/${encodeURIComponent(h)}?only" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
+const siteLogo = (host, sure = true) => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false || ok === 0 && !sure ? '' : `<img src="/logo/${encodeURIComponent(h)}?only${ok || sure ? '' : '&kept'}" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
 /** โลโก้ซ้อนกันเป็นกอง (หัวแถวที่ย่ออยู่) */
-const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(siteLogo).join('')}</span>` : ''; };
+const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(h => siteLogo(h)).join('')}</span>` : ''; };
 /** ชื่อเว็บพร้อมโลโก้เรียงในบรรทัด */
 const siteNames = hosts => (hosts || []).map(h => `<span class="s-h">${siteLogo(h)}${esc(h)}</span>`).join(' ');
 /** รายการหน้าเว็บ: [{ title, url, no }] · รับเฉพาะลิงก์ http(s) */
 const siteList = rows => `<ul class="s-list" data-notr>${rows.filter(x => /^https?:/i.test(x.url)).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}">${siteLogo(x.url)}<span><b>${esc(x.title || siteOf(x.url))}</b><small>${x.no ? `<em>[${x.no}]</em>` : ''}${esc(x.sub || siteOf(x.url))}</small></span></a></li>`).join('')}</ul>`;
 /** รูปมาถึงหรือไม่มีโลโก้: load/error ของรูปไม่ลอยขึ้นมาและไม่ข้าม shadow root จึงต้องดักที่รากของแต่ละที่ */
-const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; LOGOS.set(decodeURIComponent(i.getAttribute('src').slice(6).split('?')[0]), ev === 'load'); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
+const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; const [h, q] = i.getAttribute('src').slice(6).split('?'); LOGOS.set(decodeURIComponent(h), ev === 'load' || (/kept/.test(q) ? 0 : false)); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
 logoWatch(document);
 // ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมียอดเฉพาะโมเดลเหลือ
 const bySort = ms => [...ms].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), pickOrder = (ms, keep = '') => bySort(ms.filter(m => m.public !== 0 || m.mcredit > 0 || String(m.id) === String(keep)));

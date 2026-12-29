@@ -185,7 +185,7 @@ function citesOf(m) {
   const no = {}, w = wkOf(m) || [], found = w.filter(s => s.k === 'search' && s.st === 'ok'), src = Array.isArray(m.sources) ? m.sources.filter(x => /^https?:/i.test(x?.url)) : [];
   for (const x of String(m.content || '').matchAll(/^[ \t]*(?:[-*][ \t]*)?\[(\d{1,2})\]:?[ \t]*(?:\[([^\n]*?)\]\()?(https?:\/\/[^\s)]+)/gm)) no[x[1]] ||= { title: x[2] || '', url: x[3] };
   if (found.length && (found.length === 1 || found.every(s => s.no))) src.forEach((x, k) => { no[k + 1] ||= x; });
-  const hosts = new Set([...src.map(x => siteOf(x.url)), ...Object.values(no).map(x => siteOf(x.url)), ...w.map(wkSite), ...w.flatMap(s => s.hosts || [])].filter(Boolean)); return hosts.size ? { no, hosts } : null;
+  const hosts = new Set([...src.map(x => siteOf(x.url)), ...w.map(wkSite), ...w.flatMap(s => s.hosts || [])].filter(Boolean)); return hosts.size || Object.keys(no).length ? { no, hosts } : null;
 }
 function wkBody(m, text, fin) { return withCites(citesOf(m), () => wkParts(m, text, fin)); }
 function wkParts(m, text, fin) {

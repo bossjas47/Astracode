@@ -92,6 +92,13 @@ test('/logo/<โดเมน>: คนแรกเปลี่ยนหน้า�
   } finally { web.end(); }
 });
 
+test('/logo/<โดเมน>?kept: ที่อยู่ที่ AI เขียนเองได้เฉพาะโลโก้ที่เก็บไว้แล้ว ระบบไม่ไปเปิดเว็บนั้น (กันหน้าเว็บที่หลอก AI ให้ส่งข้อมูลลูกค้าออกทางชื่อเว็บ)', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])), web = fakeWeb({ 'https://known.dev/': '<link rel="icon" sizes="64x64" href="/i.png">', 'https://known.dev/i.png': () => new Response(icon) });
+  try {
+    const miss = await t.call('/logo/my-secret.evil.dev?only&kept'); assert.equal(miss.status, 204); assert.match(miss.headers.get('cache-control'), /max-age=300/); assert.equal((await t.call('/logo/known.dev?only&kept')).status, 204); assert.equal(web.hits.length, 0, 'ไม่แตะเว็บใดเลย');
+    assert.equal((await t.call('/logo/known.dev?only')).status, 200); const n = web.hits.length; assert.equal((await t.call('/logo/known.dev?only&kept')).status, 200, 'เก็บแล้วใช้ได้'); assert.equal(web.hits.length, n);
+  } finally { web.end(); }
+});
 test('/logo/<โดเมน>: ไม่มีโลโก้ได้ 204 สำหรับหน้าของเรา และแผ่นตัวอักษรสำหรับที่อื่น จำไว้ไม่ไปรบกวนซ้ำ', async () => {
   const S = bucket(), t = await makeEnv({ SLIPS: S }), web = fakeWeb({ 'https://www.plain.co.th/': '<html><title>x</title></html>' });
   try {

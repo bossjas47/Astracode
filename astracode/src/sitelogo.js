@@ -1,6 +1,6 @@
 // ---------- โลโก้ของเว็บที่ค้นเจอ ----------
 // /logo/<โดเมน> → PNG จัตุรัสไม่เกิน 128 px (เว็บที่มีแต่ SVG ได้ SVG ที่ตัดสคริปต์ออกแล้ว) · ไม่มีโลโก้ = แผ่นตัวอักษรแรกของชื่อเว็บ ที่อยู่นี้จึงใส่ในหน้าเว็บหรือสไลด์ที่ AI ทำได้โดยไม่มีวันเป็นรูปเสีย
-// หน้าเว็บของเราขอ ?only (ไม่มี = 204 แล้ววาดตัวอักษรเองตามธีม) · แอปมือถือขอ ?png (อ่าน SVG ไม่ได้)
+// หน้าเว็บของเราขอ ?only (ไม่มี = 204 แล้ววาดตัวอักษรเองตามธีม) · แอปมือถือขอ ?png (อ่าน SVG ไม่ได้) · ?kept = เฉพาะที่เก็บไว้แล้ว ไม่ไปเปิดเว็บนั้น
 // เซิร์ฟเวอร์เราเป็นคนไปเอามาจากเว็บนั้นเอง: เว็บปลายทางจึงไม่เห็นว่าลูกค้าคนไหนค้นเจอเขา และไม่ผ่านบริการแจกไอคอนของใคร
 // เก็บใน R2 (logo/<โดเมน>) 30 วัน · หาไม่เจอจำไว้ 3 วัน · ครบกำหนดแล้วส่งของเดิมไปก่อน ไปเอาใหม่อยู่ข้างหลัง
 import { crc32 } from './zipkit.js';
@@ -187,6 +187,7 @@ export async function serveLogo(req, env, ctx, path) {
   if (OWN.test(host)) return good((await env.ASSETS.fetch(new Request(new URL('/icon-192.png', req.url)))).body, 'image/png');
   const o = await env.SLIPS?.get(`logo/${host}`).catch(() => null);
   if (o) { const bad = !!o.customMetadata?.none, age = Date.now() - (+o.customMetadata?.at || 0); if (age > (bad ? KEEP_NONE : KEEP) && due(host)) fresh(env, ctx, host); return bad ? no(86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png'); }
+  if (q.has('kept')) return no(300);
   if (await limited(env, 'logo:' + ip(req, env), 300, 3600e3).catch(() => false)) return no(600); // เว็บที่ยังไม่เคยเก็บ: กันคนใช้เซิร์ฟเวอร์เราไล่ยิงเว็บอื่น
   const r = await fresh(env, ctx, host); return r ? fit(r.b, r.type) : no(3600);
 }
