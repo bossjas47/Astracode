@@ -1,9 +1,12 @@
 // เว็บที่มีโลโก้สำรองใน public/img/site · เขียนโดย tools/sitelogo.mjs อย่าแก้มือ
 export default `acm.org
 adage.com
+aftership.com
 ahrefs.com
 aia.co.th
 allianz.co.th
+amasty.com
+bangkok.go.th
 bangkokbank.com
 bankofamerica.com
 behance.net
@@ -12,13 +15,16 @@ bigc.co.th
 biorxiv.org
 bkm.ac.th
 bleepingcomputer.com
+bpi.ac.th
 britishcouncil.or.th
 businesswire.com
 butc.ac.th
 buymeacoffee.com
 bybit.com
 chulalongkornhospital.go.th
+cifs.go.th
 cimbthai.com
+coinmarketcap.com
 courtlistener.com
 cpd.go.th
 cppreference.com
@@ -50,6 +56,7 @@ homepro.co.th
 hpe.com
 ieee.org
 imf.org
+immerjs.github.io
 immigration.go.th
 iso.org
 isocpp.org
@@ -60,6 +67,7 @@ kfc.co.th
 kidzania.co.th
 kmitl.ac.th
 krungthai.com
+labour.go.th
 livejournal.com
 lowes.com
 mahidol.ac.th
@@ -83,6 +91,7 @@ nasdaq.com
 ncsu.edu
 nih.gov
 nissan.co.th
+nlt.go.th
 noaa.gov
 nokair.com
 npmjs.com
@@ -92,19 +101,25 @@ ntplc.co.th
 nyu.edu
 ohchr.org
 oracle.com
+orst.go.th
+osh.labour.go.th
 ovh.net
 panda.org
 paolohospital.com
+parliament.go.th
 pexels.com
 phyathai.com
 pixabay.com
 posthog.com
+pr-bangkok.com
 printfriendly.com
 psu.ac.th
 pwc.com
 python.org
 railway.co.th
+requests.readthedocs.io
 ru.ac.th
+rust-lang.github.io
 sagepub.com
 samitivejhospitals.com
 scacollege.ac.th
@@ -112,8 +127,11 @@ sciencedirect.com
 scikit-learn.org
 scopus.com
 sec.or.th
+selenium-python.readthedocs.io
 shutterstock.com
+siamamazingpark.com
 spu.ac.th
+squidfunk.github.io
 src.co.th
 sru.ac.th
 sso.go.th
@@ -131,10 +149,12 @@ thaiwatsadu.com
 thumbsup.in.th
 transport.co.th
 treasury.gov
+tvbc.or.th
 udemy.com
 uniqlo.com
 uob.co.th
 up.ac.th
+ups.com
 usda.gov
 usnews.com
 utc.ac.th
