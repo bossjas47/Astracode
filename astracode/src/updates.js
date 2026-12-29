@@ -21,7 +21,7 @@ export const UPDATES = [
       { i: 'check', th: 'รู้ว่าเหลือกี่ขั้น และรออะไรจากคุณ', en: 'Know what is left and what needs you' },
     ],
     go: [
-      { t: { th: 'สั่งงาน แล้วดูแถบด้านขวา', en: 'Ask, then watch the panel' }, l: [
+      { t: { th: 'ลองกับงานจริง', en: 'Try it on a real job' }, l: [
         { i: 'globe', th: 'ทำหน้าเว็บจองโต๊ะร้าน', en: 'Build a table booking page', tool: 'web_search', say: { th: 'ค้นเว็บหาวันหยุดราชการไทยปี 2570 แล้วทำหน้าเว็บให้ลูกค้าจองโต๊ะร้านกาแฟ ปิดวันหยุดไว้ พร้อมอ้างอิง', en: 'Search the web for Thailand\u2019s public holidays in 2027, then build a page where customers book a caf\u00e9 table, with holidays closed and sources given.' } },
         { i: 'sheet', th: 'ตรวจสูตรและตัวเลขใน Excel', en: 'Check formulas and numbers in Excel', file: '.xlsx', tool: 'check_sheet', say: { th: 'ตรวจไฟล์ Excel ที่แนบ หาสูตรที่ผิด แถวที่ตกหล่นจากยอดรวม และข้อมูลซ้ำ', en: 'Check the attached Excel file for wrong formulas, rows left out of the totals, and duplicates.' } },
         { i: 'dash', th: 'ทำแดชบอร์ดจาก Excel', en: 'Dashboard from an Excel file', file: '.xlsx', tool: 'make_dashboard', say: { th: 'ทำแดชบอร์ดจากไฟล์ Excel ที่แนบ ให้แตะกราฟแล้วกรองข้อมูลได้ และบอกตัวเลขที่ผิดปกติ', en: 'Make a dashboard from the attached Excel file. Let me tap a chart to filter it, and point out unusual numbers.' } },
