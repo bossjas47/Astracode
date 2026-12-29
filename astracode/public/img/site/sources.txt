@@ -150,3 +150,5 @@ glo.or.th	Wikimedia Logo of the Government Lottery Office.svg
 sso.go.th	Wikimedia Logo of the Social Security Office.svg
 iso.org	Wikimedia ISO Logo (Red square).svg
 ohchr.org	Wikimedia OHCHR logo.svg
+scopus.com	Simple Icons (CC0) scopus
+udemy.com	Simple Icons (CC0) udemy
