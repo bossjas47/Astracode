@@ -32,11 +32,11 @@ export const UPDATES = [
       ] },
     ],
     d: [
-      { th: 'ค้นเว็บแล้วเห็นโลโก้ของแต่ละเว็บ ทั้งในขั้นตอนที่ AI ทำและในรายการแหล่งที่มา ใช้ได้ใน Chat, Code, OpenDex, Deep research และแอป Android รุ่นทดลอง', en: 'Web results show each site\u2019s logo, in the steps the AI takes and in the list of sources. In Chat, Code, OpenDex, Deep research and the Android beta.' },
+      { th: 'ค้นเว็บแล้วเห็นโลโก้ของแต่ละเว็บ รวมธนาคาร มหาวิทยาลัย และหน่วยงานไทย ทั้งในขั้นตอนที่ AI ทำและในแหล่งที่มา ใช้ได้ใน Chat, Code, OpenDex, Deep research และแอป Android รุ่นทดลอง', en: 'Web results show each site\u2019s logo, Thai banks and agencies included, in the AI\u2019s steps and in the sources. In Chat, Code, OpenDex, Deep research and the Android beta.' },
       { th: 'เลขอ้างอิงในคำตอบมีโลโก้ของเว็บกำกับ กดแล้วเปิดหน้าที่ใช้ตอบข้อนั้น', en: 'The numbers in an answer carry the site\u2019s logo. Tap one to open the page it came from.' },
       { th: 'ให้ AI ค้นเว็บแล้วทำหน้าเว็บ สไลด์ หรือไฟล์ Word ต่อ AI ใส่โลโก้ของเว็บที่พูดถึงให้ได้', en: 'When you ask the AI to look something up and build a page, slides or a Word file from it, it can put in the logos of the sites it talks about.' },
       { th: 'ไฟล์ Word ที่ AI ทำมีรูปและลิงก์ที่กดได้แล้ว เดิมรูปกับลิงก์ออกมาเป็นข้อความ', en: 'Word files made by the AI now keep their pictures and working links. Before, both came out as plain text.' },
-      { th: 'Wallet เปลี่ยนชื่อเป็นเครดิต ยอดเงิน ราคา และวิธีใช้เหมือนเดิม และยังแสดงเป็นบาท', en: 'Wallet is now called credit. Your balance, the prices and how it works stay the same, and it is still shown in baht.' },
+      { th: 'Wallet เปลี่ยนชื่อเป็นเครดิต ยอดเงิน ราคา และวิธีใช้เหมือนเดิม และยังแสดงเป็นบาท ปุ่มในหน้าบัญชีเป็นภาษาไทยครบแล้วด้วย', en: 'Wallet is now called credit. Your balance, the prices and how it works stay the same, and it is still shown in baht.' },
       { th: 'ยอดที่ใช้ได้กับโมเดลเดียวเรียกว่ายอดเฉพาะโมเดล และยอดที่ได้เพิ่มเรียกว่ายอดแถม จึงแยกจากเครดิตได้ชัดเจน', en: 'A balance for one model and a bonus now have their own names, so neither is mixed up with your credit.' },
     ] },
   { v: '1.2', at: Date.parse('2026-12-29T00:30:00+07:00'),

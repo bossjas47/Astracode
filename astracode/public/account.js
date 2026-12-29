@@ -15,7 +15,7 @@ function usageHTML(d) {
   const by = Object.fromEntries(d.days.map(r => [r.d, r])), list = [], bkk = Date.now() + 7 * 3600e3;
   for (let i = 13; i >= 0; i--) { const k = new Date(bkk - i * 864e5).toISOString().slice(0, 10); list.push(by[k] || { d: k, n: 0, tin: 0, tout: 0, pct: 0 }); }
   const max = Math.max(...list.map(r => r.tin + r.tout), 1), tot = d.days.reduce((a, r) => ({ n: a.n + r.n, t: a.t + r.tin + r.tout }), { n: 0, t: 0 });
-  return `<p class="muted" style="margin:0 0 12px">รวม ${tot.n.toLocaleString(LOC)} ข้อความ · ${kfmt(tot.t)} token · <a href="/api/usage/export?days=90" download>Download CSV</a></p>
+  return `<p class="muted" style="margin:0 0 12px">รวม ${tot.n.toLocaleString(LOC)} ข้อความ · ${kfmt(tot.t)} token · <a href="/api/usage/export?days=90" download>${L4('ดาวน์โหลด CSV', 'Download CSV')}</a></p>
     <div class="ubars">${list.map(r => `<div class="ubar" title="${r.d}: ${r.n} ข้อความ · ↑${kfmt(r.tin)} ↓${kfmt(r.tout)} · ${r.pct}% ของลิมิตเดือน"><i style="height:${Math.max(2, Math.round((r.tin + r.tout) / max * 100))}%"></i><span>${+r.d.slice(8)}</span></div>`).join('')}</div>
     <div class="tw"><table class="tbl"><tr><th>วัน</th><th>ข้อความ</th><th>เข้า/ออก</th><th>ลิมิต</th></tr>
       ${d.days.slice().reverse().slice(0, 7).map(r => `<tr><td>${new Date(r.d).toLocaleDateString(LOC, { day: 'numeric', month: 'short' })}</td><td>${r.n}</td><td>${kfmt(r.tin)} / ${kfmt(r.tout)}</td><td>${r.pct}%</td></tr>`).join('')}</table></div>
@@ -45,9 +45,9 @@ PAGES.account = async function account() {
     <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
       <div class="acc-id"><h1>บัญชี</h1><p>${esc(me.email)}</p></div></section>
     <div class="acc-act">
-      <a class="btn out sm" href="/chat">Open chat</a>
-      <a class="btn out sm" href="/plans">Plans and top-up</a>
-      <button class="btn red sm" id="outTop">Log out</button>
+      <a class="btn out sm" href="/chat">${L4('เปิดแชต', 'Open chat')}</a>
+      <a class="btn out sm" href="/plans">${L4('แพลนและเติมเงิน', 'Plans and top-up')}</a>
+      <button class="btn red sm" id="outTop">${L4('ออกจากระบบ', 'Log out')}</button>
     </div></div>
     <nav class="acc-nav" aria-label="ส่วนในหน้านี้"><a href="#sec-limit">ลิมิต</a><a href="#sec-usage">การใช้งาน</a><a href="#sec-team">ทีม</a><a href="#sec-wallet">เครดิต</a><a href="#sec-look">การแสดงผล</a><a href="#sec-ai">AI ของคุณ</a><a href="#sec-security">ความปลอดภัย</a><a href="#sec-data">ข้อมูล</a></nav>
 
@@ -60,8 +60,8 @@ PAGES.account = async function account() {
       <a class="btn blue sm" href="/plans" style="margin-top:6px">${ic('plus', 'sm')} ซื้อแพลนเพิ่ม</a></div>` : `<div class="card acc-c" id="sec-limit">${h3('ลิมิตการใช้งาน')}
       <div class="k4a-wins">${winRow('Monthly window', u.pctWeek, u.resetWeek, u.req?.left)}${u.use4h === false ? '' : winRow('4-hour window', u.pct4h, u.reset4h, u.req?.left4, true)}</div></div>`}
     <div class="acc-ov">
-      <div class="acc-big"><span class="muted">เครดิต</span><b>฿${baht(w.balance)}</b>${Date.now() < 1803834000000 && w.tx.some(t => t.created_at < 1798563600000) ? `<span class="muted">${L4('เดิมชื่อ Wallet', 'Formerly called Wallet')}</span>` : '' /* ถึงสิ้น ก.พ. 2570 เฉพาะคนที่มีรายการก่อนเปลี่ยนชื่อ */}<a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
-      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'Expires ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">Change plan</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">ยอดเฉพาะโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้ยอดแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เก็บยอดแถมไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
+      <div class="acc-big"><span class="muted">เครดิต</span><b>฿${baht(w.balance)}</b>${Date.now() < 1803834000000 && w.tx.some(t => t.created_at < 1798563600000) ? `<span class="muted">${L4('เดิมชื่อ Wallet', 'Formerly called Wallet')}</span>` : '' /* ถึงสิ้น ก.พ. 2570 เฉพาะคนที่มีรายการก่อนเปลี่ยนชื่อ */}<a class="btn blue sm" href="/plans?topup=1">${L4('เติมเงิน', 'Top up')}</a></div>
+      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? L4('ใช้ได้ถึง ', 'Expires ') + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">${L4('เปลี่ยนแพลน', 'Change plan')}</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">ยอดเฉพาะโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้ยอดแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เก็บยอดแถมไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
     </div></div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>${L4(`เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}`, `Switch to yearly and save ฿${me.upsell_year.save.toLocaleString()}`)}</b><p class="muted" style="margin:4px 0 10px">${L4(`คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง`, `You have renewed ${esc(me.plan.name)} month by month. A full year is ฿${me.upsell_year.price_year.toLocaleString()}, less than 12 monthly payments.`)}</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">${L4('ดูแพลนรายปี', 'See the yearly plan')}</a></div>` : ''}
 
@@ -74,17 +74,17 @@ PAGES.account = async function account() {
         <p style="margin:0 0 8px"><b>${esc(tm.team.name)}</b> · <span class="pill">${tm.team.role === 'owner' ? 'หัวหน้าทีม' : 'สมาชิก'}</span> · <span class="muted">${tm.members.length}/${tm.team.max_seats} คน · ${tm.team.shared_pool ? 'งบรวมทั้งทีม' : 'แยกโควตาต่อคน'}</span></p>
         <p class="muted" style="margin:0 0 12px">แพลน ${esc(tm.team.plan_name || me.plan.name)} · หมดอายุ ${when(tm.team.expires)}</p>
         ${tm.team.role === 'owner' ? `
-          <form id="tnamef" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="name" value="${esc(tm.team.name)}" maxlength="60" placeholder="ชื่อทีม" required><button class="btn out sm">Rename team</button></form>
+          <form id="tnamef" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="name" value="${esc(tm.team.name)}" maxlength="60" placeholder="ชื่อทีม" required><button class="btn out sm">${L4('เปลี่ยนชื่อทีม', 'Rename team')}</button></form>
           <label>โค้ดเชิญเข้าทีม</label>
-          <div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input readonly value="${esc(tm.team.invite_code)}" id="tcode" aria-label="โค้ดเชิญเข้าทีม"><button type="button" class="btn out sm" id="cptc">Copy</button><button type="button" class="btn out sm" id="regtc">Shuffle</button></div>
-          <form id="taddf" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="email" type="email" placeholder="เพิ่มสมาชิกที่มีบัญชีอยู่แล้ว (อีเมล)" required><button class="btn out sm">Add member</button></form>
+          <div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input readonly value="${esc(tm.team.invite_code)}" id="tcode" aria-label="โค้ดเชิญเข้าทีม"><button type="button" class="btn out sm" id="cptc">${L4('คัดลอก', 'Copy')}</button><button type="button" class="btn out sm" id="regtc">${L4('สุ่มใหม่', 'Shuffle')}</button></div>
+          <form id="taddf" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="email" type="email" placeholder="เพิ่มสมาชิกที่มีบัญชีอยู่แล้ว (อีเมล)" required><button class="btn out sm">${L4('เพิ่มสมาชิก', 'Add member')}</button></form>
           <details style="margin-bottom:10px"><summary class="muted">เชิญหลายคนพร้อมกัน · เข้าทีมด้วยโดเมนบริษัท</summary>
             <form id="tbulkf" class="sheet-form" style="margin-top:8px"><textarea name="emails" rows="3" placeholder="วางอีเมลได้หลายบรรทัด หรือคั่นด้วย , (คัดลอกจาก Excel ได้)"></textarea><button class="btn out sm">ส่งคำเชิญทั้งหมด</button></form>
             <form id="tdomf" class="row" style="flex-wrap:nowrap;margin-top:8px"><input name="domain" placeholder="โดเมนบริษัท เช่น mycompany.co.th" value="${esc(tm.team.domain || '')}"><button class="btn out sm">บันทึก</button></form>
             <p class="muted" style="font-size:12px;margin:4px 0 0">ใครล็อกอินด้วยอีเมล @โดเมนนี้ จะเข้าทีมให้อัตโนมัติ (ถ้าที่นั่งยังว่าง) · ต้องเป็นโดเมนเดียวกับอีเมลของคุณ ไม่ใช่ Gmail/Hotmail</p>
           </details>
-          <form id="tinvf" class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input name="email" type="email" placeholder="ส่งคำเชิญทางอีเมล (ยังไม่มีบัญชีก็ได้)" required><button class="btn blue sm">Send invite</button></form>
-          <div class="row" style="margin-bottom:14px"><a class="btn blue sm" href="/plans?team=1&plan=${tm.team.plan_id}">Renew team plan</a><a class="btn out sm" href="/plans?team=1">Upgrade package</a><button type="button" class="btn out sm" id="tlogb">ประวัติทีม</button><a class="btn out sm" href="/api/team/usage.csv" download>รายงานการใช้ (CSV)</a></div>
+          <form id="tinvf" class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input name="email" type="email" placeholder="ส่งคำเชิญทางอีเมล (ยังไม่มีบัญชีก็ได้)" required><button class="btn blue sm">${L4('ส่งคำเชิญ', 'Send invite')}</button></form>
+          <div class="row" style="margin-bottom:14px"><a class="btn blue sm" href="/plans?team=1&plan=${tm.team.plan_id}">${L4('ต่ออายุแพลนทีม', 'Renew team plan')}</a><a class="btn out sm" href="/plans?team=1">${L4('ดูแพลนทีมที่ใหญ่ขึ้น', 'Upgrade package')}</a><button type="button" class="btn out sm" id="tlogb">ประวัติทีม</button><a class="btn out sm" href="/api/team/usage.csv" download>รายงานการใช้ (CSV)</a></div>
         ` : ''}
         ${tm.team.role === 'owner' ? '<p class="muted" style="margin:0 0 8px;font-size:12.5px">แถบด้านล่างคือการใช้ 7 วันล่าสุดของแต่ละคน (% ของงบเดือนของแพลน)</p>' : ''}
         <div id="tmemlist">${tm.members.map(m => `<div class="mem tm"><span>${esc(m.email)} <small class="muted">${m.role === 'owner' ? '(หัวหน้าทีม)' : ''}${tm.team.role === 'owner' ? ` · 30 วัน ${m.msgs30 || 0} ข้อความ${m.top ? ' · ใช้ ' + esc(m.top) + ' บ่อยสุด' : ''}` : ''}</small></span>
@@ -92,7 +92,7 @@ PAGES.account = async function account() {
           ${tm.team.role === 'owner' ? `<div class="mu"><div class="bar1"><div style="width:${Math.min(100, m.wk_pct || 0)}%"></div></div><b>${m.wk_pct || 0}%</b>${tm.team.shared_pool && m.role !== 'owner' ? `<select data-cap="${m.id}" aria-label="เพดานต่อคน"><option value="">ไม่จำกัด</option>${[10, 25, 50, 75].map(v => `<option value="${v}" ${m.cap_pct === v ? 'selected' : ''}>เพดาน ${v}%</option>`).join('')}</select>` : ''}${m.role !== 'owner' ? `<label class="muted" style="font-size:12.5px"><input type="checkbox" data-apiok="${m.id}" ${m.api_off ? '' : 'checked'}> API</label><button class="btn out sm" data-mkeys="${m.id}" data-mem="${esc(m.email)}">คีย์</button>` : ''}</div>` : ''}</div>`).join('')}</div>
       ` : `
         <p class="muted">ยังไม่ได้อยู่ในทีม ซื้อแพลนทีมได้ที่ <a href="/plans">หน้าแพลน</a> หรือใส่โค้ดเชิญเพื่อเข้าร่วมทีม</p>
-        <form id="tjoinf" class="row" style="flex-wrap:nowrap"><input name="code" placeholder="โค้ดเชิญทีม (เช่น A1B2C3D4)" value="${esc((qs().get('join') || '').toUpperCase().slice(0, 12))}" autocapitalize="characters" required><button class="btn blue sm">Join team</button></form>
+        <form id="tjoinf" class="row" style="flex-wrap:nowrap"><input name="code" placeholder="โค้ดเชิญทีม (เช่น A1B2C3D4)" value="${esc((qs().get('join') || '').toUpperCase().slice(0, 12))}" autocapitalize="characters" required><button class="btn blue sm">${L4('เข้าร่วมทีม', 'Join team')}</button></form>
       `}
     </div>
 
@@ -101,29 +101,29 @@ PAGES.account = async function account() {
       ${me.plan.paid ? sw('digest', me.digest !== false, 'สรุปการใช้รายเดือนทางอีเมล', 'ต้นเดือนส่งสรุปว่าใช้ไปเท่าไร โมเดลไหน และคุ้มกว่าจ่ายตามใช้แค่ไหน') : ''}
       ${me.plan.expires ? sw('renew', me.auto_renew, 'ต่ออายุแพลนอัตโนมัติ', 'หักจากเครดิตก่อนหมดอายุ 1 วัน ถ้ายอดพอ') : ''}
       <form id="dcap" class="row" style="flex-wrap:nowrap;margin-top:10px"><input name="cap" type="number" min="0" step="1" inputmode="decimal" placeholder="เพดานต่อวัน (บาท) ว่าง = ไม่จำกัด" value="${me.wallet_day_cap || ''}" aria-label="เพดานใช้เครดิตต่อวัน"><button class="btn out sm">บันทึก</button></form>
-      <form id="cp" class="row" style="flex-wrap:nowrap;margin-top:12px"><input name="code" placeholder="โค้ดคูปองเครดิต" autocapitalize="characters" required><button class="btn out sm">Apply coupon</button></form><div class="err" id="cpe"></div>
+      <form id="cp" class="row" style="flex-wrap:nowrap;margin-top:12px"><input name="code" placeholder="โค้ดคูปองเครดิต" autocapitalize="characters" required><button class="btn out sm">${L4('ใช้คูปอง', 'Apply coupon')}</button></form><div class="err" id="cpe"></div>
       <details class="faq" style="margin-top:8px"><summary>ของขวัญ (แบ่งเครดิตให้เพื่อนเป็นโค้ด)</summary>
         <form id="gmk" style="margin-top:10px;display:grid;gap:8px"><div class="row" style="flex-wrap:nowrap"><input name="amount" type="number" min="20" step="1" placeholder="ยอด (฿20 ขึ้นไป)" required><button class="btn blue sm">สร้างโค้ดของขวัญ</button></div><input name="email" type="email" placeholder="ส่งให้อีเมลเพื่อน (ไม่ใส่ = คัดลอกโค้ดไปให้เอง)"><input name="message" maxlength="300" placeholder="ข้อความถึงผู้รับ (ไม่บังคับ)"></form>
         <form id="grd" class="row" style="flex-wrap:nowrap;margin-top:8px"><input name="code" placeholder="มีโค้ดของขวัญ? ใส่ที่นี่ (GIFT-...)" autocapitalize="characters" required><button class="btn out sm">รับของขวัญ</button></form>
         <div id="glist" class="muted" style="margin-top:8px;font-size:13px"></div></details>
       ${w.tx.length ? `<details class="faq" style="margin-top:8px"><summary>ประวัติเครดิต</summary><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>จำนวน</th><th>คงเหลือ</th></tr>
-        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(String(t.ref).replace(' · ref12', ' · ราคาพิเศษชวนเพื่อน').replace('Wallet', 'เครดิต').replace('เกินเครดิตแพ็ก', 'เกินยอดแพ็ก'))}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
+        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(String(t.ref).replace(' · ref12', ' · ราคาพิเศษชวนเพื่อน').replace(/ ?Wallet/, 'เครดิต').replace('เกินเครดิตแพ็ก', 'เกินยอดแพ็ก'))}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
 
     ${w.ref12 ? (() => { const r = w.ref12, ck = (ok, t) => `<li class="${ok ? 'ok' : 'muted'}">${ok ? '✓' : '○'} ${t}</li>`;
       return `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน รับราคาพิเศษ')}<p class="muted">เติมเงิน ฿${baht(r.min)} ขึ้นไป แล้วชวนเพื่อน 1 คนที่เติม ฿${baht(r.min)} ขึ้นไป → ใช้ <b>${esc(r.model)}</b> จากเครดิตในราคาพิเศษ ได้ถึง ฿${baht(r.cap)} ทุก 30 วัน${r.member ? ' · ตอนนี้คุณมีแพลนเสียเงินอยู่ ได้ราคาสมาชิกซึ่งถูกกว่าอยู่แล้ว' : ''}</p>
       <ul class="r12">${ck(r.own, `คุณเติมเงิน ฿${baht(r.min)} ขึ้นไป`)}${ck(r.friend, `เพื่อนที่คุณชวนเติม ฿${baht(r.min)} ขึ้นไป`)}</ul>
       ${r.unlocked ? `<p style="margin:6px 0 0"><b class="ok">ได้สิทธิ์แล้ว</b> · ใช้ราคาพิเศษไป ฿${baht(r.used)} เหลือ ฿${baht(r.left)} ใน 30 วันนี้</p>` : ''}
-      ${refLink ? `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>` : ''}
+      ${refLink ? `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">${L4('คัดลอก', 'Copy')}</button></div>` : ''}
       <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน</p></div>`; })() : ''}
     ${w.bonus > 0 || w.aff_pct > 0 ? `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน')}<p class="muted">${w.bonus > 0 ? `เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿${baht(w.bonus)}` : ''}${w.aff_pct > 0 ? `${w.bonus > 0 ? ' · ' : ''}Affiliate: รับค่าคอม ${w.aff_pct}% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้าเป็นเครดิตอัตโนมัติ` : ''}</p>
-      ${refLink ? `<div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>` : ''}
+      ${refLink ? `<div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">${L4('คัดลอก', 'Copy')}</button></div>` : ''}
       <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน · จ่ายแล้ว ${w.referred_paid} คน${w.aff_total > 0 ? ` · ค่าคอมสะสม ฿${baht(w.aff_total)}` : ''}</p>${w.aff_total >= 100 ? '<button class="btn out sm" id="affout" style="margin-top:8px">ขอถอนค่าคอมเป็นเงินสด</button>' : ''}</div>` : ''}
 
     <div class="card acc-c" id="sec-look">${h3('การแสดงผล')}
       <label>แจ้งเตือนเข้ามือถือ</label><p class="muted" style="margin:0 0 6px">Agent, Deep research และงานตั้งเวลาเสร็จแล้วแจ้งทันทีแม้ปิดแอป (แยกต่ออุปกรณ์)</p><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn out sm" id="pushbtn">กำลังตรวจ…</button><button type="button" class="btn out sm" id="pushtest" hidden>ทดสอบ</button></div>
-      <label>ธีม</label><div class="seg" id="seg-theme" role="group" aria-label="ธีม">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-t="${k}" class="${(localStorage.getItem('theme') || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label>ธีม</label><div class="seg" id="seg-theme" role="group" aria-label="ธีม">${[['auto', L4('อัตโนมัติ', 'Auto')], ['light', L4('สว่าง', 'Light')], ['dark', L4('มืด', 'Dark')]].map(([k, l]) => `<button type="button" data-t="${k}" class="${(localStorage.getItem('theme') || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <label>ภาษา</label>${langSeg()}
-      <label>เอฟเฟกต์กระจก (เบลอ) · Auto ปิดเองบนเครื่องสเปกต่ำ</label><div class="seg" id="seg-fx" role="group" aria-label="เอฟเฟกต์กระจก">${[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']].map(([k, l]) => `<button type="button" data-x="${k}" class="${(localStorage.getItem('fx') || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label>${L4('เอฟเฟกต์กระจก (เบลอ) · แบบอัตโนมัติจะปิดเองบนเครื่องสเปกต่ำ', 'Glass effect (blur) · Auto turns it off on low-end devices')}</label><div class="seg" id="seg-fx" role="group" aria-label="เอฟเฟกต์กระจก">${[['auto', L4('อัตโนมัติ', 'Auto')], ['on', L4('เปิด', 'On')], ['off', L4('ปิด', 'Off')]].map(([k, l]) => `<button type="button" data-x="${k}" class="${(localStorage.getItem('fx') || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <label>ขนาดตัวอักษรในแชต</label><div class="seg" id="seg-fs" role="group" aria-label="ขนาดตัวอักษร">${[['s', 'S'], ['m', 'M'], ['l', 'L']].map(([k, l]) => `<button type="button" data-f="${k}" class="${(localStorage.getItem('fsize') || 'm') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
 
     <div class="card acc-c" id="sec-bg">${h3('พื้นหลังแชต')}<p class="muted" style="margin:0 0 6px">ใช้ในหน้าแชตทั้งบนเว็บและแอปบนคอม · ทุกแบบเคลื่อนไหวช้า ๆ และหยุดเองเมื่อไม่ได้เปิดหน้าแชต</p>
@@ -134,20 +134,20 @@ PAGES.account = async function account() {
 
     <div class="card acc-c" id="sec-ai">${h3('ปรับ AI ให้เป็นของคุณ')}
       <label>คำสั่งส่วนตัว (ส่งไปกับทุกแชต)</label><textarea id="ins" rows="4" maxlength="3000" placeholder="เช่น ตอบสั้นๆ เป็นภาษาไทย ฉันเป็นนักพัฒนา Python">${esc(me.instructions || '')}</textarea>
-      <button class="btn out sm" id="insave">Save</button> <span id="insok"></span>
+      <button class="btn out sm" id="insave">${L4('บันทึก', 'Save')}</button> <span id="insok"></span>
       <b class="mem-h">${L4('ความจำ', 'Memory')}</b><div id="memui"></div></div>
 
     <div class="card acc-c" id="sec-security">${h3('ความปลอดภัย')}
-      <div class="row"><button class="btn out sm" id="pw">Email password reset link</button><span id="pe"></span></div>
+      <div class="row"><button class="btn out sm" id="pw">${L4('ส่งลิงก์ตั้งรหัสผ่านใหม่ทางอีเมล', 'Email password reset link')}</button><span id="pe"></span></div>
       <div style="margin-top:20px"><div style="font-weight:600;margin-bottom:6px">อุปกรณ์ที่ล็อกอินอยู่</div><div id="devs" class="muted">กำลังโหลด...</div></div>
       <div style="margin-top:20px"><div style="font-weight:600;margin-bottom:6px">Passkey</div><p class="muted" style="margin:0 0 8px">ล็อกอินด้วยลายนิ้วมือ ใบหน้า หรือ PIN ของเครื่อง ไม่ต้องใช้รหัสผ่าน</p><div id="pks" class="muted">กำลังโหลด...</div><button type="button" class="btn out sm" id="pkadd" style="margin-top:8px">+ เพิ่ม Passkey ในเครื่องนี้</button></div>
       <div id="tfa" style="margin-top:20px"></div>
       ${me.line ? '<p class="muted" style="margin:16px 0 0">เชื่อม LINE แล้ว</p>' : site.line ? '<p style="margin:16px 0 0"><a class="btn out sm" href="/api/oauth/line">เชื่อม LINE</a></p>' : ''}</div>
 
-    <div class="card acc-c" id="sec-api">${h3('API สำหรับนักพัฒนา')}<p class="muted">สร้าง API key แล้วเรียกโมเดลทั้งหมดแบบ OpenAI จ่ายจากเครดิต</p><a class="btn out sm" href="/developers">Manage API keys</a></div>
+    <div class="card acc-c" id="sec-api">${h3('API สำหรับนักพัฒนา')}<p class="muted">สร้าง API key แล้วเรียกโมเดลทั้งหมดแบบ OpenAI จ่ายจากเครดิต</p><a class="btn out sm" href="/developers">${L4('จัดการ API key', 'Manage API keys')}</a></div>
 
     <div class="card acc-c" id="sec-data">${h3('ข้อมูลของคุณ')}
-      <div class="row"><a class="btn out sm" href="/api/me/export" download>Download all data</a><a class="btn out sm" href="/support">Contact us</a><button class="btn out sm danger" id="del">Delete account</button></div>
+      <div class="row"><a class="btn out sm" href="/api/me/export" download>${L4('ดาวน์โหลดข้อมูลทั้งหมด', 'Download all data')}</a><a class="btn out sm" href="/support">${L4('ติดต่อเรา', 'Contact us')}</a><button class="btn out sm danger" id="del">${L4('ลบบัญชี', 'Delete account')}</button></div>
       <div style="margin-top:16px"><div style="font-weight:600;margin-bottom:6px">นำเข้าแชตจาก ChatGPT / Claude</div><p class="muted" style="margin:0 0 8px">ChatGPT: Settings → Data controls → Export (ไฟล์ .zip) · Claude: Settings → Privacy → Export data · เลือกไฟล์ .zip หรือ conversations.json</p><label class="btn out sm" style="cursor:pointer">เลือกไฟล์<input type="file" id="impf" accept=".zip,.json,application/json,application/zip" hidden></label> <span id="impm" class="muted"></span></div></div>
 
     <div class="band k4-acc-inst"><h2>ติดตั้งลงมือถือ</h2>${installHTML()}</div>${footer()}</div>`); if (UI1) window.V1P?.account({ u, ud });
@@ -243,7 +243,7 @@ PAGES.account = async function account() {
   };
   const loadDevs = async () => {
     const list = await api('/sessions').catch(() => []), el = $('#devs'); if (!el) return;
-    el.innerHTML = list.map(x => `<div class="mem"><span>${esc((x.ua || L4('อุปกรณ์ไม่ทราบชนิด', 'Unknown device')).replace(/\(.*?\)/g, '').slice(0, 70))} <small class="muted">${esc(x.ip)} · ${x.created_at ? when(x.created_at) : ''}${x.current ? ' · เครื่องนี้' : ''}</small></span>${x.current ? '' : `<button data-dev="${x.id}" aria-label="ออกจากระบบเครื่องนี้">${ic('x')}</button>`}</div>`).join('') + (list.length > 1 ? '<button class="btn out sm" id="devall" style="margin-top:8px">Log out other devices</button>' : '');
+    el.innerHTML = list.map(x => `<div class="mem"><span>${esc((x.ua || L4('อุปกรณ์ไม่ทราบชนิด', 'Unknown device')).replace(/\(.*?\)/g, '').slice(0, 70))} <small class="muted">${esc(x.ip)} · ${x.created_at ? when(x.created_at) : ''}${x.current ? ' · เครื่องนี้' : ''}</small></span>${x.current ? '' : `<button data-dev="${x.id}" aria-label="ออกจากระบบเครื่องนี้">${ic('x')}</button>`}</div>`).join('') + (list.length > 1 ? `<button class="btn out sm" id="devall" style="margin-top:8px">${L4('ออกจากระบบเครื่องอื่น', 'Log out other devices')}</button>` : '');
     el.querySelectorAll('[data-dev]').forEach(b => b.onclick = async () => { await api('/sessions/' + b.dataset.dev, { method: 'DELETE' }); loadDevs(); });
     $('#devall')?.addEventListener('click', async () => { if (await confirmSheet('ออกจากระบบทุกเครื่องยกเว้นเครื่องนี้?', { title: 'ออกจากระบบเครื่องอื่น', ok: 'Log out' })) { await api('/sessions', { method: 'DELETE' }); loadDevs(); } });
   };
@@ -321,13 +321,13 @@ function tfa() { // 2FA: ตั้งค่า → สแกน QR / แตะ�
     catch (x) { $('#te').textContent = x.message; }
   };
   if (me.totp_on) { box.innerHTML = `<b>ยืนยันตัวตน 2 ขั้น (2FA)</b> <span class="ok">เปิดอยู่</span><p class="muted">ปิดได้โดยใส่รหัสจากแอป</p>${codeForm('รหัส 6 หลัก', 'ปิด 2FA')}`; return bind('/2fa/disable'); }
-  box.innerHTML = `<b>ยืนยันตัวตน 2 ขั้น (2FA)</b> <span class="muted">ปิดอยู่</span><p class="muted">ใช้แอป Google Authenticator, Microsoft Authenticator หรือ 1Password</p><button class="btn out sm" id="tfs">Set up 2FA</button>`;
+  box.innerHTML = `<b>ยืนยันตัวตน 2 ขั้น (2FA)</b> <span class="muted">ปิดอยู่</span><p class="muted">ใช้แอป Google Authenticator, Microsoft Authenticator หรือ 1Password</p><button class="btn out sm" id="tfs">${L4('ตั้งค่า 2FA', 'Set up 2FA')}</button>`;
   $('#tfs').onclick = async () => {
     const r = await api('/2fa/setup', { method: 'POST' });
     let qr = '';
     try { await lib('qr'); const q = qrcode(0, 'M'); q.addData(r.uri); q.make(); qr = `<div class="qrbox">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>`; } catch { }
     box.innerHTML = `<b>ตั้งค่า 2FA</b><p class="muted">1. สแกน QR ด้วยแอป หรือแตะปุ่มถ้าอยู่บนมือถือเครื่องเดียวกับแอป</p>${qr}
-      <p><a class="btn out sm" href="${esc(r.uri)}">Open in Authenticator</a></p><p class="muted">หรือพิมพ์รหัสนี้เอง: <code>${esc(r.secret.match(/.{1,4}/g).join(' '))}</code></p>
+      <p><a class="btn out sm" href="${esc(r.uri)}">${L4('เปิดในแอป Authenticator', 'Open in Authenticator')}</a></p><p class="muted">หรือพิมพ์รหัสนี้เอง: <code>${esc(r.secret.match(/.{1,4}/g).join(' '))}</code></p>
       <p class="muted">2. ใส่รหัส 6 หลักจากแอปเพื่อเปิดใช้</p>${codeForm('รหัส 6 หลัก', 'เปิด 2FA')}`;
     bind('/2fa/enable');
   };

@@ -120,3 +120,68 @@ test('/logo/<โดเมน>: เว็บย่อยใช้โลโก้�
     assert.equal((await t.call('/logo/another-site.com?only')).status, 204); assert.equal(web.hits.length, n, 'เกินเพดาน: ไม่ยิงออก'); assert.equal((await t.call('/logo/vector.org?only')).status, 200, 'ของที่เก็บไว้แล้วยังได้');
   } finally { web.end(); }
 });
+
+test('/logo/<โดเมน>: ครบกำหนดแล้วเว็บต้นทางล่ม โลโก้เดิมที่ดีอยู่ต้องไม่หาย และค่อยลองใหม่อีก 3 วัน', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])); let up = true;
+  const web = fakeWeb({ 'https://down.example.org/': () => new Response(up ? '<link rel="icon" sizes="64x64" href="/i.png">' : '', { status: up ? 200 : 503 }), 'https://down.example.org/i.png': () => (up ? new Response(icon) : new Response('', { status: 503 })) });
+  try {
+    assert.equal((await t.call('/logo/down.example.org?only')).status, 200); const o = S.m.get('logo/down.example.org'), size = new Uint8Array(o.b).length; up = false; o.customMetadata.at = String(Date.now() - 40 * 864e5); t.ctx.pending.length = 0;
+    assert.equal((await t.call('/logo/down.example.org?only')).status, 200); await Promise.all(t.ctx.pending); const n = S.m.get('logo/down.example.org'); assert.equal(n.customMetadata.none, undefined); assert.equal(new Uint8Array(n.b).length, size); assert.equal(n.httpMetadata.contentType, 'image/png');
+    const left = 30 * 864e5 - (Date.now() - +n.customMetadata.at); assert.ok(left > 2.9 * 864e5 && left < 3.1 * 864e5, `ลองใหม่อีกราว 3 วัน (${left / 864e5})`); assert.equal((await t.call('/logo/down.example.org?only')).status, 200);
+  } finally { web.end(); }
+});
+
+test('โลโก้สำรองของเว็บที่ปิดประตูให้บอต: ได้ทันทีไม่ต้องรอเว็บนั้น เว็บย่อยได้ด้วย และเปลี่ยนเป็นของเว็บเองเมื่อไปเอามาได้', async () => {
+  const host = [...L.HELD].find(h => !L.parentHost(h)), S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])); let open = false; const asked = []; t.env.ASSETS = { fetch: async r => { asked.push(new URL(r.url).pathname); return new Response('spare'); } };
+  const web = fakeWeb({ [`https://${host}/`]: () => (open ? new Response('<link rel="icon" sizes="64x64" href="/i.png">') : new Promise(() => {})), [`https://${host}/i.png`]: () => (open ? new Response(icon) : new Response('', { status: 403 })) });
+  try {
+    const r = await Promise.race([t.call(`/logo/${host}?only`), new Promise(z => setTimeout(() => z(null), 2000))]); assert.equal(r?.status, 200, 'ไม่รอเว็บที่ไม่ตอบ'); assert.equal(await r.text(), 'spare'); assert.equal(r.headers.get('content-type'), 'image/png'); assert.match(r.headers.get('cache-control'), /max-age=86400/); assert.equal(asked.at(-1), `/img/site/${host}.png`);
+    const n = web.hits.length; assert.equal(await (await t.call(`/logo/not-in-any-list.${host}?only&kept`)).text(), 'spare', 'เว็บย่อยได้โลโก้สำรองของเว็บแม่'); assert.equal(web.hits.length, n, '?kept ไม่เปิดเว็บ');
+    S.m.set(`logo/${host}`, { b: new Uint8Array(), httpMetadata: { contentType: 'text/plain' }, customMetadata: { at: String(Date.now()), none: '1' } }); for (const q of ['?only', '?png', '']) assert.equal(await (await t.call(`/logo/${host}${q}`)).text(), 'spare', 'เคยไปเอาแล้วไม่ได้' + q);
+    S.m.set(`logo/${host}`, { b: icon, httpMetadata: { contentType: 'image/png' }, customMetadata: { at: String(Date.now()) } }); assert.equal((await (await t.call(`/logo/${host}?only`)).arrayBuffer()).byteLength, icon.length, 'ของเว็บเองมาก่อนของสำรอง');
+  } finally { open = true; web.end(); }
+});
+
+test('ไฟล์โลโก้สำรอง: ครบทุกเว็บในรายชื่อ เปิดได้ เล็ก และบอกที่มา', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs'), dir = new URL('../public/img/site/', import.meta.url), files = readdirSync(dir).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)), src = readFileSync(new URL('sources.txt', dir), 'utf8');
+  assert.deepEqual(files.sort(), [...L.HELD].sort()); let sum = 0;
+  for (const h of files) { const b = new Uint8Array(readFileSync(new URL(h + '.png', dir))), p = await L.readPng(b); assert.equal(L.cleanHost(h), h); assert.ok(p && p.w === p.h && p.w >= 16 && p.w <= 128, `${h} ${p?.w}x${p?.h}`); assert.ok(b.length < 9e3, `${h} ${b.length} ไบต์`); assert.ok(src.includes(`\n${h}\t`), `ที่มาของ ${h}`); sum += b.length; }
+  assert.ok(sum < 800e3, `รวม ${sum} ไบต์`);
+});
+
+test('ไอคอนที่ไม่ใช่โลโก้ของเว็บนั้นไม่ถูกหยิบมา: ของเครื่องมือทำเว็บ เพจโซเชียลที่เว็บส่งต่อไป และจุดใสนับคนเข้า', async () => {
+  const icon = await L.writePng(solid(64, 64, [9, 9, 120])), other = await L.writePng(solid(64, 64, [120, 9, 9])), stock = await L.writePng(solid(32, 32, [1, 200, 90])); L.STOCK.add(`${stock.length}-${crc32(stock).toString(36)}`);
+  const from = (url, body) => () => Object.defineProperty(new Response(body), 'url', { value: url }), page = links => () => new Response(links), gif = Uint8Array.of(...new TextEncoder().encode('GIF89a'), 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 33, 249, 4, 1, 0, 0, 0, 0, 44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 68, 1, 0, 59);
+  const web = fakeWeb({
+    'https://blog.maker.example.org/': page('<link rel="icon" sizes="192x192" href="/wp-includes/images/w-logo-blue-white-bg.png">'), 'https://blog.maker.example.org/wp-includes/images/w-logo-blue-white-bg.png': () => new Response(other), 'https://maker.example.org/': page('<link rel="icon" sizes="64x64" href="/own.png">'), 'https://maker.example.org/own.png': () => new Response(icon),
+    'https://starter.example.net/': page('<title>x</title>'), 'https://starter.example.net/favicon.ico': () => new Response(stock),
+    'https://shop.example.net/': from('https://www.facebook.com/shopexample', '<link rel="icon" sizes="64x64" href="https://static.xx.fbcdn.net/f.png">'), 'https://static.xx.fbcdn.net/f.png': () => new Response(other), 'https://shop.example.net/favicon.ico': from('https://www.facebook.com/favicon.ico', other),
+    'https://count.example.net/': page('<link rel="icon" sizes="64x64" href="/dot.gif">'), 'https://count.example.net/dot.gif': () => new Response(gif),
+  });
+  try {
+    assert.equal((await L.findLogo('blog.maker.example.org')).src, 'https://maker.example.org/own.png', 'ข้ามโลโก้ WordPress ไปใช้ของเว็บแม่');
+    for (const h of ['starter.example.net', 'shop.example.net', 'count.example.net']) assert.equal(await L.findLogo(h), null, h + ' เจอแต่รูปที่ไม่ใช่โลโก้ของเว็บ');
+    assert.equal(await L.findLogo('nobody.example.net'), undefined, 'เว็บไม่ตอบเลย');
+  } finally { web.end(); }
+});
+
+test('/logo/<โดเมน>: ของที่เก็บด้วยวิธีเก่าไปเอาใหม่เมื่อมีคนขอ เจอแต่ไอคอนตั้งต้น = เลิกใช้ของเดิม เจอหน้ากันบอต = ใช้ของเดิมต่อ', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])), put = (h, m) => S.m.set('logo/' + h, { b: icon, httpMetadata: { contentType: 'image/png' }, customMetadata: { at: String(Date.now()), ...m } }), ask = h => t.call(`/logo/${h}?only`);
+  const web = fakeWeb({ 'https://wp.example.net/': () => new Response('<link rel="icon" sizes="192x192" href="/wp-includes/images/w-logo-blue-white-bg.png">'), 'https://guard.example.net/': () => new Response('<title>Checking</title>'), 'https://now.example.net/': () => new Response('<title>x</title>') });
+  try {
+    put('wp.example.net', {}); const r = await ask('wp.example.net'); assert.equal(r.status, 200, 'ส่งของเดิมไปก่อน'); assert.match(r.headers.get('cache-control'), /max-age=600,/, 'แต่ไม่ให้เบราว์เซอร์จำนาน');
+    put('guard.example.net', {}); await ask('guard.example.net'); await Promise.all(t.ctx.pending);
+    assert.equal(S.m.get('logo/wp.example.net').customMetadata.none, '1'); assert.equal((await ask('wp.example.net')).status, 204);
+    const kept = S.m.get('logo/guard.example.net').customMetadata; assert.ok(!kept.none && kept.v); assert.match((await ask('guard.example.net')).headers.get('cache-control'), /max-age=604800,/);
+    const n = web.hits.length; put('now.example.net', { v: kept.v }); assert.equal((await ask('now.example.net')).status, 200); assert.equal(web.hits.length, n, 'ของรุ่นนี้ที่ยังไม่ครบกำหนด ไม่ต้องไปเอาใหม่');
+  } finally { web.end(); }
+});
+
+test('/logo/<โดเมน>: หน่วยงานย่อยที่ไม่ตอบ ได้โลโก้ของเว็บแม่ที่เก็บไว้แล้ว โดยไม่เปิดเว็บเพิ่มเมื่อเป็นที่อยู่ที่ AI เขียน', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])), web = fakeWeb({}), at = String(Date.now()), size = async p => (await (await t.call(p)).arrayBuffer()).byteLength;
+  S.m.set('logo/uni.example.net', { b: icon, httpMetadata: { contentType: 'image/png' }, customMetadata: { at, v: '2' } }); S.m.set('logo/vector.example.net', { b: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), httpMetadata: { contentType: 'image/svg+xml' }, customMetadata: { at, v: '2' } });
+  try {
+    assert.equal(await size('/logo/law.uni.example.net?only&kept'), icon.length); assert.equal(web.hits.length, 0, 'ที่อยู่ที่ AI เขียน: ไม่เปิดเว็บ'); assert.equal(await size('/logo/a.b.uni.example.net?only'), icon.length); assert.equal(await size('/logo/a.b.uni.example.net'), icon.length, 'ครั้งถัดไปที่จำว่าไม่มี');
+    assert.equal((await t.call('/logo/x.vector.example.net?png')).status, 204, 'แอปมือถืออ่าน SVG ไม่ได้'); assert.equal((await t.call('/logo/other.example.net?only')).status, 204);
+  } finally { web.end(); }
+});
