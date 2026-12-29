@@ -40,6 +40,17 @@ test('หน้าเว็บประกาศไอคอนไว้หล�
   const web = fakeWeb({ 'https://tv.example.com/': () => new Response(`${touch}<link rel="icon" href="/logo.png">`), 'https://tv.example.com/logo.png': () => new Response(icon), 'https://shop.example.com/': () => new Response([16, 24, 32, 40, 41, 42].map(n => `<link rel="icon" sizes="${n}x${n}" href="/s-${n}.png">`).join('')), ...Object.fromEntries([40, 41, 42, 32].map(n => [`https://shop.example.com/s-${n}.png`, () => new Response(small)])) });
   try { assert.equal((await L.findLogo('tv.example.com')).src, 'https://tv.example.com/logo.png'); const n = web.hits.length; assert.equal((await L.findLogo('shop.example.com')).w, 32); assert.ok(!web.urls().slice(n).some(u => /s-(?:16|24)\.png/.test(u)), 'มีโลโก้แล้ว ไม่ไล่ขอไฟล์ที่เหลือ'); } finally { web.end(); }
 });
+test('หน้าเว็บหรือไฟล์ที่จงใจทำให้อ่านช้า: จบในเสี้ยววินาที และไม่คลายไฟล์เกินขนาดรูป', async () => {
+  const n = 700 * 1024, fast = (name, f) => { const t = performance.now(), r = f(); assert.ok(performance.now() - t < 1500, `${name} ${Math.round(performance.now() - t)} ms`); return r; };
+  for (const x of ['<link ', '<!--', '<link rel=icon href=/1>', '<link rel=icon ']) fast('ไอคอน ' + x, () => L.iconLinks(x.repeat(n / x.length), 'https://a.example.com/'));
+  for (const x of ['<meta ', '<script ', '<script>location ', '<meta http-equiv=refresh ']) fast('ส่งต่อ ' + x, () => L.nextPage(x.repeat(n / x.length), 'https://a.example.com/'));
+  assert.equal(fast('ความเห็นว่างเรียงกัน', () => L.kindOf(new TextEncoder().encode('<!---->'.repeat(400) + '<p>'))), ''); assert.equal(L.kindOf(new TextEncoder().encode('<!-- a --><!-- b --><svg xmlns="http://www.w3.org/2000/svg"></svg>')), 'svg');
+  assert.deepEqual(L.iconLinks('<!--[if IE]><link rel="icon" href="/ie.ico"><![endif]--><!--[if !IE]><!--><link rel="icon" href="/a.png"><!--<![endif]-->', 'https://a.example.com/').map(x => x.url), ['https://a.example.com/a.png']);
+  // PNG 16×16 ที่ข้อมูลข้างในคลายออกได้ 64 MB
+  const small = await L.writePng(solid(16, 16, [1, 2, 3])), big = new Uint8Array(await new Response(new Blob([new Uint8Array(64e6)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), at = small.findIndex((_, i) => small[i] === 73 && small[i + 1] === 68 && small[i + 2] === 65 && small[i + 3] === 84) - 4;
+  const bomb = new Uint8Array(at + 12 + big.length + 12); bomb.set(small.subarray(0, at)); new DataView(bomb.buffer).setUint32(at, big.length); bomb.set([73, 68, 65, 84], at + 4); bomb.set(big, at + 8); bomb.set(small.subarray(-12), at + 12 + big.length);
+  const was = process.memoryUsage().arrayBuffers, p = await L.readPng(bomb); assert.equal(p.w, 16); assert.ok(process.memoryUsage().arrayBuffers - was < 40e6, 'หยุดเมื่อได้ครบขนาดรูป'); bomb[24] = 255; assert.equal(await L.readPng(bomb), null, 'บิตต่อสีที่ไม่มีจริง');
+});
 test('PNG ทุกแบบสี: จริง มีจานสี เทา 16 บิต ตัวกรองแถว และจุดโปร่งใส', async () => {
   const p = await L.readPng(png(2, 1, 8, 6, [[255, 0, 0, 255, 0, 0, 255, 128]])); assert.deepEqual(at(p, 0, 0), [255, 0, 0, 255]); assert.deepEqual(at(p, 1, 0), [0, 0, 255, 128]);
   const pal = await L.readPng(png(4, 1, 2, 3, [[0b00011011]], [chunk('PLTE', Uint8Array.of(1, 2, 3, 10, 20, 30, 40, 50, 60, 70, 80, 90)), chunk('tRNS', Uint8Array.of(255, 0))])); assert.deepEqual([0, 1, 2, 3].map(x => at(pal, x, 0)), [[1, 2, 3, 255], [10, 20, 30, 0], [40, 50, 60, 255], [70, 80, 90, 255]]);
@@ -187,6 +198,19 @@ test('/logo/<โดเมน>: ของที่เก็บด้วยวิ�
     const kept = S.m.get('logo/guard.example.net').customMetadata; assert.ok(!kept.none && kept.v); assert.match((await ask('guard.example.net')).headers.get('cache-control'), /max-age=604800,/);
     const n = web.hits.length; put('now.example.net', { v: '2' }); assert.equal((await ask('now.example.net')).status, 200); assert.equal(web.hits.length, n, 'ของรุ่นนี้ที่ยังไม่ครบกำหนด ไม่ต้องไปเอาใหม่');
     put('now.example.net', { v: '2', none: '1' }); await t.DB.raw.exec('DELETE FROM rate'); assert.equal((await ask('now.example.net')).status, 204); await Promise.all(t.ctx.pending); assert.ok(web.hits.length > n, 'เว็บที่เคยหาไม่เจอ ลองใหม่เมื่อมีทางหาเพิ่ม');
+  } finally { web.end(); }
+});
+
+test('/logo/<โดเมน>?png (แอปมือถือ): เว็บที่โลโก้หลักเป็น SVG ได้ไอคอนแบบจุดภาพของเว็บเดียวกัน เก็บแยกกันและไม่ปนกับที่หน้าเว็บใช้', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(32, 32, [20, 20, 160])), svg = [200, 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle r="4" cx="4" cy="4" fill="red"/></svg>'], page = '<link rel="icon" type="image/svg+xml" href="/v.svg"><link rel="icon" sizes="32x32" href="/small.png">';
+  const web = fakeWeb({ 'https://both.example.org/': page, 'https://both.example.org/v.svg': svg, 'https://both.example.org/small.png': () => new Response(icon), 'https://first.example.org/': page, 'https://first.example.org/v.svg': svg, 'https://first.example.org/small.png': () => new Response(icon), 'https://onlyvec.example.org/': page, 'https://onlyvec.example.org/v.svg': svg });
+  const type = async p => { const r = await t.call(p); return r.status === 200 ? r.headers.get('content-type') : r.status; };
+  try {
+    assert.equal(await type('/logo/both.example.org?only'), 'image/svg+xml'); assert.equal(await type('/logo/both.example.org?png'), 'image/png'); const n = web.hits.length;
+    assert.equal(await type('/logo/both.example.org?png'), 'image/png'); assert.equal(await type('/logo/both.example.org?only'), 'image/svg+xml', 'หน้าเว็บยังได้ตัวคมเหมือนเดิม'); assert.equal(web.hits.length, n, 'ครั้งต่อไปใช้ของที่เก็บไว้');
+    assert.equal(await type('/logo/first.example.org?png'), 'image/png', 'แอปเป็นคนแรกที่ถาม'); assert.equal(await type('/logo/first.example.org?only'), 'image/svg+xml'); assert.deepEqual([...S.m.keys()].filter(k => k.includes('first')).sort(), ['logo/first.example.org', 'logo/first.example.org@png']);
+    assert.equal(await type('/logo/onlyvec.example.org?png'), 204); const m = web.hits.length; assert.equal(await type('/logo/onlyvec.example.org?png'), 204); assert.equal(web.hits.length, m, 'จำไว้ว่าไม่มี'); assert.equal(await type('/logo/onlyvec.example.org?only'), 'image/svg+xml');
+    assert.equal(await type('/logo/sub.both.example.org?png'), 'image/png', 'เว็บย่อยใช้ของเว็บแม่'); S.m.delete('logo/both.example.org@png'); const k = web.hits.length; assert.equal(await type('/logo/both.example.org?png&kept'), 204); assert.equal(web.hits.length, k, 'ที่อยู่ที่ AI เขียน: ไม่เปิดเว็บ');
   } finally { web.end(); }
 });
 
