@@ -28,7 +28,7 @@ export const UPDATES = [
       ] },
     ],
     d: [
-      { th: 'หน้าแชตมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูลของงานนั้น แท็บขึ้นเฉพาะที่งานใช้ บนมือถือเปิดจากปุ่มข้างปุ่มสามจุด', en: 'Chat has a work panel on the right with the result, files, plan and sources of the job. Tabs appear only when the job uses them. On a phone, open it with the button beside the three dots.' },
+      { th: 'หน้าแชตบนเว็บและแอปคอมมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูลของงานนั้น แท็บขึ้นเฉพาะที่งานใช้ บนมือถือเปิดจากปุ่มข้างปุ่มสามจุด แอป Android รุ่นทดลองยังไม่มี', en: 'Chat on the web and in the desktop app has a work panel with the result, files, plan and sources of the job. On a phone, open it with the button beside the three dots. Not in the Android beta yet.' },
       { th: 'ผลงาน: หน้าเว็บ เอกสาร ตาราง และสไลด์เปิดข้างแชต ชี้จุดหรือช่องที่อยากแก้แล้วสั่ง AI ต่อได้ และกด Publish หน้าเว็บจากแถบได้ (แพลน Lite ขึ้นไป)', en: 'Result: pages, documents, sheets and slides open beside the chat. Point at a part or a cell and tell the AI what to change, or publish a page from the panel (Lite plan and up).' },
       { th: 'ไฟล์: เทียบของเดิมกับของที่แก้ เป็นบรรทัดในโค้ดและเอกสาร เป็นช่องใน Excel พร้อมผลทดสอบและข้อความที่โค้ดพิมพ์ออกมา', en: 'Files: the old and the new side by side, line by line in code and documents, cell by cell in Excel, with test results and what the code printed.' },
       { th: 'แผน: ดูได้ว่าเสร็จกี่ขั้น กำลังทำอะไร และมีเรื่องไหนรอคุณ ตอบหรืออนุมัติได้ในแถบ', en: 'Plan: how many steps are done, what is being worked on and what is waiting for you. Answer or approve right there.' },
