@@ -72,7 +72,8 @@ Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, 
 - Orange belongs to the light, the selected thing and warnings about cost. Main buttons are ink.
 - Holograms: company marks, the crystal, Dex faces and small drawings built from the same points, with cyan and pink on the edges only. One per screen.
 - Amounts are countable points where possible (one point is 1% of the plan).
-- The plans page shows every plan on one page: four piles of points on one baseline (16 points a row, points = the limit), the sizes above the fourth inside its column, then 7-day plans, team plans and the Wallet as rows with the same scale. The bottom capsule always names the plan that is selected. No tabs that hide plans.
+- **The plans page is a slider** (asked for by the owner, 29 Dec 2026; keep it): the same control as effort, in the bottom capsule, with every plan name under it, price and button beside it. The first screen speaks only about the plan on the slider: one big number, at most three lines, the yearly switch. The figure (one point per unit of limit) and the light behind the capsule grow with the plan. Tabs switch between Personal, Team and Try 7 days without redrawing the page. Below the fold every plan is a row with the same points, so nothing is hidden behind a tab; a row goes straight to payment.
+- A capsule that floats over a list turns to thicker glass as soon as the page is scrolled (`V1.glow(...).to(0)` does it), so the text behind never competes with the text in it.
 
 ## The crystal and the Dexes
 
