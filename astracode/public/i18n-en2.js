@@ -942,8 +942,6 @@ window.I18N_WHOLE = {
 "ลบวิดีโอนี้?":"Delete this video?",
 "โมเดลไม่ได้ส่งคำตอบกลับมา อาจถูกระบบกรองของผู้ให้บริการปฏิเสธ ลองถามใหม่ เปลี่ยนคำถาม หรือเปลี่ยนโมเดล":"The model sent no answer. The provider's filter may have refused it. Try again, change the question, or change the model.",
 "กำลังวาดกราฟ…":"Drawing the chart…",
-"อัปเกรดเพื่อเปิดเป็นหน้าเว็บ":"Upgrade to open this as a web page",
-"ตั้งแต่แพลน Lite ขึ้นไป: AI สร้างเป็นหน้าเว็บที่แก้เป็นเวอร์ชันและแชร์ลิงก์ได้":"From the Lite plan up: the AI makes it as a web page with versions and a link you can share",
 "เคล็ดลับ":"Tip",
 "หมายเหตุ":"Note",
 "สำคัญ":"Important",
