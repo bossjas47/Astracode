@@ -18,7 +18,7 @@ export async function blockedText(env, text, preset) { // preset = ค่า blo
   if (!words.length) return false; const t = String((typeof text === 'function' ? text() : text) || '').toLowerCase(); // ฟังก์ชัน = ประกอบข้อความเฉพาะตอนมีคำที่ต้องกัน
   return words.some(w => t.includes(w));
 }
-// สมาชิกแพลนเสียเงิน: ใช้เกินลิมิต/จ่ายจาก Wallet ได้ราคาต้นทุน +10% (คนทั่วไปจ่ายราคาขาย) · ไม่รวมแพลนฟรี
+// สมาชิกแพลนเสียเงิน: ใช้เกินลิมิต/จ่ายจากเครดิตได้ราคาต้นทุน +10% (คนทั่วไปจ่ายราคาขาย) · ไม่รวมแพลนฟรี
 export const MEMBER_MARKUP = 0.10;
 export const isMember = plan => !!plan && plan.price > 0;
 export const memberPrice = m => { const r = v => Math.round((+v || 0) * (1 + MEMBER_MARKUP) * 10000) / 10000; return { in: r(m.cost_in), out: r(m.cost_out), cache: r(m.cost_cache), write: r(m.cost_cache_write), req: m.bill === 'request' && m.req_cost > 0 ? r(m.req_cost) : 0 }; };
@@ -128,7 +128,7 @@ export async function useToken(env, t, kind) {
 // ตรวจสลิปผ่าน API: เลือกผู้ให้บริการในหลังบ้าน (easyslip / checkslip / slip2go / byshop / ไม่ใช้)
 // code: ผลแบบ Slip2Go (200200 = ผ่านทุกเงื่อนไข, 200401 บัญชีผู้รับไม่ตรง, 200402 ยอดไม่ตรง, 200500 สลิปปลอม, 200501 สลิปซ้ำ, 200404 ไม่พบ)
 export const SLIP_FAIL = { '200401': 'บัญชีผู้รับเงินไม่ตรงกับร้าน', '200402': 'ยอดเงินในสลิปไม่ตรงกับยอดที่ต้องจ่าย', '200403': 'สลิปเก่าเกิน 7 วัน (หรือวันที่ในสลิปไม่ถูกต้อง)', '200404': 'ยอดในสลิปต่ำกว่าขั้นต่ำ ฿1', '200500': 'สลิปไม่ถูกต้องหรือเป็นสลิปปลอม', '200501': 'สลิปนี้ถูกใช้ไปแล้ว' };
-export async function checkSlip(env, buf, type, amount, flex = false, at = 0) { // at = เวลาที่ลูกค้าส่งสลิป (ตรวจซ้ำภายหลัง: นับอายุสลิปจากตอนส่ง ไม่ใช่ตอนตรวจซ้ำ) · flex = เติม Wallet: EasySlip เติมตามยอดในสลิป ไม่ต้องตรงกับที่กรอก
+export async function checkSlip(env, buf, type, amount, flex = false, at = 0) { // at = เวลาที่ลูกค้าส่งสลิป (ตรวจซ้ำภายหลัง: นับอายุสลิปจากตอนส่ง ไม่ใช่ตอนตรวจซ้ำ) · flex = เติมเครดิต: EasySlip เติมตามยอดในสลิป ไม่ต้องตรงกับที่กรอก
   const s = await getSettings(env, ['slip_provider', 'slip_api_url', 'slip_amount_field', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'promptpay_id', 'bank_account', 'topup_min']);
   const provider = s.slip_provider || (s.slip_api_url ? 'byshop' : ''); if (at) s._at = at;
   try {
@@ -303,7 +303,7 @@ export async function couponFor(env, u, code, kind) {
   const c = await env.DB.prepare('SELECT * FROM coupons WHERE code=? AND active=1').bind(code).first();
   if (!c || (c.expires && c.expires < Date.now()) || (c.max_uses && c.used >= c.max_uses)) throw userErr('คูปองใช้ไม่ได้หรือหมดอายุ');
   if (await env.DB.prepare('SELECT 1 FROM coupon_uses WHERE code=? AND user_id=?').bind(code, u.id).first()) throw userErr('คุณใช้คูปองนี้ไปแล้ว');
-  if ((kind === 'credit') !== (c.kind === 'credit')) throw userErr(c.kind === 'credit' ? 'คูปองนี้เป็นเครดิต ใช้ที่หน้า Wallet' : 'คูปองนี้ใช้ลดราคาแพลนเท่านั้น');
+  if ((kind === 'credit') !== (c.kind === 'credit')) throw userErr(c.kind === 'credit' ? 'คูปองนี้เติมเครดิต ใส่โค้ดที่หน้าบัญชี หัวข้อเครดิต' : 'คูปองนี้ใช้ลดราคาแพลนเท่านั้น');
   return c;
 }
 // แพลนแพง (ราคารายเดือนตั้งแต่ ฿749 = Pro ขึ้นไป) ลดแค่ 10% · ใช้กับโค้ดที่ออกหลังวันที่ 4 ธ.ค. 2026 (note มี TIER_TAG) โค้ดเดิมลด 20% ทุกแพลนตามที่บอกลูกค้าไว้
@@ -331,18 +331,18 @@ export function carryMs(oldPlan, oldPeriod, remainingMs, newPlan, newPeriod) {
   const o = rate(oldPlan, oldPeriod), n = rate(newPlan, newPeriod);
   return n > 0 && o > 0 ? Math.min(remainingMs, remainingMs * o / n) : 0;
 }
-// โปรฉลองยอดเติมทะลุ ฿10,000: เติม Wallet ตั้งแต่ ฿300 แถม 10% (21–28 พ.ย. 2026 เวลาไทย) · เฉพาะโอนจริง ครั้งละรายการ
+// โปรฉลองยอดเติมทะลุ ฿10,000: เติมเครดิตตั้งแต่ ฿300 แถม 10% (21–28 พ.ย. 2026 เวลาไทย) · เฉพาะโอนจริง ครั้งละรายการ
 export const TOPUP_PROMO = { pct: 10, min: 300, start: Date.UTC(2026, 10, 20, 17), end: Date.UTC(2026, 10, 28, 17), label: 'ฉลองยอดเติมทะลุ ฿10,000' };
 export const topupPromo = (now = Date.now()) => now >= TOPUP_PROMO.start && now < TOPUP_PROMO.end ? TOPUP_PROMO : null;
 export async function applyPayment(env, p) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.user_id).first();
-  let renewed = false; const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่ตัดจาก Wallet/คูปอง
+  let renewed = false; const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่หักจากเครดิต/คูปอง
   const small = p.kind === 'topup' && p.amount < (+(await getSetting(env, 'topup_min')) || 10); // ต่ำกว่าขั้นต่ำ: เติมให้ตามยอด แต่ไม่ให้โบนัสครั้งแรก/ชวนเพื่อน (เก็บสิทธิ์ไว้ให้การเติมครั้งถัดไป · กันโอน ฿1 เอาโบนัส)
   if (p.kind === 'pack') { // แพ็กเหมา Token (โอนตรง): เงินเข้า Wallet แล้วซื้อแพ็กทันที · ซื้อไม่ได้ (แพ็กปิดขายระหว่างรอ) = เงินคงอยู่ใน Wallet
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
     const r = await import('./packs.js').then(P => P.buyPack(env, u, p.plan_id)).catch(e => ({ error: e.message }));
-    if (r.error) await notify(env, `⚠️ สลิปซื้อแพ็ก #${p.id} ผ่านแล้วแต่เปิดแพ็กไม่ได้ (${r.error}) เงิน ฿${p.amount} อยู่ใน Wallet ของ ${u.email}`).catch(() => {});
-    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพ็กไม่ได้ (${r.error}) เงินอยู่ใน Wallet ของคุณ` : `เปิดแพ็ก ${r.name} ให้แล้ว ใช้งานได้ทันที`)).catch(() => {});
+    if (r.error) await notify(env, `⚠️ สลิปซื้อแพ็ก #${p.id} ผ่านแล้วแต่เปิดแพ็กไม่ได้ (${r.error}) เงิน ฿${p.amount} เข้าเป็นเครดิตของ ${u.email} แล้ว`).catch(() => {});
+    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพ็กไม่ได้ (${r.error}) เงินเข้าเป็นเครดิตของคุณแล้ว` : `เปิดแพ็ก ${r.name} ให้แล้ว ใช้งานได้ทันที`)).catch(() => {});
     return;
   }
   if (p.kind === 'topup') {
@@ -412,7 +412,7 @@ export async function applyPayment(env, p) {
     const bonus = +(await getSetting(env, 'referral_bonus')) || 0;
     if (bonus > 0) { await walletAdd(env, u.id, bonus, 'referral', 'ref'); await walletAdd(env, u.referred_by, bonus, 'referral', 'user#' + u.id); }
   }
-  await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', p.kind === 'topup' ? `เติมเงิน ฿${p.amount} เข้า Wallet แล้ว` : renewed ? 'เปิดแพลนให้แล้ว และเริ่มลิมิตรอบใหม่ให้ด้วย ใช้งานได้ทันที' : 'เปิดแพลนให้แล้ว ใช้งานได้ทันที'));
+  await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', p.kind === 'topup' ? `เติมเครดิต ฿${p.amount} แล้ว` : renewed ? 'เปิดแพลนให้แล้ว และเริ่มลิมิตรอบใหม่ให้ด้วย ใช้งานได้ทันที' : 'เปิดแพลนให้แล้ว ใช้งานได้ทันที'));
 }
 export const SEATS_MAX = 100;
 const setSeats = async (env, p, seats) => { if (p && seats) { await env.DB.prepare('UPDATE payments SET seats=? WHERE id=?').bind(seats, p.id).run(); p.seats = seats; } return p; };
@@ -464,10 +464,10 @@ async function pay0(req, env, u) {
     if (!(amount >= min && amount <= 50000)) amount = null; // ไม่กรอก/กรอกผิด: เติมตามยอดที่อ่านได้จากสลิป (หน้าเว็บบอกว่าโอนเท่าไหร่ก็ได้)
   }
   if (await limited(env, 'pay:' + u.id, 5, 3600e3)) return err('ส่งสลิปบ่อยเกินไป รอ 1 ชั่วโมง', 429);
-  if (kind === 'plan' && fd.get('wallet') === '1' && amount > 0) { // จ่ายด้วยเงินใน Wallet: เปิดแพลนทันที
+  if (kind === 'plan' && fd.get('wallet') === '1' && amount > 0) { // จ่ายด้วยเครดิต: เปิดแพลนทันที
     if (!await claimCoupon(env, coupon?.code, u.id)) return err('คูปองใช้ไม่ได้หรือหมดอายุ');
     const left = await env.DB.prepare(`UPDATE users SET balance=ROUND(balance-?,4) WHERE id=? AND balance>=? AND ${walletIdle(u.id)} RETURNING balance`).bind(amount, u.id, amount).first(); // ตัดเงินแบบ atomic กันกดซ้ำพร้อมกัน
-    if (!left) { await releaseCoupon(env, coupon?.code, u.id); return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('ยอดเงินใน Wallet ไม่พอ'); }
+    if (!left) { await releaseCoupon(env, coupon?.code, u.id); return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('เครดิตไม่พอ'); }
     let p = null;
     try { // เงินถูกหักแล้ว: ขั้นใดล้ม ต้องคืนเงินและคืนสิทธิ์คูปอง ไม่ให้ผู้ใช้เสียเงินโดยไม่ได้แพลน
       await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -amount, left.balance, 'plan', plan.name, Date.now()).run();
@@ -479,8 +479,8 @@ async function pay0(req, env, u) {
       await walletAdd(env, u.id, amount, 'refund', plan.name).catch(() => {});
       await releaseCoupon(env, coupon?.code, u.id).catch(() => {});
       if (p) await env.DB.prepare("UPDATE payments SET status='rejected' WHERE id=?").bind(p.id).run().catch(() => {});
-      await notify(env, `⚠️ จ่ายแพลนด้วย Wallet ล้มเหลว คืนเงิน ฿${amount} ให้ ${u.email} แล้ว: ${String(e.message).slice(0, 200)}`).catch(() => {});
-      return err('ทำรายการไม่สำเร็จ คืนเงินเข้า Wallet แล้ว ลองใหม่อีกครั้ง', 500);
+      await notify(env, `⚠️ จ่ายแพลนจากเครดิตล้มเหลว คืนเงิน ฿${amount} ให้ ${u.email} แล้ว: ${String(e.message).slice(0, 200)}`).catch(() => {});
+      return err('ทำรายการไม่สำเร็จ คืนเครดิตให้แล้ว ลองใหม่อีกครั้ง', 500);
     }
     return json({ ok: true, approved: true, id: p.id });
   }
@@ -519,7 +519,7 @@ async function pay0(req, env, u) {
   }
   // ผ่านทุกเงื่อนไข (หรือพบสลิปและยอดตรง) และเปิดอนุมัติอัตโนมัติ: เปิดแพลน/เติมเงินทันที
   const pass = !fail && (c.code === '200200' || (c.code === '200000' && c.amount === amount)) && (await getSetting(env, 'slip_auto_approve')) !== '0';
-  const now = Date.now(), what = kind === 'topup' ? 'เติม Wallet' : plan.name + (period === 'year' ? ' รายปี' : '');
+  const now = Date.now(), what = kind === 'topup' ? 'เติมเครดิต' : plan.name + (period === 'year' ? ' รายปี' : '');
   // ดัชนี unique (slip_key, slip_ref) กันสลิปเดียวส่งพร้อมกันสองครั้งแล้วอนุมัติซ้ำ: ตัวที่สองชนดัชนีและถูกปฏิเสธก่อนถึง applyPayment
   const p = await env.DB.prepare('INSERT INTO payments (user_id,plan_id,amount,slip_key,slip_check,slip_amount,slip_ref,status,approved_at,created_at,kind,period,coupon,discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *')
     .bind(u.id, plan?.id || 0, amount, key, slipWhy(c), c.amount, c.ref || null, fail ? 'rejected' : pass ? 'approved' : 'pending', pass ? now : null, now, kind, period, coupon?.code || null, discount).first().catch(async e => { if (/UNIQUE/i.test(e.message)) return null; await releaseCoupon(env, coupon?.code, u.id); throw e; });
@@ -578,7 +578,7 @@ export function slipLooksOk(p, s) {
   const amt = slipAmount(slip); if (amt == null || (p.kind !== 'topup' && Math.abs(amt - p.amount) > 0.001)) return false;
   return receiverMatches(slip, [s.easyslip_receiver, s.promptpay_id, s.bank_account].flatMap(x => String(x || '').split(/[,\n]/)).map(x => x.trim()).filter(Boolean)) === true;
 }
-// เพดานใช้ Wallet ต่อวันที่ผู้ใช้ตั้งเอง (users.wallet_day_cap) · วันตามเวลาไทย · true = ใช้ครบแล้ววันนี้
+// เพดานใช้เครดิตต่อวันที่ผู้ใช้ตั้งเอง (users.wallet_day_cap) · วันตามเวลาไทย · true = ใช้ครบแล้ววันนี้
 export async function dayCapHit(env, uid) {
   const r = await env.DB.prepare('SELECT wallet_day_cap c FROM users WHERE id=?').bind(uid).first(); if (!(r?.c > 0)) return false;
   const start = Math.floor((Date.now() + 7 * 3600e3) / DAY) * DAY - 7 * 3600e3;

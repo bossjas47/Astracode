@@ -140,7 +140,7 @@ test('off, back on, delete, limits, who may build, and an account that is delete
   for (let i = 1; i < TOOLS_MAX; i++) w.db.prepare("INSERT INTO user_tools (user_id,name,created_at,updated_at) VALUES (?,?,1,1)").run(w.u.id, 'x_' + i); assert.match((await w.api('/api/tools', 'POST', { code: code({ ...SHIP, name: 'one_more' }, SHIP_RUN) })).data.error, /already has 20 tools/); w.db.prepare("DELETE FROM user_tools WHERE name LIKE 'x_%'").run();
   // AI ลองไม่ผ่านหลายครั้งในคำตอบเดียว: หยุดเอง
   w.plan = Array.from({ length: TRY_MAX + 1 }, () => [['make_tool', { code: code({ ...SHIP, name: 'never_ok', tests: [{ in: { kg: 1, zone: 'BKK' }, out: 1 }] }, SHIP_RUN) }]]); const s = await w.say('ลอง'); assert.equal(s.told.length, TRY_MAX + 1); assert.match(s.told.at(-1), /already tried 6 times/);
-  // คนที่ไม่ได้จ่ายและไม่มีเงินใน Wallet รันโค้ดบนเครื่องเราไม่ได้
+  // คนที่ไม่ได้จ่ายและไม่มีเครดิต รันโค้ดบนเครื่องเราไม่ได้
   const free = w.at(await w.t.user()); assert.equal((await free('/api/tools', 'POST', { code: code(SHIP, SHIP_RUN) })).status, 402); assert.equal((await free('/api/tools')).data.tools.length, 0);
   w.db.prepare("INSERT INTO user_tool_data (tool_id,key,value,updated_at) VALUES (?,'a','1',1)").run(a.id); assert.equal((await w.api('/api/me/export')).data.tools[0].name, 'parcel_price');
   const del = await w.api('/api/me/delete', 'POST', { confirm: w.u.email }); assert.equal(del.status, 200, JSON.stringify(del.data)); for (const tb of ['user_tools', 'user_tool_vers', 'user_tool_data']) assert.equal(w.db.prepare(`SELECT COUNT(*) n FROM ${tb}`).get().n, 0, tb);

@@ -1,4 +1,4 @@
-// Kyber: หน้าบัญชี (แพลน, Wallet, ชวนเพื่อน, ความจำ, ความปลอดภัย, ข้อมูลส่วนตัว)
+// Kyber: หน้าบัญชี (แพลน, เครดิต, ชวนเพื่อน, ความจำ, ความปลอดภัย, ข้อมูลส่วนตัว)
 LIBS.qr = [CDN + 'qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'];
 const TX_KIND = { topup: 'เติมเงิน', coupon: 'คูปอง', referral: 'ชวนเพื่อน', plan: 'ซื้อแพลน', renew: 'ต่ออายุอัตโนมัติ', overflow: 'ใช้เกินลิมิต', api: 'API', admin: 'ปรับโดยแอดมิน' };
 const h3 = t => `<div class="acc-t">${t}</div>`;
@@ -49,19 +49,19 @@ PAGES.account = async function account() {
       <a class="btn out sm" href="/plans">Plans and top-up</a>
       <button class="btn red sm" id="outTop">Log out</button>
     </div></div>
-    <nav class="acc-nav" aria-label="ส่วนในหน้านี้"><a href="#sec-limit">ลิมิต</a><a href="#sec-usage">การใช้งาน</a><a href="#sec-team">ทีม</a><a href="#sec-wallet">Wallet</a><a href="#sec-look">การแสดงผล</a><a href="#sec-ai">AI ของคุณ</a><a href="#sec-security">ความปลอดภัย</a><a href="#sec-data">ข้อมูล</a></nav>
+    <nav class="acc-nav" aria-label="ส่วนในหน้านี้"><a href="#sec-limit">ลิมิต</a><a href="#sec-usage">การใช้งาน</a><a href="#sec-team">ทีม</a><a href="#sec-wallet">เครดิต</a><a href="#sec-look">การแสดงผล</a><a href="#sec-ai">AI ของคุณ</a><a href="#sec-security">ความปลอดภัย</a><a href="#sec-data">ข้อมูล</a></nav>
 
     <div class="k4-acc-sum${me.subs?.length > 1 ? ' subs' : ' one'}">${me.subs?.length > 1 ? `<div class="card acc-c" id="sec-limit">${h3('แพลนของฉัน · ' + me.subs.length + ' ใบ')}
       <p class="muted" style="margin:-4px 0 12px;font-size:13.5px">แต่ละใบมีลิมิตของตัวเอง ใช้ใบหลักก่อน ใบไหนเต็มสลับไปใบถัดไปเอง · เลือกใบที่ใช้ได้ที่ปุ่มลิมิตบนแชต</p>
       ${me.subs.map(x => `<div class="sub-card${x.primary ? ' prim' : ''}"><div class="sub-h"><b>${esc(x.name)}</b>${x.primary ? '<span class="pill">ใบหลัก</span>' : ''}<span class="sp"></span><small class="muted">หมดอายุ ${when(x.expires)}</small></div>
         ${x.use4h === false ? '' : meterRow('รอบ 4 ชม.', x.pct4h, x.reset4h ? 'รีเซ็ต ' + when(x.reset4h) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก', x.req?.left4)}${meterRow('รอบเดือน', x.pctWeek, x.resetWeek ? 'รีเซ็ต ' + when(x.resetWeek) : 'เริ่มนับเมื่อใช้ใบนี้ครั้งแรก', x.req?.left)}
-        <div class="sub-acts"><label class="sw-l"><span class="sw"><input type="checkbox" data-subrenew="${x.id}" ${x.auto_renew ? 'checked' : ''}><span></span></span>ต่ออายุอัตโนมัติจาก Wallet</label><span class="sp"></span>
+        <div class="sub-acts"><label class="sw-l"><span class="sw"><input type="checkbox" data-subrenew="${x.id}" ${x.auto_renew ? 'checked' : ''}><span></span></span>ต่ออายุอัตโนมัติจากเครดิต</label><span class="sp"></span>
           <a class="btn out sm" href="/plans?plan=${x.plan_id}&sub=${x.id}">ต่ออายุใบนี้</a>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`).join('')}
       <a class="btn blue sm" href="/plans" style="margin-top:6px">${ic('plus', 'sm')} ซื้อแพลนเพิ่ม</a></div>` : `<div class="card acc-c" id="sec-limit">${h3('ลิมิตการใช้งาน')}
       <div class="k4a-wins">${winRow('Monthly window', u.pctWeek, u.resetWeek, u.req?.left)}${u.use4h === false ? '' : winRow('4-hour window', u.pct4h, u.reset4h, u.req?.left4, true)}</div></div>`}
     <div class="acc-ov">
-      <div class="acc-big"><span class="muted">Wallet</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
-      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'Expires ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">Change plan</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">เครดิตโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้เครดิตแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
+      <div class="acc-big"><span class="muted">เครดิต</span><b>฿${baht(w.balance)}</b><a class="btn blue sm" href="/plans?topup=1">Top up</a></div>
+      <div class="acc-big"><span class="muted">แพลน</span><b>${esc(me.plan.name)}</b><span class="muted">${me.plan.expires ? 'Expires ' + when(me.plan.expires) : 'ไม่มีวันหมดอายุ'} · <a href="/plans">Change plan</a></span>${(me.model_credits || []).map(c => c.pack ? `<a class="cc-pill" href="/plans?packs=1">แพ็ก ${esc(c.pack)} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</a>` : `<span class="cc-pill">ยอดเฉพาะโมเดล ฿${c.left} · ใช้ได้กับ ${esc(c.names)} · ถึง ${when(c.expires_at)}</span>`).join('')}${me.claude_credit ? `<span class="cc-pill">🎁 แถม Claude Eco เหลือ ≈ $${me.claude_credit.usd} · ใช้ได้ถึง ${when(me.claude_credit.exp)}<label class="cc-sw"><input type="checkbox" id="ccfirst" ${me.claude_credit.first ? 'checked' : ''}> ใช้ยอดแถมก่อนลิมิต <small>(ปิด = ใช้ลิมิตก่อน เก็บยอดแถมไว้ใช้ตอนลิมิตเต็ม · ใช้กับ API ด้วย)</small></label></span>` : ''}</div>
     </div></div>
     ${me.upsell_year ? `<div class="card acc-c" style="border-color:var(--blue)"><b>${L4(`เปลี่ยนเป็นรายปี ประหยัด ฿${me.upsell_year.save.toLocaleString()}`, `Switch to yearly and save ฿${me.upsell_year.save.toLocaleString()}`)}</b><p class="muted" style="margin:4px 0 10px">${L4(`คุณต่อ ${esc(me.plan.name)} รายเดือนมาแล้วหลายเดือน จ่ายรายปี ฿${me.upsell_year.price_year.toLocaleString()} ถูกกว่าจ่ายรายเดือน 12 ครั้ง`, `You have renewed ${esc(me.plan.name)} month by month. A full year is ฿${me.upsell_year.price_year.toLocaleString()}, less than 12 monthly payments.`)}</p><a class="btn blue sm" href="/plans?plan=${me.upsell_year.plan_id}&period=year">${L4('ดูแพลนรายปี', 'See the yearly plan')}</a></div>` : ''}
 
@@ -96,26 +96,26 @@ PAGES.account = async function account() {
       `}
     </div>
 
-    <div class="card acc-c" id="sec-wallet">${h3('Wallet')}
-      ${sw('overflow', me.wallet_overflow, 'ใช้ Wallet เมื่อลิมิตเต็ม', 'แชตต่อได้ คิดตามราคาต่อ token จริง')}
+    <div class="card acc-c" id="sec-wallet">${h3('เครดิต')}
+      ${sw('overflow', me.wallet_overflow, 'ใช้เครดิตเมื่อลิมิตเต็ม', 'แชตต่อได้ คิดตามราคาต่อ token จริง')}
       ${me.plan.paid ? sw('digest', me.digest !== false, 'สรุปการใช้รายเดือนทางอีเมล', 'ต้นเดือนส่งสรุปว่าใช้ไปเท่าไร โมเดลไหน และคุ้มกว่าจ่ายตามใช้แค่ไหน') : ''}
-      ${me.plan.expires ? sw('renew', me.auto_renew, 'ต่ออายุแพลนอัตโนมัติ', 'ตัดเงินจาก Wallet ก่อนหมดอายุ 1 วัน ถ้ายอดพอ') : ''}
-      <form id="dcap" class="row" style="flex-wrap:nowrap;margin-top:10px"><input name="cap" type="number" min="0" step="1" inputmode="decimal" placeholder="เพดานใช้ Wallet ต่อวัน (บาท) ว่าง = ไม่จำกัด" value="${me.wallet_day_cap || ''}" aria-label="เพดานใช้ Wallet ต่อวัน"><button class="btn out sm">บันทึก</button></form>
+      ${me.plan.expires ? sw('renew', me.auto_renew, 'ต่ออายุแพลนอัตโนมัติ', 'หักจากเครดิตก่อนหมดอายุ 1 วัน ถ้ายอดพอ') : ''}
+      <form id="dcap" class="row" style="flex-wrap:nowrap;margin-top:10px"><input name="cap" type="number" min="0" step="1" inputmode="decimal" placeholder="เพดานต่อวัน (บาท) ว่าง = ไม่จำกัด" value="${me.wallet_day_cap || ''}" aria-label="เพดานใช้เครดิตต่อวัน"><button class="btn out sm">บันทึก</button></form>
       <form id="cp" class="row" style="flex-wrap:nowrap;margin-top:12px"><input name="code" placeholder="โค้ดคูปองเครดิต" autocapitalize="characters" required><button class="btn out sm">Apply coupon</button></form><div class="err" id="cpe"></div>
-      <details class="faq" style="margin-top:8px"><summary>ของขวัญ (โอนเงิน Wallet ให้เพื่อนเป็นโค้ด)</summary>
+      <details class="faq" style="margin-top:8px"><summary>ของขวัญ (แบ่งเครดิตให้เพื่อนเป็นโค้ด)</summary>
         <form id="gmk" style="margin-top:10px;display:grid;gap:8px"><div class="row" style="flex-wrap:nowrap"><input name="amount" type="number" min="20" step="1" placeholder="ยอด (฿20 ขึ้นไป)" required><button class="btn blue sm">สร้างโค้ดของขวัญ</button></div><input name="email" type="email" placeholder="ส่งให้อีเมลเพื่อน (ไม่ใส่ = คัดลอกโค้ดไปให้เอง)"><input name="message" maxlength="300" placeholder="ข้อความถึงผู้รับ (ไม่บังคับ)"></form>
         <form id="grd" class="row" style="flex-wrap:nowrap;margin-top:8px"><input name="code" placeholder="มีโค้ดของขวัญ? ใส่ที่นี่ (GIFT-...)" autocapitalize="characters" required><button class="btn out sm">รับของขวัญ</button></form>
         <div id="glist" class="muted" style="margin-top:8px;font-size:13px"></div></details>
-      ${w.tx.length ? `<details class="faq" style="margin-top:8px"><summary>ประวัติ Wallet</summary><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>จำนวน</th><th>คงเหลือ</th></tr>
-        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(String(t.ref).replace(' · ref12', ' · ราคาพิเศษชวนเพื่อน'))}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
+      ${w.tx.length ? `<details class="faq" style="margin-top:8px"><summary>ประวัติเครดิต</summary><div class="tw"><table class="tbl"><tr><th>วันที่</th><th>รายการ</th><th>จำนวน</th><th>คงเหลือ</th></tr>
+        ${w.tx.map(t => `<tr><td>${when(t.created_at)}</td><td>${TX_KIND[t.kind] || esc(t.kind)}${t.ref ? ` <span class="muted">${esc(String(t.ref).replace(' · ref12', ' · ราคาพิเศษชวนเพื่อน').replace('Wallet', 'เครดิต').replace('เกินเครดิตแพ็ก', 'เกินยอดแพ็ก'))}</span>` : ''}</td><td class="${t.amount < 0 ? 'bad' : 'ok'}">${t.amount < 0 ? '-' : '+'}฿${money(Math.abs(t.amount))}</td><td>฿${baht(t.balance_after)}</td></tr>`).join('')}</table></div></details>` : ''}</div>
 
     ${w.ref12 ? (() => { const r = w.ref12, ck = (ok, t) => `<li class="${ok ? 'ok' : 'muted'}">${ok ? '✓' : '○'} ${t}</li>`;
-      return `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน รับราคาพิเศษ')}<p class="muted">เติมเงิน ฿${baht(r.min)} ขึ้นไป แล้วชวนเพื่อน 1 คนที่เติม ฿${baht(r.min)} ขึ้นไป → ใช้ <b>${esc(r.model)}</b> จาก Wallet ในราคาพิเศษ ได้ถึง ฿${baht(r.cap)} ทุก 30 วัน${r.member ? ' · ตอนนี้คุณมีแพลนเสียเงินอยู่ ได้ราคาสมาชิกซึ่งถูกกว่าอยู่แล้ว' : ''}</p>
+      return `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน รับราคาพิเศษ')}<p class="muted">เติมเงิน ฿${baht(r.min)} ขึ้นไป แล้วชวนเพื่อน 1 คนที่เติม ฿${baht(r.min)} ขึ้นไป → ใช้ <b>${esc(r.model)}</b> จากเครดิตในราคาพิเศษ ได้ถึง ฿${baht(r.cap)} ทุก 30 วัน${r.member ? ' · ตอนนี้คุณมีแพลนเสียเงินอยู่ ได้ราคาสมาชิกซึ่งถูกกว่าอยู่แล้ว' : ''}</p>
       <ul class="r12">${ck(r.own, `คุณเติมเงิน ฿${baht(r.min)} ขึ้นไป`)}${ck(r.friend, `เพื่อนที่คุณชวนเติม ฿${baht(r.min)} ขึ้นไป`)}</ul>
       ${r.unlocked ? `<p style="margin:6px 0 0"><b class="ok">ได้สิทธิ์แล้ว</b> · ใช้ราคาพิเศษไป ฿${baht(r.used)} เหลือ ฿${baht(r.left)} ใน 30 วันนี้</p>` : ''}
       ${refLink ? `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>` : ''}
       <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน</p></div>`; })() : ''}
-    ${w.bonus > 0 || w.aff_pct > 0 ? `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน')}<p class="muted">${w.bonus > 0 ? `เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿${baht(w.bonus)}` : ''}${w.aff_pct > 0 ? `${w.bonus > 0 ? ' · ' : ''}Affiliate: รับค่าคอม ${w.aff_pct}% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้า Wallet อัตโนมัติ` : ''}</p>
+    ${w.bonus > 0 || w.aff_pct > 0 ? `<div class="card acc-c" id="sec-ref">${h3('ชวนเพื่อน')}<p class="muted">${w.bonus > 0 ? `เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿${baht(w.bonus)}` : ''}${w.aff_pct > 0 ? `${w.bonus > 0 ? ' · ' : ''}Affiliate: รับค่าคอม ${w.aff_pct}% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้าเป็นเครดิตอัตโนมัติ` : ''}</p>
       ${refLink ? `<div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(refLink)}" id="ref" aria-label="ลิงก์ชวนเพื่อน"><button class="btn out sm" id="cpref">Copy</button></div>` : ''}
       <p class="muted" style="margin:8px 0 0">ชวนแล้ว ${w.referred} คน · จ่ายแล้ว ${w.referred_paid} คน${w.aff_total > 0 ? ` · ค่าคอมสะสม ฿${baht(w.aff_total)}` : ''}</p>${w.aff_total >= 100 ? '<button class="btn out sm" id="affout" style="margin-top:8px">ขอถอนค่าคอมเป็นเงินสด</button>' : ''}</div>` : ''}
 
@@ -144,7 +144,7 @@ PAGES.account = async function account() {
       <div id="tfa" style="margin-top:20px"></div>
       ${me.line ? '<p class="muted" style="margin:16px 0 0">เชื่อม LINE แล้ว</p>' : site.line ? '<p style="margin:16px 0 0"><a class="btn out sm" href="/api/oauth/line">เชื่อม LINE</a></p>' : ''}</div>
 
-    <div class="card acc-c" id="sec-api">${h3('API สำหรับนักพัฒนา')}<p class="muted">สร้าง API key แล้วเรียกโมเดลทั้งหมดแบบ OpenAI จ่ายจาก Wallet</p><a class="btn out sm" href="/developers">Manage API keys</a></div>
+    <div class="card acc-c" id="sec-api">${h3('API สำหรับนักพัฒนา')}<p class="muted">สร้าง API key แล้วเรียกโมเดลทั้งหมดแบบ OpenAI จ่ายจากเครดิต</p><a class="btn out sm" href="/developers">Manage API keys</a></div>
 
     <div class="card acc-c" id="sec-data">${h3('ข้อมูลของคุณ')}
       <div class="row"><a class="btn out sm" href="/api/me/export" download>Download all data</a><a class="btn out sm" href="/support">Contact us</a><button class="btn out sm danger" id="del">Delete account</button></div>
@@ -167,7 +167,7 @@ PAGES.account = async function account() {
   $('#tlogb')?.addEventListener('click', async () => { const L = await api('/team/log').catch(x => { toast(x.message, 'bad'); return null; }); if (!L) return;
     const T = { join: 'เข้าทีม', 'auto join': 'เข้าทีมด้วยโดเมน', 'add member': 'เพิ่มสมาชิก', invite: 'ส่งคำเชิญ', 'remove member': 'นำสมาชิกออก', leave: 'ออกจากทีม', 'member settings': 'ตั้งค่าสมาชิก', 'revoke api key': 'เพิกถอน API key', 'share workspace': 'แชร์ Workspace', 'unshare workspace': 'เลิกแชร์ Workspace', 'set domain': 'ตั้งโดเมนบริษัท' };
     sheet('ประวัติทีม', `<div class="sheet-form">${L.length ? `<div class="tw"><table class="tbl"><tr><th>เมื่อ</th><th>ใคร</th><th>ทำอะไร</th></tr>${L.map(x => `<tr><td class="muted">${when(x.created_at)}</td><td>${esc((x.email || '').split('@')[0])}</td><td>${esc(T[x.action] || x.action)} <small class="muted">${esc(x.detail || '')}</small></td></tr>`).join('')}</table></div>` : '<p class="muted">ยังไม่มีประวัติ</p>'}</div>`); });
-  const ccf = $('#ccfirst'); if (ccf) ccf.onchange = async () => { try { await api('/me', { method: 'PUT', body: { cc_first: ccf.checked } }); me.claude_credit.first = ccf.checked; toast(ccf.checked ? 'ใช้เครดิตแถมก่อนลิมิต' : 'ใช้ลิมิตก่อน เครดิตไว้ใช้ตอนลิมิตเต็ม', 'ok'); } catch (x) { ccf.checked = !ccf.checked; toast(x.message, 'bad'); } };
+  const ccf = $('#ccfirst'); if (ccf) ccf.onchange = async () => { try { await api('/me', { method: 'PUT', body: { cc_first: ccf.checked } }); me.claude_credit.first = ccf.checked; toast(ccf.checked ? 'ใช้ยอดแถมก่อนลิมิต' : 'ใช้ลิมิตก่อน เก็บยอดแถมไว้ใช้ตอนลิมิตเต็ม', 'ok'); } catch (x) { ccf.checked = !ccf.checked; toast(x.message, 'bad'); } };
   const pickSeg = (sel, attr, key) => document.querySelectorAll(sel + ' button').forEach(b => b.onclick = () => { localStorage.setItem(key, b.dataset[attr]); window.applyTheme?.(); document.querySelectorAll(sel + ' button').forEach(x => x.classList.toggle('on', x === b)); });
   api('/badges').then(b => { const el = $('#badges'); if (!el) return; el.innerHTML = `<div style="font-weight:600;margin-bottom:6px">ตราสะสม · ${b.badges.filter(x => x.got).length}/${b.badges.length}${b.streak ? ` <span class="pill" style="display:inline-flex;align-items:center;gap:4px">${ic('flame', 'sm')} ต่อเนื่อง ${b.streak} วัน</span>` : ''}</div><div class="row" style="flex-wrap:wrap;gap:8px">${b.badges.map(x => `<span class="pill" title="${esc(x.name)}" style="display:inline-flex;align-items:center;gap:4px;${x.got ? '' : 'opacity:.35'}">${ic({ streak7: 'flame', streak30: 'flame', msg100: 'msg', msg1000: 'msg', proj: 'code', agent: 'server', ref: 'users', supporter: 'star' }[x.id] || 'star', 'sm')} ${esc(x.name)}</span>`).join('')}</div>`; }).catch(() => {});
   $('#impf').onchange = async e => {
@@ -180,7 +180,7 @@ PAGES.account = async function account() {
       m.textContent = ''; toast(`นำเข้าแล้ว ${done} แชต (อยู่ในรายการแชต ไอคอนกล่องจดหมาย)`, 'ok');
     } catch (x) { m.textContent = ''; toast(x.message, 'bad'); }
   };
-  $('#affout')?.addEventListener('click', async () => { const acc = await promptSheet('ใส่ธนาคาร เลขบัญชี และชื่อบัญชี สำหรับรับเงิน', '', { title: 'ขอถอนค่าคอม', ok: 'ส่งคำขอ' }); if (!acc?.trim()) return; try { await api('/tickets', { method: 'POST', body: { subject: 'ขอถอนค่าคอม Affiliate', body: `ค่าคอมสะสม ฿${baht(w.aff_total)} · ยอดใน Wallet ฿${baht(w.balance)}\nบัญชีรับเงิน: ${acc}` } }); toast('ส่งคำขอแล้ว แอดมินจะโอนและหักจาก Wallet ให้', 'ok'); } catch (x) { toast(x.message, 'bad'); } });
+  $('#affout')?.addEventListener('click', async () => { const acc = await promptSheet('ใส่ธนาคาร เลขบัญชี และชื่อบัญชี สำหรับรับเงิน', '', { title: 'ขอถอนค่าคอม', ok: 'ส่งคำขอ' }); if (!acc?.trim()) return; try { await api('/tickets', { method: 'POST', body: { subject: 'ขอถอนค่าคอม Affiliate', body: `ค่าคอมสะสม ฿${baht(w.aff_total)} · เครดิตคงเหลือ ฿${baht(w.balance)}\nบัญชีรับเงิน: ${acc}` } }); toast('ส่งคำขอแล้ว แอดมินจะโอนและหักจากเครดิตให้', 'ok'); } catch (x) { toast(x.message, 'bad'); } });
   const pkDraw = async () => { const l = await api('/passkeys').catch(() => []); $('#pks').innerHTML = l.length ? l.map(k => `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(k.name)} <small class="muted">· เพิ่ม ${when(k.created_at)}${k.used_at ? ' · ใช้ล่าสุด ' + when(k.used_at) : ''}</small></span><button type="button" class="btn red sm" data-pkdel="${k.id}">ลบ</button></div>`).join('') : 'ยังไม่มี Passkey'; $('#pks').querySelectorAll('[data-pkdel]').forEach(b => b.onclick = async () => { if (await confirmSheet('ลบ Passkey นี้? เครื่องนั้นจะล็อกอินด้วย Passkey ไม่ได้อีก', { title: 'ลบ Passkey', ok: 'ลบ', danger: true })) { await api('/passkeys/' + b.dataset.pkdel, { method: 'DELETE' }); pkDraw(); } }); };
   pkDraw(); $('#pkadd').onclick = async e => { e.target.disabled = true; try { await passkeyAdd(); toast('เพิ่ม Passkey แล้ว', 'ok'); pkDraw(); } catch (x) { if (x.name !== 'NotAllowedError') toast(x.message, 'bad'); } e.target.disabled = false; };
   const pb = $('#pushbtn'), pt = $('#pushtest'), pdraw = on => { pb.textContent = on ? 'ปิดแจ้งเตือนในเครื่องนี้' : 'เปิดแจ้งเตือน'; pt.hidden = !on; };
@@ -217,12 +217,12 @@ PAGES.account = async function account() {
   gifts();
   $('#gmk').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), amount = +f.amount;
-    if (!await confirmSheet(`ตัดเงิน ฿${amount} จาก Wallet เพื่อสร้างโค้ดของขวัญ${f.email ? ' และส่งให้ ' + f.email : ''}? (ยกเลิกภายหลังไม่ได้)`, { title: 'ยืนยัน', ok: 'Confirm' })) return;
+    if (!await confirmSheet(`หัก ฿${amount} จากเครดิตเพื่อสร้างโค้ดของขวัญ${f.email ? ' และส่งให้ ' + f.email : ''}? (ยกเลิกภายหลังไม่ได้)`, { title: 'ยืนยัน', ok: 'Confirm' })) return;
     try { const r = await api('/gift', { method: 'POST', body: { amount, email: f.email, message: f.message } }); navigator.clipboard?.writeText(r.code).catch(() => {}); toast(r.sent ? `ส่งโค้ด ${r.code} ไปที่ ${f.email} แล้ว` : 'สร้างโค้ดแล้ว (คัดลอกให้แล้ว): ' + r.code, 'ok'); await loadMe(); boot(); } catch (x) { toast(x.message, 'bad'); }
   };
   $('#grd').onsubmit = async e => {
     e.preventDefault();
-    try { const r = await api('/gift/redeem', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast(`ได้รับ ฿${r.amount} เข้า Wallet แล้ว`, 'ok'); await loadMe(); boot(); } catch (x) { toast(x.message, 'bad'); }
+    try { const r = await api('/gift/redeem', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast(`ได้รับเครดิต ฿${r.amount} แล้ว`, 'ok'); await loadMe(); boot(); } catch (x) { toast(x.message, 'bad'); }
   };
   $('#renew')?.addEventListener('change', async e => { // ปิดต่ออายุ: ถามเหตุผลสั้นๆ (ไม่บังคับ) ให้ทีมงานปรับปรุง
     if (e.target.checked) return; const reason = await promptSheet('บอกเราหน่อยว่าทำไมถึงปิดต่ออายุ (ข้ามได้)', '', { title: 'ปิดต่ออายุอัตโนมัติ', ok: 'Send', cancel: 'Skip' });
@@ -249,7 +249,7 @@ PAGES.account = async function account() {
   };
   loadDevs();
   $('#del').onclick = async () => {
-    const v = await promptSheet(`แชต โปรเจกต์ ความจำ และ API key จะหายทั้งหมด และเงินใน Wallet จะใช้ไม่ได้อีก\n\nพิมพ์อีเมล ${me.email} เพื่อยืนยัน`, '', { title: 'ลบบัญชีถาวร', placeholder: me.email, ok: 'Delete account forever' });
+    const v = await promptSheet(`แชต โปรเจกต์ ความจำ และ API key จะหายทั้งหมด และเครดิตที่เหลือจะใช้ไม่ได้อีก\n\nพิมพ์อีเมล ${me.email} เพื่อยืนยัน`, '', { title: 'ลบบัญชีถาวร', placeholder: me.email, ok: 'Delete account forever' });
     if (!v) return;
     try { await api('/me/delete', { method: 'POST', body: { confirm: v } }); me = null; toast('ลบบัญชีแล้ว'); go('/'); } catch (x) { toast(x.message, 'bad'); }
   };

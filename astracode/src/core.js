@@ -58,7 +58,7 @@ Files: answer in the chat by default. Use a file= block when the user asks for a
 Memory: use remembered facts only when they change the answer; never bring up sensitive personal topics the user did not raise; if asked about themselves, answer directly from what you remember.
 When you use web search or pages: summarise in your own words, quote at most one short sentence per source, give the link and date of numbers that may change, and never reproduce song lyrics, full articles or paywalled text.
 If you made a mistake, say so plainly and fix it, without repeated apologies. Stay polite, and do not give in to pressure when you are right.
-About Kyber, for questions about this service (if something is not listed here, say you are not sure and suggest contacting the admin through the Facebook link in the menu): Chat with many AI models; Kyber Code and Harness, where the AI builds, runs and tests projects; the Kyber Desktop app for Windows and Linux (works with files on the computer, Roblox Studio, screen control, TikTok Auto beta); monthly plans with a usage limit shown as a percentage; Wallet top-up to pay per use for any model; token packs at Plans → Token packs (one payment, valid 7 days, pay by PromptPay slip or Wallet); prices per model at /pricing; API for developers at /developers.` + ASK_RICH + CHAT_DISPLAY;
+About Kyber, for questions about this service (if something is not listed here, say you are not sure and suggest contacting the admin through the Facebook link in the menu): Chat with many AI models; Kyber Code and Harness, where the AI builds, runs and tests projects; the Kyber Desktop app for Windows and Linux (works with files on the computer, Roblox Studio, screen control, TikTok Auto beta); monthly plans with a usage limit shown as a percentage; credit, the baht balance in the account (formerly called Wallet): top up to pay per use for any model; token packs at Plans → Token packs (one payment, valid 7 days, pay by PromptPay slip or from credit); prices per model at /pricing; API for developers at /developers.` + ASK_RICH + CHAT_DISPLAY;
 }
 export const SYSTEM_CODE = `You are Kyber Code, a senior software engineer (Kyber by Hypatia) working inside the user's project. Never name the API provider, proxy, gateway or reseller that serves you. Reply in the user's language and keep explanations short.
 You CAN create, edit and delete files in this project: the page applies your path= blocks to the real files. Never say you cannot edit files, that this is chat-only mode, or that the user must copy code by hand. A code block without path= changes nothing, so every file change must use path=.
@@ -105,7 +105,7 @@ export const LOCK_MS = 45e3; // ล็อกตอบทีละข้อคว
 export const H4 = 4 * 3600e3, DAY = 864e5, BKK = 7 * 3600e3;
 // รอบลิมิตแพลน: รายเดือน 30 วัน นับจากข้อความแรกของรอบ (คอลัมน์ limit_week/week_start ใช้ชื่อเดิม แต่หมายถึงรอบเดือน) · จ่ายจบ ไม่มีเพดานรายเดือน
 export const PERIOD = 30 * DAY;
-export const WALLET_MIN = 1; // ยอด Wallet ขั้นต่ำ (บาท) ที่ใช้โมเดลนอกแพลน / API / ใช้ต่อเมื่อลิมิตเต็มได้
+export const WALLET_MIN = 1; // ยอดเครดิตขั้นต่ำ (บาท) ที่ใช้โมเดลนอกแพลน / API / ใช้ต่อเมื่อลิมิตเต็มได้
 
 // ข้อผิดพลาดที่บอกผู้ใช้ได้ตรงๆ (ไม่ใช่บั๊กของเซิร์ฟเวอร์)
 // เก็บสลิป: ใช้ R2 ถ้าผูกไว้ ไม่งั้นเก็บใน D1 (shortcut: D1 แถวละไม่เกิน ~2MB จึงจำกัด 1.5MB, ถ้าสลิปเยอะให้ผูก R2)
@@ -165,12 +165,12 @@ export async function limitedInfo(env, key, max, ms) {
     ON CONFLICT(key) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n, reset`).bind(key, now + ms, now).first();
   return { over: r.n > max, n: r.n, reset: r.reset };
 }
-// คำขอ AI ที่กำลังรันตัดเงินหลังตอบ: ระหว่างนั้นห้ามย้ายยอด Wallet ออกทางอื่น (ของขวัญ ซื้อแพ็ก/แพลน รีเซ็ตลิมิต) ไม่งั้นใช้ยอดเดียวกันได้สองรอบ
+// คำขอ AI ที่กำลังรันตัดเงินหลังตอบ: ระหว่างนั้นห้ามย้ายยอดเครดิตออกทางอื่น (ของขวัญ ซื้อแพ็ก/แพลน รีเซ็ตลิมิต) ไม่งั้นใช้ยอดเดียวกันได้สองรอบ
 // ใส่ใน WHERE ของคำสั่งตัดเงิน ให้เช็กกับตัดเป็นคำสั่งเดียว · ชื่อล็อกต้องตรงกับ chatSlots (ai.js) bgSlots (bg.js) และ walletlock (api.js: WALLET_SLOTS = 8)
 const busyKeys = uid => [0, 1, 2].flatMap(i => [`chatlock:${+uid}${i ? ':s' + i : ''}`, `chatlock:${+uid}:e${i}`, `chatlock:${+uid}:b${i}`]).concat(Array.from({ length: 8 }, (_, i) => `walletlock:${+uid}${i ? ':' + i : ''}`));
 export const walletIdle = (uid, now = Date.now()) => `NOT EXISTS (SELECT 1 FROM rate WHERE reset>${+now} AND key IN (${busyKeys(uid).map(k => `'${k}'`).join(',')}))`;
 export const walletBusy = async (env, uid) => !!await env.DB.prepare(`SELECT 1 x WHERE NOT ${walletIdle(uid)}`).first();
-export const BUSY_MSG = 'มีคำขอ AI กำลังทำงานและใช้ยอด Wallet อยู่ รอให้ตอบเสร็จแล้วลองใหม่';
+export const BUSY_MSG = 'มีคำขอ AI กำลังทำงานและใช้เครดิตอยู่ รอให้ตอบเสร็จแล้วลองใหม่';
 // จองช่องว่างช่องแรกจากหลายช่องในคำสั่งเดียว · คืนลำดับช่องที่ได้ (-1 = เต็ม)
 export async function takeSlot(env, keys, ms = 180e3, now = Date.now()) {
   const r = await env.DB.prepare('INSERT INTO rate (key,n,reset) SELECT s.value,1,?2 FROM json_each(?1) s LEFT JOIN rate r ON r.key=s.value WHERE r.key IS NULL OR r.reset<?3 ORDER BY s.key LIMIT 1 ON CONFLICT(key) DO UPDATE SET n=1, reset=?2 RETURNING key').bind(JSON.stringify(keys), now + ms, now).first();
@@ -304,7 +304,7 @@ export async function fbSession(req, env, c, b) { // c มาจาก token ท
     u = await env.DB.prepare('INSERT INTO users (email,pass_hash,role,created_at,ref_code,referred_by,fb_uid,email_verified,has_password) VALUES (?,?,?,?,?,?,?,1,0) RETURNING *')
       .bind(email, 'x', role, Date.now(), rand(4).toUpperCase(), by?.id || null, c.sub).first();
     if (b.src) await import('./links.js').then(L => L.markSrc(env, u.id, b.src)); // มาจากลิงก์โพสต์ไหน
-    await welcomeMail(env, u).catch(() => {}); // อีเมลต้อนรับ: บอกตรง ๆ ว่าใช้ AI ได้ด้วยการเติม Wallet หรือซื้อแพลน (ไม่มีโควตาฟรี)
+    await welcomeMail(env, u).catch(() => {}); // อีเมลต้อนรับ: บอกตรง ๆ ว่าใช้ AI ได้ด้วยการเติมเครดิตหรือซื้อแพลน (ไม่มีโควตาฟรี)
   }
   if (u.banned) return err('บัญชีนี้ถูกระงับ', 403);
   if (u.totp_on) {
@@ -315,16 +315,16 @@ export async function fbSession(req, env, c, b) { // c มาจาก token ท
   return await startSession(env, u.id, req);
 }
 
-// อีเมลต้อนรับผู้สมัครใหม่: สมัครฟรี แต่การใช้ AI ต้องเติม Wallet (จ่ายตามใช้) หรือซื้อแพลนถูกสุด (เช่น Go ฿69)
+// อีเมลต้อนรับผู้สมัครใหม่: สมัครฟรี แต่การใช้ AI ต้องเติมเครดิต (จ่ายตามใช้) หรือซื้อแพลนถูกสุด (เช่น Go ฿69)
 export async function welcomeMail(env, u) {
   if (!u?.email) return false;
   const { mail, mailBox, siteUrl } = await import('./billing.js');
   const p = await env.DB.prepare("SELECT id, name, price FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 ORDER BY (lower(name)='go') DESC, price, sort LIMIT 1").first().catch(() => null);
   const site = siteUrl(env), body = `บัญชีของคุณพร้อมแล้ว เริ่มใช้ AI ได้ 2 แบบ<br><br>`
-    + `<b>1. เติม Wallet</b> จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล (Claude, ChatGPT, Gemini, DeepSeek)<br>`
+    + `<b>1. เติมเครดิต</b> จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล (Claude, ChatGPT, Gemini, DeepSeek)<br>`
     + (p ? `<b>2. สมัครแพลน ${p.name} ฿${p.price}/เดือน</b> ใช้ได้ทั้งเดือนตามลิมิตของแพลน<br>` : '')
     + `<br>เลือกได้ที่หน้าแพลน: ${site}/plans`;
-  return mail(env, u.email, 'ยินดีต้อนรับสู่ Kyber · เริ่มใช้ AI ได้ 2 แบบ', mailBox('ยินดีต้อนรับสู่ Kyber', body, p ? `ดูแพลน ${p.name} และการเติม Wallet` : 'ดูแพลนและการเติม Wallet', site + '/plans'));
+  return mail(env, u.email, 'ยินดีต้อนรับสู่ Kyber · เริ่มใช้ AI ได้ 2 แบบ', mailBox('ยินดีต้อนรับสู่ Kyber', body, p ? `ดูแพลน ${p.name} และการเติมเครดิต` : 'ดูแพลนและการเติมเครดิต', site + '/plans'));
 }
 
 // ---------- plan + limits ----------
@@ -462,7 +462,7 @@ async function planOf0(env, u, pre = null) {
     return tm;
   }
   if (personal) return personal;
-  // แพลนฟรีแทบไม่เปลี่ยน: จำไว้ 30 วิ ต่อ isolate (ผู้ใช้แพลนฟรี/จ่ายจาก Wallet ไม่ต้องรอฐานข้อมูลเพิ่มอีกรอบ) · คืนสำเนา เพราะผู้เรียกแก้ค่าในวัตถุได้
+  // แพลนฟรีแทบไม่เปลี่ยน: จำไว้ 30 วิ ต่อ isolate (ผู้ใช้แพลนฟรี/จ่ายจากเครดิตไม่ต้องรอฐานข้อมูลเพิ่มอีกรอบ) · คืนสำเนา เพราะผู้เรียกแก้ค่าในวัตถุได้
   if (pre || !(freeCache?.db === env.DB && freeCache.exp > now)) freeCache = { db: env.DB, exp: now + 30e3, v: pre ? pre.free : await env.DB.prepare(FREE_PLAN_SQL).first() };
   return freeCache.v && { ...freeCache.v };
 }
@@ -718,7 +718,7 @@ export const flat = m => m.bill === 'request' && m.req_cost > 0;
 // shortcut: แพลนทีมแยกโควตาใช้ราคารวมทั้งทีม งบต่อ request จึงสูงไป ถ้าจะขายแพลนทีมแบบเหมา request ให้หารด้วยจำนวนที่นั่งด้วย
 export const reqUnits = (plan, cost, n = 1) => { const per = plan.price > 0 && plan.limit_week > 0 ? plan.price / plan.limit_week / 2 : 0; return Math.max(n, per > 0 ? Math.ceil(cost / per - 1e-9) : n); };
 export const msgCost = m => flat(m) ? m.req_cost : (20000 * m.cost_cache + 1000 * m.cost_in + 1000 * m.cost_out) / 1e6;
-// โมเดลที่จ่ายจาก Wallet ได้ (สาธารณะ เปิดอยู่ มีคีย์) รูปแบบเดียวกับ allowedModels
+// โมเดลที่จ่ายจากเครดิตได้ (สาธารณะ เปิดอยู่ มีคีย์) รูปแบบเดียวกับ allowedModels
 // โมเดลที่ฟังไฟล์เสียงในแชตได้: ตระกูล Gemini ผ่าน API แบบ OpenAI (input_audio)
 // ปิดไว้ (8 ธ.ค. 2026): pool gemini-max ไม่ส่งเสียงถึงโมเดล (แชต: ตอบว่าไม่มีไฟล์ + นับ base64 เป็น token · ถอดเสียงประชุม: upstream ตัดสตรีม) เปิดเป็น true เมื่อต้นทางรับ input_audio ได้
 export const AUDIO_CHAT = false;

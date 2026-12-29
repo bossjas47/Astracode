@@ -32,7 +32,7 @@ New database: run `schema.sql`.
 Existing database: columns added after `schema.sql` are added by the Worker itself on first use. The old SQL migrations (`migrate-1..19.sql`, `plans-new.sql`) were removed after the production database ran them all; an older copy of the database needs them from git history first.
 
 ### Limits (like Claude)
-Usage is metered in **real cost (baht)** from each model's cost prices (Admin → models), shown to users as %. Two limits per plan, both editable in Admin → plans: a 4-hour window that starts at the user's first message, and a weekly window that starts at the first use of the week and resets 7 days later. A model's `cap_pct` limits it to that share of the weekly budget (e.g. Opus 50). Chat, Code and autocomplete share one pool. When the limit is full the user can overflow to the Wallet at sell prices. Worst-case monthly cost of a plan = weekly budget × 4.33 (shown in the plans list).
+Usage is metered in **real cost (baht)** from each model's cost prices (Admin → models), shown to users as %. Two limits per plan, both editable in Admin → plans: a 4-hour window that starts at the user's first message, and a weekly window that starts at the first use of the week and resets 7 days later. A model's `cap_pct` limits it to that share of the weekly budget (e.g. Opus 50). Chat, Code and autocomplete share one pool. When the limit is full the user can overflow to credit (the baht balance) at sell prices. Worst-case monthly cost of a plan = weekly budget × 4.33 (shown in the plans list).
 
 
 ### Worker
@@ -47,7 +47,7 @@ The Worker source is split by area: `worker.js` (entry, router, security headers
 |---|---|---|
 | D1 | `DB` | the `astracode` database |
 | R2 | `SLIPS` | the `astracode-slips` bucket |
-| Cron Trigger | — | `0 * * * *` (every hour). Settings → Triggers → Cron Triggers. Renews plans from Wallet, sends expiry reminders, cost alerts, daily backup at 03:00 Bangkok time, cleanup. |
+| Cron Trigger | — | `0 * * * *` (every hour). Settings → Triggers → Cron Triggers. Renews plans from credit, sends expiry reminders, cost alerts, daily backup at 03:00 Bangkok time, cleanup. |
 
 ### Variables and Secrets
 

@@ -26,7 +26,7 @@ export const nextMonth = (now = Date.now()) => { const t = new Date(now + BKK); 
 // promo = ข้อความสั้นที่ Codex แสดงต่อจาก "You've hit your usage limit." (header รับเฉพาะ ASCII)
 export function quotaText(env, { head, reset, link = 'topup', amt = TOPUP_AMT, balance = 0, free = [], action }) {
   const w = whenText(reset), site = siteUrl(env), url = link === 'topup' ? (balance >= 1 ? `${site}/topup` : topupUrl(env, amt)) : link ? site + link : null;
-  const act = action || (link !== 'topup' ? null : balance >= 1 ? [`Turn on your Wallet (THB ${balance.toFixed(2)} left) to keep going now`, `เปิดใช้ Wallet ที่มีอยู่ (฿${balance.toFixed(2)}) แล้วใช้ต่อได้ทันที`] : ['Top up with a QR code to keep going now', 'สแกน QR เติมเงินแล้วใช้ต่อได้ทันที']);
+  const act = action || (link !== 'topup' ? null : balance >= 1 ? [`Turn on your credit (THB ${balance.toFixed(2)} left) to keep going now`, `เปิดใช้เครดิตที่มีอยู่ (฿${balance.toFixed(2)}) แล้วใช้ต่อได้ทันที`] : ['Top up with a QR code to keep going now', 'สแกน QR เติมเงินแล้วใช้ต่อได้ทันที']);
   const parts = i => [head[i], w && (i ? `รีเซ็ต${w[1]}` : `Resets ${w[0]}.`), free.length && (i ? `โมเดลฟรีในแพลนที่ยังใช้ได้: ${free.join(', ')}` : `Still free on your plan: ${free.join(', ')}.`), act && url && `${act[i]}: ${url}`].filter(Boolean).join(i ? ' · ' : ' ');
   const promo = [free.length && `${free[0]} is still free on your plan.`, act && url && `${act[0].replace(/ now$/, '')} at ${url}`].filter(Boolean).join(' ').replace(/[^\x20-\x7e]/g, '');
   return { en: parts(0), th: parts(1), url, promo, resets_at: reset > Date.now() ? Math.ceil(reset / 1000) : null };
@@ -68,7 +68,7 @@ export async function limitAlert(env, k, plan, st, add = null) {
     if (!h.reset || !await once(env, h.key, h.w === 'wk' ? PERIOD : 4 * 3600e3)) continue;
     const full = h.l === 100, wk = h.w === 'wk', w = whenText(h.reset), url = k.balance >= 1 ? '/topup' : `/topup?amt=${TOPUP_AMT}`, over = k.wallet_overflow && k.balance >= 1, name = wk ? 'ลิมิตแพลน' : 'ลิมิต 4 ชม.';
     await tell(env, k, full ? `${name}เต็มแล้ว` : `ใช้${name}ไป ${Math.floor(wk ? st.pctWeek : st.pct4h)}% แล้ว`,
-      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้ Wallet ต่อให้อัตโนมัติ' : full ? 'เติม Wallet แล้วเปิด "ใช้ Wallet ต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที' : 'เตรียม Wallet ไว้ งานจะได้ไม่หยุดกลางทาง'}`, 'ใช้ต่อด้วย Wallet', url, wk);
+      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? 'เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที' : 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง'}`, 'ใช้ต่อด้วยเครดิต', url, wk);
   }
   return hits[0]?.l || null;
 }
@@ -76,7 +76,7 @@ export async function walletAlert(env, k, left) {
   if (left >= WALLET_LOW) return null;
   const empty = left < 1, lvl = empty ? 'empty' : 'low';
   if (!await once(env, `apiwal:${k.id}:${lvl}`, (empty ? 3 : 7) * DAY)) return null; // คนที่เติมทีละน้อยอยู่แล้วไม่โดนเตือนถี่
-  await tell(env, k, empty ? 'เงินใน Wallet หมดแล้ว' : `เงินใน Wallet เหลือ ฿${Math.max(0, left).toFixed(2)}`, `${empty ? 'คำขอ API ที่จ่ายจาก Wallet หยุดแล้ว' : 'งาน API ที่จ่ายจาก Wallet อาจหยุดกลางทาง'} · สแกน QR เติมแล้วใช้ต่อได้ทันที`, 'เติม Wallet', `/topup?amt=${TOPUP_AMT}`);
+  await tell(env, k, empty ? 'เครดิตหมดแล้ว' : `เครดิตเหลือ ฿${Math.max(0, left).toFixed(2)}`, `${empty ? 'คำขอ API ที่จ่ายจากเครดิตหยุดแล้ว' : 'งาน API ที่จ่ายจากเครดิตอาจหยุดกลางทาง'} · สแกน QR เติมแล้วใช้ต่อได้ทันที`, 'เติมเครดิต', `/topup?amt=${TOPUP_AMT}`);
   return lvl;
 }
 
@@ -165,7 +165,7 @@ export async function similarModel(env, base, { pool, tried, vision, way, who, o
 // ---------- วัดผล: เจอ error แล้วกลับมาใช้ได้ภายใน 24 ชม. กี่คน (หลังบ้าน › API) ----------
 // อ่าน api_log ด้วยคำสั่งเดียวแล้วจับคู่ใน JS (ห้ามใช้ subquery ต่อแถว: เคยทำ D1 production ล้น) จำผลไว้ 10 นาที · 1 ครั้ง = 1 คน 1 วัน 1 สาเหตุ นับจาก error สุดท้ายของวันนั้น
 // เก็บทั้งครั้งแรกและครั้งสุดท้ายของแต่ละชั่วโมง: พอสำหรับตอบว่า "มีครั้งที่สำเร็จในช่วง 24 ชม. หลัง error ไหม" ได้ตรงทุกกรณี
-export const BACK_KINDS = { plan: 'ลิมิตแพลนเต็ม', wallet: 'เงินใน Wallet หมด', model: 'ชื่อโมเดลไม่ถูก', down: 'โมเดลล่ม' };
+export const BACK_KINDS = { plan: 'ลิมิตแพลนเต็ม', wallet: 'เครดิตหมด', model: 'ชื่อโมเดลไม่ถูก', down: 'โมเดลล่ม' };
 let backMemo = new WeakMap();
 export async function comeBackCached(env) { const c = backMemo.get(env.DB); if (c && c.exp > Date.now()) return c.v; const v = await comeBack(env); backMemo.set(env.DB, { v, exp: Date.now() + 600e3 }); return v; }
 export async function comeBack(env, now = Date.now()) {

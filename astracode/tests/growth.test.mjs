@@ -1,4 +1,4 @@
-// ระบบดึงลูกค้า: เทมเพลต Workspace, งานตามเวลา, ส่วนลดต่ออายุ, โปรเติม Wallet แถม %
+// ระบบดึงลูกค้า: เทมเพลต Workspace, งานตามเวลา, ส่วนลดต่ออายุ, โปรเติมเครดิต แถม %
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan, fakeModel } from './helpers.mjs';

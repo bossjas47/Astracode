@@ -15,7 +15,7 @@ const read = texts => { // หน้าจำลองที่มีแค่�
 
 test('English: menus and panels that change with numbers or names are translated as a whole', () => {
   const out = read(['ให้ AI ทำงานที่ไหน: เบราว์เซอร์', 'รีเซ็ตใน 3 ชม. · 23 Dec 2026, 17:47', 'รีเซ็ตใน 12 นาที · 23 Dec 2026, 14:59', 'รีเซ็ตใน 30 วัน · 22 Jan 2027, 13:47', 'AI จำบทสนทนาได้อีก 98% (ใช้ 2.0k จาก 128.0k token) · แตะดูรายละเอียด',
-    'Context เหลือ 98%', 'session นี้ทำงานแบบ Normal Chat · แตะเพื่อเริ่ม session ใหม่ที่อื่น', 'session นี้ทำงาน: Kyber Cloud · แตะเพื่อเริ่ม session ใหม่ที่อื่น', 'session ใหม่บน Kyber Harness', '/30 วัน · หักจาก Wallet (มี ฿150)', 'แนะนำ · มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป']);
+    'Context เหลือ 98%', 'session นี้ทำงานแบบ Normal Chat · แตะเพื่อเริ่ม session ใหม่ที่อื่น', 'session นี้ทำงาน: Kyber Cloud · แตะเพื่อเริ่ม session ใหม่ที่อื่น', 'session ใหม่บน Kyber Harness', '/30 วัน · หักจากเครดิต (มี ฿150)', 'แนะนำ · มาตรฐาน คุ้มลิมิต เหมาะกับงานทั่วไป']);
   for (const t of out) assert.doesNotMatch(t, /[ก-ฺเ-๛]/, 'still Thai: ' + t);
   assert.equal(out[0], 'Where the AI works: Browser'); assert.equal(out[1], 'Resets in 3 h · 23 Dec 2026, 17:47'); assert.equal(out[4], "Room left in the AI's memory of this chat: 98% (used 2.0k of 128.0k tokens) · Tap for details");
   assert.equal(read(['ทดสอบข้อความที่ไม่มีในพจนานุกรม เบราว์เซอร์'])[0], 'ทดสอบข้อความที่ไม่มีในพจนานุกรม เบราว์เซอร์'); // แปลไม่ครบ = คงไทยทั้งก้อน ไม่ปนกัน
@@ -39,8 +39,8 @@ test('English: every whole text has as many values as its English, and no Thai i
 });
 
 test('English: the invite text, the long-input prices and the Arena question box, exactly as the live site shows them', () => {
-  const out = read(['เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿25 · Affiliate: รับค่าคอม 10% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้า Wallet อัตโนมัติ', 'input ตั้งแต่ 272K token ต่อคำขอ: Input/Cache ×2.01 · Output ×1.5', 'พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ']);
-  assert.equal(out[0], 'When a friend signs up with this link and pays for the first time, you both get ฿25 credit · Affiliate: earn 10% each time someone you invited pays, straight into your Wallet');
+  const out = read(['เพื่อนสมัครผ่านลิงก์นี้ แล้วจ่ายเงินครั้งแรก รับเครดิตคนละ ฿25 · Affiliate: รับค่าคอม 10% ทุกครั้งที่คนที่คุณชวนจ่ายเงิน เข้าเป็นเครดิตอัตโนมัติ', 'input ตั้งแต่ 272K token ต่อคำขอ: Input/Cache ×2.01 · Output ×1.5', 'พิมพ์คำถามหรืองานที่อยากให้ลอง เช่น เขียนแคปชันขายกาแฟ 3 แบบ']);
+  assert.equal(out[0], 'When a friend signs up with this link and pays for the first time, you both get ฿25 credit · Affiliate: earn 10% each time someone you invited pays, added to your credit');
   assert.equal(out[1], 'From 272K input tokens per request: Input/Cache ×2.01 · Output ×1.5'); assert.doesNotMatch(out[2], /[ก-ฺเ-๛]/);
 });
 

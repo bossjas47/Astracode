@@ -12,9 +12,9 @@ const devNote = keys => {
   if (!me || !keys?.length) return '';
   const u = me.usage || {}, p = me.plan?.api_limit ? Math.max(+u.pctWeek || 0, u.use4h === false ? 0 : +u.pct4h || 0) : 0, at = (+u.pctWeek || 0) >= 80 ? u.resetWeek : u.reset4h, over = me.wallet_overflow && me.balance >= 1;
   const box = (cls, text, btn) => `<div class="dv-note ${cls}" role="status"><span>${text}</span>${btn ? `<a class="btn blue sm" href="/plans?topup=1&amt=100">${btn}</a>` : ''}</div>`;
-  if (p >= 100) return box('full', L4(`<b>ลิมิตแพลนเต็มแล้ว</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}${over ? ` · กำลังใช้ Wallet ต่อ (฿${baht(me.balance)})` : ''}`, `<b>Your plan limit is full</b>${at ? ` · resets ${when(at)}` : ''}${over ? ` · running on Wallet (฿${baht(me.balance)})` : ''}`), over ? '' : L4('ใช้ Wallet ต่อ', 'Keep going on Wallet'));
-  if (p >= 80) return box('hi', L4(`<b>ใช้ลิมิตแพลนไป ${Math.floor(p)}%</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}`, `<b>${Math.floor(p)}% of your plan limit used</b>${at ? ` · resets ${when(at)}` : ''}`), over ? '' : L4('เตรียม Wallet ไว้', 'Set up Wallet'));
-  if (!me.plan?.api_limit && me.balance < 20) return box(me.balance < 1 ? 'full' : 'hi', L4(`<b>เงินใน Wallet เหลือ ฿${baht(me.balance)}</b> · API หยุดเมื่อเงินหมด`, `<b>฿${baht(me.balance)} left in your Wallet</b> · the API stops at zero`), L4('เติมเงิน', 'Top up'));
+  if (p >= 100) return box('full', L4(`<b>ลิมิตแพลนเต็มแล้ว</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}${over ? ` · กำลังใช้เครดิตต่อ (฿${baht(me.balance)})` : ''}`, `<b>Your plan limit is full</b>${at ? ` · resets ${when(at)}` : ''}${over ? ` · using your credit (฿${baht(me.balance)})` : ''}`), over ? '' : L4('ใช้เครดิตต่อ', 'Keep going with credit'));
+  if (p >= 80) return box('hi', L4(`<b>ใช้ลิมิตแพลนไป ${Math.floor(p)}%</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}`, `<b>${Math.floor(p)}% of your plan limit used</b>${at ? ` · resets ${when(at)}` : ''}`), over ? '' : L4('เตรียมเครดิตไว้', 'Add credit'));
+  if (!me.plan?.api_limit && me.balance < 20) return box(me.balance < 1 ? 'full' : 'hi', L4(`<b>เครดิตเหลือ ฿${baht(me.balance)}</b> · API หยุดเมื่อเงินหมด`, `<b>฿${baht(me.balance)} of credit left</b> · the API stops at zero`), L4('เติมเงิน', 'Top up'));
   return '';
 };
 PAGES.developers = async () => {
@@ -22,7 +22,7 @@ PAGES.developers = async () => {
   const [pr, keys, kstats] = await Promise.all([api('/pricing'), me ? api('/keys') : null, me ? api('/keys/stats').catch(() => []) : []]);
   const base = location.origin + '/v1', slug = n => n.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const m1 = pr.models.find(isPick) || pr.models[0], first = m1 ? slug(m1.name) : 'model-name';
-  // โมเดลที่ใช้ได้จริงของผู้ใช้ (ล็อกอิน) · wallet = หักเงิน Wallet ไม่ใช้ลิมิตแพลน (โมเดลนอกแพลน / Uncen)
+  // โมเดลที่ใช้ได้จริงของผู้ใช้ (ล็อกอิน) · wallet = หักจากเครดิตไม่ใช้ลิมิตแพลน (โมเดลนอกแพลน / Uncen)
   const cms = (me ? pickOrder(me.models).filter(m => !m.locked && !['image', 'embedding'].includes(m.provider)) : pr.models).map(m => ({ name: m.name, slug: slug(m.name), wallet: !!m.wallet, pick: isPick(m) })); // ตามแพลนจริง: Uncen ที่อยู่ในแพลนหักลิมิตแพลนเหมือนโมเดลอื่น (เดิมติดป้าย Wallet ทุกตัว)
   const planMs = cms.filter(m => !m.wallet), pick0 = (planMs.find(m => /sonnet 5\.5/i.test(m.name)) || planMs[0] || cms[0])?.slug || first;
   let tab = me ? 'keys' : 'connect', ctool = 'Codex', cmodel = pick0, cos = /Win/i.test(navigator.platform || navigator.userAgent) ? 'win' : 'unix', setupRes = null;
@@ -41,7 +41,7 @@ PAGES.developers = async () => {
   };
   const draw = (newKey = '') => {
     pubPage('/developers', `<div class="wrap k4-pg k4-dev k4m k4m-dev k4d">${V ? V.apiTop({ base, model: pick0, stats: me ? kstats : [] }) : `<section class="k4d-hero"><div><p class="k4d-eye"><span aria-hidden="true">{ }</span> Kyber API · by Hypatia</p><h1>One API for every <em>frontier model.</em></h1>
-      <p class="k4-lead">Call every model through an OpenAI-style API. It works right away with OpenAI-compatible SDKs and tools, and you pay as you go from your Wallet.</p>
+      <p class="k4-lead">Call every model through an OpenAI-style API. It works right away with OpenAI-compatible SDKs and tools, and you pay as you go from your credit.</p>
       <div class="k4-copy"><span>${esc(base)}</span><button type="button" data-cp="${esc(base)}">Copy</button></div>
       <div class="k4d-act"><a class="k-btn primary" href="${me ? '#' : '/login?next=/developers'}"${me ? ' data-goto="keys"' : ''}>Get an API key ${k4i('arrow')}</a><a class="k-btn secondary" href="/pricing">See model prices</a></div>
       <p class="k4d-fine">Change the base URL and keep the code you already have.</p></div>
@@ -52,8 +52,8 @@ PAGES.developers = async () => {
       ${devNote(keys)}
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
-          <p>${me.plan.api_limit ? L4(`หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วตัดจาก Wallet`, `Uses your <b>${esc(me.plan.name)} plan limit</b> first (4 h ${me.usage.pct4h}% · week ${me.usage.pctWeek}%), then your Wallet once it is full`) : L4('ตัดเงินจาก <b>Wallet</b> ตามที่ใช้จริง', 'Paid from your <b>Wallet</b> for what you use')} · ${L4('Wallet คงเหลือ', 'Wallet balance')} <b>฿${baht(me.balance)}</b></p>
-          ${canUse ? '' : '<p>เติม Wallet อย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<a class="btn out sm k4-side" href="/plans?topup=1">เติม Wallet</a>`, `
+          <p>${me.plan.api_limit ? L4(`หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วหักจากเครดิต`, `Uses your <b>${esc(me.plan.name)} plan limit</b> first (4 h ${me.usage.pct4h}% · week ${me.usage.pctWeek}%), then your credit once it is full`) : L4('หักจาก<b>เครดิต</b>ตามที่ใช้จริง', 'Paid from your <b>credit</b> for what you use')} · ${L4('เครดิตคงเหลือ', 'Credit left')} <b>฿${baht(me.balance)}</b></p>
+          ${canUse ? '' : '<p>เติมเครดิตอย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<a class="btn out sm k4-side" href="/plans?topup=1">เติมเครดิต</a>`, `
         ${newKey ? `<div class="dv-new">${h3k('API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
           ${fld('API Key', newKey, 'nk')}${fld('Base URL', base)}<p class="muted" style="font-size:13px;margin:6px 0 0">ใส่ 2 ค่านี้ในโปรแกรมที่ใช้ แล้วเลือกโมเดล · ดูวิธีใส่ในแต่ละโปรแกรมที่แท็บ <a href="#" data-goto="connect">เชื่อมต่อโปรแกรม</a></p></div>` : ''}
           ${canUse ? `<form id="kf" class="stack-m"><input name="name" placeholder="ตั้งชื่อ key เช่น cline, my-app" maxlength="40" aria-label="ชื่อ key"><button class="btn blue">+ สร้าง API Key</button></form>
@@ -76,7 +76,7 @@ PAGES.developers = async () => {
         <div class="vchips" id="ctools">${Object.keys(TOOLS).map(t => `<button type="button" data-ct="${t}" class="${t === ctool ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="cstep"><b>2</b><span>เลือกโมเดลหลัก</span></div>
         <div class="vchips k4d-ms" id="cmchips">${leadModels(planMs.length ? planMs : cms, 6).map(m => `<button type="button" data-cm="${esc(m.slug)}" class="${m.slug === cmodel ? 'on' : ''}">${k4Logo(m.name)}${esc(m.name)}</button>`).join('')}</div>
-        <select id="cm" aria-label="โมเดลหลัก"${cms.length > 6 ? '' : ' hidden'}>${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักเงิน Wallet (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
+        <select id="cm" aria-label="โมเดลหลัก"${cms.length > 6 ? '' : ' hidden'}>${planMs.length ? `<optgroup label="ใช้ลิมิตแพลน">${planMs.map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}${cms.some(m => m.wallet) ? `<optgroup label="หักจากเครดิต (นอกแพลน / Uncen)">${cms.filter(m => m.wallet).map(m => `<option value="${esc(m.slug)}" ${m.slug === cmodel ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}</select>
         <div id="cmwarn"></div>
         <div class="cstep"><b>3</b><span>ติดตั้ง</span></div>
         <div id="csnip"></div>`)}</div>
@@ -151,7 +151,7 @@ PAGES.developers = async () => {
         <p class="k4-tx">${L4('log ยาวจากการเทส ติดตั้ง และ build ถูกย่อก่อนถึงโมเดล เหลือ error คำเตือน และสรุป จึงใช้ลิมิตน้อยลง เนื้อไฟล์และ diff ส่งครบเหมือนเดิม ปิดได้ที่ตั้งค่าของ key หรือใส่ header <code>x-kyber-full-context: 1</code> ในคำขอ', 'Long output from tests, installs and builds is shortened before it reaches the model. Errors, warnings and the summary stay, so it uses less of your limit. File contents and diffs are sent in full. Turn it off in the key’s settings, or send the header <code>x-kyber-full-context: 1</code>.')}</p>
         ${pre(['claude code', `export ANTHROPIC_BASE_URL=${location.origin}\nexport ANTHROPIC_AUTH_TOKEN=sk-astra-...\nexport ANTHROPIC_MODEL=${first}`])}
         ${pre(['python', `import anthropic\nc = anthropic.Anthropic(base_url="${location.origin}", api_key="sk-astra-...")\nm = c.messages.create(model="${first}", max_tokens=512, messages=[{"role": "user", "content": "สวัสดี"}])\nprint(m.content[0].text)`])}`)}
-      ${k4Sec('ใช้กับ Agent บนคอมพิวเตอร์', 'ให้ AI แก้โค้ดในเครื่อง รันคำสั่ง และคุมโปรแกรมอื่นผ่าน MCP โดยใช้โมเดลและ Wallet ของ Kyber', `<p class="k4-tx">แนะนำให้สร้าง key แยกและตั้งงบรายเดือนของ key ไว้ เพราะ Agent ใช้ token มาก</p>
+      ${k4Sec('ใช้กับ Agent บนคอมพิวเตอร์', 'ให้ AI แก้โค้ดในเครื่อง รันคำสั่ง และคุมโปรแกรมอื่นผ่าน MCP โดยใช้โมเดลและเครดิตของ Kyber', `<p class="k4-tx">แนะนำให้สร้าง key แยกและตั้งงบรายเดือนของ key ไว้ เพราะ Agent ใช้ token มาก</p>
         <p class="k4-tx"><b>Cline / Roo Code / Kilo Code (VS Code)</b>: Settings → API Provider = <code>OpenAI Compatible</code> · Base URL = <code>${base}</code> · API Key = <code>sk-astra-...</code> · Model ID = <code>${first}</code></p>
         ${pre(['codex ~/.codex/config.toml', `model = "${first}"\nmodel_provider = "astra"\n\n[model_providers.astra]\nname = "Kyber"\nbase_url = "${base}"\nexperimental_bearer_token = "sk-astra-..."\nwire_api = "responses"\n\n[mcp_servers.kyber]\nurl = "${base}/mcp"\nhttp_headers = { Authorization = "Bearer sk-astra-..." }`])}
         ${pre(['opencode opencode.json', `{\n  "provider": {\n    "astra": {\n      "npm": "@ai-sdk/openai-compatible",\n      "options": { "baseURL": "${base}", "apiKey": "{env:ASTRA_KEY}" },\n      "models": { "${first}": { "limit": { "context": 160000, "output": 32000 } } }\n    }\n  }\n}`])}
@@ -162,15 +162,15 @@ PAGES.developers = async () => {
         <div class="tw"><table class="tbl"><tr><th>HTTP</th><th>type</th><th>ความหมาย</th></tr>
           <tr><td>400</td><td><code>invalid_request_error</code></td><td>พารามิเตอร์ผิด เช่น temperature เกินช่วง, messages ว่าง, ส่งรูปให้โมเดลที่ไม่รองรับ</td></tr>
           <tr><td>401</td><td><code>invalid_api_key</code></td><td>key ผิด ถูกเพิกถอน หรือบัญชีถูกระงับ</td></tr>
-          <tr><td>402</td><td><code>insufficient_quota</code></td><td>ยอด Wallet ไม่พอ</td></tr>
+          <tr><td>402</td><td><code>insufficient_quota</code></td><td>เครดิตไม่พอ</td></tr>
           <tr><td>404</td><td><code>invalid_request_error</code></td><td>ไม่พบโมเดล หรือ key นี้ไม่ได้รับอนุญาตให้ใช้โมเดลนี้</td></tr>
           <tr><td>413</td><td><code>invalid_request_error</code></td><td>คำขอยาวเกินไป</td></tr>
           <tr><td>403</td><td><code>permission_error</code></td><td>IP นี้ไม่อยู่ในรายการที่อนุญาตของ key</td></tr>
-          <tr><td>429</td><td><code>rate_limit_error</code></td><td>เกิน 60 ครั้ง/นาที หรือมีคำขอ Wallet ค้างอยู่ — ดู <code>retry-after</code></td></tr>
+          <tr><td>429</td><td><code>rate_limit_error</code></td><td>เกิน 60 ครั้ง/นาที หรือมีคำขอที่ใช้เครดิตค้างอยู่ — ดู <code>retry-after</code></td></tr>
           <tr><td>429</td><td><code>insufficient_quota</code></td><td>งบรายเดือนของ key หมด หรือลิมิตแพลนเต็ม (ไม่มี retry-after)</td></tr>
           <tr><td>502</td><td><code>api_error</code></td><td>โมเดลต้นทางตอบไม่ได้ (ระบบลองโมเดลสำรองให้แล้ว)</td></tr></table></div>
         <p class="k4-note">ทุกคำตอบของ <code>/v1/chat/completions</code> / <code>/v1/images/generations</code> : <code>x-ratelimit-limit-requests</code>, <code>x-ratelimit-remaining-requests</code>, <code>x-ratelimit-reset-requests</code>, <code>x-astracode-billing</code> (plan / wallet · ชื่อใหม่ <code>x-kyber-billing</code> ค่าเดียวกัน)</p>`)}
-      ${k4Sec('ข้อจำกัด', '', '<ul class="k4-ls"><li>60 คำขอต่อนาทีต่อ key</li><li>Wallet ต้องมียอดมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอด Wallet), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul>')}
+      ${k4Sec('ข้อจำกัด', '', '<ul class="k4-ls"><li>60 คำขอต่อนาทีต่อ key</li><li>ต้องมีเครดิตมากกว่า 0 ก่อนเรียก (คำขอสุดท้ายอาจทำให้ยอดติดลบเล็กน้อย)</li><li>ตั้งงบต่อเดือนและจำกัดโมเดลแยกแต่ละ key ได้ (เกินงบ = ตอบ 429)</li><li>รองรับ <code>/v1/models</code>, <code>/v1/usage</code> (เช็ก % ลิมิตและยอดเครดิต), <code>/v1/chat/completions</code> (ข้อความ, รูปภาพ, tools, stream), <code>/v1/images/generations</code></li></ul>')}
       </div>
       ${pubFoot()}</div>`);
     if (V) { document.querySelector('#app > .view').insertAdjacentHTML('beforeend', V.apiDock(base, canUse)); V.apiBind(); }
@@ -213,7 +213,7 @@ PAGES.developers = async () => {
     app.querySelectorAll('[data-goto]').forEach(b => b.onclick = e => { e.preventDefault(); setTab(b.dataset.goto); scrollTo(0, 0); });
     app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp, b));
     const ONE = ['Codex', 'Claude Code', 'OpenCode'], isWallet = s => cms.find(m => m.slug === s)?.wallet;
-    const warn = () => { const w = $('#cmwarn'); if (w) w.innerHTML = isWallet(cmodel) ? `<p class="cwarn">${ic('alert', 'sm')} โมเดลนี้<b>หักเงินจาก Wallet</b> ตามราคา ไม่ใช้ลิมิตแพลน · ถ้าจะใช้ลิมิตแพลน เลือกโมเดลในกลุ่ม "ใช้ลิมิตแพลน"</p>` : ''; };
+    const warn = () => { const w = $('#cmwarn'); if (w) w.innerHTML = isWallet(cmodel) ? `<p class="cwarn">${ic('alert', 'sm')} โมเดลนี้<b>หักจากเครดิต</b> ตามราคา ไม่ใช้ลิมิตแพลน · ถ้าจะใช้ลิมิตแพลน เลือกโมเดลในกลุ่ม "ใช้ลิมิตแพลน"</p>` : ''; };
     const manual = k => { const [t, code] = TOOLS[ctool](k || 'sk-astra-...', cmodel); return pre([t, code]); };
     const snip = () => { const box = $('#csnip'); if (!box) return; warn();
       if (!me) { box.innerHTML = `<p class="muted">เข้าสู่ระบบเพื่อสร้างคำสั่งติดตั้งพร้อม key ของคุณ</p><a class="btn blue" href="/login?next=/developers">เข้าสู่ระบบ</a>${manual('')}`; bindCopy(); return; }
@@ -286,7 +286,7 @@ PAGES['desktop-auth'] = async () => {
   if (!ok) return box('<p>ลิงก์ไม่ถูกต้อง กลับไปกด "เข้าสู่ระบบ" ในแอปอีกครั้ง</p>');
   if (!me) return box(`<p>เข้าสู่ระบบก่อน แล้วกลับมาที่หน้านี้</p><a class="btn blue" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Log in</a>`);
   box(`<p>อนุญาตให้แอป <b>Kyber Harness</b> ในเครื่องนี้ใช้บัญชี <b>${esc(me.email)}</b>?</p>
-    <p class="muted" style="font-size:13.5px">ระบบจะสร้าง API key ชื่อ "Desktop" ให้แอป ค่าใช้งานหักจากแพลนหรือ Wallet ของคุณ ลบ key ได้ทุกเมื่อที่หน้า <a href="/developers">API</a></p>
+    <p class="muted" style="font-size:13.5px">ระบบจะสร้าง API key ชื่อ "Desktop" ให้แอป ค่าใช้งานหักจากแพลนหรือเครดิตของคุณ ลบ key ได้ทุกเมื่อที่หน้า <a href="/developers">API</a></p>
     <div class="row" style="margin-top:12px"><button class="btn blue" id="dok">อนุญาต</button><a class="btn out" href="/">ยกเลิก</a></div><div class="err" id="derr"></div>`);
   $('#dok').onclick = async e => {
     e.target.disabled = true;
@@ -307,7 +307,7 @@ async function helpAnswer(k) {
     if (u.pct4h >= 100) xs.push(li(`รอบ 4 ชม. เต็ม จะรีเซ็ต ${when(u.reset4h)}`));
     if (u.pctWeek >= 100) xs.push(li(`ลิมิตรายเดือนเต็ม จะรีเซ็ต ${when(u.resetWeek)}`));
     if (!full) xs.push(li('ลิมิตยังไม่เต็ม ถ้าส่งไม่ได้ อาจเป็นที่โมเดล ลองกดเรื่อง "โมเดลตอบไม่ได้"'));
-    if (full && fresh.balance >= 1) xs.push(li(fresh.wallet_overflow ? `เปิดใช้ Wallet ต่อแล้ว (เหลือ ฿${baht(fresh.balance)})` : `มีเงินใน Wallet ฿${baht(fresh.balance)} เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อได้ทันที`));
+    if (full && fresh.balance >= 1) xs.push(li(fresh.wallet_overflow ? `เปิดใช้เครดิตต่อแล้ว (เหลือ ฿${baht(fresh.balance)})` : `มีเครดิต ฿${baht(fresh.balance)} เปิด "ใช้เครดิตเมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อได้ทันที`));
     if (full && fresh.next_plan) xs.push(li(`ถ้าใช้เต็มบ่อย ${esc(fresh.next_plan.name)} ลิมิตมากกว่า ${fresh.next_plan.x} เท่า <a href="/plans?plan=${fresh.next_plan.id}">ดูแพลน</a>`));
     return { html: ul(xs), ctx: `แพลน ${pl.name} · 4 ชม. ${u.pct4h}% · เดือน ${u.pctWeek}%` };
   }
@@ -315,7 +315,7 @@ async function helpAnswer(k) {
     if (!pl.paid) return { html: ul([li('ตอนนี้ใช้แพลนฟรีอยู่ ไม่มีวันหมดอายุ'), li('<a href="/plans">ดูแพลนทั้งหมด</a>')]) };
     const xs = [li(`<b>${esc(pl.name)}</b> หมดอายุ ${pl.expires ? when(pl.expires) : '-'}`)];
     if (pl.once) xs.push(li('แพลนนี้ซื้อได้ครั้งเดียว ไม่ต่ออายุอัตโนมัติ ใช้ต่อได้ด้วยการเลือกแพลนรายเดือน'));
-    else xs.push(li(fresh.auto_renew ? (fresh.balance >= 1 ? `เปิดต่ออายุอัตโนมัติจาก Wallet แล้ว (เงินใน Wallet ฿${baht(fresh.balance)} ต้องพอค่าแพลนก่อนวันหมดอายุ)` : 'เปิดต่ออายุอัตโนมัติไว้ แต่ Wallet ยังไม่มีเงิน เติมก่อนวันหมดอายุ') : 'ยังไม่ได้เปิดต่ออายุอัตโนมัติ ต่อเองได้ที่หน้าแพลน หรือเปิดในหน้าบัญชี'));
+    else xs.push(li(fresh.auto_renew ? (fresh.balance >= 1 ? `เปิดต่ออายุอัตโนมัติจากเครดิตแล้ว (เครดิต ฿${baht(fresh.balance)} ต้องพอค่าแพลนก่อนวันหมดอายุ)` : 'เปิดต่ออายุอัตโนมัติไว้ แต่ยังไม่มีเครดิต เติมก่อนวันหมดอายุ') : 'ยังไม่ได้เปิดต่ออายุอัตโนมัติ ต่อเองได้ที่หน้าแพลน หรือเปิดในหน้าบัญชี'));
     if (fresh.upsell_year) xs.push(li(`ต่อแบบรายปีประหยัด ฿${fresh.upsell_year.save.toLocaleString()} <a href="/plans?plan=${fresh.upsell_year.plan_id}&period=year">ดูรายปี</a>`));
     xs.push(li('<a href="/plans">ไปหน้าแพลน</a>'));
     return { html: ul(xs), ctx: `แพลน ${pl.name} หมดอายุ ${pl.expires ? new Date(pl.expires).toLocaleString('th-TH') : '-'}` };
@@ -323,7 +323,7 @@ async function helpAnswer(k) {
   if (k === 'pay') {
     const ps = (await api('/pay').catch(() => [])).slice(0, 3), ST = { pending: 'รอตรวจสลิป', approved: 'เข้าแล้ว', rejected: 'ไม่ผ่าน' };
     if (!ps.length) return { html: ul([li('ยังไม่พบรายการชำระเงินในบัญชีนี้ ถ้าโอนแล้วให้อัปโหลดสลิปที่หน้าแพลน'), li('<a href="/plans">ไปหน้าแพลน</a>')]) };
-    const xs = ps.map(p => li(`${when(p.created_at)} · ฿${baht(p.amount)} · ${esc(p.plan_name || (p.kind === 'topup' ? 'เติม Wallet' : p.kind))} · <b>${ST[p.status] || esc(p.status)}</b>`));
+    const xs = ps.map(p => li(`${when(p.created_at)} · ฿${baht(p.amount)} · ${esc(p.plan_name || (p.kind === 'topup' ? 'เติมเครดิต' : p.kind))} · <b>${ST[p.status] || esc(p.status)}</b>`));
     if (ps.some(p => p.status === 'pending')) xs.push(li('สลิปที่รอตรวจ ปกติระบบตรวจให้อัตโนมัติไม่กี่นาที ถ้าเกิน 30 นาที ส่งเรื่องถึงทีมได้เลย'));
     if (ps.some(p => p.status === 'rejected')) xs.push(li('สลิปที่ไม่ผ่าน มักเป็นสลิปซ้ำ ยอดไม่ตรง หรือรูปไม่ชัด ส่งสลิปใหม่หรือส่งเรื่องถึงทีม'));
     return { html: ul(xs), ctx: ps.map(p => `#${p.id} ฿${p.amount} ${p.status}`).join(', ') };
@@ -986,14 +986,14 @@ PAGES.cut = async () => {
   const ok = !!s?.active, planName = { trial: 'ทดลองใช้', month: 'รายเดือน', year: 'รายปี' };
   const pill = ok ? `<span class="kc-pill ${s.plan === 'trial' ? 'amber' : 'green'}">${planName[s.plan]} · ถึง ${day(s.until)}</span>` : '';
   const AI_PROMPT = 'ตัดคลิปสั้นแนวตั้ง 9:16 จากวิดีโอที่แนบ: เลือกช่วงที่น่าสนใจที่สุด 3 คลิป คลิปละ 30–60 วินาที ใส่ซับไทย ตัดคำ เอ่อ อ่า และช่วงเงียบออก';
-  const access = !me ? `<div class="kc-card"><b>เข้าสู่ระบบเพื่อเริ่มใช้</b><p class="muted">ทดลองฟรี 7 วัน ไม่ต้องใช้เงินใน Wallet</p><a class="btn blue" href="/login?next=/cut">เข้าสู่ระบบ</a></div>`
+  const access = !me ? `<div class="kc-card"><b>เข้าสู่ระบบเพื่อเริ่มใช้</b><p class="muted">ทดลองฟรี 7 วัน ไม่ต้องใช้เครดิต</p><a class="btn blue" href="/login?next=/cut">เข้าสู่ระบบ</a></div>`
     : ok ? '' : `<div class="kc-card" id="kcAccess">
-      ${s.trialUsed ? `<b>${s.until ? 'สิทธิ์ใช้ Kyber Cut หมดเมื่อ ' + day(s.until) : 'เลือกแพ็กเกจ Kyber Cut'}</b>` : `<b>ทดลองฟรี 7 วัน</b><p class="muted">ใช้ได้ครบทุกเครื่องมือ ถอดเสียงได้ 3 ชม. ใช้ได้ครั้งเดียวต่อบัญชี ไม่ต้องใช้เงินใน Wallet</p><button class="btn blue" id="kcTrial">เริ่มทดลองฟรี</button>`}
+      ${s.trialUsed ? `<b>${s.until ? 'สิทธิ์ใช้ Kyber Cut หมดเมื่อ ' + day(s.until) : 'เลือกแพ็กเกจ Kyber Cut'}</b>` : `<b>ทดลองฟรี 7 วัน</b><p class="muted">ใช้ได้ครบทุกเครื่องมือ ถอดเสียงได้ 3 ชม. ใช้ได้ครั้งเดียวต่อบัญชี ไม่ต้องใช้เครดิต</p><button class="btn blue" id="kcTrial">เริ่มทดลองฟรี</button>`}
       <div class="kc-buy">
         <button class="kc-p" data-buy="month"><b>${baht(s.prices.month)}</b><span>ต่อ 30 วัน</span></button>
         <button class="kc-p" data-buy="year"><b>${baht(s.prices.year)}</b><span>ต่อ 365 วัน · ถูกกว่ารายเดือน ${baht(s.prices.month * 12 - s.prices.year)}</span></button>
       </div>
-      <p class="muted kc-sm">จ่ายจาก Wallet (มี ${baht(Math.floor((s.balance || 0) * 100) / 100)}) · <a href="/plans?topup=1">เติม Wallet</a> · รวม AI 60 ชม./เดือน</p></div>`;
+      <p class="muted kc-sm">จ่ายจากเครดิต (มี ${baht(Math.floor((s.balance || 0) * 100) / 100)}) · <a href="/plans?topup=1">เติมเครดิต</a> · รวม AI 60 ชม./เดือน</p></div>`;
   const renew = ok && s.plan !== 'trial' ? `<p class="muted kc-sm">ต่ออายุ: <button class="kc-link" data-buy="month">${baht(s.prices.month)} / 30 วัน</button> · <button class="kc-link" data-buy="year">${baht(s.prices.year)} / 365 วัน</button> (ต่อจากวันหมดเดิม)</p>` : '';
   const PS = window.CutCore?.PRESETS || {};
   page(nav() + `<div class="wrap kc k4-pg k4-tool">
@@ -1055,7 +1055,7 @@ PAGES.cut = async () => {
   $('#kcTrial')?.addEventListener('click', async e => { e.target.disabled = true; try { await api('/cut/trial', { method: 'POST' }); toast('เริ่มทดลอง Kyber Cut แล้ว', 'ok'); PAGES.cut(); } catch (x) { e.target.disabled = false; toast(x.message, 'bad'); } });
   app.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
     const k = b.dataset.buy, price = s.prices[k];
-    if (!await confirmSheet(`จ่าย ${baht(price)} จาก Wallet เพื่อใช้ Kyber Cut ${k === 'year' ? '365' : '30'} วัน?`, { title: 'ซื้อ Kyber Cut', ok: 'จ่ายเลย', cancel: 'ยกเลิก' })) return;
+    if (!await confirmSheet(`จ่าย ${baht(price)} จากเครดิตเพื่อใช้ Kyber Cut ${k === 'year' ? '365' : '30'} วัน?`, { title: 'ซื้อ Kyber Cut', ok: 'จ่ายเลย', cancel: 'ยกเลิก' })) return;
     b.disabled = true;
     try { const r = await api('/cut/buy', { method: 'POST', body: { plan: k } }); toast('ใช้ได้ถึง ' + day(r.until), 'ok'); PAGES.cut(); }
     catch (x) { b.disabled = false; toast(x.message, 'bad'); if (/ไม่พอ/.test(x.message)) setTimeout(() => go('/plans?topup=1'), 1200); }

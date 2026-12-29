@@ -40,7 +40,7 @@ export async function cron(env) {
   const step = async (name, fn) => { try { await fn(); } catch (e) { console.log('cron ' + name, e.message); log.push('ERR ' + name); } }; // ขั้นหนึ่งพัง ขั้นอื่นต้องไปต่อ (โดยเฉพาะสำรองข้อมูลและล้างข้อมูลเก่า)
   await step('lane-times', async () => { await import('./lanex.js').then(L => L.laneCron(env, now)); }); // ตัวเลขบนปุ่ม Ultra fast = จำนวนเท่าที่หักลิมิตจริง
   await step('model-probe', async () => { const r = await import('./modeltest.js').then(T => T.probeQueued(env)); if (r) log.push('probe ' + r.map(x => x.id + ':' + (x.ok ? 'ok' : 'fail')).join(' ')); }); // ทดสอบโมเดลที่ตั้งคิวไว้ (settings.model_probe)
-  // 1) ต่ออายุอัตโนมัติจาก Wallet เมื่อเหลือไม่ถึง 24 ชม.
+  // 1) ต่ออายุอัตโนมัติจากเครดิตเมื่อเหลือไม่ถึง 24 ชม.
   await step('renew', async () => { if (await multiOn(env)) return renewSubs(env, now, log); for (const u of (await DB.prepare('SELECT u.*,p.price,p.price_year,p.name pname,p.days pdays FROM users u JOIN plans p ON p.id=u.plan_id WHERE COALESCE(p.once,0)=0 AND u.auto_renew=1 AND u.banned=0 AND u.plan_expires BETWEEN ? AND ?').bind(now, now + DAY).all()).results) {
     const year = u.plan_period === 'year' && u.price_year, price = year ? u.price_year : u.price;
     // หักเงินกับขยายวันใน statement เดียว (atomic) · เงื่อนไขช่วง plan_expires ทำให้รันซ้ำ/cron ซ้อนกันก็หักได้ครั้งเดียว เพราะหลังขยายแล้วหลุดช่วง
@@ -50,7 +50,7 @@ export async function cron(env) {
     if (took) {
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'renew', u.pname, now).run();
       await DB.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,period,created_at,approved_at) VALUES (?,?,?,'wallet','approved','plan',?,?,?)").bind(u.id, u.plan_id, price, year ? 'year' : 'month', now, now).run();
-      await mail(env, u.email, 'Kyber: ต่ออายุแพลนแล้ว', mailBox('ต่ออายุแพลนแล้ว', `ตัดเงินจาก Wallet ฿${price} ต่ออายุ ${u.pname} เรียบร้อย`)); log.push('renew ' + u.id);
+      await mail(env, u.email, 'Kyber: ต่ออายุแพลนแล้ว', mailBox('ต่ออายุแพลนแล้ว', `หักเครดิต ฿${price} ต่ออายุ ${u.pname} เรียบร้อย`)); log.push('renew ' + u.id);
     }
   } });
   // ค่าใช้จ่ายผิดปกติ: ต้นทุนวันนี้ (24 ชม.) เกิน 5 เท่าของเฉลี่ยรายวัน 7 วันก่อนหน้า และเกิน ฿20 → แจ้งแอดมิน คนละครั้งต่อวัน
@@ -86,7 +86,7 @@ export async function cron(env) {
       const gone = r.pname && r.plan_expires < now; // เคยจ่ายแพลนแล้วหมด: บอกว่าของยังอยู่ และพาไปหน้าจ่ายเงิน (เดิมทุกคนได้ปุ่ม "เปิด Kyber" ไปหน้าแชตที่ใช้ไม่ได้แล้ว)
       const link = gone ? (r.pid ? renewLink(r.pid) : '/plans') : '/chat';
       const pushed = await sendPush(env, r.id, gone ? { title: `แพลน ${r.pname} หมดแล้ว`, body: 'แชต โปรเจกต์ และไฟล์ยังอยู่ครบ กลับมาใช้ต่อได้ทันที', url: link } : { title: 'Kyber มีของใหม่', body: `โมเดลใหม่ ทีม Agent ในโหมด Code และโหมดสร้างภาพ${credit > 0 ? ` · เติมเครดิต ฿${credit} ให้แล้ว` : ''}`, url: link });
-      const mailed = await mail(env, r.email, gone ? `Kyber: แพลน ${r.pname} หมดแล้ว แชตของคุณยังอยู่ครบ` : 'Kyber: คิดถึงนะ มีของใหม่รออยู่', mailBox(gone ? 'กลับมาใช้ต่อได้ทันที' : 'กลับมาลองของใหม่กัน', `${gone ? `แพลน ${r.pname} ของคุณหมดอายุแล้ว แชต โปรเจกต์ และไฟล์ยังอยู่ครบ<br><br>` : ''}ช่วงที่ผ่านมาเราเพิ่มโมเดลใหม่ ระบบทีม Agent ในโหมด Code และโหมดสร้างภาพที่ AI ช่วยเขียน prompt${credit > 0 ? `<br><br>เราเติมเครดิต <b>฿${credit}</b> เข้า Wallet ให้แล้ว ใช้กับโมเดลไหนก็ได้` : ''}`, gone ? (r.pid ? 'Renew plan' : 'ดูแพลน') : 'เปิด Kyber', siteUrl(env) + link)).catch(() => false);
+      const mailed = await mail(env, r.email, gone ? `Kyber: แพลน ${r.pname} หมดแล้ว แชตของคุณยังอยู่ครบ` : 'Kyber: คิดถึงนะ มีของใหม่รออยู่', mailBox(gone ? 'กลับมาใช้ต่อได้ทันที' : 'กลับมาลองของใหม่กัน', `${gone ? `แพลน ${r.pname} ของคุณหมดอายุแล้ว แชต โปรเจกต์ และไฟล์ยังอยู่ครบ<br><br>` : ''}ช่วงที่ผ่านมาเราเพิ่มโมเดลใหม่ ระบบทีม Agent ในโหมด Code และโหมดสร้างภาพที่ AI ช่วยเขียน prompt${credit > 0 ? `<br><br>เราเติมเครดิต <b>฿${credit}</b> ให้แล้ว ใช้กับโมเดลไหนก็ได้` : ''}`, gone ? (r.pid ? 'Renew plan' : 'ดูแพลน') : 'เปิด Kyber', siteUrl(env) + link)).catch(() => false);
       // อีเมลกับ push ไม่ถึงทั้งคู่ (เช่นยังไม่ได้ตั้ง RESEND_KEY): คืนสิทธิ์ 60 วัน ให้แคมเปญดึงคนกลับในหลังบ้านส่งถึงคนนี้ได้ภายหลัง
       if (!pushed && !mailed && !credit) await unlimit(env, 'winback:' + r.id); // แจกเครดิตไปแล้วไม่คืนสิทธิ์ กันแจกซ้ำ
     }
@@ -99,7 +99,7 @@ export async function cron(env) {
     const offer = u.price > 0 && !u.once && !(u.auto_renew && u.balance >= u.price);
     const code = offer ? 'RENEW' + u.id + Math.random().toString(36).slice(2, 6).toUpperCase() : null;
     if (code) await DB.prepare("INSERT INTO coupons (code,kind,value,max_uses,expires,note,active,created_at) VALUES (?,'percent',?,1,?,?,1,?)").bind(code, RENEW_PCT, u.plan_expires + 3 * DAY, 'ต่ออายุ ' + u.email, now).run();
-    await mail(env, u.email, code ? `Kyber: ต่ออายุวันนี้ ลด ${RENEW_PCT}%` : 'Kyber: แพลนใกล้หมดอายุ', mailBox('แพลนใกล้หมดอายุ', `${u.pname} จะหมดอายุ ${when} (เวลาไทย)${code ? `<br><br>ต่ออายุตอนนี้ใช้โค้ด <b>${code}</b> ลด ${RENEW_PCT}% (ใช้ได้ถึง 3 วันหลังแพลนหมด) ลิงก์ด้านล่างใส่โค้ดให้แล้ว` : ' ต่ออายุได้ที่หน้าแพลน หรือเปิด "ต่ออายุอัตโนมัติจาก Wallet" ในหน้าบัญชี'}${yearLine(env, u)}`, u.price > 0 && !u.once ? 'Renew plan' : 'ดูแพลน', siteUrl(env) + (u.price > 0 && !u.once ? renewLink(u.plan_id, code) : '/plans'))); // ปุ่มไปหน้าจ่ายเงินตรงๆ (เดิมมีแค่ลิงก์ในข้อความ และไม่มีลิงก์เลยถ้าไม่ได้โค้ด)
+    await mail(env, u.email, code ? `Kyber: ต่ออายุวันนี้ ลด ${RENEW_PCT}%` : 'Kyber: แพลนใกล้หมดอายุ', mailBox('แพลนใกล้หมดอายุ', `${u.pname} จะหมดอายุ ${when} (เวลาไทย)${code ? `<br><br>ต่ออายุตอนนี้ใช้โค้ด <b>${code}</b> ลด ${RENEW_PCT}% (ใช้ได้ถึง 3 วันหลังแพลนหมด) ลิงก์ด้านล่างใส่โค้ดให้แล้ว` : ' ต่ออายุได้ที่หน้าแพลน หรือเปิด "ต่ออายุอัตโนมัติจากเครดิต" ในหน้าบัญชี'}${yearLine(env, u)}`, u.price > 0 && !u.once ? 'Renew plan' : 'ดูแพลน', siteUrl(env) + (u.price > 0 && !u.once ? renewLink(u.plan_id, code) : '/plans'))); // ปุ่มไปหน้าจ่ายเงินตรงๆ (เดิมมีแค่ลิงก์ในข้อความ และไม่มีลิงก์เลยถ้าไม่ได้โค้ด)
     if (code) await sendPush(env, u.id, { title: `ต่ออายุ ${u.pname} ลด ${RENEW_PCT}%`, body: `แพลนหมด ${when} · ใช้โค้ด ${code}`, url: `/plans?plan=${u.plan_id}&coupon=${code}` });
     await DB.prepare('UPDATE users SET reminded_at=plan_expires WHERE id=?').bind(u.id).run();
   } });
@@ -402,6 +402,6 @@ async function renewSubs(env, now, log) {
     await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(s.user_id, -price, took.balance, 'renew', s.pname, now).run();
     await DB.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,period,created_at,approved_at,sub_id) VALUES (?,?,?,'wallet','approved','plan',?,?,?,?)").bind(s.user_id, s.plan_id, price, year ? 'year' : 'month', now, now, s.id).run();
     if (s.id === s.primary_sub_id) await mirrorPrimary(env, s.user_id, { sid: s.id, plan_id: s.plan_id, expires_at: s.expires_at + add, period: s.period });
-    await mail(env, s.email, 'Kyber: ต่ออายุแพลนแล้ว', mailBox('ต่ออายุแพลนแล้ว', `ตัดเงินจาก Wallet ฿${price} ต่ออายุ ${s.pname} (ใบนี้) เรียบร้อย`)); log.push('renew sub ' + s.id);
+    await mail(env, s.email, 'Kyber: ต่ออายุแพลนแล้ว', mailBox('ต่ออายุแพลนแล้ว', `หักเครดิต ฿${price} ต่ออายุ ${s.pname} (ใบนี้) เรียบร้อย`)); log.push('renew sub ' + s.id);
   }
 }

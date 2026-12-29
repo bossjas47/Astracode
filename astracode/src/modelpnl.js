@@ -1,5 +1,5 @@
 // กำไร/ขาดทุนต่อโมเดล (หลังบ้าน → กำไร): ต้นทุนจริง เทียบเงินที่ได้จากแต่ละโมเดล
-// รายได้ต่อโมเดล = เงินที่ตัดจาก Wallet ตรง ๆ + ส่วนแบ่งค่าแพลน (ค่าแพลนที่ใช้ไปในช่วงนี้ แบ่งตามหน่วยลิมิตที่โมเดลนั้นกิน)
+// รายได้ต่อโมเดล = เงินที่หักจากเครดิตตรง ๆ + ส่วนแบ่งค่าแพลน (ค่าแพลนที่ใช้ไปในช่วงนี้ แบ่งตามหน่วยลิมิตที่โมเดลนั้นกิน)
 //                 + ส่วนแบ่งค่าแพ็ก Token (ยอดขายแพ็กในช่วงนี้ แบ่งตามต้นทุนที่หักจากเครดิตแพ็กของโมเดลในแพ็ก) + ส่วนแบ่งแพ็ก Agent
 // ไม่นับแอดมิน/ทีมงาน/บัญชีที่ติ๊ก "ไม่นับในรายงาน" · ข้อเสนอราคา/ตัวคูณเป็นแค่รายการให้แอดมินอนุมัติ ระบบไม่แก้ราคาเอง
 import { toolTotals } from './toolcost.js';
@@ -49,7 +49,7 @@ export function proposals(models, target = TARGET) {
       if (next && next > m.mult) out.push({ id: m.id, name: m.name, kind: 'multiplier', now: m.mult, next, why: `ลูกค้าแพลนใช้ ต้นทุน ฿${c.plan} ได้ค่าแพลน ฿${m.parts.plan} (${Math.round(planRatio * 100)}%) · ตัวคูณ ×${m.mult} → ×${next} ให้ได้ ~${Math.round(target * 100)}% ของต้นทุน` });
     } else if (big === 'wallet' && m.price.in > 0) {
       const wRatio = c.wallet > 0 ? m.parts.wallet / c.wallet : 0, k = wRatio > 0 ? target / wRatio : null;
-      if (k && k > 1) out.push({ id: m.id, name: m.name, kind: 'price', now: { in: m.price.in, out: m.price.out }, next: { in: r1(m.price.in * k), out: r1(m.price.out * k) }, why: `ใช้ผ่าน Wallet ต้นทุน ฿${c.wallet} เก็บได้ ฿${m.parts.wallet} · ราคาขายต่อ 1M token ขึ้น ×${k.toFixed(2)}` });
+      if (k && k > 1) out.push({ id: m.id, name: m.name, kind: 'price', now: { in: m.price.in, out: m.price.out }, next: { in: r1(m.price.in * k), out: r1(m.price.out * k) }, why: `ใช้จากเครดิตลูกค้า ต้นทุน ฿${c.wallet} เก็บได้ ฿${m.parts.wallet} · ราคาขายต่อ 1M token ขึ้น ×${k.toFixed(2)}` });
     } else if (big === 'pack') {
       out.push({ id: m.id, name: m.name, kind: 'pack', why: `ใช้จากแพ็ก ต้นทุน ฿${c.pack} ได้ส่วนแบ่งค่าแพ็ก ฿${r1(m.parts.tpack + m.parts.apack)} · พิจารณาลด token ต่อแพ็ก หรือขึ้นราคาแพ็กที่มีโมเดลนี้` });
     } else if (big === 'refund' || big === 'system') {

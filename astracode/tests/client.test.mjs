@@ -364,7 +364,7 @@ test('model picker: the big name drops the maker, but never leaves only a number
 {
   const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), line = n => src.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
   const F = new Function('me', 'esc', ['bySort', 'isPick', 'vendorOf', 'isUncen', 'startModel', 'modelOpts', 'leadModels'].map(line).join('\n') + '\nreturn { bySort, pickOrder, isPick, startModel, modelOpts, leadModels };');
-  const M = [ // แพลนก่อน แล้วโมเดลที่จ่ายจาก Wallet ต่อท้าย (แบบที่ /api/me ส่งมา)
+  const M = [ // แพลนก่อน แล้วโมเดลที่จ่ายจากเครดิต ต่อท้าย (แบบที่ /api/me ส่งมา)
     { id: 1, name: 'Nova 9 Large', sort: 100, multiplier: 12, provider: 'openai' }, { id: 2, name: 'Nova 9 Mini', sort: 150, multiplier: .7, provider: 'openai', cats: 'general,pick' }, { id: 3, name: 'Orbit Big 9', sort: 200, multiplier: 5, provider: 'anthropic', new_until: Date.now() + 9e6 },
     { id: 4, name: 'Orbit Mid 9', sort: 220, multiplier: 2, provider: 'anthropic', cats: 'code, pick' }, { id: 5, name: 'Nova 9 Uncen', sort: 700, multiplier: 1, provider: 'openai', cats: 'uncen,pick' }, { id: 6, name: 'Lumen Old', sort: 350, multiplier: 5, provider: 'openai', public: 0 },
     { id: 7, name: 'Quill 9', sort: 300, multiplier: 4, provider: 'openai', cats: 'pick', wallet: true }, { id: 8, name: 'Nova Image 9', sort: 160, multiplier: 1, provider: 'image', wallet: true },

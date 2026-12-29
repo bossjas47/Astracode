@@ -67,7 +67,7 @@ test('key budget, model restriction and empty wallet are refused', async () => {
   assert.equal((await b.v1('/v1/chat/completions', msg)).status, 404);
   b.fm.close();
   const c = await setup({ balance: 0 });
-  const e = await c.v1('/v1/chat/completions', msg); assert.equal(e.status, 402); assert.match(e.d.error.message, /Wallet balance/);
+  const e = await c.v1('/v1/chat/completions', msg); assert.equal(e.status, 402); assert.match(e.d.error.message, /^Not enough credit/); assert.equal(e.d.error.paid_from, 'wallet', 'the desktop app up to 0.24.1 looks for this word to know the customer ran out, not our provider');
   c.fm.close();
 });
 
@@ -266,7 +266,7 @@ test('IP allowlist, request log, usage history and budget crossing', async () =>
 
 test('free plan without wallet money cannot create API keys and old keys stop working; a paid plan or wallet balance unlocks them', async () => {
   const { t, fm, v1, u, key } = await setup();
-  t.DB.raw.prepare('UPDATE users SET plan_id=NULL, balance=0 WHERE id=?').run(u.id); // แพลนหมด = ฟรี และไม่มีเงินใน Wallet
+  t.DB.raw.prepare('UPDATE users SET plan_id=NULL, balance=0 WHERE id=?').run(u.id); // แพลนหมด = ฟรี และไม่มีเครดิต
   const r = await v1('/v1/chat/completions', msg); assert.equal(r.status, 402); assert.equal(r.d.error.type, 'insufficient_quota');
   assert.equal((await v1('/v1/models')).status, 200, 'read-only calls still answer, so a tool can show the real balance');
   const mk = await t.json('/api/keys', { method: 'POST', cookie: u.cookie, body: { name: 'x' } }); assert.equal(mk.status, 403);
@@ -440,7 +440,7 @@ test('agent pack: Desktop Agent keys use the plan only on plans that include Age
   const a = await mk(pro.id, 0); assert.equal((await ask(a.key)).status, 200); await Promise.all(t.ctx.pending); assert.ok(row(a.u.id).units > 0 && !row(a.u.id).pack);
   // Plus ไม่มีแพ็ก ไม่มีเงิน: ใช้ลิมิตแพลนกับ Agent ไม่ได้
   const b = await mk(plus.id, 0); assert.equal((await ask(b.key)).status, 402);
-  // เปิดขายแพ็ก แล้วซื้อด้วย Wallet → หักแพ็ก ไม่หักลิมิต/เงิน
+  // เปิดขายแพ็ก แล้วซื้อจากเครดิต → หักแพ็ก ไม่หักลิมิต/เงิน
   t.DB.raw.prepare("INSERT OR REPLACE INTO settings VALUES ('agent_pack_enabled','1'),('agent_pack_price','199'),('agent_pack_units','120')").run();
   const c = await mk(plus.id, 250);
   const buy = await t.json('/api/agent-pack', { method: 'POST', cookie: c.u.cookie }); assert.equal(buy.status, 200); assert.equal(buy.data.balance, 51);
@@ -541,7 +541,7 @@ test('/v1 after reading everything in parallel: rate-limit counter, blocked word
   assert.ok(marked > plain * 1.4, `markup raises the charge: ${plain} → ${marked}`); // ส่วนบวกใช้กับราคาที่ไม่ได้ตั้งเอง (ผลเท่ากับโค้ดก่อนปรับ)
   t.DB.raw.prepare('UPDATE users SET wallet_day_cap=0.000001').run();
   const capped = await v1('/v1/chat/completions', msg);
-  assert.equal(capped.status, 429); assert.match(capped.d.error.message, /Daily wallet limit/);
+  assert.equal(capped.status, 429); assert.match(capped.d.error.message, /Daily credit limit/);
 });
 
 test('desktop Agent on a plan without Agent: the error says Agent is not in the plan (not "model not included"); normal chat key on the same plan works', async () => {

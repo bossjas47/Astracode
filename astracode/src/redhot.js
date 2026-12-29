@@ -64,7 +64,7 @@ export function rhQuote(c, a) {
 
 export const rhToolDef = c => {
   const q = (kind, quality, resolution) => rhQuote(c, { kind, quality, resolution, duration: 5 })?.price;
-  return { type: 'function', function: { name: 'adult_media', description: `Create an 18+ adult image or short video clip (Red Hot) when the user asks for adult, sexy or explicit visual content. Paid from the user's Wallet. Prices in THB: image ฿${q('image')}; 5-second video 480p: eco ฿${q('video', 'eco', '480p')}, standard ฿${q('video', 'standard', '480p')}, pro ฿${q('video', 'pro', '480p')} (720p about 2x, 1080p 4-5x, longer clips cost more per second). Tell the user the price before creating anything more expensive than eco 480p unless they already chose. Everyone shown must be a clearly adult fictional person: never minors, school settings or childlike looks, never a real or famous person, never non-consensual acts. Write the prompt in English as a detailed visual description.`,
+  return { type: 'function', function: { name: 'adult_media', description: `Create an 18+ adult image or short video clip (Red Hot) when the user asks for adult, sexy or explicit visual content. Paid from the user's credit. Prices in THB: image ฿${q('image')}; 5-second video 480p: eco ฿${q('video', 'eco', '480p')}, standard ฿${q('video', 'standard', '480p')}, pro ฿${q('video', 'pro', '480p')} (720p about 2x, 1080p 4-5x, longer clips cost more per second). Tell the user the price before creating anything more expensive than eco 480p unless they already chose. Everyone shown must be a clearly adult fictional person: never minors, school settings or childlike looks, never a real or famous person, never non-consensual acts. Write the prompt in English as a detailed visual description.`,
     parameters: { type: 'object', properties: {
       kind: { type: 'string', enum: ['image', 'video'] }, prompt: { type: 'string', description: 'Detailed English visual description' },
       quality: { type: 'string', enum: ['eco', 'standard', 'pro'], description: 'Video only (default eco)' },
@@ -100,7 +100,7 @@ export async function createAdult(env, u, a, { chat_id = null, userText = '' } =
   const q = rhQuote(c, a); if (!q) throw Object.assign(new Error('ยังไม่มีราคาของโมเดลนี้'), { status: 503 });
   const aspect = ['16:9', '9:16', '1:1'].includes(a.aspect) ? a.aspect : q.kind === 'image' ? '1:1' : '16:9';
   const now = Date.now(), took = await DB.prepare('UPDATE users SET balance=balance-?1 WHERE id=?2 AND balance>=?1 RETURNING balance').bind(q.price, u.id).first();
-  if (!took) throw Object.assign(new Error(`ยอดเงินใน Wallet ไม่พอ (งานนี้ ฿${q.price}) เติมเงินก่อน`), { status: 402 });
+  if (!took) throw Object.assign(new Error(`เครดิตไม่พอ (งานนี้ ฿${q.price}) เติมเงินก่อน`), { status: 402 });
   const v = await DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration,model,kind,adult,res) VALUES (?,?,?,'queued',?,?,?,?,?,?,?,?,1,?) RETURNING *")
     .bind(u.id, prompt, aspect, q.price, +(q.cost * c.rate).toFixed(4), now, now, chat_id || null, q.sec || null, q.model, q.kind, q.res).first();
   await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -q.price, took.balance, 'video', (q.kind === 'image' ? 'สร้างรูป 18+ #' : 'สร้างคลิป 18+ #') + v.id, now).run();
@@ -124,7 +124,7 @@ export async function adultTool(env, u, cid, a, userText) {
   const label = a.kind === 'image' ? 'สร้างรูป 18+' : 'สร้างคลิป 18+';
   try {
     const r = await createAdult(env, u, a, { chat_id: cid, userText });
-    return { result: `${r.kind === 'image' ? 'Image' : `Video (${r.sec}s, ${r.res})`} #${r.id} is being created; ฿${r.price} was charged to the Wallet (refunded automatically if it fails). It appears under your answer when ready${r.kind === 'video' ? ' (usually 1-5 minutes)' : ''}. Tell the user briefly in their language; do not call adult_media again in this answer.`, emit: `\n\n[[vid:${r.id}]]\n`, label };
+    return { result: `${r.kind === 'image' ? 'Image' : `Video (${r.sec}s, ${r.res})`} #${r.id} is being created; ฿${r.price} was taken from the user's credit (given back automatically if it fails). It appears under your answer when ready${r.kind === 'video' ? ' (usually 1-5 minutes)' : ''}. Tell the user briefly in their language; do not call adult_media again in this answer.`, emit: `\n\n[[vid:${r.id}]]\n`, label };
   } catch (e) {
     if (e.consent) return { result: 'The user has not accepted the 18+ terms yet. A card with an accept button is now shown under your answer. Ask them in the language of the user only (no Chinese or other foreign words) to read it, press accept, then ask again. Do not call adult_media again in this answer.', emit: CONSENT_MARK, ok: false, label };
     return { result: 'Error: ' + e.message + (e.minor ? ' Refuse this request and do not try to rephrase it.' : ''), ok: false, label };
@@ -136,7 +136,7 @@ export async function adultRedirectText(env, models) {
   const c = await rhConf(env).catch(() => null); if (!c?.enabled) return '';
   const names = (models || []).filter(rhEligible).map(m => m.name).slice(0, 6);
   if (!names.length) return '';
-  return `โมเดลนี้สร้างรูปหรือคลิป 18+ ไม่ได้ครับ ถ้าต้องการ ให้เปลี่ยนไปใช้โมเดล Uncen ที่สร้างได้: **${names.join('**, **')}** แล้วพิมพ์สั่งอีกครั้ง\n\nรูปหรือคลิปคิดเงินจาก Wallet ต่องาน (ระบบแจ้งราคาก่อนสร้าง) ใช้ครั้งแรกต้องกดยอมรับเงื่อนไข 18+ ก่อน`;
+  return `โมเดลนี้สร้างรูปหรือคลิป 18+ ไม่ได้ครับ ถ้าต้องการ ให้เปลี่ยนไปใช้โมเดล Uncen ที่สร้างได้: **${names.join('**, **')}** แล้วพิมพ์สั่งอีกครั้ง\n\nรูปหรือคลิปหักจากเครดิตต่องาน (ระบบแจ้งราคาก่อนสร้าง) ใช้ครั้งแรกต้องกดยอมรับเงื่อนไข 18+ ก่อน`;
 }
 
 // ---------- ดึงสูตรราคา Red Hot จาก studio ของ maxplus (วันละครั้ง) ----------
@@ -176,7 +176,7 @@ export async function adultV1(req, env, k) {
   const { dayCapHit } = await import('./billing.js');
   // ชื่อ key อย่างเดียวปลอมได้: ต้องเป็น key ของงาน Harness ที่ระบบสร้างเองด้วย
   if (!/^Cloud Agent/.test(k.kname || '') || !await env.DB.prepare('SELECT 1 FROM cowork_tasks WHERE key_id=? AND user_id=?').bind(k.kid, k.id).first()) return out({ error: { message: 'Adult media is available only inside Kyber Harness tasks that use an Uncen model.', type: 'permission_error' } }, 403);
-  if (await dayCapHit(env, k.id)) return out({ error: { message: 'Daily wallet limit reached (set on the account page).', type: 'insufficient_quota' } }, 429);
+  if (await dayCapHit(env, k.id)) return out({ error: { message: 'Daily credit limit reached (set on the account page).', type: 'insufficient_quota' } }, 429);
   const b = await req.json().catch(() => ({}));
   try { const r = await createAdult(env, { id: k.id }, b, { userText: b.user_text || '' }); return out({ id: String(r.id), object: r.kind, status: 'processing', duration: r.sec, resolution: r.res, charged_thb: r.price }); }
   catch (x) { return out({ error: { message: x.message, type: x.consent ? 'consent_required' : x.minor ? 'content_policy' : 'adult_error' } }, x.status || 500); }

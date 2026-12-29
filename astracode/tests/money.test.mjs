@@ -1,4 +1,4 @@
-// เส้นเงิน: จ่ายแพลนด้วย Wallet, เติมเงินด้วยสลิป + อนุมัติ, โบนัสชวนเพื่อน, ต่ออายุอัตโนมัติ
+// เส้นเงิน: จ่ายแพลนจากเครดิต, เติมเงินด้วยสลิป + อนุมัติ, โบนัสชวนเพื่อน, ต่ออายุอัตโนมัติ
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addPlan } from './helpers.mjs';

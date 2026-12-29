@@ -1066,7 +1066,7 @@ export const longExtra = (m, L, r) => { // r = ราคา/ต้นทุน�
 };
 // บันทึกทุกครั้งที่ตอบด้วยโมเดลสำรองแทนตัวที่ผู้ใช้เลือก (events kind='fallback') · ตรวจย้อนหลังได้ว่าใคร เมื่อไร สลับจากอะไรเป็นอะไร เพราะอะไร
 export const logFallback = (env, from, to, why, src, uid) => event(env, 'fallback', from.id, JSON.stringify({ from: from.name, to: to.name, to_id: to.id, why: String(why).slice(0, 160), src, user: uid ?? null })).catch(() => {});
-// คิดยอดของหนึ่งคำตอบโดยยังไม่เขียนฐานข้อมูล · คืน { charge: บาทที่ตัดจาก Wallet, real: ต้นทุนจริง, items: รายการที่ต้องลงบัญชี (bill.js), row: แถว usage ใน items }
+// คิดยอดของหนึ่งคำตอบโดยยังไม่เขียนฐานข้อมูล · คืน { charge: บาทที่หักจากเครดิต, real: ต้นทุนจริง, items: รายการที่ต้องลงบัญชี (bill.js), row: แถว usage ใน items }
 // billU = ส่วนที่คิดลูกค้า (เช่น พังกลางคำตอบ: คิดเฉพาะ output ที่ส่งถึงลูกค้าแล้ว) · ต้นทุนบันทึกจาก usage เต็มเสมอ
 //   → สองแถว: แถวต้นทุนเต็ม (ไม่คิดลูกค้า) + แถวคิดเงินเฉพาะส่วนที่ลูกค้าได้รับ (ต้นทุน 0) · ยอดต้นทุน/ลิมิต/ค่าบริการในหลังบ้านจึงรวมได้ตรง
 // ref = รอบงานของ Dex ที่ก่อค่าใช้จ่ายนี้ (นับงบของ Dex เฉพาะของตัวเอง) · set = ค่าตั้งราคาที่อ่านมาแล้ว (ไม่ต้องถามฐานข้อมูลอีก)
@@ -1088,7 +1088,7 @@ export async function usageBill(env, uid, m, usage, { units = true, wallet = nul
     ...(billU ? { src, flag: 'bill-out' } : { ms, ttft: ttft || null, prep, src: src || (job ? 'agent' : null), flag: flag || usage.flag || null }) }; // prep = ms ที่ระบบเตรียมก่อนเรียกโมเดล (แยกจาก ttft ของโมเดล)
   return { charge, row, real: full?.real ?? real, job: full?.job || { cost, un }, items: [...(full?.items || []), ...(units ? roundItems(uid, now, plan) : []), ['usage', row], ...(charge > 0 ? payItems(uid, -charge, wallet, m.name + tag, now) : [])] };
 }
-// บันทึกการใช้งาน + คิดเงิน Wallet ทันที (แชต, Agent, งานของระบบ) · คืนยอดที่ตัดจาก Wallet (0 ถ้าไม่ได้ตัด)
+// บันทึกการใช้งาน + คิดเงิน Wallet ทันที (แชต, Agent, งานของระบบ) · คืนยอดที่หักจากเครดิต (0 ถ้าไม่ได้ตัด)
 export async function logUsage(env, uid, m, usage, o = {}) {
   const b = await usageBill(env, uid, m, usage, o);
   await runItems(env, b.items);
@@ -1161,7 +1161,7 @@ export async function chat(req, env, u, ctx) {
   if (laneCol && mRow && !laneId) return err('โมเดลนี้ไม่มีช่องที่เลือก', 403);
   if (laneId && laneId !== mRow.id) { // สลับไปแถวของช่องนั้น คิดลิมิตตามตัวคูณของแถวนั้น · ช่องปิดหรือไม่อยู่ในแพลน = บอกตรง ๆ ไม่แอบหัก Wallet
     const f = await modelQ(laneId), has = id => env.DB.prepare('SELECT 1 FROM plan_models WHERE plan_id=? AND model_id=?').bind(plan.id, id).first();
-    if (!f || !(await has(f.id)) && !(f.public && u.balance >= WALLET_MIN && !(await has(mRow.id)))) return err('ช่องนี้ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403); // โมเดลเดิมจ่ายจาก Wallet อยู่แล้ว (นอกแพลนทั้งคู่) = ช่องนี้ก็จ่ายจาก Wallet ได้
+    if (!f || !(await has(f.id)) && !(f.public && u.balance >= WALLET_MIN && !(await has(mRow.id)))) return err('ช่องนี้ใช้ไม่ได้กับโมเดลหรือแพลนนี้', 403); // โมเดลเดิมจ่ายจากเครดิตอยู่แล้ว (นอกแพลนทั้งคู่) = ช่องนี้ก็จ่ายจากเครดิตได้
     mRow = f; b.model_id = f.id;
   }
   if (mRow && plan?._subs?.length) plan = await pickBucket(env, u, plan, mRow.id, b.sub_id); // หลายแพลน: หักจากใบที่ผู้ใช้เลือก/ใบหลัก/ใบที่ว่าง
@@ -1181,11 +1181,11 @@ export async function chat(req, env, u, ctx) {
     cid && !ctx?.bg && !ctx?.bgTurn && !ctx?.sub && !ctx?.dexPolicy && !ctx?.studio ? answering(env, u.id, cid, true) : false]); // งานเบื้องหลังของแชตนี้ที่ยังทำอยู่หรือยังไม่ได้ส่งผล
   let lock = lock0;
   const bail = async r => { if (lock) await unlimit(env, lock); return r; }; // ทางออกก่อนเริ่มตอบต้องคืนล็อกเสมอ
-  // โมเดลนอกแพลน: จ่ายจาก Wallet ตามราคาขาย ไม่หักลิมิตแพลน (ต้องเป็นโมเดลสาธารณะ ไม่ใช่ embedding)
+  // โมเดลนอกแพลน: จ่ายจากเครดิตตามราคาขาย ไม่หักลิมิตแพลน (ต้องเป็นโมเดลสาธารณะ ไม่ใช่ embedding)
   let m = mRow, offPlan = false;
   const mcLeft = mRow && !temp ? await modelCreditLeft(env, u.id, mRow.id).catch(() => 0) : 0; // เครดิตเฉพาะโมเดลที่แอดมินเพิ่มให้
   if (m && !inPlan && !(mcLeft > 0 && m.provider !== 'embedding')) { if (u.balance >= WALLET_MIN && m.public && m.provider !== 'embedding') offPlan = true; else m = null; }
-  if (!m) return bail(err(u.balance >= WALLET_MIN ? 'ใช้โมเดลนี้ไม่ได้' : 'แพลนของคุณใช้โมเดลนี้ไม่ได้ · เติม Wallet เพื่อใช้ทุกโมเดลตามราคาขาย', 403));
+  if (!m) return bail(err(u.balance >= WALLET_MIN ? 'ใช้โมเดลนี้ไม่ได้' : 'แพลนของคุณใช้โมเดลนี้ไม่ได้ · เติมเครดิตเพื่อใช้ทุกโมเดลตามราคาขาย', 403));
   if (audio.length && !hearsAudio(m)) return bail(err('โมเดลนี้ฟังเสียงไม่ได้ เลือกโมเดล Gemini'));
   if (images.length && !m.vision && m.provider !== 'image') return bail(err('โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลอื่น')); // โมเดลสร้างรูป: รูปที่แนบ = รูปอ้างอิง
   const mcM = mcLeft > 0 && !!m; // ใช้เครดิตโมเดลก่อน: ไม่หักลิมิต/Wallet ไม่ติดเพดาน
@@ -1200,7 +1200,7 @@ export async function chat(req, env, u, ctx) {
   const ccM = !offPlan && !freeM && !mcM && !temp && isClaudeEco(m) && (u.cc_first === 1 || full) && (await claudeCreditLeft(env, u.id)).left > 0; // แถมเครดิต Claude Eco: ค่าเริ่มต้นใช้ลิมิตก่อน (เครดิตเมื่อลิมิตเต็ม) · ตั้งให้ใช้เครดิตก่อนได้
   const overflow = offPlan ? 'wallet' : freeM || ccM || mcM ? null : (st.pct4h >= 100 || st.pctWeek >= 100) ? (u.wallet_overflow && u.balance >= WALLET_MIN && !temp ? 'overflow' : null) : null;
   if (!offPlan && !freeM && !ccM && !mcM && (st.pct4h >= 100 || st.pctWeek >= 100) && !overflow) return bail(json({ error: 'ลิมิตเต็มแล้ว', ...st, wallet: u.balance, next_plan: await import('./trial.js').then(T => T.nextPlan(env, plan)).catch(() => null) }, 429));
-  if (overflow && dayCapped) return bail(err('ใช้ Wallet ครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
+  if (overflow && dayCapped) return bail(err('ใช้เครดิตครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
   if (tooFast) return bail(err('ส่งเร็วเกินไป รอสักครู่', 429));
   if (ephemeral) for (const k of (ctx?.sub ? [0, 1, 2, 3].map(i => 'chatlock:' + u.id + ':x' + i) : [0, 1, 2].map(i => 'chatlock:' + u.id + (temp ? ':e' : ':w') + i))) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
   if (!lock) return json({ error: ephemeral ? 'กำลังตอบข้อความก่อนหน้าอยู่' : `กำลังตอบพร้อมกันครบ ${CHAT_SLOTS} แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน`, ...(ctx?.bg || ctx?.bgTurn ? { busy: true } : {}) }, 429);
@@ -1647,7 +1647,7 @@ export async function runChat(env, J, send, st) {
   let bgCap = BG_ROUNDS, lastPart = '', glue = false; // lastPart = ข้อความของรอบสุดท้าย (= ผลที่ส่งต่อของงานเบื้องหลัง) · glue = รอบถัดไปเขียนต่อจากที่ถูกตัด
   let contN = 0; // จำนวนครั้งที่ให้เขียนต่อเพราะคำตอบถูกตัด
   let stuckN = 0; // จำนวนครั้งที่โมเดลพิมพ์คำเดิมวนไม่หยุดแล้วเราตัดให้ตอบใหม่
-  let walletBal; // ยอด Wallet ตอนเริ่มตอบ (อ่านครั้งเดียว)
+  let walletBal; // ยอดเครดิตตอนเริ่มตอบ (อ่านครั้งเดียว)
   let credLeft; // เครดิตแพ็ก / เครดิต Claude ที่เหลือตอนเริ่มตอบ (บาทต้นทุน)
   let failed = false; const early = { cost: 0, in: 0, out: 0, read: 0 }; // early = รอบที่โมเดลตัวแรกทำไว้ก่อนส่งต่อให้ตัวสำรอง (คิดเงินแล้ว)
   const bill = async () => { // คิดเงินรอบที่ model ตัวปัจจุบันทำ
@@ -1673,15 +1673,15 @@ export async function runChat(env, J, send, st) {
     const thought = async () => { if (!thS) return; const s = thS; thS = null; await steps.end(s, true, { q: topicOf(think.slice(think.lastIndexOf('\u0001') + 1)) }); };
     const drafting = async () => { await thought(); for (const c of tcs.values()) { const w = writing(c.function.name, c.function.arguments); if (!w) continue; const s = wip.get(c); if (s) await steps.grow(s, { q: w.q || s.q, n: w.n }); else wip.set(c, await begin(w.k, w.q, { n: w.n })); } };
     const fit = fitContext(system + (studio?.append || ''), msgs, ctxMax(model)); msgs = fit.msgs; ctxUsed = fit.used; if (fit.trimmed && !trimmedSent) { trimmedSent = true; await send({ trimmed: true }); } // ไม่ส่งเกิน context ของโมเดล (upstream จะ error)
-    let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจาก Wallet
-    if (overflow) { // จ่ายจาก Wallet (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
+    let toolsSent = false, wMax; // wMax = เพดาน output ของรอบนี้เมื่อจ่ายจากเครดิต
+    if (overflow) { // จ่ายจากเครดิต (ตัดเงินหลังตอบ): คำตอบนี้ทุกรอบรวมกันใช้ได้ไม่เกินยอดที่มี · โหมดเทียบ 3 ช่องแบ่งยอดกัน · เดิมเช็กแค่ยอด ≥ ฿1 → ส่ง context ยาวไปโมเดลแพงแล้วยอดติดลบหนัก
       // ยอดจริงตอนเริ่มตอบ (ไม่ใช่ตอนล็อกอิน) · ตอบพร้อมกันหลายช่อง: ช่องแรกได้ครึ่ง ช่องที่เหลือช่องละ 1/4 รวมไม่เกินยอด (แบบเดียวกับ /v1) · เดิมทุกช่องได้เต็มยอด
       walletBal ??= Math.max(0, +(await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first().catch(() => null))?.balance || 0);
       const pr = await priceOf(env, model), budget = walletBal * (J.eph ? 1 / 3 : J.bg ? 1 / 6 : J.lock === chatSlots(u.id)[0] ? 0.5 : 0.25);
       const spent = usage ? (pr.req > 0 ? pr.req : (usage.fresh * pr.in + usage.read * pr.cache + usage.write * pr.write + usage.out * pr.out) / 1e6) : 0;
       const room = pr.req > 0 ? (round ? 1 : budget - pr.req) : budget - spent - fit.used * pr.in / 1e6; // ประมาณ input ด้วยราคาเต็ม (ไม่หัก cache) เผื่อไว้
       if (room < 0 || (!(pr.req > 0) && room * 1e6 / Math.max(pr.out, 1e-9) < 64)) {
-        if (!round) await send({ error: `ยอดเงินใน Wallet ไม่พอสำหรับข้อความนี้ (ประมาณ ฿${Math.max(0.01, budget - room).toFixed(2)} · ใช้ได้ ฿${budget.toFixed(2)} จากยอด ฿${walletBal.toFixed(2)} กันไว้ให้คำตอบที่รันพร้อมกัน) เติมเงิน ย่อแชต หรือเลือกโมเดลที่ถูกกว่า` });
+        if (!round) await send({ error: `เครดิตไม่พอสำหรับข้อความนี้ (ประมาณ ฿${Math.max(0.01, budget - room).toFixed(2)} · ใช้ได้ ฿${budget.toFixed(2)} จากยอด ฿${walletBal.toFixed(2)} กันไว้ให้คำตอบที่รันพร้อมกัน) เติมเงิน ย่อแชต หรือเลือกโมเดลที่ถูกกว่า` });
         break;
       }
       if (!(pr.req > 0)) wMax = Math.max(64, Math.floor(room * 1e6 / Math.max(pr.out, 1e-9)));
@@ -1694,7 +1694,7 @@ export async function runChat(env, J, send, st) {
       const spent = fl ? model.req_cost * round : usage ? ((usage.fresh + usage.read + usage.write) * ci + usage.out * co) / 1e6 : 0;
       const room = credLeft - spent - (fl ? model.req_cost : fit.used * ci / 1e6);
       if (room < 0 && !round && J.credAlt) J.mc = J.cc = false; // เครดิตไม่พอสำหรับข้อความนี้ และลิมิตแพลนยังเหลือ: คำตอบนี้หักลิมิตแพลนแทน
-      else if (room < 0) { if (!round) await send({ error: `เครดิตที่เหลือ (ประมาณ ฿${credLeft.toFixed(2)}) ไม่พอสำหรับข้อความนี้ ย่อแชต เริ่มแชตใหม่ เติม Wallet หรือเลือกโมเดลอื่น` }); break; }
+      else if (room < 0) { if (!round) await send({ error: `ยอดแพ็กหรือยอดแถมที่เหลือ (ประมาณ ฿${credLeft.toFixed(2)}) ไม่พอสำหรับข้อความนี้ ย่อแชต เริ่มแชตใหม่ เติมเครดิต หรือเลือกโมเดลอื่น` }); break; }
       else if (!fl && co > 0 && room * 1e6 / co < 64000) wMax = Math.max(64, Math.floor(room * 1e6 / co));
     }
     for (let attempt = 0; attempt <= FB_HOPS; attempt++) {

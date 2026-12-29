@@ -106,15 +106,15 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     [/^ไม่พบโมเดล "(.*)"/, (_, n) => `The model "${n}" does not exist or is not available to this key. List models at /v1/models.`],
     [/^(.*) ใช้ถึงเพดานรายเดือนแล้ว/, (_, n) => `${n} has reached its monthly cap on your plan.`],
     [/^ลิมิตแพลนเต็มแล้ว/, () => 'Plan limit reached.'],
-    [/^แพลน (.*) ยังไม่รวมโหมด Agent/, (_, n) => `Plan ${n} does not include Agent mode (Pro and above, or an Agent pack). Turn Agent mode off to chat on your plan limits, or top up the wallet to use Agent pay-as-you-go.`],
-    [/^แพลน (.*) ไม่รวมโมเดลนี้/, (_, n) => `Plan ${n} does not include this model and the wallet balance is too low.`],
-    [/^ยอดเงินใน Wallet ไม่พอสำหรับ/, () => 'Wallet balance is too low for this request.'],
-    [/^ยอดเงินใน Wallet ไม่พอ/, () => 'Wallet balance is too low.'],
+    [/^แพลน (.*) ยังไม่รวมโหมด Agent/, (_, n) => `Plan ${n} does not include Agent mode (Pro and above, or an Agent pack). Turn Agent mode off to chat on your plan limits, or top up credit to use Agent pay-as-you-go.`],
+    [/^แพลน (.*) ไม่รวมโมเดลนี้/, (_, n) => `Plan ${n} does not include this model and there is not enough credit.`],
+    [/^เครดิตไม่พอสำหรับ/, () => 'Not enough credit for this request.'],
+    [/^เครดิตไม่พอ/, () => 'Not enough credit.'],
     [/^key นี้ใช้ครบงบเดือนนี้แล้ว \(฿(.*)\)/, (_, b) => `This key has used its monthly budget (THB ${b}).`],
     [/^messages ต้องลงท้าย/, () => 'The last message must have role "user" or "tool".'],
     [/^โมเดล "(.*)" ไม่รองรับการส่งรูปภาพ/, (_, n) => `The model "${n}" does not accept images.`],
     [/^ข้อความยาวเกินไป/, () => 'The request is too long.'],
-    [/^มีคำขอที่ใช้ Wallet ค้างอยู่/, () => 'Another wallet-billed request is still running on this account. Wait for it to finish.'],
+    [/^มีคำขอที่ใช้เครดิตค้างอยู่/, () => 'Another request paid from credit is still running on this account. Wait for it to finish.'],
     [/^โมเดลตอบไม่ได้ตอนนี้/, () => 'The model could not answer right now.'],
     [/^โมเดลนี้หยุดพักชั่วคราว.*?(หรือเลือกโมเดลอื่น)?$/, (_, alt) => 'This model is paused for a short time because of a problem on our side, not with your request. You were not charged. Please try again in a few minutes' + (alt ? ' or pick another model.' : '.')],
     [/^เซิร์ฟเวอร์ผิดพลาด/, () => 'Internal server error.'],
@@ -124,7 +124,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
   // ลิมิต/เงินไม่พอ: บอกเวลารีเซ็ตและลิงก์จ่ายเงิน · x-should-retry: false = Claude Code แสดงข้อความทันที (เดิมลองซ้ำเงียบๆ เกิน 1 นาที ดูเหมือนค้าง) · lg.quota ให้ตัวห่อ Codex ใช้ต่อ
   const quota = (th, s, o = {}, type = 'insufficient_quota') => {
     const q = lg.quota = quotaText(env, { head: [en(th), th], ...o }); lg.err = q.en;
-    return out({ error: { message: q.en, message_th: q.th, type, ...(q.resets_at ? { resets_at: q.resets_at } : {}), ...(q.url ? { url: q.url } : {}) } }, s, { 'x-should-retry': 'false' });
+    // paid_from: แอปคอมถึงรุ่น 0.24.1 หาคำว่า wallet ในคำตอบ 402 เพื่อรู้ว่าเงินของลูกค้าหมด (ไม่มีคำนี้ = นึกว่าผู้ให้บริการเงินหมด แล้วสลับโมเดลเอง)
+    return out({ error: { message: q.en, message_th: q.th, type, ...(s === 402 ? { paid_from: 'wallet' } : {}), ...(q.resets_at ? { resets_at: q.resets_at } : {}), ...(q.url ? { url: q.url } : {}) } }, s, { 'x-should-retry': 'false' });
   };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (path === '/v1/dex/openapi.json' && req.method === 'GET') { const { DEX_OPENAPI } = await import('./dexspec.js'); return out(DEX_OPENAPI, 200, { 'cache-control': 'public, max-age=300' }); } // สเปก OpenDex Public API: ไม่ต้องใช้ key
@@ -141,7 +142,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
     if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done' && path !== '/v1/dex/shot') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
-    if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเงินใน Wallet
+    if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเครดิต
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน, เครดิตเฉพาะโมเดล พร้อมกัน · เดิมรอทีละคำสั่ง
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
     let [plan, packUsed, rate, b0, dayCapped, credits] = await Promise.all([planOf(env, k, P),
@@ -155,7 +156,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const quotaWal = th => quota(th, 402, { balance: 0 }); // ไม่ส่งเตือนตรงนี้: คนที่ไม่เคยใช้ Wallet จะได้อีเมล "เงินหมด" (เตือนตอนหักเงินจริงใน finish)
     // อ่านอย่างเดียว (รายชื่อโมเดล ยอดเงิน การใช้งาน) ใช้ได้แม้ไม่มีเงิน: โปรแกรมจะได้บอกยอดจริงแทน error
     const readOnly = req.method === 'GET' && (path === '/v1/models' || path.startsWith('/v1/models/') || INFO_PATHS.has(path));
-    if (!readOnly && !(plan?.price > 0) && !(k.balance >= WALLET_MIN) && !(packLeft > 0) && !credits.length) return quotaWal('ยอดเงินใน Wallet ไม่พอ'); // ไม่มีแพลนเสียเงิน: ใช้ได้ทุกโมเดลจาก Wallet ตามราคาขาย
+    if (!readOnly && !(plan?.price > 0) && !(k.balance >= WALLET_MIN) && !(packLeft > 0) && !credits.length) return quotaWal('เครดิตไม่พอ'); // ไม่มีแพลนเสียเงิน: ใช้ได้ทุกโมเดลจาก Wallet ตามราคาขาย
     const canPlan = !!plan?.api_limit && k.use_plan !== 0 && !plan._team?.api_off; // หัวหน้าทีมปิด API ของสมาชิก = ใช้งบทีมไม่ได้ (ยังใช้ Wallet ของตัวเองได้)
     const allow = k.kmodels ? k.kmodels.split(',') : null; // key ที่จำกัดโมเดลไว้
     const mcIds = creditIds(credits), planSet = id => P?.planModels.get(id) || planModelsCached(env, id); // mcIds = โมเดลที่มีเครดิตเฉพาะโมเดล
@@ -335,10 +336,10 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     } else if (packLeft > 0) billingMode = 'pack';
     else if (!(k.balance >= WALLET_MIN)) {
       // โมเดลอยู่ในแพลน แต่เรียกจากโหมด Agent และแพลนไม่รวม Agent: บอกตรงๆ (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้" ทำให้ลูกค้างง)
-      if (canPlan && isAgentKey && !plan.agent && planIds.has(m.id)) return quotaWal(`แพลน ${plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Plus ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent เพื่อแชตตามปกติด้วยลิมิตแพลน หรือเติม Wallet เพื่อใช้ Agent แบบจ่ายตามใช้`);
-      return quotaWal(canPlan ? `แพลน ${plan.name} ไม่รวมโมเดลนี้ และยอดเงินใน Wallet ไม่พอ` : 'ยอดเงินใน Wallet ไม่พอ');
+      if (canPlan && isAgentKey && !plan.agent && planIds.has(m.id)) return quotaWal(`แพลน ${plan.name} ยังไม่รวมโหมด Agent (มีในแพลน Plus ขึ้นไป หรือซื้อแพ็ก Agent) · ปิดโหมด Agent เพื่อแชตตามปกติด้วยลิมิตแพลน หรือเติมเครดิตเพื่อใช้ Agent แบบจ่ายตามใช้`);
+      return quotaWal(canPlan ? `แพลน ${plan.name} ไม่รวมโมเดลนี้ และเครดิตไม่พอ` : 'เครดิตไม่พอ');
     }
-    if (billingMode === 'wallet' && dayCapped) return quota('Daily wallet limit reached (set on the account page).', 429, { reset: bkkMidnight(), link: '/account', action: ['Change the daily limit', 'แก้เพดานต่อวัน'] });
+    if (billingMode === 'wallet' && dayCapped) return quota('Daily credit limit reached (set on the account page).', 429, { reset: bkkMidnight(), link: '/account', action: ['Change the daily limit', 'แก้เพดานต่อวัน'] });
     const month = monthKey(), spent = k.spent_month === month ? k.spent : 0;
     if (k.budget != null && spent >= k.budget) return quota(`key นี้ใช้ครบงบเดือนนี้แล้ว (฿${k.budget})`, 429, { reset: nextMonth(), link: '/developers', action: ['Raise the budget of this key', 'เพิ่มงบของ key นี้'] });
     // พารามิเตอร์แบบ OpenAI: ตรวจแล้วส่งต่อให้โมเดล (ค่าผิดรูปแบบ = 400 ไม่ทิ้งเงียบๆ)
@@ -413,11 +414,11 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     let maxTokens = +b.max_tokens || +b.max_completion_tokens || undefined;
     if (billingMode === 'wallet') { // ตัดเงินหลังตอบ: จำกัดผลลัพธ์ไม่ให้เกินยอดที่เหลือ และให้ใช้ Wallet ทีละคำขอต่อผู้ใช้ กันยิงขนานจนยอดติดลบ
       const pr = await priceOf(env, m, false, markup), need = Math.ceil((histLen + system.length) / 2) * pr.in / 1e6, room = k.balance - need;
-      if (pr.req > 0 ? k.balance < pr.req : (!(room > 0) || (isImg && room < pr.out))) return quota('ยอดเงินใน Wallet ไม่พอสำหรับคำขอนี้', 402, { amt: Math.max(100, Math.ceil((need + (pr.req || 0)) / 50) * 50) });
+      if (pr.req > 0 ? k.balance < pr.req : (!(room > 0) || (isImg && room < pr.out))) return quota('เครดิตไม่พอสำหรับคำขอนี้', 402, { amt: Math.max(100, Math.ceil((need + (pr.req || 0)) / 50) * 50) });
       // ยิงพร้อมกันได้ WALLET_SLOTS คำขอต่อบัญชี (OpenCode/Claude Code มี sub-agent + หลาย session) · ช่องแรกได้งบครึ่งหนึ่ง ช่องที่เหลือแบ่งอีกครึ่งเท่ากัน รวมไม่เกินยอดที่เหลือ · (เครื่องมือเขียนโค้ดยิงขนาน) · ช่องที่ k ได้งบ 1/2^(k+1) ของยอดที่เหลือ รวมทุกช่องไม่เกินยอดจริง Wallet จึงไม่ติดลบ
       const slots = slotKeys('walletlock:', k.id, WALLET_SLOTS), slot = await takeSlot(env, slots); walletKey = slots[slot] || null;
       if (walletKey && !(pr.req > 0)) maxTokens = Math.min(maxTokens || Infinity, Math.max(1, Math.floor(room * (slot ? 1 / (2 * (WALLET_SLOTS - 1)) : 0.5) * 1e6 / Math.max(pr.out, 1e-9)))); // คิดเหมาต่อ request ไม่ต้องจำกัดความยาวตามยอดที่เหลือ
-      if (!walletKey) return fail(`Too many wallet-billed requests at once (max ${WALLET_SLOTS}). Wait for one to finish.`, 429, 'rate_limit_error', { 'retry-after': '5' });
+      if (!walletKey) return fail(`Too many requests paid from credit at once (max ${WALLET_SLOTS}). Wait for one to finish.`, 429, 'rate_limit_error', { 'retry-after': '5' });
     } else if (billingMode === 'credit' || billingMode === 'mcredit') { // ยิงขนานได้สูงสุด CREDIT_SLOTS ช่อง (หลาย session + sub-agent ของ Claude Code/OpenCode แต่กันยิงรัว 60 ครั้งตอนเครดิตใกล้หมด)
       const slots = slotKeys('creditlock:', k.id, CREDIT_SLOTS); walletKey = slots[await takeSlot(env, slots)] || null;
       if (!walletKey) return fail(`Too many credit-billed requests at once (max ${CREDIT_SLOTS}). Wait for one to finish.`, 429, 'rate_limit_error', { 'retry-after': '3' });
@@ -501,7 +502,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     }
     if (isEmb) {
       const key = env[m.key_name];
-      if (billingMode === 'wallet' && k.balance < Math.ceil(embIn.join('').length / 2) * (await priceOf(env, m)).in / 1e6) { if (walletKey) await unlimit(env, walletKey); return quota('ยอดเงินใน Wallet ไม่พอสำหรับคำขอนี้', 402); }
+      if (billingMode === 'wallet' && k.balance < Math.ceil(embIn.join('').length / 2) * (await priceOf(env, m)).in / 1e6) { if (walletKey) await unlimit(env, walletKey); return quota('เครดิตไม่พอสำหรับคำขอนี้', 402); }
       const body = { model: m.api_model, input: embIn, encoding_format: b.encoding_format === 'base64' ? 'base64' : 'float' };
       if (Number.isInteger(b.dimensions) && b.dimensions > 0) body.dimensions = b.dimensions;
       lg.call = Date.now(); const r = key && await fetch(m.base_url.replace(/\/$/, '') + '/embeddings', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) }).catch(() => null);

@@ -1,4 +1,4 @@
-// ---------- Kyber Cut (panel ใน Premiere Pro): add-on แยกจากแพลน ซื้อด้วย Wallet ----------
+// ---------- Kyber Cut (panel ใน Premiere Pro): add-on แยกจากแพลน ซื้อจากเครดิต ----------
 // ฿399/30 วัน · ฿3,990/365 วัน · AI (ถอดเสียง ซับ ไฮไลต์) 60 ชม./เดือน · ตัดเงียบไม่จำกัด (รันในเครื่องลูกค้า)
 // ทดลอง 7 วัน ถอดเสียงได้ 3 ชม. ครั้งเดียวต่อบัญชี
 // ปิดอยู่จนกว่าแอดมินตั้ง settings.cut_on = '1' (ระหว่างปิด ทุกเส้นทางตอบ 404 ยกเว้นแอดมิน: ไว้ทดสอบก่อนเปิดขาย)
@@ -42,13 +42,13 @@ export async function cutTrial(env, u, now = Date.now()) {
   return { ok: true, until: r.until };
 }
 
-// ซื้อด้วย Wallet: ตัดเงินแบบ atomic แล้วต่ออายุ (ต่อจากวันหมดเดิมถ้ายังเป็นแพลนจ่ายเงินอยู่ · จากช่วงทดลอง = เริ่มวันนี้) · ล้ม = คืนเงิน
+// ซื้อจากเครดิต: ตัดเงินแบบ atomic แล้วต่ออายุ (ต่อจากวันหมดเดิมถ้ายังเป็นแพลนจ่ายเงินอยู่ · จากช่วงทดลอง = เริ่มวันนี้) · ล้ม = คืนเงิน
 export async function cutBuy(env, u, kind, now = Date.now()) {
   const p = CUT[kind]; if (!p || !p.price) return { error: 'เลือกแพ็กเกจรายเดือนหรือรายปี', status: 400 };
   await ensure(env);
   const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first())?.balance || 0;
   const took = await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(p.price, u.id).first();
-  if (!took) return { error: `ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${p.price.toLocaleString('en-US')})`, status: 402, need: Math.round((p.price - bal) * 100) / 100 };
+  if (!took) return { error: `เครดิตไม่พอ (ต้องมี ฿${p.price.toLocaleString('en-US')})`, status: 402, need: Math.round((p.price - bal) * 100) / 100 };
   try {
     await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -p.price, took.balance, 'cut', p.label, now).run();
     const r = await env.DB.prepare(`INSERT INTO cut_subs (user_id,plan,until,ai_used,ai_period,updated_at) VALUES (?1,?2,?3,0,?4,?5)
@@ -63,7 +63,7 @@ export async function cutBuy(env, u, kind, now = Date.now()) {
   } catch {
     await env.DB.prepare('UPDATE users SET balance=ROUND(balance+?,4) WHERE id=?').bind(p.price, u.id).run().catch(() => {});
     await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, p.price, took.balance + p.price, 'refund', p.label, Date.now()).run().catch(() => {});
-    return { error: 'ทำรายการไม่สำเร็จ คืนเงินเข้า Wallet แล้ว ลองใหม่อีกครั้ง', status: 500 };
+    return { error: 'ทำรายการไม่สำเร็จ คืนเครดิตให้แล้ว ลองใหม่อีกครั้ง', status: 500 };
   }
 }
 

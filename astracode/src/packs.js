@@ -1,4 +1,4 @@
-// ---------- แพ็กเหมา Token: แอดมินสร้างแพ็ก (เลือกโมเดลได้หลายตัว) · ลูกค้าซื้อด้วย Wallet → ได้ "เครดิตเฉพาะโมเดล" (credits.js) ที่หักก่อนลิมิตแพลน/Wallet ----------
+// ---------- แพ็กเหมา Token: แอดมินสร้างแพ็ก (เลือกโมเดลได้หลายตัว) · ลูกค้าซื้อจากเครดิต → ได้ "เครดิตเฉพาะโมเดล" (credits.js) ที่หักก่อนลิมิตแพลน/Wallet ----------
 // token ของแพ็ก นับเป็น token ขาเข้าของ "โมเดลอ้างอิง" (ref_model) · ใช้กับโมเดลอื่นในแพ็กได้ตามสัดส่วนราคา (ถูกกว่า = ได้ token มากกว่า)
 // ขาออก/cache หักตามราคาจริงของแต่ละโมเดล เพราะเครดิตเก็บเป็นบาทต้นทุน (แบบเดียวกับเครดิตเฉพาะโมเดลที่แอดมินแจก)
 import { grantModelCredit, modelCredits } from './credits.js';
@@ -83,7 +83,7 @@ export async function packsApi(req, env, u, path, M, { limited }) {
   return null;
 }
 
-// ซื้อแพ็กด้วยเงินใน Wallet (ใช้ทั้งปุ่ม "ซื้อด้วย Wallet" และตอนสลิปโอนซื้อแพ็กผ่าน: เงินเข้า Wallet ก่อนแล้วซื้อทันที) · ล้ม = คืนเงิน
+// ซื้อแพ็กด้วยเครดิต (ใช้ทั้งปุ่ม "ซื้อจากเครดิต" และตอนสลิปโอนซื้อแพ็กผ่าน: เงินเข้า Wallet ก่อนแล้วซื้อทันที) · ล้ม = คืนเงิน
 export async function buyPack(env, u, id) {
   const { rows, mm } = await load(env, 'active=1 AND id=' + (+id));
   const p = rows[0], x = p && packMath(p, mm);
@@ -92,14 +92,14 @@ export async function buyPack(env, u, id) {
   const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(u.id).first())?.balance || 0;
   const now = Date.now(), took = await env.DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(p.price, u.id).first(); // ตัดเงินแบบ atomic
   if (!took && await walletBusy(env, u.id)) return { error: BUSY_MSG, status: 409 };
-  if (!took) return { error: `ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${p.price})`, status: 402, need: r2(p.price - bal) };
+  if (!took) return { error: `เครดิตไม่พอ (ต้องมี ฿${p.price})`, status: 402, need: r2(p.price - bal) };
   try {
     await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -p.price, took.balance, 'tokenpack', `แพ็ก ${p.name}`, now).run();
     await grantModelCredit(env, u.id, { models, amount: x.credit, days: p.days, note: `แพ็ก ${p.name}` }, null);
   } catch { // เงินถูกหักแล้วแต่ให้เครดิตไม่สำเร็จ: คืนเงิน
     await env.DB.prepare('UPDATE users SET balance=ROUND(balance+?,4) WHERE id=?').bind(p.price, u.id).run().catch(() => {});
     await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, p.price, took.balance + p.price, 'refund', `แพ็ก ${p.name}`, Date.now()).run().catch(() => {});
-    return { error: 'ทำรายการไม่สำเร็จ คืนเงินเข้า Wallet แล้ว ลองใหม่อีกครั้ง', status: 500 };
+    return { error: 'ทำรายการไม่สำเร็จ คืนเครดิตให้แล้ว ลองใหม่อีกครั้ง', status: 500 };
   }
   return { ok: true, balance: took.balance, until: now + p.days * 864e5, name: p.name };
 }
