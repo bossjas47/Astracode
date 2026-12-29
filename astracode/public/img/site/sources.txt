@@ -152,3 +152,29 @@ iso.org	Wikimedia ISO Logo (Red square).svg
 ohchr.org	Wikimedia OHCHR logo.svg
 scopus.com	Simple Icons (CC0) scopus
 udemy.com	Simple Icons (CC0) udemy
+aftership.com	https://aftership.com/apple-touch-icon.png
+amasty.com	https://cdn.amasty.com/media/favicon/stores/1/amasty_logo.png
+coinmarketcap.com	https://coinmarketcap.com/apple-touch-icon.png
+ups.com	https://about.ups.com (apple-touch-icon)
+osh.labour.go.th	https://osh.labour.go.th (ไอคอนของเว็บ)
+cifs.go.th	https://www.cifs.go.th/img/logo-th.png
+bpi.ac.th	https://www.bpi.ac.th/images/bpi-logo.png
+pr-bangkok.com	https://pr-bangkok.com (โลโก้ในหัวหน้าเว็บ)
+orst.go.th	https://www.orst.go.th/img/logo/royin-150x150.png
+tvbc.or.th	https://www.tvbc.or.th/logo7-2569.png
+nlt.go.th	https://www.nlt.go.th/template/front/themes1/images/logo.png
+parliament.go.th	https://edoc.parliament.go.th/resources/images/parliament_logo.png
+requests.readthedocs.io	https://requests.readthedocs.io/en/latest/_static/requests-sidebar.png
+selenium-python.readthedocs.io	Simple Icons (CC0) selenium
+siamamazingpark.com	https://siamamazingpark.com/images/AmazingPark/logo-amazing.svg
+rust-lang.github.io	Simple Icons (CC0) rust
+immerjs.github.io	Simple Icons (CC0) immer
+squidfunk.github.io	Simple Icons (CC0) materialformkdocs
+bangkok.go.th	ตรากรุงเทพมหานคร จาก https://pr-bangkok.com (สำนักงานประชาสัมพันธ์ กทม.)
+labour.go.th	ตรากรมสวัสดิการและคุ้มครองแรงงาน จาก https://osh.labour.go.th
+moc.go.th	https://www.moc.go.th (โลโก้ในหัวหน้าเว็บ)
+dla.go.th	https://www.dla.go.th/images/logo_lower.png
+nhso.go.th	https://media.nhso.go.th/assets/portals/1/images/2026/logo.png
+treasury.go.th	https://assessprice.treasury.go.th (ไอคอนของเว็บ)
+dga.or.th	https://standard.dga.or.th/wp-content/uploads/2024/12/DGA-FAVICON-004.webp
+nationtv.tv	https://resource.nationtv.tv/images/logo.png

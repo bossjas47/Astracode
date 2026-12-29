@@ -28,6 +28,18 @@ test('ไอคอนที่หน้าแรกประกาศ: เรี
   assert.equal(L.iconLinks('<link rel="icon" href="javascript:alert(1)"><link rel="icon" href="file:///etc/passwd">', 'https://a.com/').length, 0);
 });
 
+test('หน้าแรกที่มีไว้ส่งต่ออย่างเดียว: ตามไปหน้าจริงในเว็บเดียวกันหนึ่งขั้น ไม่ตามไปเว็บอื่น', async () => {
+  const n = L.nextPage, at = 'https://school.example.com/'; assert.equal(n('<META HTTP-EQUIV="Refresh" CONTENT="0;URL=https://www.school.example.com/home/">', at), 'https://www.school.example.com/home/'); assert.equal(n("<meta http-equiv=refresh content='0;url=/webnew'>", at), at + 'webnew');
+  assert.equal(n('<script>location.href = "/excise"</script><html>', at), at + 'excise'); assert.equal(n("<script type='text/javascript'>window.location.replace('th/index.php');</script>", at), at + 'th/index.php'); assert.equal(n('<meta http-equiv="refresh" content="0;url=http://web.school.example.com/">', at), 'https://web.school.example.com/');
+  for (const x of ['<meta http-equiv="refresh" content="600">', '<meta http-equiv="refresh" content="0;url=https://other.example.org/">', '<meta http-equiv="refresh" content="0;url=https://evilschool.example.com/">', '<meta http-equiv="refresh" content="0;url=javascript:alert(1)">', '<script>if (small) location.href = "/m"</script>', `<meta http-equiv="refresh" content="5;url=${at}">`, '<p>refresh</p>']) assert.equal(n(x, at), '', x);
+  const icon = await L.writePng(solid(64, 64, [9, 120, 9])), web = fakeWeb({ 'https://school.example.com/': () => new Response('<meta http-equiv="refresh" content="0;url=/home/">'), 'https://school.example.com/home/': () => new Response('<link rel="icon" sizes="64x64" href="mark.png">'), 'https://school.example.com/home/mark.png': () => new Response(icon), 'https://ring.example.com/': () => new Response('<meta http-equiv="refresh" content="0;url=/b">'), 'https://ring.example.com/b': () => new Response('<meta http-equiv="refresh" content="0;url=/c">'), 'https://ring.example.com/c': () => new Response('<link rel="icon" href="/x.png">') });
+  try { assert.equal((await L.findLogo('school.example.com')).src, 'https://school.example.com/home/mark.png'); await L.findLogo('ring.example.com'); assert.ok(!web.urls().includes('https://ring.example.com/c'), 'ตามแค่ขั้นเดียว'); } finally { web.end(); }
+});
+test('หน้าเว็บประกาศไอคอนไว้หลายไฟล์แต่ตัวแรก ๆ เปิดไม่ได้: ลองตัวที่เหลือจนเจอ · ได้โลโก้แล้วไม่ขอเพิ่ม', async () => {
+  const icon = await L.writePng(solid(64, 64, [9, 9, 120])), small = await L.writePng(solid(32, 32, [120, 9, 9])), touch = [58, 80, 120, 152, 180, 167].map(n => `<link rel="apple-touch-icon" sizes="${n}x${n}" href="/i-${n}.png">`).join('');
+  const web = fakeWeb({ 'https://tv.example.com/': () => new Response(`${touch}<link rel="icon" href="/logo.png">`), 'https://tv.example.com/logo.png': () => new Response(icon), 'https://shop.example.com/': () => new Response([16, 24, 32, 40, 41, 42].map(n => `<link rel="icon" sizes="${n}x${n}" href="/s-${n}.png">`).join('')), ...Object.fromEntries([40, 41, 42, 32].map(n => [`https://shop.example.com/s-${n}.png`, () => new Response(small)])) });
+  try { assert.equal((await L.findLogo('tv.example.com')).src, 'https://tv.example.com/logo.png'); const n = web.hits.length; assert.equal((await L.findLogo('shop.example.com')).w, 32); assert.ok(!web.urls().slice(n).some(u => /s-(?:16|24)\.png/.test(u)), 'มีโลโก้แล้ว ไม่ไล่ขอไฟล์ที่เหลือ'); } finally { web.end(); }
+});
 test('PNG ทุกแบบสี: จริง มีจานสี เทา 16 บิต ตัวกรองแถว และจุดโปร่งใส', async () => {
   const p = await L.readPng(png(2, 1, 8, 6, [[255, 0, 0, 255, 0, 0, 255, 128]])); assert.deepEqual(at(p, 0, 0), [255, 0, 0, 255]); assert.deepEqual(at(p, 1, 0), [0, 0, 255, 128]);
   const pal = await L.readPng(png(4, 1, 2, 3, [[0b00011011]], [chunk('PLTE', Uint8Array.of(1, 2, 3, 10, 20, 30, 40, 50, 60, 70, 80, 90)), chunk('tRNS', Uint8Array.of(255, 0))])); assert.deepEqual([0, 1, 2, 3].map(x => at(pal, x, 0)), [[1, 2, 3, 255], [10, 20, 30, 0], [40, 50, 60, 255], [70, 80, 90, 255]]);
@@ -173,7 +185,8 @@ test('/logo/<โดเมน>: ของที่เก็บด้วยวิ�
     put('guard.example.net', {}); await ask('guard.example.net'); await Promise.all(t.ctx.pending);
     assert.equal(S.m.get('logo/wp.example.net').customMetadata.none, '1'); assert.equal((await ask('wp.example.net')).status, 204);
     const kept = S.m.get('logo/guard.example.net').customMetadata; assert.ok(!kept.none && kept.v); assert.match((await ask('guard.example.net')).headers.get('cache-control'), /max-age=604800,/);
-    const n = web.hits.length; put('now.example.net', { v: kept.v }); assert.equal((await ask('now.example.net')).status, 200); assert.equal(web.hits.length, n, 'ของรุ่นนี้ที่ยังไม่ครบกำหนด ไม่ต้องไปเอาใหม่');
+    const n = web.hits.length; put('now.example.net', { v: '2' }); assert.equal((await ask('now.example.net')).status, 200); assert.equal(web.hits.length, n, 'ของรุ่นนี้ที่ยังไม่ครบกำหนด ไม่ต้องไปเอาใหม่');
+    put('now.example.net', { v: '2', none: '1' }); await t.DB.raw.exec('DELETE FROM rate'); assert.equal((await ask('now.example.net')).status, 204); await Promise.all(t.ctx.pending); assert.ok(web.hits.length > n, 'เว็บที่เคยหาไม่เจอ ลองใหม่เมื่อมีทางหาเพิ่ม');
   } finally { web.end(); }
 });
 
