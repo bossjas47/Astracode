@@ -291,7 +291,7 @@ async function chatView(id) {
     <aside class="canvas" id="canvas" hidden>
       <div class="cv-h"><div class="cv-n"><b id="cv-t" data-notr>Canvas</b><select id="cv-v" class="cv-v" hidden aria-label="เวอร์ชัน"></select></div>${[['cv-sh', 'share', L4('แชร์', 'Share'), ' hidden'], ['cv-dl', 'download', L4('ดาวน์โหลด .html', 'Download .html'), '']].map(([id, i, t, x]) => `<button type="button" class="icon-btn sm ghost" id="${id}" aria-label="${t}" title="${t}"${x}>${ic(i)}</button>`).join('')}<button type="button" class="btn out sm" id="cv-tc" aria-label="${L4('ทำต่อในหน้า Code', 'Continue in Code')}" title="${L4('ทำต่อในหน้า Code', 'Continue in Code')}">${ic('code')}<span>${L4('ทำต่อใน Code', 'Open in Code')}</span></button><button type="button" class="icon-btn sm ghost" id="cv-x" aria-label="${L4('ปิดแผง', 'Close the panel')}">${ic('x')}</button></div>
       <div class="cv-r"><div class="seg"><button type="button" data-cv="prev" class="on">${L4('หน้าเว็บ', 'Preview')}</button><button type="button" data-cv="code">${L4('โค้ด', 'Code')}</button></div><div class="cv-dev" id="cv-dev"><select id="cv-dsz" aria-label="รุ่นอุปกรณ์" hidden></select><small class="muted" id="cv-zoom"></small><button type="button" class="icon-btn sm ghost" id="cv-rot" aria-label="หมุนจอ" title="หมุนจอ" hidden>${ic('rotate', 'sm')}</button><div class="seg" role="group" aria-label="ขนาดหน้าจอพรีวิว">${[['full', 'expand', 'เต็มพื้นที่'], ['phone', 'smartphone', 'มือถือ'], ['tablet', 'tablet', 'แท็บเล็ต'], ['desktop', 'monitor', 'คอม']].map(([k, i, t]) => `<button type="button" data-dev="${k}" title="${t}" aria-label="${t}">${ic(i, 'sm')}</button>`).join('')}</div></div><button type="button" class="btn out sm" id="cv-cp" hidden>${L4('คัดลอกโค้ด', 'Copy code')}</button></div>
-      <div class="cv-b"><div class="cv-stage" id="cv-stage"><div class="cv-frame" id="cv-fr"><iframe id="cv-f" sandbox="allow-scripts allow-modals allow-forms allow-popups" title="Canvas Preview"></iframe></div></div><pre id="cv-c" hidden><code></code></pre></div>
+      <div class="cv-b"><div class="cv-stage" id="cv-stage"><div class="cv-frame" id="cv-fr"><iframe id="cv-f" sandbox="${FRAME_BOX}" title="Canvas Preview"></iframe></div></div><pre id="cv-c" hidden><code></code></pre></div>
     </aside></div>`;
   const host = keep || Object.assign(document.createElement('div'), { id: 'cmain', className: 'cmain' });
   if (!keep && !window.DEMO) setTimeout(() => { if (typeof codeDispatch !== 'function') prefetch('/code.js'); }, 3000); // สลับไป Code ได้ทันที
@@ -507,14 +507,9 @@ function openCanvas(code, self) { // self = แถบงานเปิดให
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
   $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; $('#cv-cp').hidden = true; devWatch(); artMark();
   $('#cv-c code').innerHTML = hlCode(code, 'html');
-  const f = $('#cv-f'), v = chat.cvSeq = (chat.cvSeq || 0) + 1;
+  const f = $('#cv-f'), v = chat.cvSeq = (chat.cvSeq || 0) + 1; chat.cvOff?.(); chat.cvOff = null;
   if (window.DEMO) { f.srcdoc = html; return; }
-  return kdShow(() => {
-    if (v !== chat.cvSeq) return; if (chat.cvMsg) removeEventListener('message', chat.cvMsg);
-    chat.cvMsg = e => { if (e.source === f.contentWindow && e.data?.ready) { f.contentWindow.postMessage({ html }, '*'); removeEventListener('message', chat.cvMsg); chat.cvMsg = null; } };
-    addEventListener('message', chat.cvMsg);
-    f.src = '/preview.html';
-  });
+  return kdShow(() => { if (v === chat.cvSeq) chat.cvOff = frameShow(f, html); });
 }
 
 // คำทักหน้าแชตว่าง: สุ่มทุกครั้งที่เปิด
@@ -2613,14 +2608,14 @@ async function openArtifact(id, v, self) { // self = AI ทำเสร็จแ
   let a; try { a = await api('/artifacts/' + id + (v ? '?v=' + v : '')); } catch (x) { return toast(x.message, 'bad'); }
   chat.art = a; chat.artV = v || a.ver; chat.cvCode = a.html;
   cv.hidden = false; cv.classList.add('is-art'); cv.classList.remove('is-file'); if ($('#cv-s')) $('#cv-s').hidden = true; chat.uf = null; window.WP?.out('art', self);
-  if (chat.cvMsg) { removeEventListener('message', chat.cvMsg); chat.cvMsg = null; }
+  chat.cvOff?.(); chat.cvOff = null;
   $('#cv-t').textContent = a.title;
   $('#cv-v').innerHTML = a.versions.map(x => `<option value="${x.ver}" ${x.ver === chat.artV ? 'selected' : ''}>v${x.ver}</option>`).join(''); $('#cv-v').hidden = a.versions.length < 2;
   $('#cv-sh').hidden = false; $('#cv-sh').classList.toggle('on', !!a.share_token);
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
   $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-c code').innerHTML = hlCode(a.html, 'html'); $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; $('#cv-cp').hidden = true; devWatch(); artMark();
   chat.cvSeq = (chat.cvSeq || 0) + 1; if (window.DEMO) { $('#cv-f').src = 'about:blank'; $('#cv-f').srcdoc = a.html; return; }
-  await kdShow(() => { if (chat.art === a) $('#cv-f').src = `/api/artifacts/${id}/raw?v=${chat.artV}`; });
+  await kdShow(() => { if (chat.art === a) chat.cvOff = frameShow($('#cv-f'), a.html, { src: '/api/artifacts/frame' }); });
 }
 function artShare() {
   const a = chat.art; if (!a) return;

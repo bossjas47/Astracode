@@ -11,7 +11,7 @@ window.WP = (() => {
   const LANG = { js: 'JavaScript', javascript: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript', jsx: 'React', tsx: 'React', py: 'Python', python: 'Python', html: 'HTML', svg: 'SVG', css: 'CSS', scss: 'CSS', sql: 'SQL', sh: 'Shell', bash: 'Shell', json: 'JSON', java: 'Java', kt: 'Kotlin', kotlin: 'Kotlin', swift: 'Swift', go: 'Go', rs: 'Rust', rust: 'Rust', php: 'PHP', rb: 'Ruby', ruby: 'Ruby', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#', csharp: 'C#', dart: 'Dart', yaml: 'YAML', yml: 'YAML', xml: 'XML', vue: 'Vue', svelte: 'Svelte', lua: 'Lua', r: 'R' };
   const blank = () => ({ tab: 'out', pick: false, shut: false, live: '', cv: null, mark: '', top: null, jobs: 0, run: 0, open: new Set(), more: new Set(), full: new Map(), base: new Map(), cell: null, from: null, shown: false });
   let S = blank(), T = 0, MEMS = null, memAt = 0;
-  let RN = 0, PIECES = {}, linkAt = 0; const memo = new WeakMap(), D = new Map(), GOT = new Map(), KIN = new Map();
+  let RN = 0, PIECES = {}; const memo = new WeakMap(), D = new Map(), GOT = new Map(), KIN = new Map();
   const on = () => typeof UI1 !== 'undefined' && UI1 && !!$('#canvas > .wp-body'), lines = t => String(t ?? '').replace(/\r/g, '').split('\n');
 
   // ---------- อ่านแชต ----------
@@ -410,11 +410,8 @@ window.WP = (() => {
     const c = piece(), l = c?.path && c.all.at(-1) === code ? pieces().filter(p => p.k === 'cv' && p.path) : [], k = [...new Set(l.flatMap(p => [p.path, ...p.used]))];
     return k.length > 1 && k.length <= 20 && k.includes('index.html') && k.every(x => !/[\\<>:"|?*]/.test(x)) ? Object.fromEntries(k.map(x => [x, PIECES.disk.get(x)])) : null;
   }
-  /** ลูกค้ากดลิงก์ไปหน้าอื่นของเว็บเดียวกันในหน้าตัวอย่าง: เปิดหน้านั้นในแถบ · AI ยังไม่ได้ทำหน้านั้นก็บอกตรง ๆ */
-  function link(h) {
-    const c = piece(), ref = String(h).slice(0, 200).split(/[?#]/)[0]; if (!c || !ref || Date.now() - linkAt < 400) return; linkAt = Date.now(); const to = at(c.path, ref), want = [to, to + '.html', (to && to + '/') + 'index.html'].filter(x => /\w/.test(x) && x !== '.html');
-    const l = pieces().filter(p => p.k === 'cv' && p.path), p = want.map(x => l.find(p => p.path === x) || l.find(p => p.path.endsWith('/' + x))).find(Boolean); if (p) bring(p); else toast(L4(`แชตนี้ยังไม่มีหน้า ${to.slice(0, 60) || '/'} สั่ง AI ทำเพิ่มได้`, `This chat has no ${to.slice(0, 60) || '/'} page yet. You can ask the AI to make it.`));
-  }
+  // ลูกค้ากดลิงก์ไปหน้าอื่นของเว็บเดียวกันในหน้าตัวอย่าง (app.js: frameFeed): ทุกหน้าที่มีชื่อไฟล์ในแชตนี้ · เปิดหน้านั้นในแถบ (false = ไม่มี)
+  const webs = () => piece() ? pieces().filter(p => p.k === 'cv' && p.path && p.page === 'web') : [], pages = () => webs().map(p => p.path), go = path => { const p = webs().find(p => p.path === path); if (!p) return false; bring(p); return true; };
   /** ปุ่ม Preview ของก้อนโค้ด: ได้หน้าที่รวมไฟล์อื่นแล้ว · ไม่ใช่หน้าเว็บที่ครบ = โค้ดเดิม */
   function join(text) { const t = flat(text); for (const p of on() ? pieces() : []) { const i = p.k === 'cv' ? p.raw.map(flat).lastIndexOf(t) : -1; if (i >= 0) return p.all[i]; } return text; }
   /** แท็บผลงานเปิดอยู่: ถ้ามีของใหม่ ของข้างในเก่ากว่าในแชต หรือยังว่าง ให้โหลดชิ้นนั้น (รุ่นเก่าที่ลูกค้าเลือกดูเองอยู่ ไม่ไปแตะ) */
@@ -515,5 +512,5 @@ window.WP = (() => {
     b.onclick = () => { if ($('#canvas').hidden) show('', { from: b }); else $('#cv-x').click(); }; return b;
   }
   WIDE.addEventListener('change', () => { if (on()) room(S.shown); });
-  return { mount, btn, soon, show, out, page, fresh, join, piece, parts, link, may, shut, step, cmp, sheets: sheetDiff, get state() { return S; } };
+  return { mount, btn, soon, show, out, page, fresh, join, piece, parts, pages, go, may, shut, step, cmp, sheets: sheetDiff, get state() { return S; } };
 })();

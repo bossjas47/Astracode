@@ -107,7 +107,7 @@ PAGES.try = async () => {
     const scenes = {
       ask: ([, pic]) => `<div class="v-tjask"><p>${esc(j.ask)}</p>${pic ? `<img src="${pic}" alt="${L('รูปที่ส่งให้ AI: หน้าเว็บงานวัด', 'The picture we sent: a page for a fair')}" width="1280" height="853">` : ''}</div>`,
       boxes: () => `<div class="v-tjbox"><img src="/tryjobs/ref.webp" alt="${L('รูปที่ส่ง มีกรอบรอบชิ้นที่วัดได้', 'The picture, with a frame around every measured shape')}" width="1280" height="853"><svg viewBox="0 0 1280 853" aria-hidden="true">${(data?.boxes || []).map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" style="animation-delay:${Math.min(1400, i * 14)}ms"/>`).join('')}</svg></div>`,
-      page: s => !data?.pages?.[s[1]] ? DAMAGED() : bar() + `<div class="v-tjf d-${dev}" id="tFrame">${side === 'ref' ? `<img src="/tryjobs/ref.webp" alt="${L('รูปที่ส่ง', 'The picture we sent')}" width="1280" height="853">` : `<iframe title="${L('ผลงานของ AI', "The AI's work")}" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>`}</div>`,
+      page: s => !data?.pages?.[s[1]] ? DAMAGED() : bar() + `<div class="v-tjf d-${dev}" id="tFrame">${side === 'ref' ? `<img src="/tryjobs/ref.webp" alt="${L('รูปที่ส่ง', 'The picture we sent')}" width="1280" height="853">` : `<iframe title="${L('ผลงานของ AI', "The AI's work")}" sandbox="${FRAME_BOX}"></iframe>`}</div>`,
       web: ([, n, words]) => `<div class="v-tjweb"><p>${vi('search', 18)}<span>${esc(words)}</span></p><ol>${(data?.found?.[n] || []).map(([t, u]) => `<li>${siteLogo(u)}<div>${out(u, esc(t))}<small>${esc(host(u))}</small></div></li>`).join('')}</ol></div>`,
       quote: ([, t, u]) => `<figure class="v-tjq"><blockquote>${esc(t)}</blockquote><figcaption>${siteLogo(u)}${out(u, esc(host(u)))}</figcaption></figure>`,
       nums: ([, rows]) => `<dl class="v-tjnum">${rows.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`,
@@ -118,9 +118,7 @@ PAGES.try = async () => {
     };
     // หน้าเว็บของ AI อยู่ในกรอบที่แยก origin ของตัวเอง (preview.html รับ HTML ทาง postMessage เหมือนตัวอย่างใน Chat)
     function load(html) {
-      const f = frame(); if (!f) return; if (hook) removeEventListener('message', hook);
-      hook = e => { if (e.source === f.contentWindow && e.data?.ready) { f.contentWindow.postMessage({ html }, '*'); removeEventListener('message', hook); hook = null; } };
-      addEventListener('message', hook); f.src = '/preview.html';
+      const f = frame(); hook?.(); hook = f && frameShow(f, html);
     }
     function fit() { // จอคอมวาดที่ 1280 px แล้วย่อให้พอดี จอมือถือวาดที่ 390 px
       const b = q('#tFrame'), f = frame(); if (!b || !f) return; f.style.cssText = ''; b.style.height = ''; const w = b.clientWidth;
@@ -148,7 +146,7 @@ PAGES.try = async () => {
     const keys = e => { if (e.key === 'Escape' && full) return setFull(false); if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [role=menu]')) return; if (e.key === 'ArrowRight') step(at + 1); else if (e.key === 'ArrowLeft') step(at - 1); };
     const size = () => { if (stage.isConnected) fit(); else unhook(); };
     addEventListener('keydown', keys); addEventListener('resize', size);
-    unhook = () => { removeEventListener('keydown', keys); removeEventListener('resize', size); if (hook) removeEventListener('message', hook); document.documentElement.classList.remove('v-tjlock'); unhook = () => {}; };
+    unhook = () => { removeEventListener('keydown', keys); removeEventListener('resize', size); hook?.(); document.documentElement.classList.remove('v-tjlock'); unhook = () => {}; };
     draw();
   }
   function route() { const j = JOBS.find(x => x.id === qs().get('job')); if (j) player(j); else gallery(); scrollTo(0, 0); }

@@ -2,7 +2,9 @@ import { secretGate } from './dexvault.js';
 // พรีวิวรันโค้ดจากโมเดลได้ แต่ต้องอยู่ใน sandbox ที่ไม่มี origin ของ Kyber เสมอ
 import { err, json, limited } from './core.js';
 import { newTask, started } from './dex.js';
+import { OUT } from './artifacts.js';
 import { FILE_MAX } from './dexslot.js';
+import { fileShim, intoHead, storeShim } from './pagefiles.js';
 
 const PICK = `<style>*:hover:not(:has(:hover)){outline:2px solid #347469!important;outline-offset:-2px;cursor:crosshair!important}</style>
 <script>(()=>{
@@ -40,10 +42,11 @@ function preview(file, files, pick) {
     if (css) return '<style>' + asset.content.replace(/<\/style/gi, '<\\/style') + '</style>';
     return '<script' + (attrs.type === 'module' ? ' type="module"' : '') + '>' + asset.content.replace(/<\/script/gi, '<\\/script') + '</script>';
   });
-  if (pick) page = /<\/body\s*>/i.test(page) ? page.replace(/<\/body\s*>/i, m => PICK + m) : page + PICK;
+  page = intoHead(page, storeShim(true) + fileShim(files.map(f => [f.name, f.content]), file.name.replace(/[^/]*$/, ''))); // ของที่หน้าเก็บไว้ (localStorage) และไฟล์ของงานที่โค้ดในหน้าโหลดเอง: แบบเดียวกับหน้า Code
+  const add = pick ? PICK : OUT; page = /<\/body\s*>/i.test(page) ? page.replace(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i, m => add + m) : page + add;
   return new Response(page, { headers: {
     'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'SAMEORIGIN',
-    'content-security-policy': "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    'content-security-policy': "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; base-uri 'none'"
   } });
 }
 

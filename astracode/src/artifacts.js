@@ -4,6 +4,7 @@ import { err, esc, json, limited, planOf, rand } from './core.js';
 import { notify } from './billing.js';
 import { dashSpec } from './dashpage.js';
 import { htmlWarning } from './edits.js';
+import { intoHead, storeShim } from './pagefiles.js';
 
 export const ART_MAX = 2e6, ART_VERS = 30, ART_SHARES = 20, ART_REPORT_OFF = 5;
 export const artPaid = plan => plan?.price > 0 && !plan.once; // แพลนทดลอง (once) และฟรีใช้ไม่ได้
@@ -103,16 +104,20 @@ export async function artifactTool(env, u, cid, a) {
 }
 
 const badge = '<div style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:12px system-ui,sans-serif;background:rgba(20,20,24,.82);color:#fff;padding:5px 10px;border-radius:999px;pointer-events:none">สร้างด้วย Kyber</div>';
+/** หน้าที่แชร์ (และหน้าตัวอย่างของ OpenDex) อยู่ในกรอบของเรา: ลิงก์ไปเว็บอื่น (LINE เฟซบุ๊ก แผนที่) ต้องเปิดแท็บใหม่ เว็บพวกนั้นไม่ยอมให้แสดงในกรอบ กดแล้วหน้าหาย */
+export const OUT = '<script>addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[href]"),t=a?a.getAttribute("target"):0;if(a&&!e.defaultPrevented&&/^https?:$/.test(a.protocol||"")&&a.host!==location.host&&(!t||/^_(self|top|parent)$/i.test(t))){a.setAttribute("target","_blank");a.setAttribute("rel","noopener")}})</script>';
 const LIB3D = 'connect-src https://kyber.hypatir.dev/lib3d/ https://kyber.hypatir.dev/made3d/ blob: data:'; // GLTFLoader โหลดโมเดลจากคลังฟรีของเรา (blob: = รูปที่ฝังในไฟล์โมเดล) ปลายทางอื่นยังไปไม่ได้
-export function artPage(html, { share = false } = {}) {
-  const body = share ? (/<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, badge + '</body>') : html + badge) : html;
+/** store = หน้าที่ AI ทำ: ใส่ที่เก็บแทน localStorage ให้ (sandbox ปิดของจริง หน้าที่ใช้จะหยุดทำงาน) · กรอบเปล่ากับงานตัวอย่างหน้าแรกไม่ต้องใส่ */
+export function artPage(html, { share = false, store = share } = {}) {
+  const add = badge + OUT, own = store ? intoHead(html, storeShim(true)) : html, body = share ? (/<\/body>/i.test(own) ? own.replace(/<\/body>(?![\s\S]*<\/body>)/i, add + '</body>') : own + add) : own;
   return new Response(body, { headers: {
     'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'cache-control': 'private, max-age=0',
     // ไม่มี allow-same-origin: โค้ดในหน้าอยู่ origin ทึบ · โหลดสคริปต์ได้จาก cdnjs/jsdelivr เท่านั้น · fetch ได้แค่คลังโมเดล 3 มิติของเรา
-    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; " + LIB3D + "; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts allow-forms allow-modals",
+    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * data: blob:; " + LIB3D + "; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox",
   } });
 }
 
+// หน้าที่แชร์มีหน้าเดียว: กดลิงก์ไปหน้าอื่นของมัน (โลโก้ที่พาไป / เมนู about.html) กรอบเปล่าจะตอบ empty แล้วเรากลับมาหน้านี้ (ไม่เกิน 5 ครั้ง กันหน้าที่พาตัวเองออกไม่หยุด)
 // หน้าแชร์สาธารณะ /a/:token: กรอบของเว็บเรา (ชื่อ · รายงาน · ทำแบบนี้ให้ฉัน) + iframe โหลดเนื้อหาจริงที่ /a/:token/raw (sandbox)
 export async function artShell(env, token) {
   const a = await env.DB.prepare('SELECT a.title FROM artifacts a JOIN users u ON u.id=a.user_id WHERE a.share_token=? AND u.banned=0').bind(token).first(); // บัญชีถูกแบน: ลิงก์แชร์ปิดตาม (แบบเดียวกับ Kyber Sites)
@@ -122,8 +127,9 @@ export async function artShell(env, token) {
 <meta property="og:title" content="${t}"><meta property="og:description" content="หน้าเว็บที่สร้างด้วย AI บน Kyber"><meta property="og:image" content="/og.png">
 <style>html,body{margin:0;height:100%;background:#141210;font-family:system-ui,'Prompt',sans-serif;color:#f3eee7}.bar{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-bottom:1px solid #2c2824;font-size:14px}.bar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar a,.bar button{color:#f3eee7;text-decoration:none;background:none;border:1px solid #3a352f;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}.bar a.cta{background:#d97757;border-color:#d97757;color:#fff}iframe{display:block;width:100%;height:calc(100% - 45px);border:0;background:#fff}@media(max-width:520px){.bar .hide{display:none}}</style></head>
 <body><div class="bar"><b>${t}</b><button type="button" id="rep" class="hide">รายงาน</button><a class="cta" href="/?ref=artifact">ทำแบบนี้ให้ฉัน</a></div>
-<iframe src="/a/${token}/raw" sandbox="allow-scripts allow-forms allow-modals" title="${t}"></iframe>
-<script>document.getElementById('rep').onclick=async e=>{if(!confirm('รายงานหน้านี้ว่าไม่เหมาะสม หรือหลอกลวง?'))return;e.target.disabled=true;try{const r=await fetch('/api/a/${token}/report',{method:'POST'});e.target.textContent=r.ok?'รายงานแล้ว ขอบคุณ':'ลองใหม่ภายหลัง'}catch{e.target.textContent='ลองใหม่ภายหลัง'}}</script></body></html>`;
+<iframe src="/a/${token}/raw" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox" title="${t}"></iframe>
+<script>{const f=document.querySelector('iframe');let n=0;addEventListener('message',e=>{if(e.source===f.contentWindow&&e.data&&e.data.empty&&++n<6)f.src='/a/${token}/raw'})}
+document.getElementById('rep').onclick=async e=>{if(!confirm('รายงานหน้านี้ว่าไม่เหมาะสม หรือหลอกลวง?'))return;e.target.disabled=true;try{const r=await fetch('/api/a/${token}/report',{method:'POST'});e.target.textContent=r.ok?'รายงานแล้ว ขอบคุณ':'ลองใหม่ภายหลัง'}catch{e.target.textContent='ลองใหม่ภายหลัง'}}</script></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=0',
     'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } });
 }
@@ -158,8 +164,10 @@ export async function artReport(env, token, who) {
   return json({ ok: true });
 }
 
-// กรอบเปล่าของ Kyber Design: รับ HTML จากหน้าแชตแล้วแสดงภายใต้กฎเดียวกับหน้าที่แชร์ จึงเห็นตรงกับที่คนอื่นจะเห็น (public/preview.html ผ่อนกฎกว่า ใช้กับหน้า Code)
-const FRAME = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script>addEventListener('message',e=>{if(e.source!==parent||!e.data||typeof e.data.html!=='string')return;document.open();document.write(e.data.html);document.close()});parent.postMessage({ready:true},'*')</script></body></html>`;
+/** กรอบเปล่าของ Artifact ในแชต (html = public/preview.html): แสดงภายใต้กฎเดียวกับหน้าที่แชร์ จึงเห็นตรงกับที่คนอื่นจะเห็น · ที่อยู่ของฟอนต์เพิ่มไว้ให้ฝังลงภาพที่จับ (หน้า Code ใช้ /preview ซึ่งผ่อนกฎกว่า) */
+export function artFrame(html) {
+  const r = artPage(html), k = 'content-security-policy'; r.headers.set('cache-control', 'private, max-age=3600'); r.headers.set(k, r.headers.get(k).replace('connect-src ', 'connect-src https://fonts.googleapis.com https://fonts.gstatic.com ')); return r;
+}
 /** ผู้ใช้แก้หน้าเอง (ไม่เรียก AI): เป็นเวอร์ชันใหม่ · into = เวอร์ชันล่าสุดที่การแก้ชุดเดียวกันเพิ่งสร้าง ให้ทับของเดิม (เลื่อนสีสิบครั้งไม่กินที่เก็บ 30 เวอร์ชัน) */
 async function artSave(req, env, u, a) {
   const b = await req.json().catch(() => ({})), html = typeof b.html === 'string' ? b.html : '', now = Date.now();
@@ -193,13 +201,12 @@ export async function artApi(req, env, u, path, M, url) {
   if (!path.startsWith('/api/artifacts')) return null;
   if (path === '/api/artifacts' && M === 'GET') return json((await env.DB.prepare('SELECT id, chat_id, title, ver, share_token, share_ver, gallery, updated_at FROM artifacts WHERE user_id=? ORDER BY updated_at DESC LIMIT 300').bind(u.id).all()).results);
   if (path === '/api/artifacts' && M === 'POST') return artSave(req, env, u);
-  if (path === '/api/artifacts/frame' && M === 'GET') { const r = artPage(FRAME); r.headers.set('cache-control', 'private, max-age=3600'); r.headers.set('content-security-policy', r.headers.get('content-security-policy').replace('connect-src ', 'connect-src https://fonts.googleapis.com https://fonts.gstatic.com ')); return r; } // ฟอนต์: ฝังลงภาพที่จับ
   const m = path.match(/^\/api\/artifacts\/(\d+)(\/share|\/raw)?$/); if (!m) return err('not found', 404);
   const a = await env.DB.prepare('SELECT * FROM artifacts WHERE id=? AND user_id=?').bind(+m[1], u.id).first();
   if (!a) return err('ไม่พบ Artifact', 404);
   if (m[2] === '/raw' && M === 'GET') { // แสดงใน iframe ของแชต (เจ้าของเท่านั้น · sandbox เหมือนหน้าแชร์)
     const v = await env.DB.prepare('SELECT html FROM artifact_versions WHERE artifact_id=? AND ver=?').bind(a.id, +url.searchParams.get('v') || a.ver).first();
-    return v ? artPage(v.html) : err('ไม่พบเวอร์ชันนี้', 404);
+    return v ? artPage(v.html, { store: true }) : err('ไม่พบเวอร์ชันนี้', 404);
   }
   if (!m[2] && M === 'GET') {
     const vers = (await env.DB.prepare('SELECT ver, created_at FROM artifact_versions WHERE artifact_id=? ORDER BY ver DESC').bind(a.id).all()).results;

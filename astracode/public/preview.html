@@ -1,10 +1,56 @@
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
 <script>
-// AstraCode preview: รับ HTML จากหน้าหลักแล้วแสดงผล (หน้านี้รันใน sandbox แยก origin)
-addEventListener('message', e => {
-  if (e.source !== parent || !e.data || typeof e.data.html !== 'string') return;
-  document.open(); document.write(e.data.html); document.close();
-});
-parent.postMessage({ ready: true }, '*');
+// กรอบเปล่าของหน้าตัวอย่าง (sandbox: ไม่มี origin ของเว็บเรา) · บอกหน้าแม่ว่าอยู่ที่ที่อยู่ไหน แล้วรอ HTML ของหน้านั้น (public/app.js: frameFeed)
+// หน้าที่แสดงอยู่กดลิงก์ ส่งฟอร์ม สั่ง location.href หรือโหลดตัวเองใหม่ = เซิร์ฟเวอร์พากลับมาที่นี่ที่ /preview/<ที่อยู่ใหม่> (src/worker.js: FRAMED) แล้วถามใหม่ · Artifact ใช้หน้าเดียวกันนี้ที่ /api/artifacts/frame ภายใต้กฎของหน้าที่แชร์
+(() => {
+function pageStore(keep) {
+  const M = {}; let K = {}, timer = 0, rest = 0; keep = keep && window.parent !== window;
+  if (keep) try { if (window.name.startsWith('kyber:')) K = JSON.parse(window.name.slice(6)); } catch (e) { K = {}; }
+  const save = () => { const o = {}; for (const n in M) if (M[n].size) o[n] = Object.fromEntries(M[n]); try { if (/^(?:kyber:|$)/.test(window.name)) window.name = Object.keys(o).length ? 'kyber:' + JSON.stringify(o) : ''; } catch (e) { rest = 1e4; } };
+  const soon = () => { if (keep && !timer) timer = setTimeout(() => { const t = performance.now(); timer = 0; rest = 0; save(); rest = rest || (performance.now() - t) * 20; }, rest); };
+  const map = n => { const m = M[n] = new Map(Object.entries(K[n] || {})); for (const f of ['set', 'delete', 'clear']) { const g = m[f]; m[f] = (...a) => { soon(); return g.apply(m, a); }; } return m; };
+  const box = n => {
+    const m = map(n), api = { getItem: k => m.has(String(k)) ? m.get(String(k)) : null, setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: k => { m.delete(String(k)); }, clear: () => { m.clear(); }, key: i => [...m.keys()][i] ?? null };
+    return new Proxy(api, { get: (t, k) => k === 'length' ? m.size : k in t ? t[k] : m.get(k), set: (t, k, v) => { m.set(String(k), String(v)); return true; }, has: (t, k) => k in t || m.has(k), deleteProperty: (t, k) => { m.delete(k); return true; }, ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (t, k) => m.has(k) ? { value: m.get(k), writable: true, enumerable: true, configurable: true } : undefined });
+  };
+  try { localStorage.getItem('_'); } catch (e) { for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { configurable: true, value: box(n) }); }
+  try { document.cookie.length; } catch (e) {
+    const m = map('cookie'), gone = s => { const a = /;\s*max-age\s*=\s*(-?\d+)/i.exec(s), x = /;\s*expires\s*=\s*([^;]+)/i.exec(s); return a ? +a[1] <= 0 : !!x && Date.parse(x[1]) < Date.now(); };
+    Object.defineProperty(document, 'cookie', { configurable: true, get: () => [...m].map(([k, v]) => k + '=' + v).join('; '), set: s => { const p = String(s).split(';')[0], i = p.indexOf('='), k = p.slice(0, i).trim(); if (i < 1) return; if (gone(String(s))) m.delete(k); else m.set(k, p.slice(i + 1).trim()); } });
+  }
+  if (keep && Object.keys(M).length) { addEventListener('beforeunload', save); addEventListener('pagehide', save); }
+}
+  const PRE = /^\/preview(?:\.html)?(?=\/|$)/, art = location.pathname.startsWith('/api/'), at = art ? '' : location.pathname.replace(PRE, '').replace(/^\/+/, ''), post = location.hash === '#kyber-post', tell = d => parent.postMessage(d, '*');
+  const plain = p => { try { return decodeURIComponent(p); } catch { return p; } };
+  /** หน้าที่แสดงอยู่: ลิงก์ไปเว็บอื่นเปิดแท็บใหม่ (เว็บส่วนใหญ่ไม่ยอมให้แสดงในกรอบ) · ลิงก์ไปหน้าที่ยังไม่มี หรือฟอร์มที่ไม่มีใครรับ: บอกผู้ใช้แล้วอยู่หน้าเดิม สิ่งที่กรอกไว้จึงไม่หาย · pages = หน้าที่งานนี้มี · window.kTry = AI กำลังลองกดปุ่ม (designkit.js) */
+  const watch = (pages = []) => {
+    const file = u => plain(u.pathname.replace(PRE, '')).replace(/^\/+|\/+$/g, ''), has = u => { const p = file(u); return [p, p + '.html', (p && p + '/') + 'index.html'].some(x => pages.includes(x)); }, here = u => u.pathname === location.pathname, web = u => /^https?:$/.test(u.protocol);
+    const far = (u, ref) => u.origin !== location.origin || /^\s*(?:https?:)?\/\//i.test(ref), stay = t => !t || /^_(?:self|top|parent)$/i.test(t), url = ref => { try { return new URL(ref, document.baseURI); } catch { return null; } };
+    const go = u => { location.href = art ? u.href : '/preview' + u.pathname.replace(PRE, '') + u.search + u.hash; }, miss = (u, ref) => tell({ miss: ref, at: file(u) });
+    addEventListener('click', e => {
+      const a = e.target.closest?.('a[href]'), ref = a?.getAttribute('href') ?? ''; if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || window.kTry) return;
+      const u = url(ref), to = a.getAttribute('target'); if (!u || !web(u)) return; if (far(u, ref)) { if (stay(to)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); } return; }
+      if ((here(u) && u.search === location.search && /#/.test(ref)) || a.hasAttribute('download') || (to && document.getElementsByName(to).length)) return; // เลื่อนในหน้าเดิม · ดาวน์โหลด · เปิดในกรอบซ้อนที่มีชื่อ
+      e.preventDefault(); if (here(u) || (!art && has(u))) go(u); else if (art && /^\s*(?:\.?\/)?(?:index\.html)?$/i.test(ref)) scrollTo({ top: 0, behavior: 'smooth' }); else miss(u, ref);
+    });
+    addEventListener('submit', e => {
+      const f = e.target, b = e.submitter, of = k => b?.getAttribute('form' + k) ?? f.getAttribute(k) ?? '', how = of('method').toLowerCase(), ref = of('action'), u = url(ref || location.href); if (e.defaultPrevented || how === 'dialog' || !u || !web(u) || window.kTry) return;
+      if (far(u, ref)) { if (stay(of('target'))) (b?.hasAttribute('formtarget') ? b : f).setAttribute(b?.hasAttribute('formtarget') ? 'formtarget' : 'target', '_blank'); return; }
+      if (how !== 'post' && !art && (here(u) || has(u))) return; e.preventDefault(); if (how === 'post' || art) tell({ form: ref }); else miss(u, ref);
+    });
+    if (art) HTMLFormElement.prototype.submit = function () { tell({ form: this.getAttribute('action') || '' }); }; // กฎของหน้าที่แชร์ห้ามส่งฟอร์ม: บอกแทนการเงียบ
+    const open = window.open; window.open = function (ref, ...r) { const u = ref ? url(String(ref)) : null; if (!u || !web(u) || far(u, String(ref))) return open.call(window, ref, ...r); if (here(u) || (!art && has(u))) go(u); else miss(u, String(ref)); return null; };
+  };
+  // ไม่มีใครส่งหน้ามาให้ (เปิดที่อยู่นี้เองในแท็บใหม่ หรือกดลิงก์ในหน้าที่แชร์ไปหน้าที่ไม่มี): บอกแทนการค้างว่าง
+  const alone = setTimeout(() => { const p = document.createElement('p'); p.style.cssText = 'margin:18vh auto 0;max-width:30em;padding:0 24px;text-align:center;color:#5d5e59;font:16px/1.6 system-ui,sans-serif'; p.append('ไม่มีหน้านี้ในงานนี้', document.createElement('br'), 'This page is not part of this work'); document.body.append(p); }, parent === window ? 0 : 4000);
+  addEventListener('message', e => {
+    const d = e.data; if (e.source !== parent || !d || typeof d.html !== 'string') return; clearTimeout(alone);
+    if (!d.keep) window.name = ''; // เริ่มรันใหม่: ล้างของที่หน้าก่อนเก็บไว้
+    // หน้าเห็นที่อยู่ของตัวเองเหมือนอยู่บนเว็บจริง · ใช้ /preview/… ต่อเมื่อ Safari ไม่ให้เปลี่ยนที่อยู่ในกรอบแบบนี้ หรือเมื่อโฟลเดอร์ชื่อซ้ำกับที่อยู่ของเว็บเราที่แสดงในกรอบได้เอง
+    if (!art && !/^(?:s|w|h|in|hooks|download|logo|lib3d|made3d|preview|node-runner|a|showcase|api)(?:[/.]|$)/.test(at)) try { history.replaceState(null, '', '/' + at + location.search + (post ? '' : location.hash)); } catch { /* ใช้ที่อยู่เดิม */ }
+    document.open(); pageStore(1); watch(d.pages); document.write(d.html); document.close();
+  });
+  tell({ ready: true, empty: 1, at: plain(at), art, post });
+})();
 </script></body></html>

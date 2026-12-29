@@ -1,6 +1,6 @@
 // Kyber Design ส่วนหน้าจอ (โหลดพร้อมโปรเจกต์ใน code.js: kdLoad) · เครื่องมืออ่าน/แก้ไฟล์อยู่ใน designkit.js
 // วงส่วนที่อยากเปลี่ยนบนหน้าตัวอย่างแล้วสั่ง AI · แก้ข้อความ สี ฟอนต์ ระยะเองโดยไม่เรียก AI · AI เปิดดูหน้าที่ตัวเองทำ วัด กดปุ่ม แล้วแก้ก่อนส่งงาน
-window.KD = (() => {
+if (typeof frameFeed === 'function') window.KD = (() => { // แท็บที่เปิดค้างไว้ก่อนมี frameFeed (app.js): หน้าตัวอย่างเปิดได้ตามเดิม เครื่องมือแต่งหน้ากลับมาเมื่อโหลดหน้าใหม่
   const wide = () => !isPhone(), flat = s => String(s ?? '').replace(/\s+/g, ' ').trim(), nap = ms => new Promise(r => setTimeout(r, ms));
   const svg = d => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const LASSO = svg('<path d="M12 4.5c5 0 8.8 2.2 8.8 5.4S17 15.3 12 15.3 3.2 13.1 3.2 9.9 7 4.5 12 4.5Z" stroke-dasharray="3.4 3"/><path d="M8.6 15.2c-1.4 1.5-.5 4.1 1.9 4.1"/>'), TYPE = svg('<path d="M5 7V5h14v2M12 5v14M9.5 19h5"/>');
@@ -8,26 +8,25 @@ window.KD = (() => {
 
   // ---------- โปรเจกต์ในหน้า Code ----------
   const CODE = {
-    code: true, shown: true, src: '/preview.html', get key() { return IDE.pid; }, get gen() { return IDE.gen; }, get frame() { return IDE.frame; }, get stage() { return $('#out'); }, get under() { return $('#out'); }, get shell() { return $('.ide'); }, get list() { return $('#cmsgs'); },
+    code: true, shown: true, get key() { return IDE.pid; }, get gen() { return IDE.gen; }, get frame() { return IDE.frame; }, get stage() { return $('#out'); }, get under() { return $('#out'); }, get shell() { return $('.ide'); }, get list() { return $('#cmsgs'); },
     get msgs() { return IDE.msgs; }, get busy() { return !!IDE.busy; }, get halted() { return IDE.round === 99; }, get cloud() { return !!IDE.cloud; }, get model() { return me.models.find(x => x.id === +$('#cmodel')?.value) || startModel(); }, get dev() { return IDE.dev; }, set dev(v) { IDE.dev = v; },
     paths: () => [...IDE.files.keys()].filter(p => !isImg(p) && !isDataBin(IDE.files.get(p))), content: p => content(p), has: p => has(p), del: async p => { await delFile(p); dropFile(p); }, write: l => writeFiles(l), build: p => buildHtml(p),
     over(m) { IDE.over = m && new Map([...m, ...[...IDE.files].filter(([p]) => !m.has(p) && (isImg(p) || isDataBin(IDE.files.get(p))))]); }, // รูปและไฟล์ไบนารีใช้ของปัจจุบัน
-    run: forAI => run(forAI), get built() { return IDE.built; }, show: p => { IDE.show = p; }, ready: () => settled(IDE), fit: () => fitOut(), shot: o => shot(o), logs: () => IDE.logs, pane: p => { if (!wide()) setPane(p); }, say: o => codeSend(o), redraw: () => drawAI(), status: t => setStatus(t), unapply: m => { delete m._prev; m.applied = null; saveApplied(m); },
+    run: forAI => run(forAI), get built() { return IDE.built; }, show: p => { IDE.show = p; }, get lost() { return !!IDE.feed?.lost; }, ready: () => settled(IDE), fit: () => fitOut(), shot: o => shot(o), logs: () => IDE.logs, pane: p => { if (!wide()) setPane(p); }, say: o => codeSend(o), redraw: () => drawAI(), status: t => setStatus(t), unapply: m => { delete m._prev; m.applied = null; saveApplied(m); },
     async open(dev) { IDE.dev = dev; await run(true); await settled(IDE); }, ask: null, note: '',
   };
 
   // ---------- Artifact และ Canvas ในแชต: หน้าเดียวจบในไฟล์เดียว บันทึกแล้วเป็นเวอร์ชันใหม่ของ Artifact ----------
   let A = null, over = null, away = false; const PAGE = 'index.html';
-  /** หน้าที่ยังไม่ใช่ Artifact อาจเป็นหนึ่งในหลายหน้าของเว็บเดียวกัน: ลิงก์ไปไฟล์อื่นส่งให้แถบงานเปิด ไม่อย่างนั้นกรอบจะออกไปหน้าที่ไม่มีจริง */
-  const LINKS = '<script>addEventListener("click",e=>{const a=e.isTrusted&&e.target.closest&&e.target.closest("a[href]"),h=a?a.getAttribute("href"):null;if(h==null||e.defaultPrevented||/^(?:[a-z][\\w+.-]*:|#|\\/\\/)/i.test(h))return;e.preventDefault();parent.postMessage({page:h},"*")});document.currentScript.remove()</'.concat('script>');
-  const instrument = (h, gl, loose) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (loose ? LINKS : '') + (three ? k3Tag() + REL : ''); return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, x => x + add) : add + h; };
-  /** หน้าหนึ่งใน iframe ที่เราคุม: ส่ง HTML เข้าไปเมื่อพร้อม เก็บข้อความคอนโซล รับภาพ */
-  function sheetOf(f, html, src, onkd) {
-    const P = { f, logs: [], pending: true, loading: true, shotOk: null };
-    P.on = e => { if (e.source !== f.contentWindow) return; const d = e.data || {}; if (typeof d.page === 'string') window.WP?.link(d.page); if (d.ready && P.pending) { P.pending = false; f.contentWindow.postMessage({ html }, '*'); } if (d.loaded) P.loading = false; if (d.kd) onkd(d.kd); if ('shotResult' in d) { P.shotOk?.(d); P.shotOk = null; } if (d.log && P.logs.length < 300 && !/^Failed to fetch resource/.test(d.msg)) P.logs.push({ type: d.log, msg: String(d.msg) }); };
+  const instrument = (h, gl) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (three ? k3Tag() + REL : ''); return intoHead(h, add); };
+  /** หน้าหนึ่งใน iframe ที่เราคุม: ส่ง HTML เข้าไปเมื่อพร้อม เก็บข้อความคอนโซล รับภาพ · at = ตัวเลือกของ frameFeed (ที่อยู่ของหน้า และหน้าอื่นของงานเดียวกัน) · at.again = หน้าโหลดตัวเองใหม่ */
+  function sheetOf(f, html, at, onkd) {
+    const P = { f, logs: [], pending: true, loading: true, shotOk: null, feed: frameFeed(f, { ...at, html(p, moved) { P.pending = false; if (moved) { P.loading = true; P.shotOk?.({ err: 'หน้าเปลี่ยนไปแล้ว' }); P.shotOk = null; at.again?.(); } return html; }, say(t, k) { if (k === 'error') P.logs.push({ type: k, msg: t }); else at.say?.(t); } }) };
+    P.on = e => { if (e.source !== f.contentWindow) return; const d = e.data || {}; P.feed.on(d); if (d.loaded) P.loading = false; if (d.kd) onkd(d.kd); if ('shotResult' in d) { P.shotOk?.(d); P.shotOk = null; } if (d.log && P.logs.length < 300 && !/^Failed to fetch resource/.test(d.msg)) P.logs.push({ type: d.log, msg: String(d.msg) }); };
     P.shot = o => new Promise(ok => { const t = setTimeout(() => { P.shotOk = null; ok({ err: 'จับภาพไม่ทัน' }); }, 12000); P.shotOk = d => { clearTimeout(t); ok({ img: d.shotResult, text: d.text, err: d.err }); }; f.contentWindow.postMessage({ ...o, shot: 1 }, '*'); });
-    P.close = () => removeEventListener('message', P.on); addEventListener('message', P.on); f.src = src; return P;
+    P.close = () => removeEventListener('message', P.on); addEventListener('message', P.on); P.feed.start(); return P;
   }
+  const ARTF = { src: '/api/artifacts/frame' };
   let sheet1 = null, saving = Promise.resolve();
   /** หน้าที่มาเป็นก้อนโค้ด: บอก AI ว่ามาจากไฟล์ไหน ให้ส่งชื่อไฟล์เดิมกลับมา แถบงานจึงนับเป็นรุ่นถัดไปของหน้าเดียวกัน */
   function loose() {
@@ -35,10 +34,10 @@ window.KD = (() => {
       : `หน้านี้คือโค้ด HTML ล่าสุดที่คุณตอบในแชตนี้ ให้ตอบกลับเป็น HTML ทั้งไฟล์ที่แก้แล้วในบล็อก \`\`\`html${p?.path ? ' file=' + p.path : ''} บล็อกเดียว\n`) + (mine ? `[โค้ดปัจจุบันที่ผู้ใช้แก้เองแล้ว]\n${A.html}\n` : '');
   }
   const ART = {
-    code: false, get src() { return A?.id ? '/api/artifacts/frame' : '/preview.html'; }, get key() { return A?.key; }, get gen() { return chat.id; }, get frame() { return A && (away || !$('#canvas')?.hidden) ? $('#cv-f') : null; }, get shown() { return !$('#cv-f')?.hidden; }, get stage() { return $('#cv-fr'); }, get under() { return $('#canvas .cv-b'); }, get shell() { return $('#canvas'); }, get list() { return $('#msgs'); },
+    code: false, /* ที่อยู่ของหน้าในกรอบ: ก้อนโค้ดในแชตอาจเป็นหนึ่งในหลายหน้าของเว็บเดียวกัน ลิงก์จึงเปิดหน้านั้นในแถบงาน */ get at() { const w = window.WP; return A?.id ? ARTF : { page: w?.piece?.()?.path, near: true, pages: w?.pages, go: w?.go }; }, get lost() { return !!sheet1?.feed.lost; }, get key() { return A?.key; }, get gen() { return chat.id; }, get frame() { return A && (away || !$('#canvas')?.hidden) ? $('#cv-f') : null; }, get shown() { return !$('#cv-f')?.hidden; }, get stage() { return $('#cv-fr'); }, get under() { return $('#canvas .cv-b'); }, get shell() { return $('#canvas'); }, get list() { return $('#msgs'); },
     get msgs() { return chat.msgs; }, get busy() { return !!chat.busy; }, get halted() { return false; }, cloud: false, get model() { return curModel(); }, get dev() { return devState; }, set dev(v) { Object.assign(devState, v); },
     paths: () => A ? [PAGE] : [], has: p => p === PAGE && !!A, content: () => over?.get(PAGE) ?? A?.html ?? '', del: async () => {}, over(m) { over = m; }, build() { return instrument(this.content()); }, write: l => { const f = l.find(x => x.path === PAGE); return f ? save(f.content) : null; },
-    async run() { if (!A || window.DEMO) return; const a = A; if (is3D(A.html)) await k3Load(); if (A !== a) return; sheet1?.close(); sheet1 = sheetOf($('#cv-f'), this.built = instrument(A.html, false, !A.id), this.src, d => art.hear(d)); art.ran(PAGE); }, ready: () => sheet1 ? settled(sheet1) : null, fit: () => fitDevice(), shot: o => sheet1 ? sheet1.shot(o) : {}, logs: () => sheet1?.logs || [],
+    async run() { if (!A || window.DEMO) return; const a = A; if (is3D(A.html)) await k3Load(); if (A !== a) return; sheet1?.close(); sheet1 = sheetOf($('#cv-f'), this.built = instrument(A.html), { ...this.at, say: t => toast(t), again: () => art.ran(PAGE) }, d => art.hear(d)); art.ran(PAGE); }, ready: () => sheet1 ? settled(sheet1) : null, fit: () => fitDevice(), shot: o => sheet1 ? sheet1.shot(o) : {}, logs: () => sheet1?.logs || [],
     pane: p => { const c = $('#canvas'); if (!c || !A) return; if (p === 'ai') { away = !c.hidden && matchMedia('(max-width: 899px)').matches; if (away) c.hidden = true; } else if (away) { away = false; c.hidden = false; devWatch(); } },
     /* มือถือ: แผงเต็มจอ จึงสลับไปดูคำตอบแล้วกลับมาเอง */ tell: o => send({ own: o }), say: async o => { const j = chat.artJob; await send({ own: o }); if (chat.artJob !== j) await chat.artJob?.made; }, redraw: () => renderAll(), status: () => {}, unapply: () => {},
     /* กำลังดูเวอร์ชันเก่าอยู่ */ get old() { return !!A?.id && !!chat.art && chat.artV !== chat.art.ver; }, get mine() { return !!A?.mine; }, async mended(id, ver, was, html) { await api('/artifacts/' + id, { method: 'PUT', body: { html, into: ver, mend: 1 } }); if (A?.id === id && A.html === was) { A.html = chat.cvCode = html; const c = $('#cv-c code'); if (c) c.innerHTML = hlCode(html, 'html'); } },
@@ -63,6 +62,8 @@ window.KD = (() => {
   // ---------- คุยกับหน้าตัวอย่าง ----------
   const post = (d, f = H.frame) => f?.contentWindow?.postMessage({ kd: d }, '*');
   const ask = (d, ms = 4000, f = H.frame) => new Promise(ok => { const re = ++S.seq, t = setTimeout(() => { S.wait.delete(re); ok(null); }, ms); S.wait.set(re, v => { clearTimeout(t); ok(v?.error ? null : v); }); post({ ...d, re }, f); });
+  /** หน้าในกรอบเปลี่ยนไปแล้ว: คำถามที่ค้างอยู่ไม่มีใครตอบ เลิกรอทันที */
+  const gone = () => { for (const f of [...S.wait.values()]) f(null); S.wait.clear(); };
   function hear(d) { // ข้อมูลจากหน้าตัวอย่างเชื่อไม่ได้ (โค้ดของโปรเจกต์รันอยู่ในนั้น): ใช้เป็นข้อความเท่านั้น และ esc ทุกครั้งที่แสดง
     if (!d || typeof d !== 'object') return;
     if (d.op === 'reply') { const f = S.wait.get(d.re); S.wait.delete(d.re); f?.(d.v); }
@@ -75,7 +76,7 @@ window.KD = (() => {
     else if (d.op === 'notext') toast(L4('ตรงนี้ไม่มีข้อความให้แก้', 'There is no text to edit here'));
     else if (d.op === 'scroll') { S.y = +d.y || 0; place(); S.old?.contentWindow?.postMessage({ kd: { op: 'scroll', y: S.y, x: +d.x || 0 } }, '*'); }
   }
-  addEventListener('message', e => { if (S.old && e.source === S.old.contentWindow && e.data?.ready && S.oldHtml) { S.old.contentWindow.postMessage({ html: S.oldHtml }, '*'); S.oldHtml = null; } });
+  addEventListener('message', e => { if (S.old && e.source === S.old.contentWindow) S.oldFeed.on(e.data); });
 
   // ---------- ไฟล์ และการย้อน ----------
   const texts = () => new Map(H.paths().map(p => [p, H.content(p)]));
@@ -250,12 +251,12 @@ window.KD = (() => {
   const canCmp = () => !!S.undo.length && [S.first, S.undo.at(-1) && oldFiles()].some(m => m?.has(S.page));
   function openCmp() {
     let f = oldFiles(); if (!f?.has(S.page)) { S.cmpAll = !S.cmpAll; f = oldFiles(); } if (!f?.has(S.page)) { S.mode = ''; draw(); return toast(L4('ยังไม่มีแบบก่อนหน้าให้เทียบ', 'Nothing earlier to compare with')); }
-    dropCmp(); H.over(f); S.oldHtml = H.build(S.page); H.over(null);
-    const o = H.stage, i = document.createElement('iframe'); i.setAttribute('sandbox', 'allow-scripts'); i.className = 'kd-old'; i.title = L4('แบบก่อนแก้', 'Before'); i.tabIndex = -1; i.src = H.src; const c = Object.assign(document.createElement('div'), { className: 'kd-cut', tabIndex: 0, innerHTML: `<i>${ic('compare')}</i><b>${L4('ก่อน', 'Before')}</b><b>${L4('หลัง', 'After')}</b>` }); c.setAttribute('role', 'slider'); c.setAttribute('aria-label', L4('เลื่อนเทียบก่อนกับหลัง', 'Slide between before and after')); c.setAttribute('aria-valuemin', 0); c.setAttribute('aria-valuemax', 100);
+    dropCmp(); H.over(f); const old = H.build(S.page); H.over(null);
+    const o = H.stage, i = document.createElement('iframe'); i.setAttribute('sandbox', 'allow-scripts'); i.className = 'kd-old'; i.title = L4('แบบก่อนแก้', 'Before'); i.tabIndex = -1; S.oldFeed = frameFeed(i, { ...(H.code ? { page: S.page } : H.at), pages: null, go: null, html: () => old }); S.oldFeed.start(); const c = Object.assign(document.createElement('div'), { className: 'kd-cut', tabIndex: 0, innerHTML: `<i>${ic('compare')}</i><b>${L4('ก่อน', 'Before')}</b><b>${L4('หลัง', 'After')}</b>` }); c.setAttribute('role', 'slider'); c.setAttribute('aria-label', L4('เลื่อนเทียบก่อนกับหลัง', 'Slide between before and after')); c.setAttribute('aria-valuemin', 0); c.setAttribute('aria-valuemax', 100);
     S.old = i; S.cut = c; S.p = 50; o.append(i, c); c.onpointerdown = e => { c.setPointerCapture(e.pointerId); c.onpointermove = v => { const r = H.frame.getBoundingClientRect(); S.p = Math.max(0, Math.min(100, (v.clientX - r.left) / r.width * 100)); fitCmp(); }; }; c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; }; c.onkeydown = e => { const d = { ArrowLeft: -4, ArrowRight: 4 }[e.key]; if (d) { e.preventDefault(); S.p = Math.max(0, Math.min(100, S.p + d)); fitCmp(); } }; fitCmp(); draw();
   }
   function fitCmp() { if (!S.old || !H.frame) return; const o = H.stage.getBoundingClientRect(), r = H.frame.getBoundingClientRect(); S.old.style.cssText = H.frame.style.cssText; S.old.style.clipPath = `inset(0 ${100 - S.p}% 0 0)`; S.cut.style.cssText = `left:${r.left - o.left + r.width * S.p / 100}px;top:${r.top - o.top}px;height:${r.height}px`; S.cut.setAttribute('aria-valuenow', Math.round(S.p)); }
-  function dropCmp() { S.old?.remove(); S.cut?.remove(); S.old = S.cut = S.oldHtml = null; }
+  function dropCmp() { S.old?.remove(); S.cut?.remove(); S.old = S.cut = S.oldFeed = null; }
 
   // ---------- ตรวจหน้าเว็บจริง: มือถือ คอม และลองกดปุ่ม ----------
   const q = x => { const t = flat(x.text).slice(0, 40); return t ? `“${t}”` : x.cls ? '.' + x.cls : `<${x.tag || '?'}>`; };
@@ -281,13 +282,14 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
     if (V === H) setMode('');
     try {
       look('phone'); await V.open({ ...PHONE }); await nap(500); if (off()) return null;
-      const a = await q1({ op: 'measure' }, 30000); if (off()) return null; add(a?.issues, 'phone'); if (shots) { const s = await V.shot({ ratio: 1, tall: 3900 }); if (s.img) r.pics.push(await columns(s.img, 393, 975)); r.text = s.text; } if (off()) return null;
-      if (tap) { look('tap'); const t = await q1({ op: 'try' }, 15000); if (off()) return null; add(t?.issues, 'phone'); r.n = t?.n || 0; } logs();
+      const a = V.lost ? null : await q1({ op: 'measure' }, 30000); if (off()) return null; add(a?.issues, 'phone'); if (shots && !V.lost) { const s = await V.shot({ ratio: 1, tall: 3900 }); if (s.img) r.pics.push(await columns(s.img, 393, 975)); r.text = s.text; } if (off()) return null;
+      if (tap && !V.lost) { look('tap'); const t = await q1({ op: 'try' }, 15000); if (off()) return null; add(t?.issues, 'phone'); r.n = t?.n || 0; } logs(); if (V.lost) { r.done = true; return r; } // หน้าพาตัวเองไปหน้าที่ไม่มี หรือโหลดใหม่ไม่หยุด: บอก AI เรื่องนี้เลย ไม่วัดหน้าแทนของเรา
       look('wide'); await V.open({ ...DESK }); await nap(500); if (off()) return null;
       const b = await q1({ op: 'measure' }, 30000); if (off()) return null; add(b?.issues, 'wide'); if (shots) { const s = await V.shot({ ratio: .8, tall: 1900 }); if (s.img) { r.pics.push(s.img); r.top = s.img; } } logs();
-      if (H.code) add([...new Set([...(a?.files || []), ...(b?.files || [])])].map(h => [h, decodeURI(String(h)).split(/[?#]/)[0].replace(/^\.?\//, '')]).filter(([, p]) => p && !H.has(p) && !H.has(p + 'index.html') && !H.has(p + '/index.html') && !H.has(p + '.html')).map(([h]) => ({ t: 'file', v: h })));
+      const at = h => { try { return decodeURIComponent(new URL(h, 'https://p.test/' + S.page).pathname).slice(1).replace(/\/$/, ''); } catch { return ''; } }; // นับจากโฟลเดอร์ของหน้านี้
+      if (H.code) add([...new Set([...(a?.files || []), ...(b?.files || [])])].map(h => [h, at(String(h))]).filter(([, p]) => p && !H.has(p) && !H.has(p + 'index.html') && !H.has(p + '/index.html') && !H.has(p + '.html')).map(([h]) => ({ t: 'file', v: h })));
       r.list = KDK.hint(r.list); r.pics = r.pics.filter(Boolean); r.done = !!(a && b); return r;
-    } finally { S.looking = S.bg = ''; if (V !== H) { V.close(); draw(); } else if (H.gen === g) { H.dev = was; H.fit(); await nap(120); if (S.sig && !off()) S.sig.now = await ask({ op: 'sig' }, 6000); draw(); } }
+    } finally { S.looking = S.bg = ''; if (V !== H) { V.close(); draw(); } else if (H.gen === g) { H.dev = was; H.fit(); await nap(120); if (S.sig && !off() && !V.lost) S.sig.now = await ask({ op: 'sig' }, 6000); draw(); } }
   }
   /** กรอบตรวจของแชต: ฉายสดบนการ์ดของงานนั้น ถ้าการ์ดไม่อยู่ในจอก็ยังเปิดอยู่แต่มองไม่เห็น (กรอบที่อยู่นอกจอ เบราว์เซอร์จะหยุดวาด) */
   function probe(html) {
@@ -300,7 +302,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
       }
       if (!on) { box.style.cssText = 'inset:0'; f.style.transform = `scale(${Math.min(1, innerWidth / W, innerHeight / HH)})`; } box.classList.toggle('on', on);
     };
-    return { f, logs: () => P?.logs || [], shot: o => P.shot(o), close() { P?.close(); end = 1; box.classList.add('bye'); setTimeout(() => box.remove(), 420); }, async open(dev) { [, W, HH] = DEVICES[dev.dev][0]; box.classList.toggle('phone', W < 600); box.classList.add('new'); f.style.width = W + 'px'; f.style.height = HH + 'px'; if (!f.isConnected) { document.body.append(box); place(); } P?.close(); P = sheetOf(f, instrument(html, true), H.src, d => hear(d)); await settled(P); box.classList.remove('new'); } };
+    return { f, logs: () => P?.logs || [], get lost() { return !!P?.feed.lost; }, shot: o => P.shot(o), close() { P?.close(); end = 1; box.classList.add('bye'); setTimeout(() => box.remove(), 420); }, async open(dev) { [, W, HH] = DEVICES[dev.dev][0]; box.classList.toggle('phone', W < 600); box.classList.add('new'); f.style.width = W + 'px'; f.style.height = HH + 'px'; if (!f.isConnected) { document.body.append(box); place(); } P?.close(); P = sheetOf(f, instrument(html, true), { ...ARTF, again: gone }, d => hear(d)); await settled(P); box.classList.remove('new'); } };
   }
   async function columns(src, w, h) { // หน้ามือถือยาว ๆ ตัดเป็นช่วงวางเรียงกัน: อ่านออกในภาพเดียว
     try { const im = await load(src), k = im.width / w, n = Math.max(1, Math.min(4, Math.ceil(im.height / k / h - .08))), z = .82, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(n * (w * z + 14) - 14); c.height = Math.round(Math.min(h, im.height / k) * z); g.fillStyle = '#d4d3ce'; g.fillRect(0, 0, c.width, c.height); for (let i = 0; i < n; i++) { const sh = Math.min(h * k, im.height - i * h * k); if (sh > 0) g.drawImage(im, 0, i * h * k, im.width, sh, i * (w * z + 14), 0, w * z, sh / k * z); } return c.toDataURL('image/jpeg', .82); } catch { return src; }
@@ -441,7 +443,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   }
   /** หน้าตัวอย่างเพิ่งรันใหม่ (page = ไฟล์ HTML ที่แสดง หรือ null) */
   function ran(page) {
-    if (S.pid !== H.key) { S.pid = H.key; const t = S.task?.pid === H.key ? S.task : null; Object.assign(S, { undo: [], marks: [], mode: '', note: null, first: t?.files || texts(), task: t, key: '', cmpAll: false }); /* สั่ง AI ก่อนเปิดหน้าครั้งแรก: งานนั้นยังเดินอยู่ */ try { S.locks = JSON.parse(localStorage.getItem(lockKey()) || '[]').filter(l => l?.sel && H.has(l.path)); } catch { S.locks = []; } }
+    gone(); if (S.pid !== H.key) { S.pid = H.key; const t = S.task?.pid === H.key ? S.task : null; Object.assign(S, { undo: [], marks: [], mode: '', note: null, first: t?.files || texts(), task: t, key: '', cmpAll: false }); /* สั่ง AI ก่อนเปิดหน้าครั้งแรก: งานนั้นยังเดินอยู่ */ try { S.locks = JSON.parse(localStorage.getItem(lockKey()) || '[]').filter(l => l?.sel && H.has(l.path)); } catch { S.locks = []; } }
     S.page = page || ''; S.ready = false; S.marks = []; S.vers = null; S.inl = null; dropCmp(); if (S.mode !== 'style' && S.mode !== 'mark' && S.mode !== 'text') S.mode = ''; mount(); draw();
   }
   function reset() { clearTimeout(S.saveT); S.saveT = 0; dropCmp(); Object.assign(S, { pid: null, page: '', mode: '', marks: [], undo: [], locks: [], note: null, vers: null, task: null, base: null, out: null, first: null, looking: '' }); H.over(null); scan(0); if (S.el) S.el.hidden = true; }
@@ -466,23 +468,23 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   const thumb = (id, v) => line = line.catch(() => {}).then(async () => { // ทีละหน้า: กรอบเดียวพอ ไม่หนักเครื่อง
     const k = id + ':' + v; await nap(150); for (let i = 0; i < 60 && (making || art.S.bg || art.S.looking); i++) await nap(400); if (AKT.get(k)) return AKT.get(k); // AI กำลังดูหน้านี้อยู่ ใช้ภาพเดียวกัน
     const html = A?.id === id && chat.artV === v ? A.html : (await api(`/artifacts/${id}?v=${v}`)).html; if (FAR.test(html)) return shelf(k, { html });
-    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.className = 'kd-probe'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); const z = Math.min(1, innerWidth / 1280, innerHeight / 780); f.style.cssText = `width:1280px;height:780px;transform:scale(${z})`; document.body.append(f); const P = sheetOf(f, STILL + instrument(html, true), '/api/artifacts/frame', () => {});
+    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.className = 'kd-probe'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); const z = Math.min(1, innerWidth / 1280, innerHeight / 780); f.style.cssText = `width:1280px;height:780px;transform:scale(${z})`; document.body.append(f); const P = sheetOf(f, STILL + instrument(html, true), ARTF, () => {});
     try { await settled(P); await nap(700); const s = await P.shot({ ratio: .72, tall: 780 }); return shelf(k, s.img ? { img: await cover(s.img) } : { html }); } finally { P.close(); f.remove(); }
   });
   /** หน้าจริงแบบย่อ: เงียบ ไม่เด้งหน้าต่าง และหยุดวาดภาพเคลื่อนไหวเองหลัง 4 วินาที */
   const STILL = '<script>(()=>{const R=window.requestAnimationFrame,t=performance.now();window.requestAnimationFrame=f=>performance.now()-t<4000?R.call(window,f):0;window.AudioContext=window.webkitAudioContext=function(){throw new Error("off")};HTMLMediaElement.prototype.play=()=>Promise.resolve();window.alert=window.confirm=window.prompt=()=>null})()</'.concat('script>');
-  function mini(box, html) { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.tabIndex = -1; f.title = ''; f.style.transform = `scale(${box.clientWidth / 1280})`; const P = sheetOf(f, STILL + html, '/api/artifacts/frame', () => {}); box.append(f); f.onload = () => setTimeout(() => P.close(), 3000); }
+  function mini(box, html) { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.tabIndex = -1; f.title = ''; f.style.transform = `scale(${box.clientWidth / 1280})`; const P = sheetOf(f, STILL + html, ARTF, () => {}); box.append(f); f.onload = () => setTimeout(() => P.close(), 3000); }
   /** แผงปิดอยู่ (หรือเปิดหน้าอื่น): ส่วนที่ล็อกไว้ก็ต้องเหมือนเดิม จึงใส่คืนในเวอร์ชันที่ AI เพิ่งเก็บ */
   async function locked(a, ver) { const l = art.stored('art:' + a.id); if (!l.length) return; const r = art.hold(a.html, l); if (r.n) { try { await api('/artifacts/' + a.id, { method: 'PUT', body: { html: r.html, into: ver, mend: 1 } }); a.html = r.html; } catch (x) { console.warn('Kyber Design', x); return; } } art.heldSay(r.n, r.lost); }
   const WHOLE = /<(?:!doctype\s+html|html|body)[\s>]/i; // หน้าเต็ม: ตัวอย่างโค้ดสั้น ๆ ในคำตอบต้องไม่มาแทนหน้าที่เปิดอยู่
   function made(ai, round = 1) {
     let up; const shown = new Promise(r => { up = r; }), cid = chat.id; making++;
     const job = (async () => {
-      const m = lastArt(ai.content), put = a => { if (a) { chat.art = a; chat.artV = a.ver; $('#cv-t').textContent = a.title; Object.assign(A, { id: a.id, key: 'art:' + a.id }); if (art.S.task) art.S.task.pid = A.key; art.S.pid = A.key; artHead(); } chat.cvCode = A.html; $('#cv-c code').innerHTML = hlCode(A.html, 'html'); ART.pane('run'); return ART.run(); };
+      const m = lastArt(ai.content), put = a => { if (a) { chat.art = a; chat.artV = a.ver; $('#cv-t').textContent = a.title; Object.assign(A, { id: a.id, key: 'art:' + a.id }); if (art.S.task) art.S.task.pid = A.key; art.S.pid = A.key; artHead(); } chat.cvCode = A.html; $('#cv-c code').innerHTML = hlCode(A.html, 'html'); ART.pane('run'); };
       if (m) {
-        const a = await api(`/artifacts/${m[1]}?v=${m[2]}`); if (chat.id !== cid) return; if (ART.frame && (A.id === a.id || !A.id)) { Object.assign(A, { html: a.html, mine: 0 }); const ran = put(a); window.WP?.out('art', true); await ran; if (await art.guard()) await ART.run(); } else { await locked(a, +m[2]); if (window.WP?.may('art:' + a.id) ?? (!A && $('#canvas')?.hidden && matchMedia('(min-width: 1200px)').matches)) await openArtifact(a.id, 0, true); } up();
+        const a = await api(`/artifacts/${m[1]}?v=${m[2]}`); if (chat.id !== cid) return; if (ART.frame && (A.id === a.id || !A.id)) { Object.assign(A, { html: a.html, mine: 0 }); put(a); window.WP?.out('art', true); await ART.run(); if (await art.guard()) await ART.run(); } else { await locked(a, +m[2]); if (window.WP?.may('art:' + a.id) ?? (!A && $('#canvas')?.hidden && matchMedia('(min-width: 1200px)').matches)) await openArtifact(a.id, 0, true); } up();
         if (!document.hidden && chat.id === cid) { ownKey = a.id + ':' + m[2]; await art.checkMade(ai, A?.id === a.id ? A.html : a.html, round, a.id); }
-      } else if (ART.frame && !A.id) { const b = window.WP?.fresh(ai) || [...String(ai.content || '').matchAll(/```html([^\n]*)\n([\s\S]*?)\n```/gi)].filter(x => !/version=\d/.test(x[1]) && (WHOLE.test(x[2]) || !WHOLE.test(A.html))).pop()?.[2]; if (b) { Object.assign(A, { html: b, mine: 0 }); const ran = put(); window.WP?.out('canvas', true); await ran; if (await art.guard()) await ART.run(); } }
+      } else if (ART.frame && !A.id) { const b = window.WP?.fresh(ai) || [...String(ai.content || '').matchAll(/```html([^\n]*)\n([\s\S]*?)\n```/gi)].filter(x => !/version=\d/.test(x[1]) && (WHOLE.test(x[2]) || !WHOLE.test(A.html))).pop()?.[2]; if (b) { Object.assign(A, { html: b, mine: 0 }); put(); window.WP?.out('canvas', true); await ART.run(); if (await art.guard()) await ART.run(); } }
     })().catch(x => console.warn('Kyber Design', x)).finally(() => { making--; up(); ART.pane('run'); if (round === 1) art.finish(); }); job.made = shown; return job;
   }
   // ในหน้า Code ทุกอย่างผ่านชื่อเดิม (code.js เรียก KD.…) · แชตใช้ KD.art / KD.open / KD.made

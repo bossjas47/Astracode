@@ -12,6 +12,7 @@ import { event, getSetting, getSettings, mail, mailBox, sideErr, siteUrl } from 
 import { notifyLater } from './supply.js';
 import { FILE_LIMIT, FILES_PER_PROJECT, PATH_RE, PROJECT_LIMIT, snapshot } from './projects.js';
 import { changesOf, codeWarning, problemOf } from './edits.js';
+import { intoHead } from './pagefiles.js';
 
 export const AGENT_MAX_ROUNDS = 20, AGENT_MAX_IN = 1.5e6, AGENT_MAX_MS = 12 * 60e3;
 const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
@@ -386,7 +387,7 @@ export async function pageErrors(env, files, start = null) { // start = หน�
   try {
     const html = bundleProject(files, start); if (!html) return null;
     if (env.BROWSER) return await htmlErrors(env, html);
-    const page = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + ERR_HOOK) : ERR_HOOK + html;
+    const page = intoHead(html, ERR_HOOK);
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/browser-rendering/content`, { method: 'POST', headers: { authorization: 'Bearer ' + env.CF_BR_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ html: page, gotoOptions: { waitUntil: 'networkidle0', timeout: 15000 } }), signal: AbortSignal.timeout(25000) });
     if (!r.ok) { console.log('page check', r.status); return null; }
     const d = await r.json().catch(() => null), out = typeof d?.result === 'string' ? d.result : '';
