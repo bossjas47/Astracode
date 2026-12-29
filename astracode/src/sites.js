@@ -143,7 +143,7 @@ export async function sitePreview(env, u, site) {
 export async function sitePublish(env, u, siteId) {
   const site = await env.DB.prepare('SELECT * FROM sites WHERE id=? AND user_id=?').bind(siteId, u.id).first(); if (!site) throw new Error('ไม่พบเว็บ');
   if (site.status === 'banned') throw new Error('เว็บนี้ถูกระงับโดยผู้ดูแล');
-  if (!await siteQuota(env, u)) throw new Error('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน');
+  if (!await siteQuota(env, u)) throw new Error('เผยแพร่เว็บได้ตั้งแต่แพลน Lite ขึ้นไป');
   const r = await publishVersion(env, u, site, true); await dropPreview(env, site).catch(() => {});
   return r;
 }
@@ -172,7 +172,7 @@ async function publishSource(env, u, b, dex) {
   const c = slugOk(b.slug); if (c.error) return err(c.error);
   const existing = dex?.existing, src = b.src === 'artifact' ? 'artifact' : 'project';
   const plan = await planOf(env, u), q = await siteQuota(env, u, plan);
-  if (!q) return err('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน', 403);
+  if (!q) return err('เผยแพร่เว็บได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
   if (!existing && (await env.DB.prepare('SELECT COUNT(*) n FROM sites WHERE user_id=?').bind(u.id).first()).n >= q) return err(`แพลนของคุณเผยแพร่ได้ ${q} เว็บ ลบเว็บเก่าก่อน หรืออัปเกรดแพลน`, 403);
   if (await limited(env, 'sitepub:' + u.id, 30, 3600e3)) return err('เผยแพร่ถี่เกินไป ลองใหม่ภายหลัง', 429);
   const now = Date.now(), title = String(b.title || c.slug).replace(/\s+/g, ' ').trim().slice(0, 80) || c.slug;
@@ -239,7 +239,7 @@ export async function sitesApi(req, env, u, path, M, url) {
   if (!sub && M === 'DELETE') { await wipe(env, site); return json({ ok: true }); }
   if (sub === '/publish' && M === 'POST') {
     if (site.status === 'banned') return err('เว็บนี้ถูกระงับโดยผู้ดูแล', 403);
-    if (!await siteQuota(env, u)) return err('เผยแพร่เว็บได้กับแพลนที่ชำระเงิน', 403);
+    if (!await siteQuota(env, u)) return err('เผยแพร่เว็บได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
     if (await limited(env, 'sitepub:' + u.id, 30, 3600e3)) return err('เผยแพร่ถี่เกินไป ลองใหม่ภายหลัง', 429);
     try { return json({ ok: true, ...(await publishVersion(env, u, site, false, (await body()).sure === true)) }); } catch (e) { return pubErr(e); }
   }

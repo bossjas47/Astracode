@@ -84,7 +84,7 @@ export async function schedApi(req, env, u, path, M) {
   const DB = env.DB, mine = () => DB.prepare('SELECT * FROM schedules WHERE user_id=? ORDER BY created_at').bind(u.id).all().then(r => r.results);
   if (path === '/api/schedules' && M === 'GET') return json({ items: await mine(), max: SCHED_MAX, allowed: schedPaid(await planOf(env, u)) });
   const plan = await planOf(env, u);
-  if (!schedPaid(plan)) return err('งานตามเวลาใช้ได้กับแพลนที่ชำระเงิน', 403);
+  if (!schedPaid(plan)) return err('งานตามเวลาใช้ได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
   if (path === '/api/schedules' && M === 'POST') {
     let v; try { v = clean(await req.json()); } catch (e) { return err(e.message); }
     if (v.cowork && !(await import('./cowork.js')).cloudOk(plan, u)) return err('งาน Kyber Cloud ตามเวลาใช้ได้กับแพลน Plus ขึ้นไป หรือ Cloud Add-on', 403);
