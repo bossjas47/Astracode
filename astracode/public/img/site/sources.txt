@@ -172,3 +172,5 @@ immerjs.github.io	Simple Icons (CC0) immer
 squidfunk.github.io	Simple Icons (CC0) materialformkdocs
 bangkok.go.th	ตรากรุงเทพมหานคร จาก https://pr-bangkok.com (สำนักงานประชาสัมพันธ์ กทม.)
 labour.go.th	ตรากรมสวัสดิการและคุ้มครองแรงงาน จาก https://osh.labour.go.th
+moc.go.th	https://www.moc.go.th (โลโก้ในหัวหน้าเว็บ)
+dla.go.th	https://www.dla.go.th/images/logo_lower.png

@@ -167,11 +167,16 @@ async function get(url, accept, max, ms) {
   const rd = r.body.getReader(), L = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; L.push(value); n += value.length; if (n >= max) { rd.cancel().catch(() => {}); break; } }
   const b = new Uint8Array(n); let o = 0; for (const x of L) { b.set(x, o); o += x.length; } return { b, url: r.url || url, cut: n >= max };
 }
+/** หน้าแรกที่มีไว้ส่งต่ออย่างเดียว (พบบ่อยในเว็บโรงเรียนและหน่วยงานไทย) → ที่อยู่หน้าจริงในเว็บเดียวกัน · ไม่ใช่หน้าส่งต่อ หรือส่งไปเว็บอื่น = '' */
+export function nextPage(html, at) {
+  const tag = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh\b[^>]*>/i.exec(html)?.[0], to = (tag ? /\burl\s*=\s*["']?\s*([^"'>\s]+)/i.exec(tag) : /<script\b[^>]*>\s*(?:(?:window|document|top|self)\.)?location(?:\.href)?\s*(?:=|\.replace\()\s*["']([^"'\s]+)["']\s*\)?\s*;?\s*<\/script>/i.exec(html))?.[1]; if (!to) return '';
+  try { const a = new URL(at), u = new URL(to.replace(/&amp;/g, '&'), at), site = x => x.hostname.replace(/^www\./, ''); u.hash = ''; return /^https?:$/.test(u.protocol) && ('.' + site(u)).endsWith('.' + site(a)) && u.href !== a.href ? u.href.replace(/^http:/, 'https:') : ''; } catch { return ''; }
+}
 /** หาโลโก้ของเว็บหนึ่ง: ไอคอนที่หน้าแรกประกาศไว้ → ที่อยู่มาตรฐาน → เว็บแม่ (docs.example.com → example.com) · null = เจอแต่รูปที่ไม่ใช่โลโก้ของเว็บ · undefined = ไม่เจออะไรเลย (เว็บไม่ตอบ หรือตอบเป็นหน้ากันบอต) */
 export async function findLogo(host, until = Date.now() + 12000) {
   const left = (n = 5000) => Math.max(300, Math.min(n, until - Date.now())), base = `https://${host}/`; let page = null, best = null, junk = false;
   // ชื่อหลักของเว็บ: หลายเว็บเปิดได้เฉพาะที่มี www. จึงลองสองที่อยู่พร้อมกัน · เอาหน้าที่ประกาศไอคอนไว้ก่อน (บางเว็บตอบหน้าเปล่าที่ชื่อเดียว)
-  const seen1 = [], open = async u => { const p = await get(u, 'text/html,application/xhtml+xml', 700e3, left()); if (!p) throw new Error('closed'); if (away(p.url, host)) { junk = true; throw new Error('elsewhere'); } p.links = iconLinks(new TextDecoder().decode(p.b), p.url); seen1.push(p); if (!p.links.length) throw new Error('no icon'); return p; };
+  const seen1 = [], open = async (u, last = false) => { const p = await get(u, 'text/html,application/xhtml+xml', 700e3, left()); if (!p) throw new Error('closed'); if (away(p.url, host)) { junk = true; throw new Error('elsewhere'); } const t = new TextDecoder().decode(p.b), to = (p.links = iconLinks(t, p.url)).length || last ? '' : nextPage(t, p.url), real = to && await open(to, true).catch(() => null); if (real) return real; seen1.push(p); if (!p.links.length) throw new Error('no icon'); return p; };
   page = await Promise.any([open(base), ...(parentHost(host) ? [] : [open(`https://www.${host}/`)])]).catch(() => seen1[0] || null);
   const at = page?.url || base, links = page?.links.slice(0, 4) || [], seen = new Set(links.map(x => x.url)), std = ['/apple-touch-icon.png', '/favicon.ico'].map(p => new URL(p, at).href).filter(u => !seen.has(u));
   // ประกาศไอคอนที่คมพอไว้แล้ว: ใช้ตามนั้น · มีแต่ตัวเล็กหรือไม่ประกาศเลย: ลองที่อยู่มาตรฐานก่อน
@@ -188,10 +193,10 @@ export async function findLogo(host, until = Date.now() + 12000) {
 const HEAD = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
 const none = (sec, status = 204) => new Response(null, { status, headers: { ...HEAD, 'cache-control': `public, max-age=${sec}` } }), good = (b, type, sec = 604800) => new Response(b, { headers: { ...HEAD, 'content-type': type, 'cache-control': `public, max-age=${sec}, stale-while-revalidate=${sec * 4}` } });
 // แต่ละคำขอไปเอาเอง ห้ามให้หลายคำขอรอ promise ตัวเดียวกัน: ลูกค้าเปลี่ยนหน้ากลางทางแล้วงานของคำขอนั้นถูกยกเลิก คนที่รออยู่ด้วยจะค้างไม่มีวันจบ · waitUntil = คนขอไปแล้วก็ยังเก็บให้เสร็จ
-const RULE = 2; // แก้วิธีเลือกโลโก้แล้วเพิ่มเลขนี้: ของที่เก็บไว้ด้วยวิธีเก่าจะไปเอาใหม่เมื่อมีคนขอครั้งถัดไป
+const RULE = 2, MORE = 3; // RULE: แก้วิธีเลือกโลโก้แล้วเพิ่มเลขนี้ ของที่เก็บไว้ด้วยวิธีเก่าจะไปเอาใหม่เมื่อมีคนขอครั้งถัดไป · MORE (ไม่น้อยกว่า RULE): เพิ่มทางหาโลโก้แล้วเพิ่มเลขนี้ เฉพาะเว็บที่เคยหาไม่เจอจะลองใหม่
 const fresh = (env, ctx, host) => {
   const key = `logo/${host}`, job = findLogo(host).catch(() => undefined).then(async r => {
-    const was = r === undefined ? await env.SLIPS?.get(key).catch(() => null) : null, now = Date.now(), v = String(RULE); // เว็บล่มหรือปิดประตูตอนครบกำหนด: โลโก้เดิมใช้ต่อ อีก 3 วันค่อยลองใหม่
+    const was = r === undefined ? await env.SLIPS?.get(key).catch(() => null) : null, now = Date.now(), v = String(MORE); // เว็บล่มหรือปิดประตูตอนครบกำหนด: โลโก้เดิมใช้ต่อ อีก 3 วันค่อยลองใหม่
     if (was && !was.customMetadata?.none) await env.SLIPS.put(key, await new Response(was.body).arrayBuffer(), { httpMetadata: was.httpMetadata, customMetadata: { ...was.customMetadata, v, at: String(now - KEEP + KEEP_NONE) } }).catch(() => {});
     else await env.SLIPS?.put(key, r?.b || new Uint8Array(), { httpMetadata: { contentType: r?.type || 'text/plain' }, customMetadata: { v, at: String(now), ...(r ? { src: r.src } : { none: '1' }) } }).catch(() => {});
     return r;
@@ -212,7 +217,7 @@ export async function serveLogo(req, env, ctx, path) {
   const held = heldOf(host), kin = async h => { const o = h && await env.SLIPS?.get(`logo/${h}`).catch(() => null); return !h ? null : o && !o.customMetadata?.none && !(flat && o.httpMetadata?.contentType === 'image/svg+xml') ? o : kin(parentHost(h)); };
   const no = async sec => { if (held) return own(`/img/site/${held}.png`, 86400); const o = await kin(parentHost(host)); return o ? good(o.body, o.httpMetadata?.contentType || 'image/png', 86400) : flat || q.has('only') ? none(sec) : letter(host); }, fit = (b, type, sec) => (flat && type === 'image/svg+xml' ? no(86400) : good(b, type, sec));
   const o = await env.SLIPS?.get(`logo/${host}`).catch(() => null);
-  if (o) { const bad = !!o.customMetadata?.none, old = (+o.customMetadata?.v || 1) < RULE, age = Date.now() - (+o.customMetadata?.at || 0); if ((old || age > (bad ? KEEP_NONE : KEEP)) && due(host)) fresh(env, ctx, host); return bad ? no(old ? 600 : 86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png', old ? 600 : undefined); }
+  if (o) { const bad = !!o.customMetadata?.none, old = (+o.customMetadata?.v || 1) < (bad ? MORE : RULE), age = Date.now() - (+o.customMetadata?.at || 0); if ((old || age > (bad ? KEEP_NONE : KEEP)) && due(host)) fresh(env, ctx, host); return bad ? no(old ? 600 : 86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png', old ? 600 : undefined); }
   if (q.has('kept') && !famous(host)) return no(300);
   if (await limited(env, 'logo:' + ip(req, env), 300, 3600e3).catch(() => false)) return no(600); // เว็บที่ยังไม่เคยเก็บ: กันคนใช้เซิร์ฟเวอร์เราไล่ยิงเว็บอื่น
   if (held) { if (due(host)) fresh(env, ctx, host); return no(); } // มีของสำรอง: ส่งไปก่อน ไม่ต้องรอเว็บที่มักไม่ตอบ

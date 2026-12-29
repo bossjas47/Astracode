@@ -30,6 +30,7 @@ cpd.go.th
 cppreference.com
 dcce.go.th
 defense.gov
+dla.go.th
 dlt.go.th
 documentcloud.org
 dopa.go.th
@@ -82,6 +83,7 @@ metlife.com
 metro.bemplc.co.th
 minecraft.net
 mitre.org
+moc.go.th
 moph.go.th
 motogp.com
 muangthai.co.th
