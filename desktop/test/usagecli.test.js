@@ -1,4 +1,4 @@
-// /usage ใน CLI: แสดงหลอดลิมิต แพ็ก Wallet โมเดล และสถานะ จากข้อมูลชุดเดียวกับเว็บ
+// /usage ใน CLI: แสดงหลอดลิมิต แพ็ก เครดิต โมเดล และสถานะ จากข้อมูลชุดเดียวกับเว็บ
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { formatUsage, bar } = require('../usagecli');
@@ -16,7 +16,7 @@ test('formatUsage: plan, pack runway, wallet, top models + others, status', () =
       wallet: { balance: 150, spent7: 38.2 }, status: [{ name: 'Claude', state: 'ok' }, { name: 'Uncen', state: 'partial' }] } };
   const s = formatUsage(d);
   assert.match(s, /การใช้งาน · 7 วัน/); assert.match(s, /แพลน Pro/); assert.match(s, /เหลือ 82%/); assert.match(s, /เหลือ 50%/);
-  assert.match(s, /แพ็ก Uncen M.*12\.0M\/150\.0M.*พออีก ~1 วัน/); assert.match(s, /฿150\.00 · ใช้ไป 7 วัน ฿38\.20/);
+  assert.match(s, /แพ็ก Uncen M.*12\.0M\/150\.0M.*พออีก ~1 วัน/); assert.match(s, /เครดิต +฿150\.00 · ใช้ไป 7 วัน ฿38\.20/);
   assert.match(s, /Gemini 4 Neon/); assert.match(s, /อื่นๆ \(1\)/); assert.match(s, /Claude ✓/); assert.match(s, /Uncen ! บางตัว/);
   assert.match(formatUsage({ ...d, quotas: { ...d.quotas, plan: null, packs: [] } }), /ยังไม่มีแพลนที่เสียเงิน/);
 });

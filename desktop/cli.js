@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // astra: Agent ของ AstraCode ในเทอร์มินัล (ใช้ใน VS Code / terminal ไหนก็ได้) · เครื่องมือชุดเดียวกับแอป Desktop
 // ใช้: ASTRA_KEY=sk-astra-... node cli.js "แก้บั๊กใน src/app.js" [--mode ask|edits|auto|plan] [--model claude-sonnet-5.5-pure] [--dir .]
-// ไม่ใส่คำสั่ง = โหมดคุยต่อเนื่อง · คีย์สร้างที่ https://astracode.panderx.xyz/developers (หักลิมิต/Wallet ตามจริง)
+// ไม่ใส่คำสั่ง = โหมดคุยต่อเนื่อง · คีย์สร้างที่ https://astracode.panderx.xyz/developers (หักลิมิตหรือเครดิตตามจริง)
 const readline = require('readline');
 const path = require('path');
 const os = require('os');
