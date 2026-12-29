@@ -16,7 +16,7 @@ export const CHANNELS = (): { id: string; name: string; note: string; high?: boo
   { id: 'chat_done', name: L('Answer is ready', 'คำตอบเสร็จแล้ว'), note: L('When an answer took a while and you had left', 'เมื่อคำตอบใช้เวลานานและคุณออกไปแล้ว') },
   { id: 'needs_you', name: L('A job needs you', 'มีงานรอคุณ'), note: L('When something asks for your permission', 'เมื่อมีงานขออนุญาตจากคุณ'), high: true },
   { id: 'job_done', name: L('A job is finished', 'งานเสร็จแล้ว'), note: L('Agent, Dex, research and background work', 'Agent, Dex, ค้นคว้า และงานเบื้องหลัง') },
-  { id: 'limit', name: L('Limit and money', 'ลิมิตและเงิน'), note: L('When your limit or Wallet is almost used up', 'เมื่อลิมิตหรือ Wallet ใกล้หมด') },
+  { id: 'limit', name: L('Limit and money', 'ลิมิตและเงิน'), note: L('When your limit or credit is almost used up', 'เมื่อลิมิตหรือเครดิตใกล้หมด') },
   { id: 'general', name: L('News and plans', 'ข่าวและแพลน'), note: '' },
 ];
 type Data = { url?: unknown; kind?: string; chat_id?: string };

@@ -32,7 +32,7 @@ export function Banner({ fresh, typing }: { fresh: boolean; /** มีข้อ�
     if (a.to === 'web') openWeb(a.path, a.path.startsWith('/plans?topup') ? L('Top up', 'เติมเงิน') : a.path.startsWith('/plans') ? L('Plans', 'แพลน') : 'Kyber');
     else if (a.to === 'reset') openLimitDetails();
     else if (a.to === 'model') { kyber.pick(a.id); openModel(); }
-    else { kyber.patchMe({ wallet_overflow: true }); kyber.api('/api/me', { method: 'PUT', body: { wallet_overflow: true } }).then(() => toast(L('On. What goes over your limit is paid from your Wallet.', 'เปิดแล้ว ส่วนที่เกินลิมิตจะตัดจาก Wallet')), e => { kyber.patchMe({ wallet_overflow: false }); bad(e); }); }
+    else { kyber.patchMe({ wallet_overflow: true }); kyber.api('/api/me', { method: 'PUT', body: { wallet_overflow: true } }).then(() => toast(L('On. What goes over your limit is paid from your credit.', 'เปิดแล้ว ส่วนที่เกินลิมิตจะหักจากเครดิต')), e => { kyber.patchMe({ wallet_overflow: false }); bad(e); }); }
   };
   const inline = b.acts.length === 1 && !big, act = (a: Act) => <Button key={a.label} title={a.label} main={a.main} onPress={() => go(a)} testID={'banner-' + a.to} style={inline ? s.side : s.act} />; // ปุ่มเดียวอยู่ข้างข้อความ แถบเตี้ยลงเท่าตัว
   return (

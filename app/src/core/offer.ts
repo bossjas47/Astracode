@@ -1,10 +1,10 @@
 import type { Model } from './models.ts';
 import type { Lang } from './steps.ts';
 
-/** โปรของโมเดล (models[].offer): less = ใช้ลิมิตน้อยลงกี่ % · off = ราคา Wallet ลดกี่ % · until = หมดเมื่อไร · ตรงกับ offerNow … mulOf ใน astracode/public/app.js (มีเทสต์เทียบ) */
+/** โปรของโมเดล (models[].offer): less = ใช้ลิมิตน้อยลงกี่ % · off = ราคาที่จ่ายจากเครดิตลดกี่ % · until = หมดเมื่อไร · ตรงกับ offerNow … mulOf ใน astracode/public/app.js (มีเทสต์เทียบ) */
 export type Offer = { less: number; off: number; until: number | null };
 type M = Pick<Model, 'offer' | 'wallet' | 'multiplier'>;
-/** จ่ายด้วยลิมิตดูแค่ less จ่ายด้วย Wallet ดูแค่ off · หมดเวลาแล้วหายเอง */
+/** จ่ายด้วยลิมิตดูแค่ less จ่ายจากเครดิตดูแค่ off · หมดเวลาแล้วหายเอง */
 export const offerNow = (m: M | null | undefined, now = Date.now()): Offer | null => { const o = m?.offer; return !o || (o.until && o.until <= now) || !(m!.wallet ? o.off : o.less) ? null : o; };
 export const offerCut = (m: M, now = Date.now()): number => { const o = offerNow(m, now); return !o ? 0 : m.wallet ? o.off : o.less; };
 export const shortDay = (t: number, lang: Lang): string => new Date(t).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short' });

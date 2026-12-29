@@ -4,7 +4,7 @@ import type { Lang, Step } from './steps.ts';
 
 /** ที่ส่งไปกับคำขอ · first = ข้อความนี้สั่งให้ถามก่อนเริ่มงาน */
 export type Advise = { id: number; max: number; first?: true };
-/** ค่าใช้จ่ายของหนึ่งคำถาม: บาทจาก Wallet หรือ % ของลิมิต */
+/** ค่าใช้จ่ายของหนึ่งคำถาม: บาทจากเครดิต หรือ % ของลิมิต */
 export type Cost = { b?: number; pct?: number };
 export type Adviser = { id: number; name: string; est?: Cost | null };
 /** ที่ปรึกษาในคำตอบล่าสุดของแชต · ask = เวลาที่เริ่มถามคำถามที่ยังรออยู่ · off = เหตุที่รอบนี้ไม่ถาม */

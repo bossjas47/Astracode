@@ -74,7 +74,7 @@ test('กระดิ่ง: ทุกเรื่องที่เซิร์
   for (const src of ['chat', 'api', 'api']) c.db.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('fallback',?,?)").run(JSON.stringify({ from: 'Claude A', to: 'Claude ' + src, src, user: c.u.id }), now);
   const { status, data: list } = await c.api<Notice[]>('/api/notifications'); assert.equal(status, 200); const en = list.map(n => n.en ?? noticeText(n.text, 'en'));
   for (const [i, x] of en.entries()) assert.ok(!THAI.test(x.replace('"ร้าน"', '')), `${list[i]!.text} → ${x}`);
-  for (const re of [/฿100 was added/, /payment of ฿399 went through\. The Pro plan is on/, /slip for ฿399\.5 was not accepted/, /plan ends on \d{4}-/, /used ฿90\.00 of its ฿100 budget/, /used 85% of your monthly limit/, /used Claude chat instead, 1 time in 24 hours$/, /used Claude api instead, 2 times in 24 hours \(through the API\)/]) assert.ok(en.some(x => re.test(x)), String(re) + '\n' + en.join('\n'));
+  for (const re of [/฿100 of credit was added/, /payment of ฿399 went through\. The Pro plan is on/, /slip for ฿399\.5 was not accepted/, /plan ends on \d{4}-/, /used ฿90\.00 of its ฿100 budget/, /used 85% of your monthly limit/, /used Claude chat instead, 1 time in 24 hours$/, /used Claude api instead, 2 times in 24 hours \(through the API\)/]) assert.ok(en.some(x => re.test(x)), String(re) + '\n' + en.join('\n'));
   c.spend(40); assert.ok((await c.api<Notice[]>('/api/notifications')).data.some(n => /monthly limit is used up/.test(noticeText(n.text, 'en'))));
   assert.ok(list.every(n => ['/account', '/plans', '/developers', '/status', '/blog?c=1'].includes(n.href))); assert.equal(noticeText(list[0]!.text, 'th'), list[0]!.text); assert.ok(unseen(list, 0)); assert.ok(!unseen(list, now + DAY)); assert.ok(!unseen([], 0));
 });
