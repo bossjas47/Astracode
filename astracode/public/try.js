@@ -2,7 +2,7 @@
    ทุกงานเป็นบันทึกของงานที่ทีม Kyber สั่งจริง: เวลา คะแนน จำนวนจุดที่แก้ และราคา มาจากบันทึกของงานนั้น ห้ามแต่งเพิ่ม
    ข้อมูลหนัก (หน้าเว็บแต่ละรุ่น กล่องที่วัดจากรูป ผลค้นหา คำตอบ) อยู่ใน public/tryjobs/*.json · หน้าเว็บเปิดในกรอบ sandbox ของ /preview.html เท่านั้น
    src/try.js นับว่าเปิดกี่ครั้ง ดูจบกี่ครั้ง กดไปต่อกี่ครั้ง โดยไม่เก็บว่าเป็นใคร */
-/* global V1, L4, api, me, site, page, app, esc, md, go, qs, k4Need, k4Head, k4Foot, k4Bind, k4Href, isTrial, fmtPlanPrice, UI1, PAGES */
+/* global V1, L4, api, me, site, siteLogo, page, app, esc, md, go, qs, k4Need, k4Head, k4Foot, k4Bind, k4Href, isTrial, fmtPlanPrice, UI1, PAGES */
 const TRY = (() => {
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   /** รายการงาน: at = วินาทีจากตอนกดส่ง · v = ฉากที่แสดง [ชนิด, ค่า] · units = ลิมิตที่ใช้ (หน่วยเดียวกับลิมิตแพลน) */
@@ -108,8 +108,8 @@ PAGES.try = async () => {
       ask: ([, pic]) => `<div class="v-tjask"><p>${esc(j.ask)}</p>${pic ? `<img src="${pic}" alt="${L('รูปที่ส่งให้ AI: หน้าเว็บงานวัด', 'The picture we sent: a page for a fair')}" width="1280" height="853">` : ''}</div>`,
       boxes: () => `<div class="v-tjbox"><img src="/tryjobs/ref.webp" alt="${L('รูปที่ส่ง มีกรอบรอบชิ้นที่วัดได้', 'The picture, with a frame around every measured shape')}" width="1280" height="853"><svg viewBox="0 0 1280 853" aria-hidden="true">${(data?.boxes || []).map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" style="animation-delay:${Math.min(1400, i * 14)}ms"/>`).join('')}</svg></div>`,
       page: s => !data?.pages?.[s[1]] ? DAMAGED() : bar() + `<div class="v-tjf d-${dev}" id="tFrame">${side === 'ref' ? `<img src="/tryjobs/ref.webp" alt="${L('รูปที่ส่ง', 'The picture we sent')}" width="1280" height="853">` : `<iframe title="${L('ผลงานของ AI', "The AI's work")}" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>`}</div>`,
-      web: ([, n, words]) => `<div class="v-tjweb"><p>${vi('search', 18)}<span>${esc(words)}</span></p><ol>${(data?.found?.[n] || []).map(([t, u]) => `<li>${out(u, esc(t))}<small>${esc(host(u))}</small></li>`).join('')}</ol></div>`,
-      quote: ([, t, u]) => `<figure class="v-tjq"><blockquote>${esc(t)}</blockquote><figcaption>${out(u, esc(host(u)))}</figcaption></figure>`,
+      web: ([, n, words]) => `<div class="v-tjweb"><p>${vi('search', 18)}<span>${esc(words)}</span></p><ol>${(data?.found?.[n] || []).map(([t, u]) => `<li>${siteLogo(u)}<div>${out(u, esc(t))}<small>${esc(host(u))}</small></div></li>`).join('')}</ol></div>`,
+      quote: ([, t, u]) => `<figure class="v-tjq"><blockquote>${esc(t)}</blockquote><figcaption>${siteLogo(u)}${out(u, esc(host(u)))}</figcaption></figure>`,
       nums: ([, rows]) => `<dl class="v-tjnum">${rows.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`,
       answer: () => data?.answer ? `<div class="v-tjans msgs"><div class="msg ai"><div class="b">${md(data.answer)}</div></div></div>` : DAMAGED(),
       team: ([, from, now]) => team(from, now),

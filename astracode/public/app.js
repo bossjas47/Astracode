@@ -77,15 +77,23 @@ const ATT_IMG_RE = /\n*!\[รูปที่แนบ\]\((\/api\/img\/\d+\/[\w-]
 const attImgsOf = s => [...String(s || '').matchAll(ATT_IMG_RE)].map(m => m[1]);
 const noAttImgs = s => String(s || '').replace(ATT_IMG_RE, '');
 // ---------- Markdown ----------
+// แหล่งอ้างอิงของคำตอบที่กำลังวาด { no: { เลข: { title, url } }, hosts: Set ของเว็บที่เปิดจริง } · null = ไม่ทำลิงก์
+let CITE = null;
+const withCites = (c, draw) => { const was = CITE; CITE = c; try { return draw(); } finally { CITE = was; } };
+/** เลขอ้างอิงที่กดเปิดหน้าต้นทางได้ (url กับ title escape แล้ว) · วงเล็บมองไม่เห็นแต่ติดไปตอนคัดลอกและตอนทำ Excel */
+const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url)}<i>[</i>${n}<i>]</i></a>`;
 function inline(s) { // s escape แล้ว
   const codes = [], maths = [];
   s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `\u0004${maths.push([1, m]) - 1}\u0004`)
     .replace(/(^|[^$\\])\$([^$\s\n][^$\n]*?[^$\s\n]|[^$\s\n\d])\$/g, (all, pre, m) => `${pre}\u0004${maths.push([0, m]) - 1}\u0004`);
+  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h)); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
   s = s.replace(/!\[([^\]]*)\]\(((?:\/api\/img\/[\w/.-]+)|(?:data:image\/(?:png|jpeg|webp);base64,[\w+/=]+))\)/g, '<figure class="genfig"><img class="gen" src="$2" alt="$1" loading="lazy"><button type="button" class="img-dl" aria-label="ดาวน์โหลดรูป" title="ดาวน์โหลดรูป">' + ic('download') + '</button></figure>'); // รูปที่ AI สร้าง + ปุ่มดาวน์โหลด (เฉพาะจากเว็บเรา)
   s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[(?:\[(\d{1,2})\]|(\d{1,2}))\]\((https?:\/\/[^)\s]+)\)/g, (_, a, b, u) => citeChip(a || b, u))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${CITE?.hosts.has(siteOf(u)) ? siteLogo(u) : ''}${t}</a>`);
+  if (CITE) s = s.replace(/\[(\d{1,2})\](?!\(|:?\s*(?:<a |https?:))/g, (all, n) => { const x = CITE.no[n]; return x ? citeChip(n, esc(x.url), esc(x.title || '')) : all; });
   s = s.replace(/\u0004(\d+)\u0004/g, (_, i) => { const [blk, m] = maths[i]; return `<span class="${blk ? 'math-b' : 'math-i'}" data-tex="${m}">${m}</span>`; });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
 }
@@ -1228,7 +1236,7 @@ const PRIVACY = [
   ['สิทธิ์ของคุณ (PDPA)', 'ลบแชตได้เองทุกเมื่อจากเมนูด้านข้าง ดาวน์โหลดสำเนาข้อมูลทั้งหมด และลบบัญชีได้เองที่หน้าบัญชี การลบบัญชีจะลบแชต โปรเจกต์ ความจำ เครื่องมือ และ API key ทันที ข้อมูลการชำระเงินเก็บต่อตามที่กฎหมายกำหนด'],
   ['ความจำและคำสั่งส่วนตัว', 'AI จำเรื่องที่ใช้ได้นานจากแชต Code และ Kyber Cloud ของคุณ เช่น ชื่อ งานที่ทำ หรือรูปแบบคำตอบที่ชอบ ข้อความเหล่านี้และคำสั่งส่วนตัวถูกส่งไปยังผู้ให้บริการ AI พร้อมแชตของคุณ และเมื่อคุณถามถึงเรื่องที่เคยคุย AI ค้นแชตเก่าในบัญชีเดียวกันได้ ระบบไม่เก็บรหัสผ่าน คีย์ เลขบัตร หรือเลขประจำตัวประชาชนไว้ในความจำ และจะถามก่อนจำเรื่องสุขภาพ ศาสนา การเมือง หรือเรื่องทำนองนี้ คุณดู แก้ ลบ ให้ถามก่อนทุกครั้ง หรือปิดความจำได้ที่หน้าบัญชี'],
   ['เครื่องมือที่คุณสร้าง', 'โค้ดและข้อมูลที่เครื่องมือจดไว้เก็บในบัญชีของคุณ คีย์ที่คุณใส่เก็บแบบเข้ารหัสและส่งไปเฉพาะเว็บที่เขียนไว้บนการ์ดของเครื่องมือ ผู้ให้บริการ AI ได้รับโค้ดและผลที่เครื่องมือคืนมา แต่ไม่ได้รับคีย์ เมื่อคุณลบเครื่องมือ โค้ด คีย์ และข้อมูลที่จดไว้จะถูกลบทันที'],
-  ['การค้นเว็บ', 'AI ค้นด้วยระบบค้นของ Kyber เอง และระบบนี้ไม่บันทึกว่าใครค้นอะไร เว็บที่ถูกเปิดอ่านเห็นแค่ว่าคำขอมาจาก Kyber ถ้าคุณถามถึงเว็บหรือแบรนด์ไหน ระบบอาจเปิดเว็บนั้นตอนที่ถาม และส่งคำค้นบางคำไปที่ช่องค้นหาของเว็บนั้น คำค้นหรือบางคำในนั้นอาจถูกส่งไปที่แหล่งข้อมูลสาธารณะ เช่น Wikipedia ด้วย ถ้าคลังของเราไม่มีคำตอบ อาจส่งไปที่บริการค้นหาสำรอง (Tavily) เวลา AI เปิดหน้าเว็บให้เห็นภาพ หน้านั้นเปิดในเบราว์เซอร์เปล่าบน Cloudflare ที่ไม่ได้ล็อกอินบัญชีไหนไว้ และเวลาเช็กแพ็กเกจ ระบบส่งเฉพาะชื่อแพ็กเกจไปที่ npm หรือ PyPI เวลาหาวิธีแก้ error ระบบตัดที่อยู่ไฟล์และเลขบรรทัดออกก่อน แล้วค้นข้อความ error กับชื่อแพ็กเกจที่ GitHub และ Stack Overflow เวลาตรวจบรรณานุกรม ระบบส่งชื่อเรื่อง ชื่อผู้แต่ง และเลข DOI หรือ ISBN ของงานที่อ้างไปค้นที่ฐานข้อมูลสาธารณะ เช่น Crossref และ Open Library ทุกกรณีไม่มีชื่อหรืออีเมลของคุณติดไป ถ้าคุณยอมให้โปรแกรมเขียนโค้ดในเครื่องส่งโฟลเดอร์มาให้เครื่องมือของเราตรวจ เราเก็บไฟล์ชุดนั้นไว้ 2 ชั่วโมงแล้วลบ'],
+  ['การค้นเว็บ', 'AI ค้นด้วยระบบค้นของ Kyber เอง และระบบนี้ไม่บันทึกว่าใครค้นอะไร เว็บที่ถูกเปิดอ่านเห็นแค่ว่าคำขอมาจาก Kyber โลโก้ของเว็บในผลค้นส่งมาจากเซิร์ฟเวอร์ของเรา เบราว์เซอร์ของคุณจึงไม่ได้ติดต่อเว็บเหล่านั้น ถ้าคุณถามถึงเว็บหรือแบรนด์ไหน ระบบอาจเปิดเว็บนั้นตอนที่ถาม และส่งคำค้นบางคำไปที่ช่องค้นหาของเว็บนั้น คำค้นหรือบางคำในนั้นอาจถูกส่งไปที่แหล่งข้อมูลสาธารณะ เช่น Wikipedia ด้วย ถ้าคลังของเราไม่มีคำตอบ อาจส่งไปที่บริการค้นหาสำรอง (Tavily) เวลา AI เปิดหน้าเว็บให้เห็นภาพ หน้านั้นเปิดในเบราว์เซอร์เปล่าบน Cloudflare ที่ไม่ได้ล็อกอินบัญชีไหนไว้ และเวลาเช็กแพ็กเกจ ระบบส่งเฉพาะชื่อแพ็กเกจไปที่ npm หรือ PyPI เวลาหาวิธีแก้ error ระบบตัดที่อยู่ไฟล์และเลขบรรทัดออกก่อน แล้วค้นข้อความ error กับชื่อแพ็กเกจที่ GitHub และ Stack Overflow เวลาตรวจบรรณานุกรม ระบบส่งชื่อเรื่อง ชื่อผู้แต่ง และเลข DOI หรือ ISBN ของงานที่อ้างไปค้นที่ฐานข้อมูลสาธารณะ เช่น Crossref และ Open Library ทุกกรณีไม่มีชื่อหรืออีเมลของคุณติดไป ถ้าคุณยอมให้โปรแกรมเขียนโค้ดในเครื่องส่งโฟลเดอร์มาให้เครื่องมือของเราตรวจ เราเก็บไฟล์ชุดนั้นไว้ 2 ชั่วโมงแล้วลบ'],
   ['OpenDex บนคอมของคุณ', 'Dex ทำงานในโฟลเดอร์ที่คุณเลือกเท่านั้น และเริ่มเมื่อคุณอนุมัติ ถ้ามีหลายงานพร้อมกัน แอปทำสำเนาของโฟลเดอร์ไว้ในเครื่องของคุณและลบเมื่องานจบ ระหว่างที่คุณเปิดกระดานงาน แอปส่งภาพย่อของเบราว์เซอร์ที่ Dex ใช้มาแสดงให้คุณเห็นคนเดียว ภาพล่าสุดทับภาพเดิม และถูกลบเมื่องานจบ แอปไม่ส่งภาพหน้าจอของคุณในกระดานนี้'],
 ];
 async function terms() {
@@ -1732,6 +1740,21 @@ function vendorLogo(name, cls = '') {
   const inner = /^data:image\//.test(custom || '') ? `<img src="${esc(custom)}" alt="">` : VENDOR_SVG[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${VENDOR_SVG[k]}</svg>` : `<b>${esc((vendorOf(name)[0] || '?').toUpperCase())}</b>`;
   return `<span class="vlogo ${cls}">${inner}</span>`;
 }
+// ---------- โลโก้ของเว็บที่ค้นเจอ ----------
+// ขอผ่านเซิร์ฟเวอร์ของเรา (/logo/<โดเมน> · src/sitelogo.js) เบราว์เซอร์ลูกค้าจึงไม่แตะเว็บนั้น · ระหว่างรอและเว็บที่ไม่มีโลโก้ = ตัวอักษรแรก
+const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
+const siteOf = s => { const h = String(s || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#\s]/)[0].replace(/^www\./, ''); return /^(?:[^.\s:@]+\.)+[^.\s:@\d]{2,}$/.test(h) && !/\.(?:html?|[cm]?[jt]sx?|css|php|py|vue|svelte|md|json|txt|pdf|csv|xlsx?|docx?)$/.test(h) ? h : ''; };
+const siteLetter = h => { const p = h.split('.'), i = p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? 1 : 0; return (p[i][0] || '?').toUpperCase(); };
+const siteLogo = host => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false ? '' : `<img src="/logo/${encodeURIComponent(h)}?only" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
+/** โลโก้ซ้อนกันเป็นกอง (หัวแถวที่ย่ออยู่) */
+const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(siteLogo).join('')}</span>` : ''; };
+/** ชื่อเว็บพร้อมโลโก้เรียงในบรรทัด */
+const siteNames = hosts => (hosts || []).map(h => `<span class="s-h">${siteLogo(h)}${esc(h)}</span>`).join(' ');
+/** รายการหน้าเว็บ: [{ title, url, no }] · รับเฉพาะลิงก์ http(s) */
+const siteList = rows => `<ul class="s-list" data-notr>${rows.filter(x => /^https?:/i.test(x.url)).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}">${siteLogo(x.url)}<span><b>${esc(x.title || siteOf(x.url))}</b><small>${x.no ? `<em>[${x.no}]</em>` : ''}${esc(x.sub || siteOf(x.url))}</small></span></a></li>`).join('')}</ul>`;
+/** รูปมาถึงหรือไม่มีโลโก้: load/error ของรูปไม่ลอยขึ้นมาและไม่ข้าม shadow root จึงต้องดักที่รากของแต่ละที่ */
+const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; LOGOS.set(decodeURIComponent(i.getAttribute('src').slice(6).split('?')[0]), ev === 'load'); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
+logoWatch(document);
 // ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมีเครดิตของมันเหลือ
 const bySort = ms => [...ms].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), pickOrder = (ms, keep = '') => bySort(ms.filter(m => m.public !== 0 || m.mcredit > 0 || String(m.id) === String(keep)));
 const isPick = m => !!m?.pick || /(^|,)\s*pick\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pick = ตัวแนะนำของค่าย (แตะค่ายแล้วได้ตัวนี้ก่อน · ขึ้นก่อนในหน้าราคา)

@@ -613,6 +613,12 @@ test('chat: for a name nobody knows the model gets the plain note and an empty l
   } finally { web.end(); }
 });
 
+test('chat: results are numbered through the whole answer, so [n] always means the nth source', async () => {
+  const { LOGO_NOTE, resultText } = await import('../src/ai.js'), one = [{ title: 'A', url: 'https://a.dev/', content: 'aa' }, { title: 'B', url: 'https://b.dev/', content: 'bb' }], two = [{ title: 'C', url: 'https://c.dev/', content: 'cc' }, { title: 'A', url: 'https://a.dev/', content: 'more' }];
+  assert.equal(resultText(one), `[1] A\nhttps://a.dev/\naa\n\n[2] B\nhttps://b.dev/\nbb\n\n${LOGO_NOTE}`); assert.equal(resultText(two, [...one, two[0]]), `[3] C\nhttps://c.dev/\ncc\n\n[1] A\nhttps://a.dev/\nmore\n\n${LOGO_NOTE}`);
+  assert.equal(resultText([]), ''); assert.ok(LOGO_NOTE.length < 150 && /only|for a page/.test(LOGO_NOTE), 'one short line: it is sent with every search');
+});
+
 test('own search: a question our index answers well opens no extra site', async () => {
   const docs = ['a', 'b', 'c'].map(h => [`https://${h}.th/lime`, 'วิธีปลูกมะนาวในกระถาง ' + h, 'ปลูกมะนาวในกระถางให้ออกลูก']), x = await filled([...docs, ['https://limeman.co.th/', 'มะนาวแมน สวนมะนาว', 'สวนมะนาว']]), web = fakeWeb(Object.fromEntries(docs.map(([u, t, b]) => [u, page(t, `<p>${long(b)}</p>`)])));
   try { const r = await quiet(() => ownSearch(x.env, 'วิธีปลูกมะนาวในกระถาง')); assert.equal(r.weak, false); assert.ok(!web.urls().some(u => /robots|limeman/.test(u))); } finally { web.end(); }

@@ -991,7 +991,10 @@ const searchOut = () => Object.assign([], { down: true });
 export const SEARCH_DOWN = 'Web search is out of service right now, so this is not an empty result. Do not search again in this answer. Tell the user in one plain sentence that web search is not working at the moment, then answer from what you know and say which facts may be out of date.', SEARCH_DOWN_LABEL = 'ค้นเว็บไม่ได้ชั่วคราว';
 // ผลที่ไม่มีหน้าไหนตรงคำค้นชัด ๆ (weak): บอกโมเดล ไม่งั้นมันอ้างหน้าที่แค่ใกล้เคียงเป็นคำตอบ
 const WEAK_NOTE = '(None of these pages clearly matches the query; they are the closest ones found. Check that a page really is about the question before using it. One more search with other words, or in the other language, may do better.)\n\n';
-export const resultText = found => (found.note ? `(${found.note})\n\n` : '') + (found.weak ? WEAK_NOTE : '') + found.map((f, i) => `[${i + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n');
+/** ที่อยู่โลโก้ของเว็บที่ค้นเจอ (sitelogo.js): AI ใช้ในหน้าเว็บ สไลด์ หรือไฟล์ที่ทำให้ผู้ใช้ */
+export const LOGO_NOTE = '(Logo of any site as an image, for a page, slide or file you build that should show it: https://kyber.hypatir.dev/logo/<domain>)';
+/** all = ผลค้นทั้งหมดของคำตอบนี้: เลข [n] นับต่อกันทุกครั้งที่ค้น หน้าเว็บจึงทำเลขเป็นลิงก์ได้ถูกหน้า */
+export const resultText = (found, all = found) => (found.note ? `(${found.note})\n\n` : '') + (found.weak ? WEAK_NOTE : '') + found.map(f => `[${all.findIndex(x => x.url === f.url) + 1}] ${f.title}\n${f.url}\n${f.content}`).join('\n\n') + (found.length ? '\n\n' + LOGO_NOTE : '');
 // Tavily: advanced = ได้ท่อนเนื้อหาที่ตรงคำถามจากในหน้า · 8 ผลลัพธ์ ผลละไม่เกิน 2,000 ตัวอักษร · null = ใช้ไม่ได้ตอนนี้, [] = ค้นแล้วไม่เจอ
 async function reserveSearch(env, q, draft, { uid, src } = {}) {
   if (!await reserveOk(env)) return null;
@@ -1044,7 +1047,7 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
       if (qs.length) queries = qs; await steps.end(W, true, { n: queries.length, q: queries.join(' · '), r: queries.join('\n') });
     }
   } catch { await steps.end(W, true, { n: 1, q: clipQ(last) }); /* ใช้คำถามเดิม */ }
-  const seen = new Set(), out = [], lists = await Promise.all(queries.map(async q => { const S = await steps.start('search', q), l = await webSearch(env, q, false, { ...meta, see: hs => steps.grow(S, { hosts: hs }, 250) }); await steps.end(S, l.length > 0, { n: l.length, hosts: hostsOf(l), l: pagesOf(l), r: l.length ? '' : l.down ? SEARCH_DOWN : l.note }); return l; }));
+  const seen = new Set(), out = [], lists = await Promise.all(queries.map(async q => { const S = await steps.start('search', q), l = await webSearch(env, q, false, { ...meta, see: hs => steps.grow(S, { hosts: hs }, 250) }); await steps.end(S, l.length > 0, { n: l.length, no: 1, hosts: hostsOf(l), l: pagesOf(l), r: l.length ? '' : l.down ? SEARCH_DOWN : l.note }); return l; }));
   const turns = [lists.filter(l => !l.weak), lists.filter(l => l.weak)]; // หยิบสลับกันทีละคำค้น ไม่อย่างนั้นคำค้นแรกได้ครบทั้ง 8 ที่ · คำค้นที่ไม่เจอหน้าตรง ๆ ได้ที่ที่เหลือ
   for (const t of turns) for (let i = 0; i < 8; i++) for (const l of t) { const r = l[i]; if (r && !seen.has(r.url)) { seen.add(r.url); out.push(r); } }
   const top = out.length ? out.slice(0, 8) : lists.some(l => l.down) ? searchOut() : [], notes = [...new Set(lists.filter(l => !(l.stop && out.length)).map(l => l.note).filter(Boolean))]; if (notes.length) top.note = notes.join(' ');
@@ -1882,7 +1885,7 @@ export async function runChat(env, J, send, st) {
             if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, { ...webMeta, see: hs => steps.grow(S, { hosts: hs }, 250) }); if (again.length || !found.length) found = again; }
             if (found.length) srcSets.push([...found]); for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
-            await steps.end(S, found.length > 0, { n: found.length, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
+            await steps.end(S, found.length > 0, { n: found.length, no: 1, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found, sources) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const page = String(args.url || '').trim(), again = dexRun && dead.has(page), pg = again ? null : studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
@@ -2024,7 +2027,7 @@ export async function runChat(env, J, send, st) {
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
   }
   // เปิดลิงก์ที่คำตอบอ้างแล้วดูว่าตัวเลขอยู่ในหน้านั้นจริง (citecheck.js) · ไม่ตรง = ให้โมเดลแก้เฉพาะประโยคนั้นครั้งเดียว ที่ยังยืนยันไม่ได้บอกไว้ท้ายคำตอบ
-  const srcs = Object.assign([...sources], { sets: srcSets });
+  const srcs = [...sources];
   if (!pid && useTools && !st.gone && !timeCut && !late() && roundsOut !== true && worthChecking(out, srcs)) {
     await send({ round: round_ + 1, of: round_ + 1, doing: 'เปิดลิงก์ที่อ้างเพื่อเช็กตัวเลข' }); const S = await steps.start('cite', '', { g: out.split(SEG).length - 1 }), have = new Map(); for (const x of [...sources, ...srcSets.flat(), ...links]) if (x.url) have.set(x.url, `${have.get(x.url) || ''}\n${x.title || ''}\n${x.content || x.text || ''}`);
     const r = await checkCites(out, srcs, opener(readLinks, { env, ...webMeta }), { have }).catch(() => null); let f = { text: out, fixed: 0, left: r?.wrong || [], dead: r?.dead || [] };

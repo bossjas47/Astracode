@@ -374,6 +374,17 @@ a.pill{display:inline-flex;text-decoration:none}
 .did .shots img{display:block;height:100%;width:auto;max-width:100%;object-fit:cover;object-position:top}
 .did pre.code{height:auto;max-height:260px;margin:0 0 6px}
 .did .pulse{width:8px;height:8px;margin:7px 5px;flex:none;border-radius:50%;background:var(--accent)}
+/* โลโก้เว็บ: สำเนาจากหัวข้อ "โลโก้ของเว็บที่ค้นเจอ" ใน style.css แก้สองที่พร้อมกัน (เทสต์เช็ก) */
+.s-lg { position: relative; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; overflow: hidden; vertical-align: 1px; background: var(--v-fill2, var(--steel)); color: var(--v-quiet, var(--ash)); font: 600 10.5px/1 var(--v-sans, var(--font)); font-style: normal; }
+.s-lg::before { content: attr(data-l); } .s-lg::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--v-line, var(--hair)); } .s-lg img { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; object-fit: contain; opacity: 0; transition: opacity .2s ease-out; }
+.s-lg[data-ok] { background: #fff; color: transparent; } .s-lg[data-ok] img { opacity: 1; }
+.s-h { margin-right: 9px; white-space: nowrap; } .s-h .s-lg { margin-right: 5px; } .s-st { flex: none; display: inline-flex; gap: 4px; }
+.s-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 0 16px; margin: 6px 0 0 -8px; padding: 0; } .s-list > li { min-width: 0; margin: 0; } .s-list a { display: flex; align-items: flex-start; gap: 11px; min-height: 44px; padding: 6px 8px; border-radius: 14px; color: var(--v-ink, var(--porcelain)); text-decoration: none; } .s-list a > span { min-width: 0; display: grid; }
+.s-list .s-lg { width: 24px; height: 24px; margin-top: 1px; border-radius: 7px; font-size: 12.5px; } .s-list b { font: 500 15px/1.5 var(--v-sans, var(--font)); } .s-list small { font: 400 13.5px/1.5 var(--v-sans, var(--font)); color: var(--v-muted, var(--ash)); } .s-list :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .s-list em { margin-right: 6px; font-style: normal; font-variant-numeric: tabular-nums; }
+:is(.msg .b, .prose) a.s-c { display: inline-flex; align-items: center; margin: 0 1px; padding: 0 6px 0 3px; border-radius: 7px; background: var(--v-fill, rgba(var(--ov), .07)); color: var(--v-quiet, var(--ash)); font: 500 13px/21px var(--v-sans, var(--font)); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; vertical-align: 1px; } .s-c > i:not(.s-lg) { font-size: 0; } .s-c .s-lg { width: 15px; height: 15px; border-radius: 4.5px; font-size: 9.5px; } :is(.msg .b, .prose) a > .s-lg { margin-right: 5px; } :is(.msg .b, .prose) a.s-c > .s-lg { margin: 0 4px 0 0; }
+:is(.msg .b, .prose) a.s-c:focus-visible { outline: 2px solid var(--v-focus, currentColor); outline-offset: 1px; } @media (hover: hover) { :is(.msg .b, .prose) a.s-c:hover { background: var(--v-fill2, rgba(var(--ov), .12)); color: var(--v-ink, var(--porcelain)); } }
+.s-list a:focus-visible { outline: 2px solid var(--v-focus, currentColor); outline-offset: -2px; } @media (hover: hover) { .s-list a:hover { background: var(--v-fill, rgba(var(--ov), .06)); } } @media (prefers-reduced-motion: no-preference) { .wk-live .s-h { animation: s-in .34s cubic-bezier(.2, .8, .2, 1) both; } } @keyframes s-in { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } }
+.did summary>.s-lg,.stepHead>.s-lg{margin-top:2px}.did .s-h{line-height:1.75}
 .lanes .did>li{font-size:13px}
 .studio-inline{gap:8px;margin:10px 0}
 .studio-inline input,.studio-inline select{border:1px solid var(--line-hi);border-radius:10px;padding:9px 10px;background:var(--paper)}
@@ -909,7 +920,7 @@ function dexFrame() {
   const old = document.getElementById('dx'); if (old?.shadowRoot && 'early' in old.dataset) { delete old.dataset.early; return old.shadowRoot; }
   page('<div id="dx"></div>');
   const host = document.getElementById('dx'), sr = host.attachShadow({ mode: 'open' }), { logo, brand, skel } = DEX_PARTS(), v1 = typeof UI1 !== 'undefined' && UI1, sync = () => { const d = document.documentElement.dataset; host.dataset.theme = d.theme === 'dark' ? 'dark' : 'light'; if (v1) { host.dataset.vglass = d.vglass || ''; host.dataset.vmood = d.vmood || ''; } };
-  if (typeof followEnd === 'function') followEnd(sr, '#scroll');
+  if (typeof followEnd === 'function') followEnd(sr, '#scroll'); if (typeof logoWatch === 'function') logoWatch(sr); // เหตุการณ์ของรูปไม่ข้าม shadow root
   host.classList.toggle('v1', v1); sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-vglass', 'data-vmood'] });
   if (v1) return dexFrameV1(sr, skel);
   sr.innerHTML = `<style>${DEX_CSS + DOTS.css}</style><svg style="position:absolute;width:0;height:0" aria-hidden="true">${DEX_LOGO}</svg>${DOTS.sprite()}<div class="app"><button id="shade" aria-label="Close drawer" data-act="drawer"></button><aside>${brand}<span class="skel" aria-hidden="true"><i></i><i></i><i></i></span></aside><main>
@@ -1939,12 +1950,12 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   // ขั้นตอนที่ Dex ทำจริง: คำเดียวกับหน้าแชต (WK_K ใน steps.js) · รายละเอียดเต็มขอเมื่อกดเปิด
   const stepCost = s => s.b > 0 ? money(s.b) : s.pct > 0 ? L4(`${s.pct}% ของลิมิตเดือน`, `${s.pct}% of the monthly limit`) : '';
   const stepRow = (s, who) => {
-    const info = [wkInfo({}, s), s.k === 'adv' || s.k === 'chk' ? stepCost(s) : ''].filter(Boolean).join(' · ');
-    const row = `${s.st === 'run' ? '<i class="pulse"></i>' : ic(s.st === 'bad' ? 'alert' : (WK_K[s.k] || WK_K.app)[0])}<span><b>${wkWord(s)}</b>${s.q ? ` <q data-notr>${esc(s.q)}</q>` : ''}${info ? `<small>${esc(info)}</small>` : ''}</span><small>${s.ms >= 950 ? wkSec(s.ms) : ''}</small>`;
+    const info = [esc([wkInfo({}, s), s.k === 'adv' || s.k === 'chk' ? stepCost(s) : ''].filter(Boolean).join(' · ')), wkSites(s)].filter(Boolean).join('&ensp;'), site = s.st === 'ok' ? wkSite(s) : '';
+    const row = `${s.st === 'run' ? '<i class="pulse"></i>' : site ? siteLogo(site) : ic(s.st === 'bad' ? 'alert' : (WK_K[s.k] || WK_K.app)[0])}<span><b>${wkWord(s)}</b>${s.q ? ` <q data-notr>${esc(s.q)}</q>` : ''}${info ? `<small>${info}</small>` : ''}</span><small>${s.ms >= 950 ? wkSec(s.ms) : ''}</small>`;
     return `<li data-st="${esc(s.st)}">${s.more ? `<details data-step="${who}:${s.id}"><summary>${row}${ic('right')}</summary><div></div></details>` : `<div class="stepHead">${row}</div>`}
       ${s.p?.length ? `<div class="shots">${s.p.filter(([, u]) => /^\/api\/img\//.test(u)).map(([v, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" loading="lazy" alt="${v === 'phone' ? L4('หน้าจอบนมือถือ', 'On a phone') : v === 'pc' ? L4('หน้าจอบนคอม', 'On a computer') : L4('ภาพจากเครื่องมือ', 'Picture from the tool')}"></a>`).join('')}</div>` : ''}</li>`;
   };
-  const stepMore = s => s ? (s.l?.length ? `<p class="small">${s.l.filter(([, u]) => /^https?:/i.test(u)).map(([t, u]) => `<a class="accent" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>` : '') + (s.a ? `<pre class="code" data-notr tabindex="0">${esc(Object.entries(s.a).map(([k, v]) => k + ': ' + v).join('\n'))}</pre>` : '') + (s.r ? `<pre class="code" data-notr tabindex="0">${esc(s.r)}</pre>` : '') : empty(L4('ไม่มีรายละเอียดของขั้นนี้แล้ว', 'The details of this step are gone.'));
+  const stepMore = s => s ? (s.l?.length ? siteList(s.l.map(([title, url]) => ({ title, url }))) : '') + (s.a ? `<pre class="code" data-notr tabindex="0">${esc(Object.entries(s.a).map(([k, v]) => k + ': ' + v).join('\n'))}</pre>` : '') + (s.r ? `<pre class="code" data-notr tabindex="0">${esc(s.r)}</pre>` : '') : empty(L4('ไม่มีรายละเอียดของขั้นนี้แล้ว', 'The details of this step are gone.'));
   function paintSteps(box, steps, who, task) {
     const sig = JSON.stringify(steps || []); if (box.dataset.sig === sig || typeof wkWord !== 'function') return; box.dataset.sig = sig;
     const open = new Map([...box.querySelectorAll('details[open]')].map(d => [d.dataset.step, d.querySelector('div').innerHTML])); // วาดใหม่แล้วที่เปิดอ่านอยู่ยังเปิด
