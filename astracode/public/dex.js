@@ -959,7 +959,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     web: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20', file: 'M5 2h9l5 5v15H5zM14 2v6h5', trash: 'M3 6h18M9 3h6M6 6l1 15h10l1-15', stop: 'M6 6h12v12H6z',
     clip: 'M21.4 11 12.200 20.200a6 6 0 0 1-8.500-8.500l9.200-9.200a4 4 0 0 1 5.700 5.700l-9.200 9.200a2 2 0 0 1-2.900-2.900l8.500-8.500', redo: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', book: 'M12 6v14M12 6C10 4 6 4 3 5v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1z',
   };
-  const icon = k => k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
+  const icon = k => k === 'rocket' ? ic(k) : k ? `<svg aria-hidden="true" viewBox="0 0 24 24"${k === 'more' ? ' style="stroke-width:3"' : ''}><path d="${P[k]}"/></svg>` : '';
   const btn = (a, k, t = '', c = '', label = '') => `<button type="button" data-act="${a}" class="${c}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${icon(k)}${t}</button>`;
   const { logo, brand, skel } = DEX_PARTS();
   const bot = (k, c, st = '') => st ? DOTS.face(k, c, st) : DOTS.stamp(k, c); // หน้า Dex (public/dots.js) · มีสถานะ = ขยับ · ไม่มี = ภาพนิ่ง
@@ -1393,7 +1393,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
   const post = (who, at, body) => `<article>${who ? mark(who) : youMark()}<div><div class="by"><b>${who ? name(who) : 'You'}</b><small>${when(at)}</small></div>${body}</div></article>`;
   function approvalCard(a) {
     if (a.remember) return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('spark')} ${L4('ความจำ', 'Memory')}</div><h3>${L4('ให้ Kyber จำเรื่องนี้ไหม', 'Should Kyber remember this?')}</h3><p data-notr>${esc(a.body || '')}</p><div class="actions">${btn('approve:' + a.id, 'check', L4('จำไว้', 'Remember'), 'primary') + btn('discard:' + a.id, '', L4('ไม่ต้อง', 'No'), 'small')}</div></div>`;
-    if (a.publish) return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('web')} Ready to publish</div><h3>${esc(a.title)}</h3><p>${esc((a.body || '').replace(/\s*Preview: \S+/, ''))}</p><div class="actions">${a.preview ? `<a class="pill row" href="${esc(a.preview)}" target="_blank" rel="noopener">${icon('open')} Open preview</a>` : ''}${btn('approve:' + a.id, 'check', 'Publish', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Not now', 'small')}</div></div>`;
+    if (a.publish) return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('web')} Ready to publish</div><h3>${esc(a.title)}</h3><p>${esc((a.body || '').replace(/\s*Preview: \S+/, ''))}</p><div class="actions">${a.preview ? `<a class="pill row" href="${esc(a.preview)}" target="_blank" rel="noopener">${icon('open')} Open preview</a>` : ''}${btn('approve:' + a.id, 'rocket', 'Publish', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Not now', 'small')}</div></div>`;
     const args = a.run_id ? (a.args?.project ? 'Project: ' + esc(a.args.project) : 'In the folder you chose in the desktop app') : Object.entries(a.args || {}).slice(0, 6).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('<br>');
     return `<div class="card approve"><div class="row kicker mini">${mark(a.dex_id)} ${name(a.dex_id)} · ${icon('lock')} Approval needed</div><h3>${esc(a.title)}</h3><p>${esc(a.body || '')}</p>${args ? `<div class="diff">${a.run_id ? icon(a.place === 'cloud' ? 'bolt' : 'computer') + ' ' : esc(a.server || '') + ' · '}${esc(a.tool || '')}<br>${args}</div>` : ''}<div class="actions">${btn('approve:' + a.id, 'check', 'Approve', 'primary') + btn('sendback:' + a.id, '', 'Send back with a note', 'pill') + btn('discard:' + a.id, '', 'Discard', 'small')}</div></div>`;
   }
@@ -1797,7 +1797,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     if (!names.length) { box.textContent = 'No HTML file found.'; return; }
     html('#pv', `<div class="actions"><select aria-label="File">${names.map(n => '<option>' + esc(n) + '</option>').join('')}</select>
       ${btn('desktop', 'computer', 'Desktop', 'pill') + btn('narrow', '', 'Phone', 'pill') + (info.rev_of ? btn('compare', '', 'Compare', 'pill') : '')}
-      <span class="grow"></span><a class="pill" download>Download</a>${btn('publish-file:' + id, '', 'Publish', 'pill')}</div>
+      <span class="grow"></span><a class="pill" download>Download</a>${btn('publish-file:' + id, 'rocket', 'Publish', 'pill')}</div>
       <div class="pvStage grow"><iframe title="Page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div><div class="pvDiff grow" hidden></div>
       <div class="actions">${btn('point', 'select', 'Point to fix', 'pill') + btn('whole', '', 'Fix whole page', 'pill')}<span class="grow small" role="status"></span></div>
       <div class="pvEdit" hidden><label>What should change?<textarea rows="2" maxlength="600" required></textarea></label>${btn('fix', '', 'Fix this', 'primary')}</div>`);
