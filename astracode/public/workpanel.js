@@ -98,16 +98,40 @@ window.WP = (() => {
     const A = lines(was), rows = cmp(A, B); if (!rows) return { B, big: true, a: B.length, d: A.length }; let a = 0, d = 0; for (const r of rows) { if (r[0] === '+') a++; else if (r[0] === '-') d++; } return { A, B, rows, a, d };
   }
   const val = v => v == null || v === '' ? L4('ว่าง', 'empty') : typeof v === 'number' ? v.toLocaleString(LOC, { maximumFractionDigits: 6 }) : String(v);
-  /** ตาราง: จับคู่แถวก่อน แล้วบอกเป็นช่อง (B4: 120 → 150) แถวที่เพิ่ม และแถวที่ลบ */
+  // สูตรอ้างถึงช่องไหน และช่องนั้นย้ายไปอยู่ที่ใดเมื่อมีแถวหรือคอลัมน์แทรก
+  const CELL = /(^|[^A-Za-z0-9_$.])(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\w(!])/g, isF = v => typeof v === 'string' && v[0] === '=', none = v => v == null || v === '', colN = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const mark = v => none(v) ? '' : isF(v) ? v.replace(CELL, '$1#') : String(v), moved = (f, cm, rm, i, j) => f.replace(CELL, (x, pre, a, c, b, r) => { const C = cm[colN(c)] ?? colN(c), R = r - 1 === i ? j : rm[r - 1] ?? r - 1; return pre === '!' || C < 0 || R < 0 ? x : pre + a + colL(C) + b + (R + 1); });
+  /** จับคู่ของเดิมกับของใหม่โดยไม่สลับลำดับ ให้คู่ที่เหมือนกันที่สุดอยู่ด้วยกัน · ไม่มีคู่ = null */
+  function couple(A, B, like) {
+    const n = A.length, m = B.length, by = () => Array.from({ length: Math.max(n, m) }, (_, i) => [A[i] ?? null, B[i] ?? null]); if (!n || !m || n * m > 4e4 || (n === 1 && m === 1)) return by();
+    const w = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), g = A.map(a => B.map(b => like(a, b)));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) w[i][j] = Math.max(w[i + 1][j], w[i][j + 1], g[i][j] >= .3 ? g[i][j] + w[i + 1][j + 1] : 0);
+    if (n === m && !w[0][0]) return by(); const out = []; let i = 0, j = 0;
+    while (i < n && j < m) { if (g[i][j] >= .3 && w[i][j] === g[i][j] + w[i + 1][j + 1]) out.push([A[i++], B[j++]]); else if (w[i][j] === w[i + 1][j]) out.push([A[i++], null]); else out.push([null, B[j++]]); }
+    while (i < n) out.push([A[i++], null]); while (j < m) out.push([null, B[j++]]); return out;
+  }
+  /** ตาราง: จับคู่คอลัมน์กับแถวก่อน แล้วบอกเป็นช่อง (B4: 120 → 150) แถวหรือคอลัมน์ที่เพิ่ม ที่ลบ และที่ย้าย · สูตรที่เลื่อนตามแถวที่แทรกไม่นับว่าแก้ */
   function sheetDiff(was, now) {
-    const old = new Map((was?.sheets || []).map(s => [s.name, s])), row = r => { const l = [...(r || [])]; while (l.length && (l.at(-1) === '' || l.at(-1) == null)) l.pop(); return JSON.stringify(l); }, out = []; let n = 0;
+    const old = new Map((was?.sheets || []).map(s => [s.name, s])), out = []; let n = 0; const wide = L => { let m = 0; for (const r of L) { let k = r.length; while (k > m && none(r[k - 1])) k--; m = Math.max(m, k); } return m; }, idx = k => [...Array(k).keys()];
     for (const s of now.sheets || []) {
       const o = old.get(s.name), list = []; old.delete(s.name); if (!o) { out.push({ name: s.name, fresh: true, n: s.rows.length }); n += was ? 1 : 0; continue; }
-      const rows = cmp(o.rows.map(row), s.rows.map(row), 800); if (!rows) { out.push({ name: s.name, big: true }); n++; continue; }
-      for (const b of blocks(rows)) if (b.del) b.del.concat(b.add.slice(b.del.length)).forEach((r, k) => {
-        const x = b.del[k], y = b.add[k]; if (x && y) { const p = o.rows[x[1]], q = s.rows[y[2]]; for (let c = 0; c < Math.max(p.length, q.length); c++) if ((p[c] ?? '') !== (q[c] ?? '')) list.push([colL(c) + (y[2] + 1), p[c], q[c]]); }
-        else { const z = x ? o.rows[x[1]] : s.rows[y[2]]; list.push([x ? x[1] + 1 : y[2] + 1, z.filter(v => v !== '' && v != null).map(val).join(' · '), x ? '-' : '+']); }
-      });
+      const A = o.rows.map(r => r || []), B = s.rows.map(r => r || []), wa = wide(A), wb = wide(B), even = wa === wb || !wa || !wb, head = L => L.find(r => r.filter(v => !none(v)).length > 1) || [], na = head(A), nb = head(B), ha = na.map(mark), hb = nb.map(mark), set = (L, c) => new Set(L.slice(0, 200).map(r => mark(r[c])).filter(Boolean));
+      const ca = even ? [] : idx(wa).map(c => set(A, c)), cb = even ? [] : idx(wb).map(c => set(B, c)), cols = even ? idx(Math.max(wa, wb)).map(c => [c, c]) : couple(idx(wa), idx(wb), (a, b) => { if (ha[a] && ha[a] === hb[b]) return 1; let k = 0; for (const v of ca[a]) if (cb[b].has(v)) k++; return ha[a] && hb[b] ? k / Math.max(ca[a].size, cb[b].size, 1) * .8 : 0; });
+      const cm = [], rm = [], keep = cols.filter(([a, b]) => { if (a != null) cm[a] = b ?? -1; return a != null && b != null; }), ra = A.map(r => keep.map(([a]) => mark(r[a]))), rb = B.map(r => keep.map(([, b]) => mark(r[b])));
+      const ka = ra.map(r => r.join('\u0001')), kb = rb.map(r => r.join('\u0001')), rich = r => r.filter(Boolean).length > 1, rows = cmp(ka, kb, 800), dels = rows ? rows.filter(r => r[0] === '-').map(r => r[1]) : idx(A.length), adds = rows ? rows.filter(r => r[0] === '+').map(r => r[2]) : idx(B.length);
+      const spot = new Map(), to = new Map(), from = new Map(); for (const y of adds) if (rich(rb[y])) spot.set(kb[y], [...(spot.get(kb[y]) || []), y]); for (const x of dels) { const y = rich(ra[x]) ? spot.get(ka[x])?.shift() : null; if (y != null) { to.set(x, y); from.set(y, x); } } const swap = [...to].filter(([x, y]) => rows || x !== y).length; // แถวที่ย้ายที่ (เรียงลำดับใหม่) เนื้อหาเดิม
+      if (swap) { const by = (L, k, t) => { const m = new Map(); for (const i of L) if (!t.has(i)) { const v = k[i].find(Boolean); if (v && isNaN(v)) m.set(v, m.has(v) ? -1 : i); } return m; }, q = by(adds, rb, from); for (const [v, x] of by(dels, ra, to)) { const y = q.get(v); if (x >= 0 && y >= 0) { to.set(x, y); from.set(y, x); } } } // ย้ายที่แล้วแก้ด้วย: จำจากช่องแรกของแถว
+      if ((!keep.length && A.length && B.length) || (!rows && to.size < Math.max(A.length, B.length) / 2)) { out.push({ name: s.name, big: true }); n++; continue; }
+      const likeRow = (x, y) => { const p = ra[x], q = rb[y]; let k = 0, all = 0; p.forEach((v, c) => { if (v || q[c]) { all++; if (v === q[c]) k++; } }); const f = p.findIndex(Boolean); return all ? k / all + (f >= 0 && p[f] === q[f] && isNaN(p[f]) ? .3 : 0) : 0; };
+      const mix = (del, add) => couple(del.filter(x => !to.has(x)), add.filter(y => !from.has(y)), likeRow).concat(add.filter(y => from.has(y)).map(y => [from.get(y), y])).sort((p, q) => (p[1] ?? p[0]) - (q[1] ?? q[0]));
+      const pairs = rows ? blocks(rows).flatMap(b => b.same ? b.same.map(r => [r[1], r[2]]) : mix(b.del.map(r => r[1]), b.add.map(r => r[2]))) : mix(dels, adds); for (const [i, j] of pairs) if (i != null) rm[i] = to.has(i) ? -1 : j ?? -1;
+      if (swap) list.push({ swap });
+      for (const [a, b] of cols) if (a == null || b == null) list.push({ at: colL(a ?? b), col: true, t: a == null ? '+' : '-', text: [a == null ? nb[b] : na[a]].filter(v => !none(v) && !isF(v)).map(val).join('') });
+      const said = r => r.filter(v => !none(v)).map(val).join(' · ');
+      for (const [i, j] of pairs) {
+        if (i == null || j == null) { const r = i == null ? B[j] : A[i], text = said(r); if (text) list.push({ at: (j ?? i) + 1, t: i == null ? '+' : '-', text }); continue; }
+        for (const [a, b] of keep) { const p = A[i][a], u = isF(p) ? moved(p, cm, rm, i, j) : p, v = B[j][b]; if ((none(u) && none(v)) || u === v || (swap && isF(p) && moved(p, cm, [], i, j) === v)) continue; list.push({ at: colL(b) + (j + 1), a: u, b: v, kind: !none(u) && !none(v) && typeof u !== typeof v && String(u) === String(v) }); }
+      }
       if (list.length) out.push({ name: s.name, list }); n += list.length;
     }
     for (const name of old.keys()) { out.push({ name, gone: true }); n++; } return { sheets: out, cells: n, fresh: !was };
@@ -177,7 +201,7 @@ window.WP = (() => {
   function cellsHTML(f, d) {
     const all = S.more.has('all:' + f.key), MAX = all ? 2000 : 40; let n = 0;
     if (d.fresh) return `<p class="wp-note">${L4('ไฟล์ใหม่ ยังไม่มีรุ่นก่อนให้เทียบ', 'A new file, so there is no earlier version to compare.')}</p>`; if (!d.cells) return `<p class="wp-note">${L4('ทุกช่องเหมือนรุ่นก่อน', 'Every cell is the same as the version before.')}</p>`;
-    const row = ([a, b, c]) => n++ >= MAX ? '' : typeof a === 'number' ? `<li data-t="${c === '+' ? 'a' : 'd'}"><b>${a}</b><span><small>${c === '+' ? L4('เพิ่มแถว', 'Row added') : L4('ลบแถว', 'Row removed')}</small>${c === '+' ? `<ins>${esc(b)}</ins>` : `<del>${esc(b)}</del>`}</span></li>` : `<li><b>${a}</b><span><del>${esc(val(b))}</del> ${ic('right', 'sm')} <ins>${esc(val(c))}</ins></span></li>`;
+    const row = x => n++ >= MAX ? '' : x.swap ? `<li><b></b><span>${L4(`ย้ายตำแหน่ง ${num(x.swap)} แถว เนื้อหาเหมือนเดิม`, `${num(x.swap)} ${x.swap === 1 ? 'row' : 'rows'} moved, same content`)}</span></li>` : x.t ? `<li data-t="${x.t === '+' ? 'a' : 'd'}"><b>${x.at}</b><span><small>${x.col ? (x.t === '+' ? L4('เพิ่มคอลัมน์', 'Column added') : L4('ลบคอลัมน์', 'Column removed')) : x.t === '+' ? L4('เพิ่มแถว', 'Row added') : L4('ลบแถว', 'Row removed')}</small>${x.t === '+' ? `<ins>${esc(x.text)}</ins>` : `<del>${esc(x.text)}</del>`}</span></li>` : `<li><b>${x.at}</b><span>${x.kind ? `<small>${typeof x.b === 'number' ? L4('จากข้อความเป็นตัวเลข', 'Text became a number') : L4('จากตัวเลขเป็นข้อความ', 'Number became text')}</small>` : ''}<del>${esc(val(x.a))}</del> ${ic('right', 'sm')} <ins>${esc(val(x.b))}</ins></span></li>`;
     return d.sheets.map(s => (d.sheets.length > 1 || s.fresh || s.gone ? `<h4 class="wp-sh" data-notr>${esc(s.name)}</h4>` : '') + (s.fresh ? `<p class="wp-note">${L4(`แผ่นงานใหม่ ${num(s.n)} แถว`, `New sheet, ${num(s.n)} rows`)}</p>` : s.gone ? `<p class="wp-note">${L4('แผ่นงานนี้ถูกลบ', 'This sheet was removed')}</p>` : s.big ? `<p class="wp-note">${L4('เปลี่ยนเกือบทุกแถว', 'Almost every row changed')}</p>` : `<ul class="wp-cells" data-notr>${s.list.map(row).join('')}</ul>`)).join('') + (n > MAX ? `<button type="button" class="wp-btn" data-wpmore="${esc('all:' + f.key)}">${L4(`แสดงอีก ${num(n - MAX)} จุด`, `Show ${num(n - MAX)} more`)}</button>` : '');
   }
   const ext = n => (/\.(\w{1,5})$/.exec(n)?.[1] || '').toLowerCase(), iconOf = f => f.kind === 'art' || f.k === 'art' ? 'web' : f.kind === 'uf' || f.k === 'uf' ? ufIcon(f.name) : f.kind === 'code' || f.kind === 'ag' ? 'filecode' : /^(?:png|jpe?g|webp|gif|svg)$/.test(ext(f.name)) ? 'image' : /^(?:xlsx?|csv)$/.test(ext(f.name)) ? 'sheet' : ext(f.name) === 'pptx' ? 'layers' : 'filetext';
@@ -235,14 +259,14 @@ window.WP = (() => {
   const todoSt = t => t.status === 'completed' ? 'ok' : t.status === 'in_progress' ? 'run' : 'left';
   function dots(j, st) { // ความคืบหน้าเป็นจุดแสง: ข้อในรายการที่ต้องทำ หรือขั้นที่ทำไปแล้ว
     const t = todosOf(j), l = t ? t.map(todoSt) : stepsOf(j).filter(s => !QUIET.test(s.k)).map(s => s.st === 'run' ? 'run' : s.st === 'bad' ? 'bad' : 'ok'), done = l.filter(x => x === 'ok').length; if (l.length < 2 || (!t && st !== 'run')) return '';
-    return `<div class="wp-dots"${st === 'run' ? ' data-live' : ''} role="img" aria-label="${t ? L4(`เสร็จ ${done} จาก ${l.length}`, `${done} of ${l.length} done`) : L4(`ทำไปแล้ว ${l.length} ขั้น`, `${l.length} steps so far`)}">${l.slice(-60).map(x => `<i data-st="${x}"></i>`).join('')}</div>`;
+    return `<div class="wp-dots"${st === 'run' ? ' data-live' : st === 'off' ? ' data-off' : ''} role="img" aria-label="${t ? L4(`เสร็จ ${done} จาก ${l.length}`, `${done} of ${l.length} done`) : L4(`ทำไปแล้ว ${l.length} ขั้น`, `${l.length} steps so far`)}">${l.slice(-60).map(x => `<i data-st="${x}"></i>`).join('')}</div>`;
   }
   function planPane(js) {
     const w = waits(js), last = js.at(-1), j = w.n || (chat.busy && last) ? last : js.findLast(hasPlan) || last; if (!j) return []; const st = stateOf(j, js, w), t = todosOf(j), n = countOf(j), ms = spanOf(j), live = j.ans.at(-1)?.m, B = bg(), past = js.filter(x => x !== j && hasPlan(x)).reverse(), auto = localStorage.getItem('wpAuto') !== '0';
     const time = st === 'run' && live?._w0 ? `<span class="wk-s" data-t0="${live._w0}">${wkSec(Math.max(0, Date.now() - live._w0))}</span>` : ms >= 950 ? wkSec(ms) : '';
     const ask = w.n ? `<div class="wp-ask">${w.agent ? `<div class="wp-q"><b data-notr>${esc(w.agent.question)}</b><div>${w.agent.options.map(o => `<button type="button" class="wp-btn" data-agans="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>` : ''}${w.approves.map(a => approveHTML(a)).join('')}${askHTML(w.asks, true)}</div>` : '', steps = stepList(j);
     return [['h', `<h2 class="wp-h" data-notr>${esc(nameOf(j).replace(/\s+/g, ' ').slice(0, 220))}</h2><p class="wp-sum" data-st="${st}"><i class="wp-pt" aria-hidden="true"></i><b>${stateWord(st)}</b>${n ? `<span>${L4(`${n} ขั้น`, `${n} ${n === 1 ? 'step' : 'steps'}`)}</span>` : ''}${time ? `<span>${time}</span>` : ''}</p>${dots(j, st)}`], ['a', ask],
-      ['t', t ? h3('รายการที่ต้องทำ', 'To do', L4(`เสร็จ ${t.filter(x => x.status === 'completed').length} จาก ${t.length}`, `${t.filter(x => x.status === 'completed').length} of ${t.length} done`)) + `<ul class="wp-todo"${st === 'run' ? ' data-live' : ''} data-notr>${t.map(x => `<li data-st="${todoSt(x)}"><i>${x.status === 'completed' ? ic('check', 'sm') : ''}</i><span>${esc(x.content)}</span></li>`).join('')}</ul>` : ''],
+      ['t', t ? h3('รายการที่ต้องทำ', 'To do', L4(`เสร็จ ${t.filter(x => x.status === 'completed').length} จาก ${t.length}`, `${t.filter(x => x.status === 'completed').length} of ${t.length} done`)) + `<ul class="wp-todo"${st === 'run' ? ' data-live' : st === 'off' ? ' data-off' : ''} data-notr>${t.map(x => `<li data-st="${todoSt(x)}"><i>${x.status === 'completed' ? ic('check', 'sm') : ''}</i><span>${esc(x.content)}</span></li>`).join('')}</ul>` : ''],
       ['s', steps ? h3('ขั้นตอน', 'Steps') + steps : ''],
       ['b', B.length ? h3('งานเบื้องหลัง', 'Background work', B.length) + `<ul class="wp-list">${B.map(x => { const s = x.started_at ? Math.round(((x.finished_at || Date.now()) - x.started_at) / 1000) : 0; return `<li><button type="button" class="wp-tr" data-bgw="${x.id}"><i class="wp-ic">${bgIcon(x.status)}</i><span class="wp-fm"><b data-notr>${esc(x.title)}</b><small>${bgWord(x.status)}${s > 0 && x.finished_at ? ` · ${bgTime(s)}` : ''}</small></span>${ic('right', 'sm')}</button></li>`; }).join('')}</ul>` : ''],
       ['p', past.length ? h3('งานก่อนหน้านี้ในแชต', 'Earlier jobs in this chat', past.length) + `<ul class="wp-list">${past.slice(0, S.more.has('jobs') ? 100 : 5).map(x => { const key = 'j:' + x.i, open = S.open.has(key), c = countOf(x), q = spanOf(x); return `<li class="wp-f"><button type="button" class="wp-tr" data-wpjob="${x.i}" aria-expanded="${open}"><span class="wp-fm"><b data-notr>${esc(nameOf(x).replace(/\s+/g, ' ').slice(0, 160))}</b><small>${[c && L4(`${c} ขั้น`, `${c} ${c === 1 ? 'step' : 'steps'}`), q >= 950 && wkSec(q)].filter(Boolean).join(' · ')}</small></span>${ic('right', 'sm')}</button>${open ? `<div class="wp-fd">${stepList(x)}</div>` : ''}</li>`; }).join('')}</ul>${past.length > 5 && !S.more.has('jobs') ? `<button type="button" class="wp-btn" data-wpmore="jobs">${L4(`ดูอีก ${past.length - 5} งาน`, `${past.length - 5} more jobs`)}</button>` : ''}` : ''],
@@ -301,11 +325,11 @@ window.WP = (() => {
     const a = chat.msgs.at(-1), c = $('#canvas'); if (!c.hidden || !chat.busy || !a?.streaming || !able() || !WIDE.matches || curMode() !== 'chat' || $('.chat > .main')?.hidden) return;
     if (a.agent ? !a.steps?.some(s => EDITS.test(s.name) || s.name === 'bash') : !wkOf(a)?.some(s => WORK.test(s.k))) return; S.tab = 'plan'; S.from = null; c.hidden = false;
   }
-  const able = () => !S.shut && localStorage.getItem('wpAuto') !== '0' && !window.DEMO;
+  const auto = () => localStorage.getItem('wpAuto') !== '0' && !window.DEMO, able = () => !S.shut && auto();
   /** ของที่ AI เพิ่งทำเสร็จเปิดในแผงเองได้ไหม · null = ไม่มีแถบงาน (หน้าตาเดิม) ให้ผู้เรียกตัดสินแบบเดิม */
   function may(key) {
     if (!on()) return null; const uf = key.startsWith('uf:'); if (!$('#canvas').hidden) return S.tab !== 'out' ? !S.pick : uf || !S.live || shown() === key; // ดูหน้าอื่นอยู่ในแท็บผลงาน: ไม่สลับให้ ขึ้นจุดบอก
-    return able() && (uf ? DESK : WIDE).matches;
+    return uf && !DESK.matches ? auto() : able() && (uf || WIDE.matches); // มือถือ: แผงบังช่องพิมพ์ ลูกค้าต้องปิดก่อนสั่งต่อเสมอ การปิดจึงไม่ได้แปลว่าไม่อยากให้เปิดอีก
   }
   /** หัวแท็บผลงาน: ปุ่ม Publish ของหน้าเว็บ และตัวเลือกเมื่อแชตนี้มีหลายชิ้น */
   function head() { const p = $('#cv-pub'), l = pieces(), b = $('#cv-p'), m = $('#cv-m'); if (m) m.hidden = !!chat.uf || !!chat.gf || !chat.cvCode; if (p) p.hidden = S.live !== 'art' || !chat.art?.id || (typeof site !== 'undefined' && site?.sites === '0'); if (b) { b.hidden = !(l.length > 1 || (l.length === 1 && S.live && l[0].key !== shown())); b.setAttribute('aria-label', L4(`เลือกชิ้นอื่น มี ${l.length} ชิ้น`, `Choose another piece, ${l.length} in this chat`)); } }
@@ -418,5 +442,5 @@ window.WP = (() => {
     b.onclick = () => { if ($('#canvas').hidden) show('', { from: b }); else $('#cv-x').click(); }; return b;
   }
   WIDE.addEventListener('change', () => { if (on()) room(S.shown); });
-  return { mount, btn, soon, show, out, may, shut, step, cmp, get state() { return S; } };
+  return { mount, btn, soon, show, out, may, shut, step, cmp, sheets: sheetDiff, get state() { return S; } };
 })();
