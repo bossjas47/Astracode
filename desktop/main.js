@@ -621,7 +621,7 @@ async function dexSetup(on) {
 const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({ error: 'net' }));
 const dexLanes = () => path.join(app.getPath('userData'), 'dex-copies');
 const dexJobs = createDexJobs({
-  api: dexApi, agents, runTask: (o, lane) => runTask(o, null, lane), folder: () => settings.links?.dex || '', on: () => !!(settings.dex?.on && settings.key), want: () => +settings.dex?.jobs || 0, ram: require('os').totalmem(), get lanes() { return dexLanes(); }, version: app.getVersion(),
+  api: dexApi, agents, runTask: (o, lane) => runTask(o, null, lane), folder: () => settings.links?.dex || '', on: () => !!(settings?.dex?.on && settings.key), want: () => +settings.dex?.jobs || 0, ram: require('os').totalmem(), get lanes() { return dexLanes(); }, version: app.getVersion(),
   get desk() { if (!settings.dex?.id) { settings.dex = { ...settings.dex, id: require('crypto').randomBytes(9).toString('hex') }; save(); } return settings.dex.id; }, // แยกคอมของลูกค้าคนเดียวกันออกจากกัน
   shot: async sid => await agents.get(sid)?.browser?.small?.() || null, // เฉพาะเบราว์เซอร์ซ่อนของงาน ไม่ใช่จอจริงของลูกค้า
   run: (cmd, cwd) => new Promise(ok => { const c = require('child_process').exec(cmd, { cwd, timeout: 5 * 60e3, windowsHide: true, maxBuffer: 2e7 }, (e, out, err) => ok({ code: e ? 1 : 0, out: String(out || '') + String(err || '') })); c.stdin?.end(); }),
