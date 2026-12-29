@@ -220,7 +220,7 @@ test('levels: only what a model really does is offered, and a saved level it doe
 test('chat display: callouts, charts, follow-up buttons and summary fold', () => {
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
   const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));
-  const { md, parseFollow, followHTML, splitSummary, chartData } = new Function('pageName', `${code}\nreturn { md, parseFollow, followHTML, splitSummary, chartData };`)(() => 'chat');
+  const { md, parseFollow, followHTML, splitSummary, chartData } = new Function('pageName', 'L4', `${code}\nreturn { md, parseFollow, followHTML, splitSummary, chartData };`)(() => 'chat', th => th);
   // ตารางระหว่างที่ AI ยังพิมพ์ไม่จบ: เป็นตารางตั้งแต่หัวแถว ไม่มี | ดิบโผล่ให้เห็น
   const T = '| เมนู | ทุน |\n| --- | --- |\n| ชาไทย | 21 |', plain = h => h.replace(/<[^>]+>/g, ' ');
   assert.match(md(T), /<th>เมนู<\/th><th>ทุน<\/th><\/tr><tr><td>ชาไทย<\/td><td>21<\/td><\/tr><\/table>/);
