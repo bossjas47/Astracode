@@ -35,6 +35,7 @@ export const UPDATES = [
       { th: 'แถบข้างบอกสถานะทุกงานในที่เดียว ว่ากำลังทำ รอคุณ หรือเสร็จแล้วยังไม่ได้เปิดดู ทั้งแชต Code งานเบื้องหลัง Kyber Cloud และ OpenDex', en: 'The side list shows every job in one place: working, waiting for you, or finished and not opened yet. It covers Chat, Code, background work, Kyber Cloud and OpenDex.' },
       { th: 'OpenDex มีกระดานงานใหม่ การ์ดย้ายช่องเองตั้งแต่รอทำจนถึงเสร็จ พร้อมจอเล็กที่แสดงว่า Dex แต่ละตัวกำลังทำอะไร', en: 'OpenDex has a new board. Cards move by themselves from To do to Done, each with a small live screen of what that Dex is doing.' },
       { th: 'Dex ทำงานบนคอมของคุณพร้อมกันได้สูงสุด 3 งาน แต่ละงานมีสำเนาโฟลเดอร์และเบราว์เซอร์ของตัวเอง เสร็จแล้วรวมไฟล์กลับให้ แม้แก้ไฟล์เดียวกัน (แอปคอม 0.24.1 ขึ้นไป)', en: 'Up to three Dex jobs run at once on your computer, each with its own copy of the folder and its own browser. Their files are joined for you, even when they edit the same one (desktop app 0.24.1+)' },
+      { th: 'หน้าแพลนจัดใหม่ให้เลือกง่ายขึ้น เห็นทุกขนาดเทียบกันในหน้าเดียว รวมแพลนลอง 7 วันและแพลนทีม ราคาและลิมิตเท่าเดิม', en: 'The plans page is easier to choose from: every size side by side, with the 7-day trials and team plans on the same page. Prices and limits have not changed.' },
     ] },
   { v: '1.1', at: Date.parse('2026-12-28T15:00:00+07:00'),
     t: { th: 'เครื่องมืองานเอกสาร 18 อย่าง เครื่องมือเขียนโค้ดใหม่ 8 อย่าง และแอป Android รุ่นทดลอง', en: '18 tools for office work, 8 new coding tools, and an Android app in beta' },
