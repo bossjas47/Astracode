@@ -48,6 +48,11 @@ const UPDW = (() => {
     marks: () => `<div>${MK.map((_, i) => mk(i, 11)).join('')}</div>`,
     page: () => `<b>${L('หน้าที่ AI ทำ', 'Page made by AI')}</b><div>${[2, 4].map(n => `<span>${mk(n, 8)}${bar(48)}${bar(34)}</span>`).join('')}</div><small>${L('ใส่โลโก้ของแต่ละเว็บให้', 'With the logo of each site')}</small>`,
     credit: () => `<b>${L('เครดิต', 'Credit')}</b><strong>฿120</strong><small>${L('เดิมชื่อ Wallet ยอดเท่าเดิม', 'Was Wallet, same balance')}</small>`,
+    side: () => `<b>${L('แชตกับงาน ข้างกัน', 'Chat and work together')}</b><div><span>${bar(20) + bar(30) + bar(24) + bar(28)}</span><span><i><s></s><s></s><s></s></i>${dots(['11111', '11211', '22211', '11111'], 14)}</span></div><small>${L('คุยต่อได้ระหว่างดูผลงาน', 'Keep talking while you look')}</small>`,
+    plan: () => `<b>${L('แผน 2 จาก 4', 'Plan, 2 of 4')}</b>${rows([['yes', L('อ่านเมนูร้าน', 'Read the menu')], ['yes', L('เช็กวันหยุด', 'Check holidays')], ['now', L('เขียนหน้าจอง', 'Write the page')], ['', L('ลองบนมือถือ', 'Try on a phone')]])}`,
+    diff: () => `<b>wage.py</b><p><del>hours - 8</del><ins>max(hours - 8, 0)</ins></p><small>${L('เห็นบรรทัดที่ถูกแก้', 'See the line that changed')}</small>`,
+    fixed: () => `<b>${L('ยอดขาย.xlsx', 'Sales.xlsx')}</b>${rows([['', 'C3', '<del>19</del> 91'], ['', 'E7', L('รวมครบ', 'Full sum')]])}<small>${L('บอกทุกช่องที่ถูกแก้', 'Every changed cell')}</small>`,
+    live: () => `<div>${dots(['1111111', '0110111', '1111111', '1101111'], 15)}<s></s></div><span class="yes">${V1.icon('rocket', 16)}Publish</span>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
