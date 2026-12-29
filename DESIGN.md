@@ -72,6 +72,7 @@ Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, 
 - Orange belongs to the light, the selected thing and warnings about cost. Main buttons are ink.
 - Holograms: company marks, the crystal, Dex faces and small drawings built from the same points, with cyan and pink on the edges only. One per screen.
 - Amounts are countable points where possible (one point is 1% of the plan).
+- The plans page shows every plan on one page: four piles of points on one baseline (16 points a row, points = the limit), the sizes above the fourth inside its column, then 7-day plans, team plans and the Wallet as rows with the same scale. The bottom capsule always names the plan that is selected. No tabs that hide plans.
 
 ## The crystal and the Dexes
 
