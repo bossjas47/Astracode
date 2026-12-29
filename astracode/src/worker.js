@@ -23,7 +23,7 @@ import { pushApi } from './push.js';
 import { passkeyApi, passkeyPublic } from './passkey.js';
 import { schedApi } from './schedules.js';
 import { filesApi } from './files.js';
-import { artPaid, artApi, artAdmin, artGallery, artPublic, artReport, artShell, artPage } from './artifacts.js';
+import { artPaid, artApi, artAdmin, artFrame, artGallery, artPublic, artReport, artShell, artPage } from './artifacts.js';
 import { meetApi } from './meetings.js';
 import { botsApi, widgetServe } from './bots.js';
 import { extractApi } from './extract.js';
@@ -107,6 +107,8 @@ export default {
     if (url.hostname === 'bakery-api.panderx.xyz') return fetch(req);
     // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
     if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
+    // หน้าตัวอย่างกดลิงก์ ส่งฟอร์ม หรือโหลดตัวเองใหม่: เบราว์เซอร์มาขอที่อยู่นั้นจากเว็บเรา ซึ่งห้ามแสดงในกรอบ (ลูกค้าเคยเห็น "refused to connect") · พาไปกรอบเปล่าที่ที่อยู่เดียวกัน แล้วหน้าแม่ส่งไฟล์ของหน้านั้นให้
+    if (inFrame(req) && !FRAMED.test(path)) return new Response(null, { status: 303, headers: { location: '/preview' + path + url.search + (M === 'GET' ? '' : '#kyber-post'), 'cache-control': 'no-store' } });
     if (path.startsWith('/dex/replay/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexlive.js')).replayPage(env, path.slice(12)));
     if (path.startsWith('/dex/team/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexteam.js')).teamPage(env, path.slice(10)));
     if (path.startsWith('/in/')) { const { hookIn } = await import('./webhookbox.js'); return hookIn(req, env, url, path); } // กล่องรับ webhook ชั่วคราว (เครื่องมือ webhook_box): ใครก็ส่งเข้าได้ ตอบแค่ข้อความ
@@ -126,8 +128,13 @@ export default {
     if (path === '/handoff' && M === 'GET') return secure(await handoff(req, env, url)); // ย้ายโดเมน: รับตั๋วล็อกอินจากโดเมนเดิม
     if (path === '/.well-known/assetlinks.json' && (M === 'GET' || M === 'HEAD')) return secure(assetLinks()); // Android ตรวจว่าลิงก์ /app/return เป็นของแอปที่เซ็นด้วยกุญแจเรา
     if ((r = await moveSite(req, env, url, path, M, getUser))) return r; // ย้ายโดเมน: หน้าเว็บที่โดเมนเดิมพาไปโดเมนใหม่ (ไม่แตะ /api /v1)
-    // Cloudflare อาจ redirect /preview.html → /preview จึงรับทั้งสองแบบ
-    if (path === '/preview' || path === '/preview.html' || path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path === '/pyworker.js' ? path : '/preview.html');
+    if (/^\/preview(?:\.html)?(?:\/|$)/.test(path)) { // กรอบเปล่าของหน้าตัวอย่าง: ทุกที่อยู่ใต้ /preview/ คือหน้าเดียวกัน (public/preview.html) · รูปหรือไฟล์ที่ไม่มีในงาน = 404 ไม่ใช่หน้านี้
+      if (M === 'POST') return new Response(null, { status: 303, headers: { location: path + url.search + '#kyber-post', 'cache-control': 'no-store' } });
+      const want = req.headers.get('sec-fetch-dest'); if (path.startsWith('/preview/') && want && !/^i?frame$|^document$/.test(want)) return new Response('Not found', { status: 404 });
+      return sandboxed(await env.ASSETS.fetch(new Request(new URL('/preview', url))), '/preview.html');
+    }
+    if (path === '/api/artifacts/frame' && M === 'GET') return artFrame(await (await env.ASSETS.fetch(new Request(new URL('/preview', url)))).text()); // กรอบเปล่าของ Artifact · ไม่ต้องล็อกอิน: หน้าในกรอบโหลดตัวเองใหม่ไม่มีคุกกี้ติดไป
+    if (path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path);
     if (path === '/node-runner' || path === '/node-runner.html') return sandboxed(await env.ASSETS.fetch(req), '/preview.html'); // เทอร์มินัล Node: origin แยกเหมือนหน้าแสดงผล
     if (path.startsWith('/v1/')) return v1(req, env, ctx, path, pre); // API สำหรับนักพัฒนา (แบบ OpenAI)
     if ((r = path.match(/^\/setup\/([A-Za-z0-9_-]{16,48})(?:\.(sh|ps1))?$/)) && M === 'GET') { const { setupScript } = await import('./setup.js'); return setupScript(env, r[1], r[2]); } // สคริปต์ติดตั้งคำสั่งเดียว (ลิงก์ใช้ครั้งเดียว)
@@ -203,12 +210,15 @@ export default {
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้
 export const JSDELIVR = ['pdfjs-dist@3.11.174', 'mammoth@1.8.0', 'jszip@3.10.1', 'xlsx@0.18.5', 'xlsx-js-style@1.2.0', 'pptxgenjs@3.12.0', 'html2pdf.js@0.10.2', 'docx@8.5.0', 'katex@0.16.11', 'mermaid@10.9.8', 'qrcode-generator@1.4.4', 'prettier@3.3.3', '@mediapipe/tasks-vision@0.10.14'].map(p => `https://cdn.jsdelivr.net/npm/${p}/`).join(' ');
 export const CSP = `default-src 'self'; script-src 'self' 'inline-speculation-rules' 'wasm-unsafe-eval' ${JSDELIVR} https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
+/** ที่แสดงในกรอบได้เองอยู่แล้ว: เว็บที่เผยแพร่ บอทของร้าน ลิงก์แชร์ กล่องรับ webhook ไฟล์ดาวน์โหลด งานตัวอย่างหน้าแรก กรอบเปล่า เทอร์มินัล · ที่อื่นทั้งหมดห้ามแสดงในกรอบ (frame-ancestors) */
+export const FRAMED = /^\/(?:(?:s|w|h|in|hooks|download|logo|lib3d|made3d)\/|preview(?:\.html)?(?:\/|$)|node-runner(?:\.html)?$|a\/\w+\/raw$|showcase\/[\w-]+$|api\/artifacts\/frame$)/;
+const inFrame = req => req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') !== 'same-origin'; // หน้าใน sandbox ไม่มี origin คำขอของมันจึงนับเป็นข้ามเว็บ · กรอบที่หน้าเว็บเราเปิดเองเป็น same-origin
 // หน้าแสดงผลโค้ดของผู้ใช้: รันใน iframe sandbox (origin แยก อ่าน cookie / เรียก API ในชื่อผู้ใช้ไม่ได้)
 export function sandboxed(res, path) {
   const r = new Response(res.body, res), h = r.headers;
   h.set('x-content-type-options', 'nosniff');
   h.set('content-security-policy', path === '/preview.html'
-    ? "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'; sandbox allow-scripts allow-modals allow-forms allow-popups"
+    ? "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'; sandbox allow-scripts allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
     : "default-src 'none'; script-src https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; connect-src https://cdn.jsdelivr.net");
   return r;
 }

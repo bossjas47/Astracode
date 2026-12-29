@@ -1,6 +1,7 @@
 // Kyber: โหมด Code ใช้ตัวแปรกลางจาก app.js
 // เปิดในหน้าเดียวกับแชต (chat.js: switchMode) · วาดลงฝั่งขวา #cmain ข้างแถบข้าง
 if (typeof UI1 === 'undefined') window.UI1 = false; // แท็บที่เปิดค้างไว้ตั้งแต่ก่อนมีหน้าตา V1 ยังใช้ app.js ตัวเก่า: วาดแบบเดิมต่อจนกว่าจะโหลดหน้าใหม่
+if (typeof frameFeed === 'undefined') Object.assign(window, { FRAME_BOX: 'allow-scripts allow-modals allow-forms allow-popups', frameFeed: (f, o) => { let first = true; return { lost: false, start() { f.src = o.src || '/preview.html'; }, async on(d) { if (d?.ready && first) { first = false; f.contentWindow.postMessage({ html: await o.html(o.page) }, '*'); } } }; } }); // แท็บเก่าอีกแบบ: app.js ก่อนมีตัวส่งหน้าตัวอย่าง (frameFeed) ส่งครั้งเดียวเหมือนเดิม
 function codeDispatch() { return qs().get('p') ? codeView(qs().get('p')) : codeHome(); }
 let kdJs = null; const kdLoad = () => window.KD ? Promise.resolve() : (kdJs ||= loadJs('/designkit.js').then(() => loadJs('/design.js')).catch(() => { kdJs = null; })); // Kyber Design: โหลดไม่ได้ก็ใช้โปรเจกต์ต่อได้
 let runJs = null; const needRun = () => window.KRUN ? Promise.resolve() : (runJs ||= loadJs('/console.js').catch(x => { runJs = null; throw x; })); // แผงรัน: Console · Terminal · Problems
@@ -710,8 +711,8 @@ async function exportZip() {
 }
 
 // ---------- รันโค้ด ----------
-// หน้าตัวอย่างรันใน iframe แบบ sandbox (ไม่มี allow-same-origin) จึงเรียก localStorage/sessionStorage แล้วเกิด SecurityError ทำให้สคริปต์ของเกมล้มตั้งแต่ต้นและปุ่มไม่ทำงาน · ใส่ตัวแทนที่เก็บในหน่วยความจำ (หายเมื่อรันใหม่)
-const STORAGE_SHIM = `<script>try{localStorage.getItem('_')}catch(e){for(const n of['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{configurable:true,value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(k)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}}<\/script>`;
+// หน้าตัวอย่างรันใน iframe แบบ sandbox (ไม่มี allow-same-origin) จึงเรียก localStorage, sessionStorage หรือ document.cookie แล้วเกิด SecurityError ทำให้สคริปต์ของเกมล้มตั้งแต่ต้นและปุ่มไม่ทำงาน · ใส่ตัวแทน: ไปหน้าอื่นของงานหรือโหลดหน้าใหม่แล้วของยังอยู่ (ฝากไว้ใน window.name ของกรอบทันทีที่เขียน เว้นช่วง 20 เท่าของเวลาที่ใช้ฝาก: เบราว์เซอร์อาจเปลี่ยนโปรเซสตอนย้ายหน้า รอถึง pagehide ไม่ทัน) กดรันใหม่ = เริ่มว่าง (preview.html ล้างให้)
+const STORAGE_SHIM = storeShim(true);
 // ฉาก 3D: ภาพใน canvas ถูกล้างทันทีที่ขึ้นจอ ถ่ายทีหลังได้ภาพว่าง AI จึงไล่แก้ฉากที่ไม่ได้พัง · KEEP_GL ให้ WebGL เก็บภาพไว้ (ใส่เฉพาะรอบที่รันเพื่อจับภาพ เพราะเครื่องช้าลงนิดหน่อย) · ส่วน CAPTURE อ่าน canvas ในเฟรมเดียวกับที่หน้าเพิ่งวาดเสร็จ (rAF ของเราต่อคิวหลังของหน้า) เผื่อฉากที่ไม่ใช่ WebGL
 const KEEP_GL = `<script>{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){return g.call(this,t,/webgl/.test(t)?{...o,preserveDrawingBuffer:true}:o)}}<\/script>`;
 /** รันในหน้าตัวอย่าง: ฝังเฉพาะชิ้นฟอนต์ของ Google Fonts ที่หน้าใช้จริงลงในภาพที่จับ ไม่งั้นภาพออกมาเป็นฟอนต์เครื่อง (AI เห็นผิดจากของจริง) */
@@ -749,7 +750,8 @@ function fileShim(files, dir = '', base = '') {
   for (const [p, t] of all) { const ext = p.split('.').pop().toLowerCase(); if (/(?:^|\/)\.|(?:^|\/)node_modules\//.test(p) || /^(?:m?js|css|scss|jsx|tsx?|vue|svelte|md|py|lock)$/.test(ext) || (t.startsWith('data:image/') ? !named(p, js) : !bin(t) && !named(p, code)) || (room -= t.length) < 0) continue; F[p] = bin(t) ? t : [MIME[ext] || 'text/plain', t]; }
   if (!Object.keys(F).length) return '';
   const run = (F, D) => {
-    const at = u => { try { const b = new URL('.', document.baseURI).href, h = new URL(u, document.baseURI).href.split(/[?#]/)[0]; if (!h.startsWith(b)) return 0; const p = decodeURIComponent(h.slice(b.length)), k = [D + p, p].find(x => Object.prototype.hasOwnProperty.call(F, x)); return k ? F[k] : 0; } catch { return 0; } };
+    // b = โฟลเดอร์ของหน้า · หน้าอยู่ในโฟลเดอร์ย่อยจริง (/shop/) = นับจากรากของงาน ../data.json และ /data.json จึงถูกไฟล์ · /preview/ คือรากของหน้าตัวอย่างในเบราว์เซอร์ที่เปลี่ยนที่อยู่ไม่ได้
+    const at = u => { try { const b = new URL('.', document.baseURI).href, e = D && '/' + encodeURI(D), in1 = e && b.endsWith(e), r = in1 ? b.slice(0, 1 - e.length) : b, h = new URL(u, document.baseURI).href.split(/[?#]/)[0], r0 = [r, r.replace(/\/preview\/$/, '/')].find(x => h.startsWith(x)); if (!r0) return 0; const p = decodeURIComponent(h.slice(r0.length)), k = (in1 ? [p] : [D + p, p]).find(x => Object.prototype.hasOwnProperty.call(F, x)); return k ? F[k] : 0; } catch { return 0; } };
     const url = v => typeof v === 'string' ? v : 'data:' + v[0] + ';charset=utf-8,' + encodeURIComponent(v[1]), sw = u => { const v = at(u); return v ? url(v) : u; };
     const res = v => { let b, m; if (typeof v === 'string') { const i = v.indexOf(','), s = atob(v.slice(i + 1)); m = v.slice(5, i).split(';')[0]; b = new Uint8Array(s.length); for (let n = 0; n < s.length; n++) b[n] = s.charCodeAt(n); } else { m = v[0]; b = new TextEncoder().encode(v[1]); } return new Response(b, { headers: { 'content-type': m, 'content-length': String(b.length) } }); };
     const f0 = window.fetch; window.fetch = function (q, i) { const v = /^get$/i.test((i && i.method) || (q && q.method) || 'get') && at(q instanceof Request ? q.url : String(q)); return v ? Promise.resolve(res(v)) : f0.apply(this, arguments); };
@@ -761,6 +763,30 @@ function fileShim(files, dir = '', base = '') {
   };
   return `${base && `<base href="${base}">`}<script>{const __name=f=>f;(${run})(${JSON.stringify(F).replace(/</g, '\\u003c')},${JSON.stringify(dir)});document.currentScript.remove()}<\/script>`;
 }
+// localStorage, sessionStorage และ document.cookie แทนของจริง: หน้าใน sandbox เรียกแล้วเกิดข้อผิดพลาด สคริปต์หยุดทั้งหน้า · ใช้ได้ครบแบบของจริง (localStorage.ชื่อ และ Object.keys(localStorage) ด้วย)
+// keep = จำข้ามหน้าไว้ในชื่อกรอบ (window.name) เฉพาะหน้าที่อยู่ในกรอบของเรา (หน้าตัวอย่าง ลิงก์แชร์) · เว็บที่เผยแพร่ห้ามใช้: เว็บอื่นที่เปิดต่อในแท็บเดียวกันอ่านชื่อของแท็บได้
+// เขียนทันทีที่ค่าเปลี่ยน: เบราว์เซอร์สลับโปรเซสตอนย้ายหน้าครั้งแรก เขียนตอนหน้าปิดไม่ทัน · พักระหว่างครั้ง 20 เท่าของเวลาที่เขียน ข้อมูลก้อนใหญ่จึงไม่ทำให้หน้าหน่วง · public/preview.html มีตัวเดียวกันทุกตัวอักษร
+function pageStore(keep) {
+  const M = {}; let K = {}, timer = 0, rest = 0; keep = keep && window.parent !== window;
+  if (keep) try { if (window.name.startsWith('kyber:')) K = JSON.parse(window.name.slice(6)); } catch (e) { K = {}; }
+  const save = () => { const o = {}; for (const n in M) if (M[n].size) o[n] = Object.fromEntries(M[n]); try { if (/^(?:kyber:|$)/.test(window.name)) window.name = Object.keys(o).length ? 'kyber:' + JSON.stringify(o) : ''; } catch (e) { rest = 1e4; } };
+  const soon = () => { if (keep && !timer) timer = setTimeout(() => { const t = performance.now(); timer = 0; rest = 0; save(); rest = rest || (performance.now() - t) * 20; }, rest); };
+  const map = n => { const m = M[n] = new Map(Object.entries(K[n] || {})); for (const f of ['set', 'delete', 'clear']) { const g = m[f]; m[f] = (...a) => { soon(); return g.apply(m, a); }; } return m; };
+  const box = n => {
+    const m = map(n), api = { getItem: k => m.has(String(k)) ? m.get(String(k)) : null, setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: k => { m.delete(String(k)); }, clear: () => { m.clear(); }, key: i => [...m.keys()][i] ?? null };
+    return new Proxy(api, { get: (t, k) => k === 'length' ? m.size : k in t ? t[k] : m.get(k), set: (t, k, v) => { m.set(String(k), String(v)); return true; }, has: (t, k) => k in t || m.has(k), deleteProperty: (t, k) => { m.delete(k); return true; }, ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (t, k) => m.has(k) ? { value: m.get(k), writable: true, enumerable: true, configurable: true } : undefined });
+  };
+  try { localStorage.getItem('_'); } catch (e) { for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { configurable: true, value: box(n) }); }
+  try { document.cookie.length; } catch (e) {
+    const m = map('cookie'), gone = s => { const a = /;\s*max-age\s*=\s*(-?\d+)/i.exec(s), x = /;\s*expires\s*=\s*([^;]+)/i.exec(s); return a ? +a[1] <= 0 : !!x && Date.parse(x[1]) < Date.now(); };
+    Object.defineProperty(document, 'cookie', { configurable: true, get: () => [...m].map(([k, v]) => k + '=' + v).join('; '), set: s => { const p = String(s).split(';')[0], i = p.indexOf('='), k = p.slice(0, i).trim(); if (i < 1) return; if (gone(String(s))) m.delete(k); else m.set(k, p.slice(i + 1).trim()); } });
+  }
+  if (keep && Object.keys(M).length) { addEventListener('beforeunload', save); addEventListener('pagehide', save); }
+}
+/** บรรทัดเดียวเสมอ: เลขบรรทัดของข้อผิดพลาดในหน้าลูกค้าจึงไม่เลื่อน */
+function storeShim(keep) { return `<script>{const __name=f=>f;(${String(pageStore).replace(/\n\s*/g, ' ')})(${keep ? 1 : 0})}<\/script>`; }
+/** ใส่สคริปต์ต้น <head> · หน้าที่ไม่มี <head> ใส่หลัง <html> หรือหลัง doctype: อะไรที่มาก่อน doctype ทำให้เบราว์เซอร์ใช้กติกาหน้าเว็บยุคเก่า เลย์เอาต์เพี้ยน */
+function intoHead(html, add) { const re = [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /<!doctype[^>]*>/i].find(x => x.test(html)); return re ? html.replace(re, m => m + add) : add + html; }
 /* /pagefiles */
 function buildHtml(htmlPath, jsPath, forExport = false) {
   const entryIsMod = jsPath && /\bmjs$|\bexport\s|\bimport\s/m.test(content(jsPath));
@@ -775,7 +801,8 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     for (const ext of ['.js', '.mjs']) if (has(p + ext)) return p + ext;
     return p;
   };
-  const rewriteMod = (code, baseDir, self) => (self ? code.replace(/\bimport\.meta\.url\b/g, () => `new URL(${JSON.stringify(self)},document.baseURI).href`) : code)
+  const up = forExport || !htmlPath ? '' : '../'.repeat(htmlPath.split('/').length - 1); // หน้าในโฟลเดอร์ย่อยอยู่ที่ที่อยู่ของโฟลเดอร์นั้นจริง (frameURL)
+  const rewriteMod = (code, baseDir, self) => (self ? code.replace(/\bimport\.meta\.url\b/g, () => `new URL(${JSON.stringify(up + self)},document.baseURI).href`) : code)
     .replace(/(\b(?:import|export)\b[\s\S]*?\bfrom\s*['"])([^'"]+)(['"])/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; })
     .replace(/(\bimport\s*['"])([^'"]+)(['"])/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; })
     .replace(/(\bimport\s*\(\s*['"])([^'"]+)(['"]\s*\))/g, (m, a, ref, b) => { const rp = resolveFrom(baseDir, ref); return rp && has(rp) ? `${a}@proj/${rp}${b}` : m; });
@@ -801,8 +828,9 @@ function buildHtml(htmlPath, jsPath, forExport = false) {
     .replace(/<script\b([^>]*\btype\s*=\s*["']module["'][^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, body) => /src=/.test(attrs) ? m : `<script${attrs}>${rewriteMod(body, dir).replace(/<\/script/gi, '<\\/script')}</script>`);
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
   html = html.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const fp = resolveFrom(dir, ref); return fp && isDataBin(IDE.files.get(fp)) ? `url(${q}${IDE.files.get(fp)}${q})` : m; }); // รูป / ฟอนต์ใน CSS
+  if (!forExport) html = html.replace(/<iframe\b([^>]*?)\bsrc=["']([^"']+)["']([^>]*)>/gi, (m, a, src, b) => { const fp = resolveFrom(dir, src); return fp && fp !== htmlPath && /\.html?$/i.test(fp) && has(fp) ? `<iframe${a}srcdoc="${esc(intoHead(buildHtml(fp, null, true), STORAGE_SHIM))}"${b}>` : m; }); // หน้าของโปรเจกต์ที่ฝังซ้อนในหน้านี้: ใส่เนื้อหาไปเลย (กรอบซ้อนใน sandbox มาขอหน้าจากเว็บเราไม่ได้)
   const headAdd = (forExport ? '' : STORAGE_SHIM + CAPTURE + (kd ? kd.script() + (ide3D() ? k3Tag() : '') : '')) + fileShim([...IDE.files.keys()].map(p => [p, content(p)]), dir) + (forExport ? '' : REL) + importMap;
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + headAdd) : headAdd + html;
+  return intoHead(html, headAdd);
 }
 // สิ่งที่ปุ่ม Run รันได้จากไฟล์ที่เปิดอยู่: [ไฟล์ html] หรือ [null, ไฟล์ js] · null = โปรเจกต์นี้ยังไม่มีอะไรให้รันบนหน้าเว็บ
 const runTarget = (p = IDE.active || '') => /\.html?$/i.test(p) ? [p] : has('index.html') ? ['index.html'] : /\.m?js$/i.test(p) ? [null, p] : null;
@@ -817,18 +845,21 @@ async function run(forShot) { // forShot === true: รันเพื่อจ�
   runTab('out');
   const box = $('#out'); box.innerHTML = '';
   const f = document.createElement('iframe');
-  f.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms allow-popups');
+  f.setAttribute('sandbox', FRAME_BOX);
   f.title = 'ผลลัพธ์';
-  if (window.KDK && ide3D()) await k3Load(); let html = buildHtml(...target); if (forShot === true) html = html.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL);
-  KRUN.built(html); if (window.DEMO) f.srcdoc = html; // หน้าเดโมไม่มี /preview.html
-  else { f.src = '/preview.html'; f.dataset.html = '1'; IDE.pending = html; }
+  if (window.KDK && ide3D()) await k3Load(); const start = target[0] || 'index.html', make = p => { const h = p === start ? buildHtml(...target) : buildHtml(p); return forShot === true ? h.replace(STORAGE_SHIM, () => STORAGE_SHIM + KEEP_GL) : h; }; let html = make(start);
+  KRUN.built(html); IDE.feed = null; if (window.DEMO) f.srcdoc = html; // หน้าเดโมไม่มี /preview.html
+  else {
+    let at = start; IDE.pending = true; IDE.feed = frameFeed(f, { page: start, pages: () => [...IDE.files.keys()].filter(p => /\.html?$/i.test(p)), say: (t, k) => { if (k !== 'error') toast(t); log(k, t); }, html(p, moved) {
+      IDE.pending = false; if (!moved) return html; html = make(p); KRUN.built(html); IDE.loading = true; IDE.shotWait?.({ err: 'หน้าเปลี่ยนไปแล้ว' }); IDE.shotWait = null; window.KD?.ran(p === start ? target[0] : p); if (p !== at) log('info', `▶ ${at = p}`); return html; // หน้าข้างในกดลิงก์ไปหน้าอื่น หรือโหลดตัวเองใหม่
+    } }); IDE.feed.start();
+  }
   IDE.frame = f; IDE.loading = true; box.append(f); window.KD?.ran(target[0]); fitOut();
   log('info', `▶ รัน ${target[0] || target[1]}`);
 }
 addEventListener('message', e => {
   if (!IDE.frame || e.source !== IDE.frame.contentWindow) return;
-  if (e.data?.ready && IDE.pending) { IDE.frame.contentWindow.postMessage({ html: IDE.pending }, '*'); IDE.pending = null; }
-  if (e.data?.loaded) IDE.loading = false;
+  IDE.feed?.on(e.data); if (e.data?.loaded) IDE.loading = false;
   if (e.data?.kd) window.KD?.hear(e.data.kd);
   if ('shotResult' in (e.data || {})) { IDE.shotWait?.(e.data); IDE.shotWait = null; }
   if (e.data?.log) log(['error', 'warn', 'out'].includes(e.data.log) ? e.data.log : 'log', e.data.msg, { src: e.data.at, line: +e.data.line || 0, own: true });

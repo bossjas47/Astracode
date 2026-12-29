@@ -2391,14 +2391,51 @@ function banner() { if (location.pathname.startsWith('/app/')) return; // หน
   b.querySelector('button').onclick = () => { localStorage.setItem('ann', t); b.remove(); };
   annAdd(b);
 }
+// ---------- หน้าตัวอย่างในกรอบ (public/preview.html): Code, Chat, แถบงาน และหน้าลองเล่น ใช้ร่วมกัน ----------
+const FRAME_BOX = 'allow-scripts allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'; // เท่ากับเว็บที่เผยแพร่แล้ว (src/sites.js) · ไม่มี allow-same-origin
+/** ที่อยู่ของหน้าหนึ่งในกรอบ: ตรงกับที่อยู่ของไฟล์บนเว็บจริง ลิงก์แบบ about.html ../ และ /about.html จึงไปถูกที่ */
+const frameURL = p => '/preview/' + String(p ?? '').replace(/(^|\/)index\.html$/, '$1').split('/').map(encodeURIComponent).join('/');
+/** หน้าที่เราแสดงแทนในกรอบ (หน้าที่ยังไม่มี หรือโหลดตัวเองใหม่ไม่หยุด) · js = สิ่งที่ปุ่มทำ */
+const frameNote = (head, body, btn, js) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;min-height:100vh;box-sizing:border-box;display:grid;place-content:center;justify-items:center;padding:24px;text-align:center;font:16px/1.6 system-ui,sans-serif;color:#31322e;background:#f1f1ee}h1,p{margin:0;max-width:26em;overflow-wrap:anywhere}h1{font-size:18px;color:#191a18}button{margin-top:20px;min-height:44px;padding:0 22px;border:0;border-radius:22px;background:#191a18;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer}button:focus-visible{outline:2px solid #4b4fe0;outline-offset:3px}</style><h1>${esc(head)}</h1><p>${esc(body)}</p><button type="button" onclick="${js}">${esc(btn)}</button><script>parent.postMessage({loaded:1},'*')<\/script>`;
+/** คุยกับกรอบเปล่า: ส่งหน้าแรกเมื่อกรอบพร้อม แล้วส่งหน้าให้ใหม่ทุกครั้งที่หน้าข้างในกดลิงก์ ส่งฟอร์ม สั่ง location.href หรือโหลดตัวเองใหม่ (เดิมส่งครั้งเดียว: ได้หน้าขาว หรือ "refused to connect")
+ *  o.html(page, moved) = HTML ของหน้านั้น (moved = หน้าข้างในไปเอง ไม่ใช่เราเปิดให้) · o.page = หน้าแรก · o.pages() = ทุกหน้าของงาน (ไม่มี = หน้าเดียว) · o.near = โฟลเดอร์ไม่ตรงก็หาให้ · o.go(page) = คนเรียกเปิดหน้านั้นเอง (คืน false = เปิดไม่ได้)
+ *  o.src = กรอบของ Artifact · o.say(ข้อความ, ชนิด) = บอกผู้ใช้ (error = ให้ AI เห็นด้วย) · คืน { start, on(ข้อมูลจากกรอบ), lost = กำลังแสดงหน้าแทน } */
+function frameFeed(f, o) {
+  let cur = o.page || 'index.html', first = true, seq = 0; const dir = p => String(p).replace(/[^/]*$/, ''), bare = p => String(p).replace(/^\/+|\/+$/g, '').replace(/(^|\/)index\.html$/, '$1').replace(/\/$/, ''), src = p => o.src || frameURL(p);
+  const pages = () => [...new Set([cur, ...(o.pages?.() || [])])], post = d => f.contentWindow?.postMessage({ ...d, pages: pages() }, '*'), name = x => String(x ?? '').split(/[?#]/)[0].replace(/^[./]+/, '').slice(0, 60);
+  const find = at => { const p = String(at).replace(/^\/+|\/+$/g, ''), l = pages(), want = [p, p + '.html', (p && p + '/') + 'index.html']; return bare(p) === bare(cur) ? cur : want.find(x => l.includes(x)) || (o.near && p && want.slice(0, 2).map(x => l.find(y => y.endsWith('/' + x))).find(Boolean)) || null; };
+  const load = u => { delete f.dataset.at; if (f.getAttribute('src')) try { return f.contentWindow.location.replace(u); } catch { /* กรอบยังไม่พร้อม: ใช้ src */ } f.src = u; }; // replace: ไม่เพิ่มประวัติ ปุ่มย้อนกลับของเบราว์เซอร์จึงไม่พากรอบไปหน้าเก่า
+  const show = async (page, moved) => { const n = ++seq; cur = page; F.lost = false; const html = await o.html(page, moved); if (n === seq) post({ html, keep: moved }); };
+  const note = (log, ...a) => { seq++; F.lost = true; o.say?.(log, 'error'); post({ keep: true, html: frameNote(...a) }); };
+  const asks = n => o.src ? L4(`Artifact มีหน้าเดียว ยังไม่มีหน้า ${n}`, `An Artifact is a single page. There is no ${n}`) : L4(`งานนี้ยังไม่มีหน้า ${n}`, `There is no ${n} page yet`), more = () => o.src ? L4('สั่ง AI รวมไว้ในหน้านี้ได้', 'You can ask the AI to add it to this page.') : L4('สั่ง AI ทำเพิ่มได้', 'You can ask the AI to make it.');
+  const unsent = ref => /(?:^|\/)__form$/.test(name(ref)) ? L4('ฟอร์มนี้จะเข้ากล่องข้อความของคุณเมื่อเผยแพร่เว็บแล้ว หน้าตัวอย่างไม่ได้ส่งจริง', 'Once the site is published, this form reaches your inbox. The preview does not send it.') : L4('หน้าตัวอย่างไม่มีเซิร์ฟเวอร์รับฟอร์มนี้', 'The preview has no server to receive this form') + (name(ref) ? ` (${name(ref)})` : '');
+  const F = {
+    lost: false,
+    /** o.go เปิดหน้านี้ให้กรอบที่ไปรออยู่ที่ที่อยู่ของมันแล้ว: ส่งเลย ไม่โหลดซ้ำ ของที่หน้าก่อนเก็บไว้ (localStorage) จึงยังอยู่ */
+    start() { const wait = f.dataset.at; delete f.dataset.at; if (wait === cur) { first = false; show(cur, true); } else load(src(cur)); },
+    on(d) {
+      if (!d || typeof d !== 'object') return; if (d.kyberBack) return load(src(cur));
+      if (typeof d.miss === 'string') { const to = o.src ? null : find(d.at ?? d.miss); return to ? load(src(to)) : o.say?.(asks(name(d.miss) || '/') + ' ' + more(), 'warn'); } if (typeof d.form === 'string') return o.say?.(unsent(d.form), 'warn');
+      if (!d.ready || (!first && !d.empty)) return; if (first) { first = false; return show(cur, false); }
+      const t = Date.now(), hits = f.kHits = (f.kHits || []).filter(x => t - x < 5000); hits.push(t); // นับที่ตัวกรอบ: สองหน้าที่ส่งกันไปมาในแถบงานได้ feed ใหม่ทุกครั้ง
+      if (hits.length > 8) { f.kHits = []; const s = L4('หน้านี้โหลดตัวเองใหม่ไม่หยุด', 'This page keeps reloading itself'); return note(L4(`${s} ตรวจ location.reload และ location.href ในโค้ด`, `${s}. Check location.reload and location.href in the code.`), s, L4('จึงหยุดไว้ให้ก่อน', 'It was stopped.'), L4('ลองอีกครั้ง', 'Try again'), 'location.reload()'); } // ไม่หยุดให้ = วนไม่จบ
+      const at = o.src ? String(d.at || '').replace(/^api\/artifacts\//, '') : String(d.at || ''), back = [L4('กลับไปหน้าเดิม', 'Go back'), "parent.postMessage({kyberBack:1},'*')"], to = d.post ? null : find(at);
+      if (d.post) return note(unsent(at), L4('ฟอร์มนี้ยังไม่ได้ส่ง', 'The form was not sent'), unsent(at), ...back); if (!to) return note(L4(`หน้านี้พาไป ${name(at) || '/'} ซึ่งไม่มีในงานนี้`, `This page goes to ${name(at) || '/'}, which is not part of this work`), asks(name(at) || '/'), more(), ...back);
+      if (o.src ? !d.art : dir(at) !== dir(to)) return load(src(to)); // ยืนผิดโฟลเดอร์ (/shop แทน /shop/): ลิงก์ในหน้านั้นจะผิดหมด
+      if (to !== cur && o.go) { f.dataset.at = to; if (o.go(to) === false) load(src(cur)); return; } show(to, true);
+    },
+  };
+  return F;
+}
+/** ใช้กับกรอบที่มีหน้าเดียว · คืนฟังก์ชันเลิกฟัง */
+function frameShow(f, html, o) { const feed = frameFeed(f, { say: (t, k) => { if (k !== 'error') toast(t); }, ...o, html: () => html }), on = e => { if (e.source === f.contentWindow) feed.on(e.data); }; addEventListener('message', on); feed.start(); return () => removeEventListener('message', on); }
 // แสดงผล HTML/SVG จากโค้ดในแชต ใน sandbox แยก origin
 function showPreview(code) {
   const html = /^\s*<svg/i.test(code) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${code}</body>` : code;
   const d = document.createElement('div'); d.className = 'modal';
-  d.innerHTML = `<div class="modal-b"><div class="modal-h"><b>แสดงผล</b><span class="sp"></span><button class="btn out sm" data-x>Close</button></div><iframe sandbox="allow-scripts allow-modals allow-forms allow-popups" title="แสดงผล"></iframe></div>`;
-  const f = d.querySelector('iframe'), close = () => { d.remove(); removeEventListener('message', onMsg); };
-  const onMsg = e => { if (e.source === f.contentWindow && e.data?.ready) f.contentWindow.postMessage({ html }, '*'); };
-  if (window.DEMO) f.srcdoc = html; else { addEventListener('message', onMsg); f.src = '/preview.html'; }
+  d.innerHTML = `<div class="modal-b"><div class="modal-h"><b>แสดงผล</b><span class="sp"></span><button class="btn out sm" data-x>Close</button></div><iframe sandbox="${FRAME_BOX}" title="แสดงผล"></iframe></div>`;
+  let off = null; const f = d.querySelector('iframe'), close = () => { d.remove(); off?.(); };
+  if (window.DEMO) f.srcdoc = html; else off = frameShow(f, html);
   d.onclick = e => { if (e.target === d || e.target.dataset.x != null) close(); };
   document.body.append(d);
 }

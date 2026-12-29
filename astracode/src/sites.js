@@ -7,7 +7,8 @@
 import { err, esc, json, limited, planOf, ip, allowedModels, pickBucket, usageStatus } from './core.js';
 import { artPaid, artifactTool } from './artifacts.js';
 import { notify } from './billing.js';
-import { STORAGE_SHIM, callModel, logUsage } from './ai.js';
+import { callModel, logUsage } from './ai.js';
+import { STORAGE_SHIM, intoHead } from './pagefiles.js';
 import { scan } from './seccheck.js';
 import { errShim, errorCounts, ownScripts, siteError, siteErrorsApi, wipeSiteErrors } from './siteerrs.js';
 
@@ -258,8 +259,6 @@ export async function sitesApi(req, env, u, path, M, url) {
 }
 
 // ---------- ฝั่งคนเข้าชม /s/<ชื่อ>/... ----------
-// sandbox ทำให้ document.cookie โยน error: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่อ่าน/เขียน cookie ตรงๆ จะไม่พัง
-const COOKIE_SHIM = `<script>try{document.cookie}catch(e){const j={};Object.defineProperty(document,'cookie',{configurable:true,get:()=>Object.entries(j).map(([k,v])=>k+'='+v).join('; '),set:s=>{const[kv]=String(s).split(';'),i=kv.indexOf('=');if(i>0)j[kv.slice(0,i).trim()]=kv.slice(i+1).trim()}})}</script>`;
 const PAGE_CSS = 'body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,Prompt,sans-serif;background:#f6f7fb;color:#0e1116;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:22px;margin:0 0 8px}p{color:#5b6170;margin:0 0 16px}a{color:#3d41c9}';
 function page(status, title, msg) {
   return new Response(`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><div><h1>${esc(title)}</h1><p>${esc(msg)}</p><a href="/">สร้างเว็บของคุณเองด้วย Kyber</a></div></body></html>`,
@@ -317,7 +316,7 @@ export async function siteServe(req, env, ctx, url, path, M) {
   if (/\.html?$/i.test(hit)) {
     if (status === 200 && M === 'GET' && !(req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') === 'same-origin')) ctx?.waitUntil?.(countView(env, meta.id)); // ภาพตัวอย่างในหน้าเว็บของฉันไม่นับเป็นคนเข้าดู
     let html = ownScripts(await obj.text(), slug); const b = badge(slug, meta.dex);
-    html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, h => h + errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug)) : errShim(slug) + STORAGE_SHIM + COOKIE_SHIM + sdk(slug) + html; // sandbox ปิด localStorage: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
+    html = intoHead(html, errShim(slug) + STORAGE_SHIM + sdk(slug)); // sandbox ปิด localStorage และ cookie: แทนด้วยที่เก็บในหน่วยความจำ เว็บที่ใช้จะไม่พัง
     const body = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, b + '</body>') : html + b;
     return new Response(M === 'HEAD' ? null : body, { status, headers: h });
   }
@@ -336,7 +335,7 @@ async function previewServe(env, slug, tok, rest, M) {
   const h = { 'content-type': mimeOf(hit), 'content-security-policy': SITE_CSP, 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
   if (!/\.html?$/i.test(hit)) return new Response(M === 'HEAD' ? null : obj.body, { headers: h });
   let html = await obj.text(); const tag = '<div style="position:fixed;left:8px;bottom:8px;z-index:2147483647;font:12px/1 system-ui,sans-serif;background:#c3441e;color:#fff;padding:6px 9px;border-radius:999px">Preview · not live yet</div>';
-  html = (/<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, x => x + STORAGE_SHIM + COOKIE_SHIM) : STORAGE_SHIM + COOKIE_SHIM + html);
+  html = intoHead(html, STORAGE_SHIM);
   html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, tag + '</body>') : html + tag;
   return new Response(M === 'HEAD' ? null : html, { headers: h });
 }

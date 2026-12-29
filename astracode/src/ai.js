@@ -40,7 +40,7 @@ import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
 import { blindOverwrite, stuckHint } from './harness.js';
-import { fileShim } from './pagefiles.js';
+import { STORAGE_SHIM, fileShim, intoHead } from './pagefiles.js';
 import { toolArgs } from './toolargs.js';
 import { STUCK_KEEP, STUCK_NUDGE, stuckEnd, stuckWatch, trimTail } from './stuck.js';
 import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_TOOL_NAMES, PLAN_NOTE, TEST_TOOL, WEB_TOOL_NAMES, WRITE_TOOLS, chatTools, codeTool, codeWorkspace, seenInMessage, dlMarker, hasTests, nativeTools, pyMarker, stripMarkers, todosOf, verifyWork, webTools } from './codetools.js';
@@ -895,7 +895,6 @@ export const ensureFb = env => fbTable ||= env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER, user_id INTEGER, model_id INTEGER, reason TEXT, snippet TEXT, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL)"),
 ]).catch(e => { fbTable = undefined; throw e; });
 // หน้าเว็บของโปรเจกต์ที่แชร์: รวม CSS/JS/รูปเข้าไฟล์ HTML เดียว (เวอร์ชันฝั่งเซิร์ฟเวอร์ของ buildHtml ในหน้า Code · ไม่รองรับ ES module ที่ import ข้ามไฟล์)
-export const STORAGE_SHIM = `<script>try{localStorage.getItem('_')}catch(e){for(const n of['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{configurable:true,value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(k)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}}</script>`;
 export function bundleProject(files, page = null) { // page = หน้า .html ที่ขอ (เว็บหลายหน้า) ไม่งั้น index.html
   const has = p => files.has(p), isImg = p => /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(p), data = p => { const c = files.get(p) || ''; return c.startsWith('data:image/') ? c : null; };
   const entry = page && has(page) ? page : has('index.html') ? 'index.html' : [...files.keys()].find(f => /\.html?$/i.test(f));
@@ -915,7 +914,7 @@ export function bundleProject(files, page = null) { // page = หน้า .html
     .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => { const f = resolve(ref); return f && isImg(f) && data(f) ? `url(${q}${data(f)}${q})` : m; });
   if (deferred.length) html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, deferred.join('\n') + '\n</body>') : html + deferred.join('\n');
   const add = STORAGE_SHIM + fileShim(files, dir, 'https://page.kyber.test/'); // หน้านี้เปิดจากข้อความ HTML ไม่มีที่อยู่: ให้ที่อยู่สมมติไว้ เส้นทางไฟล์แบบสั้นจึงอ่านได้
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, h => h + add) : add + html;
+  return intoHead(html, add);
 }
 // อ่านลิงก์ในข้อความล่าสุด (สูงสุด 2 ลิงก์): ดึงหน้าเว็บแล้วตัดเหลือข้อความ ให้ AI สรุป/ตอบจากเนื้อหาจริง
 // กันยิงเข้าเครือข่ายภายใน: รับแค่ http(s) โดเมนปกติ ไม่รับ IP ตรงๆ / localhost / .local

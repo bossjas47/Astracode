@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan } from './helpers.mjs';
+import { storeShim } from '../src/pagefiles.js';
 
 const name = 'page.html', page = '<body><link href="./main.css?v=1" rel=stylesheet><h1>Hello</h1><script src="app.js"></script></body>';
 const assets = [{ name: 'main.css', content: 'h1{color:red}', cut: false }, { name: 'app.js', content: 'window.ready=true', cut: false }];
@@ -38,9 +39,9 @@ test('preview isolates HTML, inlines local assets and opts into picking', async 
   assert.notEqual(h.get('x-frame-options'), 'DENY');
   assert.ok(data.includes('<style>h1{color:red}</style>'));
   assert.ok(data.includes('<script>window.ready=true</script>'));
-  assert.doesNotMatch(data, /kyberPick/);
+  assert.doesNotMatch(data, /kyberPick/); assert.match(data, /setAttribute\("target","_blank"\)[\s\S]*<\/body>/, 'links to other sites open a new tab'); assert.ok(data.startsWith(storeShim(true)), 'localStorage works in the sandbox');
   const picked = (await j(url + '&pick=1')).data;
-  assert.match(picked, /kyberPick:1[\s\S]*kyberPick:0[\s\S]*<\/body>/);
+  assert.match(picked, /kyberPick:1[\s\S]*kyberPick:0[\s\S]*<\/body>/); assert.doesNotMatch(picked, /"_blank"/);
   assert.equal((await j(path + 'preview?name=main.css')).status, 415);
 });
 
