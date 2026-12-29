@@ -1,11 +1,14 @@
 // ---------- โลโก้ของเว็บที่ค้นเจอ ----------
 // /logo/<โดเมน> → PNG จัตุรัสไม่เกิน 128 px (เว็บที่มีแต่ SVG ได้ SVG ที่ตัดสคริปต์ออกแล้ว) · ไม่มีโลโก้ = แผ่นตัวอักษรแรกของชื่อเว็บ ที่อยู่นี้จึงใส่ในหน้าเว็บหรือสไลด์ที่ AI ทำได้โดยไม่มีวันเป็นรูปเสีย
-// หน้าเว็บของเราขอ ?only (ไม่มี = 204 แล้ววาดตัวอักษรเองตามธีม) · แอปมือถือขอ ?png (อ่าน SVG ไม่ได้) · ?kept = เฉพาะที่เก็บไว้แล้ว ไม่ไปเปิดเว็บนั้น
+// หน้าเว็บของเราขอ ?only (ไม่มี = 204 แล้ววาดตัวอักษรเองตามธีม) · แอปมือถือขอ ?png (อ่าน SVG ไม่ได้) 
+// ?kept = ที่อยู่ที่ AI เขียนเอง (ในคำตอบ สไลด์ ไฟล์ Word): ได้เฉพาะโลโก้ที่เก็บไว้แล้วหรือเว็บในรายชื่อที่ตายตัว หน้าเว็บที่หลอก AI ให้แอบใส่ข้อมูลลูกค้าในชื่อเว็บ จะได้ไม่มีใครไปเปิดที่อยู่นั้นให้
 // เซิร์ฟเวอร์เราเป็นคนไปเอามาจากเว็บนั้นเอง: เว็บปลายทางจึงไม่เห็นว่าลูกค้าคนไหนค้นเจอเขา และไม่ผ่านบริการแจกไอคอนของใคร
 // เก็บใน R2 (logo/<โดเมน>) 30 วัน · หาไม่เจอจำไว้ 3 วัน · ครบกำหนดแล้วส่งของเดิมไปก่อน ไปเอาใหม่อยู่ข้างหลัง
 import { crc32 } from './zipkit.js';
 import { BOT_UA } from './webtext.js';
 import { ip, limited } from './core.js';
+import { TOP } from './searchbrands.js';
+import { seedHosts } from './searchseeds.js';
 
 export const SIDE = 128;
 const KEEP = 30 * 864e5, KEEP_NONE = 3 * 864e5, MAX = 600e3, SVG_MAX = 120e3, RAW_MAX = 60e3;
@@ -177,6 +180,7 @@ const HEAD = { 'x-content-type-options': 'nosniff', 'content-security-policy': "
 const none = (sec, status = 204) => new Response(null, { status, headers: { ...HEAD, 'cache-control': `public, max-age=${sec}` } }), good = (b, type, sec = 604800) => new Response(b, { headers: { ...HEAD, 'content-type': type, 'cache-control': `public, max-age=${sec}, stale-while-revalidate=${sec * 4}` } });
 // แต่ละคำขอไปเอาเอง ห้ามให้หลายคำขอรอ promise ตัวเดียวกัน: ลูกค้าเปลี่ยนหน้ากลางทางแล้วงานของคำขอนั้นถูกยกเลิก คนที่รออยู่ด้วยจะค้างไม่มีวันจบ · waitUntil = คนขอไปแล้วก็ยังเก็บให้เสร็จ
 const fresh = (env, ctx, host) => { const job = findLogo(host).catch(() => null).then(async r => { await env.SLIPS?.put(`logo/${host}`, r?.b || new Uint8Array(), { httpMetadata: { contentType: r?.type || 'text/plain' }, customMetadata: { at: String(Date.now()), ...(r ? { src: r.src } : { none: '1' }) } }).catch(() => {}); return r; }); ctx?.waitUntil?.(job); return job; };
+let fixed = null; const famous = host => (fixed ||= new Set([...seedHosts().map(h => h.name), ...TOP.split('\n').map(x => (x.includes('.') ? x : x + '.com'))].map(h => h.replace(/^www\./, '')))).has(host); // เว็บในคลังค้นของเรากับเว็บที่ทั่วโลกอ้างถึงมากสุด
 const again = new Map(), due = host => { const now = Date.now(); if (now - (again.get(host) || 0) < 60e3) return false; if (again.size > 500) again.clear(); again.set(host, now); return true; }; // ของเก่าครบกำหนด: ไปเอาใหม่คนเดียวพอ
 /** แผ่นตัวอักษรแรกของชื่อเว็บ */
 const letterOf = h => { const p = h.split('.'), c = (p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? p[1] : p[0])[0]; return /[a-z0-9]/.test(c) ? c.toUpperCase() : '#'; };
@@ -187,7 +191,7 @@ export async function serveLogo(req, env, ctx, path) {
   if (OWN.test(host)) return good((await env.ASSETS.fetch(new Request(new URL('/icon-192.png', req.url)))).body, 'image/png');
   const o = await env.SLIPS?.get(`logo/${host}`).catch(() => null);
   if (o) { const bad = !!o.customMetadata?.none, age = Date.now() - (+o.customMetadata?.at || 0); if (age > (bad ? KEEP_NONE : KEEP) && due(host)) fresh(env, ctx, host); return bad ? no(86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png'); }
-  if (q.has('kept')) return no(300);
+  if (q.has('kept') && !famous(host)) return no(300);
   if (await limited(env, 'logo:' + ip(req, env), 300, 3600e3).catch(() => false)) return no(600); // เว็บที่ยังไม่เคยเก็บ: กันคนใช้เซิร์ฟเวอร์เราไล่ยิงเว็บอื่น
   const r = await fresh(env, ctx, host); return r ? fit(r.b, r.type) : no(3600);
 }

@@ -95,7 +95,8 @@ test('/logo/<โดเมน>: คนแรกเปลี่ยนหน้า�
 test('/logo/<โดเมน>?kept: ที่อยู่ที่ AI เขียนเองได้เฉพาะโลโก้ที่เก็บไว้แล้ว ระบบไม่ไปเปิดเว็บนั้น (กันหน้าเว็บที่หลอก AI ให้ส่งข้อมูลลูกค้าออกทางชื่อเว็บ)', async () => {
   const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])), web = fakeWeb({ 'https://known.dev/': '<link rel="icon" sizes="64x64" href="/i.png">', 'https://known.dev/i.png': () => new Response(icon) });
   try {
-    const miss = await t.call('/logo/my-secret.evil.dev?only&kept'); assert.equal(miss.status, 204); assert.match(miss.headers.get('cache-control'), /max-age=300/); assert.equal((await t.call('/logo/known.dev?only&kept')).status, 204); assert.equal(web.hits.length, 0, 'ไม่แตะเว็บใดเลย');
+    const miss = await t.call('/logo/my-secret.evil.dev?only&kept'); assert.equal(miss.status, 204); assert.match(miss.headers.get('cache-control'), /max-age=300/); assert.equal((await t.call('/logo/known.dev?only&kept')).status, 204); assert.equal(web.hits.length, 0, 'ไม่แตะเว็บใดเลย'); assert.match(await (await t.call('/logo/my-secret.evil.dev?kept')).text(), />M<\/text>/, 'ในสไลด์กับไฟล์ Word ได้แผ่นตัวอักษรแทน');
+    const S2 = web.hits.length; await t.call('/logo/svelte.dev?only&kept'); assert.ok(web.hits.length > S2, 'เว็บในรายชื่อที่ตายตัวไปเอามาได้'); const S3 = web.hits.length; await t.call('/logo/www.youtube.com?only&kept'); assert.ok(web.hits.length > S3); const S4 = web.hits.length; await t.call('/logo/my-secret.svelte.dev?only&kept'); assert.equal(web.hits.length, S4, 'ชื่อย่อยที่แต่งขึ้นไม่ได้อยู่ในรายชื่อ');
     assert.equal((await t.call('/logo/known.dev?only')).status, 200); const n = web.hits.length; assert.equal((await t.call('/logo/known.dev?only&kept')).status, 200, 'เก็บแล้วใช้ได้'); assert.equal(web.hits.length, n);
   } finally { web.end(); }
 });

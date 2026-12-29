@@ -1158,7 +1158,7 @@ async function pdfLib() {
   return pdfjsLib;
 }
 // ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง, ลิงก์, รูปและโลโก้
-const DOC_PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/api\/|data:image\/)[^)\s>]+)>?[^)]*\)/, DOC_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/;
+const DOC_PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/(?:api|logo)\/|data:image\/)[^)\s>]+)>?[^)]*\)/, DOC_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/;
 async function mdDocx(src, name) {
   await lib('docx'); const D = window.docx, kids = [], lines = String(src).replace(/\r/g, '').split('\n');
   // รูปโหลดมาก่อนทั้งหมด · เปิดไม่ได้ = เหลือแค่คำบรรยาย ไม่ทิ้งโค้ด Markdown ไว้ในไฟล์
