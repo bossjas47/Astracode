@@ -2365,7 +2365,7 @@ document.body.insertAdjacentHTML('beforeend', '<img id="late" src="pics/a.png">'
   }],
 ];
 for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) {
-  let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); res = [e.message.split("\n")[0]]; }
+  let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); const at = /e2e\.mjs:(\d+):(\d+)/.exec(e.stack || ''), what = /waiting for ([^\n\u001b]{1,120})/.exec(e.message); res = [e.message.split("\n")[0] + (what ? ` waiting for ${what[1]}` : '') + (at ? ` (line ${at[1]}, column ${at[2]})` : '')]; }
   const bad = res.filter(x => x !== true); if (bad.length) failed++;
   console.log(`${bad.length ? 'FAIL' : 'ok  '} flow: ${name}${bad.length ? '  ' + bad.join(' · ') : ''}`);
 }
