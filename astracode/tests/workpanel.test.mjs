@@ -1,8 +1,9 @@
 // แถบงานด้านขวา (public/workpanel.js): การเทียบก่อนและหลังแก้ต้องบอกเฉพาะสิ่งที่เปลี่ยนจริง
 import test from 'node:test'; import assert from 'node:assert/strict'; import vm from 'node:vm'; import { readFileSync } from 'node:fs';
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+const HELP = /const colL = .*/.exec(read('chat.js'))[0] + '\n' + /const blockFile = .*/.exec(read('app.js'))[0];
 const c = vm.createContext({ window: {}, matchMedia: () => ({ matches: true, addEventListener() {} }), localStorage: { getItem: () => null }, L4: t => t, LOC: 'th-TH', document: { querySelector: () => null }, $: () => null });
-vm.runInContext(/const colL = .*/.exec(read('chat.js'))[0], c); vm.runInContext(read('workpanel.js'), c); const { sheets, cmp } = c.window.WP;
+vm.runInContext(HELP, c); vm.runInContext(read('workpanel.js'), c); const { sheets, cmp } = c.window.WP;
 const book = rows => ({ sheets: [{ name: 'ธ.ค.', rows }] }), copy = x => JSON.parse(JSON.stringify(x));
 const say = d => d.sheets.map(s => s.big ? 'ทั้งแผ่น' : s.fresh ? 'แผ่นใหม่' : s.gone ? 'แผ่นหาย' : s.list.map(x => x.swap ? `ย้าย ${x.swap}` : x.t ? `${x.t}${x.at}${x.col ? ' ' + x.text : ''}` : `${x.at} ${x.a}>${x.b}${x.kind ? ' ชนิด' : ''}`).join(' | ')).join(' || ');
 const A = [['วันที่', 'สาขา', 'แก้ว', 'ราคา', 'รวม'], ['1 ธ.ค.', 'ริมคลอง', 84, 65, '=C2*D2'], ['2 ธ.ค.', 'ริมคลอง', 19, 65, '=C3*D3'], ['3 ธ.ค.', 'ตลาดเช้า', 60, 55, '=C4*D4'], ['4 ธ.ค.', 'ตลาดเช้า', 72, 55, '=C5*D5'], ['รวม', '', '', '', '=SUM(E2:E4)']];
@@ -41,14 +42,14 @@ test('ข้อความ: บรรทัดที่เพิ่มและ
 });
 test('หน้าเว็บที่มาเป็นก้อนโค้ดนับเป็นผลงาน แต่ตัวอย่างโค้ด แบบให้เลือก และหน้าที่ต้องใช้ไฟล์อื่น ไม่นับ', () => {
   const got = [], w = vm.createContext({ window: {}, matchMedia: () => ({ matches: true, addEventListener() {} }), localStorage: { getItem: () => null }, L4: t => t, LOC: 'th-TH', document: { querySelector: () => null }, $: () => ({ hidden: true }), UI1: true, chat: { msgs: [] }, parseTools: t => ({ text: t, files: [], approves: [], py: [] }), openCanvas: (t, self) => got.push([t, self]) });
-  vm.runInContext(/const colL = .*/.exec(read('chat.js'))[0], w); vm.runInContext(read('workpanel.js'), w); const page = (body, tag = 'html') => { got.length = 0; const m = { role: 'assistant', content: 'ได้แล้ว\n\n```' + tag + '\n' + body + '\n```\n' }; w.chat.msgs = [m]; w.window.WP.page(m); return got.length === 1 && got[0][0] === body && got[0][1] === true; }, full = x => `<!doctype html><html><head>${x}</head><body>ร้าน</body></html>`;
+  vm.runInContext(HELP, w); vm.runInContext(read('workpanel.js'), w); const page = (body, tag = 'html') => { got.length = 0; const m = { role: 'assistant', content: 'ได้แล้ว\n\n```' + tag + '\n' + body + '\n```\n' }; w.chat.msgs = [m]; w.window.WP.page(m); return got.length === 1 && got[0][0] === body && got[0][1] === true; }, full = x => `<!doctype html><html><head>${x}</head><body>ร้าน</body></html>`;
   assert.equal(page(full('<title>ร้าน</title>')), true); assert.equal(page(full('<script src="https://cdn.example/three.js"></script>')), true, 'ไฟล์จากเว็บอื่นเปิดได้'); assert.equal(page('<svg viewBox="0 0 9 9"><path d="M0 0h9"/></svg>', 'svg'), true); assert.equal(page('<?xml version="1.0"?>\n<svg viewBox="0 0 9 9"></svg>', 'xml'), true);
   assert.equal(page('<button>ซื้อ</button>'), false, 'ตัวอย่างโค้ดสั้น ๆ'); assert.equal(page(full('<link rel="stylesheet" href="style.css">')), false, 'หน้าที่ต้องใช้ไฟล์อื่น'); assert.equal(page(full('<script defer src=./app.js></script>')), false); assert.equal(page(full(''), 'html version=2'), false, 'แบบให้เลือกของ Kyber Design'); assert.equal(page('<note>x</note>', 'xml'), false); assert.equal(page('const a = 1;\n'.repeat(9), 'js'), false);
 });
 /** แชตจำลองของลูกค้าที่ไม่มี Artifact: ใส่คำตอบทีละข้อ แล้วดูว่าแถบงานเปิดหน้าไหน */
 function talk() {
   const got = [], says = [], w = vm.createContext({ window: {}, matchMedia: () => ({ matches: true, addEventListener() {} }), localStorage: { getItem: () => null }, L4: t => t, LOC: 'th-TH', document: { querySelector: () => null }, $: () => ({ hidden: true }), UI1: true, chat: { id: 1, msgs: [] }, FILE_RE: /(?!)/g, KD_RE: /(?!)/g, BG_RES: '[bg]', PC_RES: '[pc]', PY_RES: '[py]', APPR_RES: '[ap]', KD_CHECK: /(?!)/, attImgsOf: () => [], noAttImgs: t => t, parseTools: t => ({ text: t, files: [], approves: [], py: [] }), openCanvas: (t, self) => got.push(t), toast: t => says.push(t) });
-  vm.runInContext(/const colL = .*/.exec(read('chat.js'))[0], w); vm.runInContext(read('workpanel.js'), w); const WP = w.window.WP;
+  vm.runInContext(HELP, w); vm.runInContext(read('workpanel.js'), w); const WP = w.window.WP;
   return { WP, says, say(...files) { got.length = 0; const m = { role: 'assistant', content: 'ได้แล้ว\n\n' + files.map(([tag, text]) => '```' + tag + '\n' + text + '\n```').join('\n\n') + '\n' }; w.chat.msgs = [...w.chat.msgs, { role: 'user', content: 'ทำต่อ' }, m]; WP.page(m); return got[0]; } };
 }
 const HTML = (head, foot = '', body = 'ร้าน') => `<!doctype html><html><head>${head}</head><body>${body}${foot}</body></html>`;
