@@ -62,6 +62,7 @@ Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, 
   - Wide screens: it opens by itself when real work starts, beside the conversation; between 900 and 1199px the list on the left steps aside while it is open. Phone: full page, tabs at the bottom where the thumb is, opened by the button in the top row (only an Excel or Word file just made still opens by itself, as before).
   - The panel is a solid plate, not glass: it is read for minutes. Orange marks only the step at work and the thing picked. Publish is the one ink button.
   - What waits for the customer's answer stands first in Plan and can be answered there.
+- **A code box in an answer** stays dark in both themes, so everything on it takes light text (4.5:1 and more, with the mouse on it too) and never the ink of the page. Its top is one line: the file name gives way first, and a narrow box (a phone, or Chat beside the open panel) keeps icons and short words.
 
 ## Material
 
