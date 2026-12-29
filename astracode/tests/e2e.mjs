@@ -1941,7 +1941,10 @@ document.body.insertAdjacentHTML('beforeend', '<img id="late" src="pics/a.png">'
       await page.click('[data-row="15"] button'); await page.waitForSelector('.k4c'); const text = await page.locator('.k4c-order').innerText(); ok(/499/.test(text) && /7 (วัน|days)/.test(text), 'payment step: ' + text.slice(0, 80).replace(/\n/g, ' '));
       await page.setInputFiles('input[name=slip]', { name: 's.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) }); await page.click('#f button'); await page.waitForTimeout(400); const body = calls.find(c => c.m === 'POST' && c.p === '/api/pay')?.body || ''; ok(/name="plan_id"[\s\S]*?15/.test(body) && !/year/.test(body), 'sent: ' + body.slice(0, 160)); await page.close();
       const t = await open('/plans?team=1', { '/api/plans': list, '/api/pay': [] }); await t.page.waitForSelector('#sGo'); b = await bar(t.page); ok(/^Team 3 .* 12$/.test(b), 'team link: ' + b); ok(!errs.length && !t.errs.length, errs.concat(t.errs).join(' | ')); await t.page.close(); };
-    await Promise.all([guest(), phone(), paying()]); return [!out.length || out.join(' || ')];
+    const fromCode = async () => { // กด Publish (Lite) บนกล่องโค้ดในแชต: หน้าแพลนเปิดที่ Lite และบอกว่าทำไม
+      const { page, errs } = await open('/chat?id=80', { '/api/me': { ...ME(0), plan: { id: 14, name: 'Go', price: 69, paid: true, once: true, artifacts: 0 } }, '/api/plans': list, '/api/pay': [], '/api/chats': [{ id: 80, title: 'Tea' }], '/api/chats/80': [{ id: 1, role: 'user', content: 'x' }, { id: 2, role: 'assistant', model: 'M', content: '```html\n<h1>Tea</h1>\n```' }] }); page.setDefaultTimeout(6000); await page.click('.msg.ai .art-up'); await page.waitForSelector('#sDial');
+      const b = await bar(page), why = (await page.locator('.v-stage .v-sub').innerText()).replace(/\u2060/g, ''); ok(/^Lite ฿169.* 18$/.test(b) && /เผยแพร่เป็นเว็บได้ตั้งแต่แพลน Lite/.test(why), 'from the Publish button: ' + b + ' | ' + why); ok(!errs.length, errs.join(' | ')); await page.close(); };
+    await Promise.all([guest(), phone(), paying(), fromCode()]); return [!out.length || out.join(' || ')];
   }],
   ['V1: the last line of a page scrolls clear of the bar that floats at the bottom (home, prices, plans), and the Code start page has its limit ring and an even margin', async () => {
     const out = [], all = [];
