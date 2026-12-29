@@ -174,3 +174,7 @@ bangkok.go.th	ตรากรุงเทพมหานคร จาก https:/
 labour.go.th	ตรากรมสวัสดิการและคุ้มครองแรงงาน จาก https://osh.labour.go.th
 moc.go.th	https://www.moc.go.th (โลโก้ในหัวหน้าเว็บ)
 dla.go.th	https://www.dla.go.th/images/logo_lower.png
+nhso.go.th	https://media.nhso.go.th/assets/portals/1/images/2026/logo.png
+treasury.go.th	https://assessprice.treasury.go.th (ไอคอนของเว็บ)
+dga.or.th	https://standard.dga.or.th/wp-content/uploads/2024/12/DGA-FAVICON-004.webp
+nationtv.tv	https://resource.nationtv.tv/images/logo.png

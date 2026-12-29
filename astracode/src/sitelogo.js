@@ -39,7 +39,7 @@ export function iconLinks(html, base) {
     const href = attr(tag, 'href'); let url; if (!href || /^data:,?$/.test(href)) continue; try { url = /^data:/i.test(href) ? href : new URL(href, base).href; } catch { continue; }
     if (!/^(?:https?|data):/i.test(url) || seen.has(url)) continue; seen.add(url);
     const type = attr(tag, 'type').toLowerCase(), sizes = [...attr(tag, 'sizes').matchAll(/(\d+)x\d+/gi)].map(m => +m[1]), path = url.split(/[?#]/)[0], svg = /svg/.test(type) || /\.svg$/i.test(path) || /^data:image\/svg/i.test(url), named = +(/(\d{2,3})x\1/.exec(path)?.[1] || 0);
-    out.push({ url, svg, size: svg ? 0 : sizes.length ? Math.max(...sizes) : named || (touch ? 180 : /\.ico$/i.test(path) ? 32 : 40), dark: /dark/i.test(attr(tag, 'media')) });
+    out.push({ url, svg, touch, size: svg ? 0 : sizes.length ? Math.max(...sizes) : named || (touch ? 180 : /\.ico$/i.test(path) ? 32 : 40), dark: /dark/i.test(attr(tag, 'media')) });
   }
   const far = x => (x.svg ? 5 : x.size >= 48 ? Math.abs(Math.log2(x.size / SIDE)) : 6 + 48 / x.size) + (x.dark ? 10 : 0); return out.sort((a, b) => far(a) - far(b));
 }
@@ -178,11 +178,11 @@ export async function findLogo(host, until = Date.now() + 12000) {
   // ชื่อหลักของเว็บ: หลายเว็บเปิดได้เฉพาะที่มี www. จึงลองสองที่อยู่พร้อมกัน · เอาหน้าที่ประกาศไอคอนไว้ก่อน (บางเว็บตอบหน้าเปล่าที่ชื่อเดียว)
   const seen1 = [], open = async (u, last = false) => { const p = await get(u, 'text/html,application/xhtml+xml', 700e3, left()); if (!p) throw new Error('closed'); if (away(p.url, host)) { junk = true; throw new Error('elsewhere'); } const t = new TextDecoder().decode(p.b), to = (p.links = iconLinks(t, p.url)).length || last ? '' : nextPage(t, p.url), real = to && await open(to, true).catch(() => null); if (real) return real; seen1.push(p); if (!p.links.length) throw new Error('no icon'); return p; };
   page = await Promise.any([open(base), ...(parentHost(host) ? [] : [open(`https://www.${host}/`)])]).catch(() => seen1[0] || null);
-  const at = page?.url || base, links = page?.links.slice(0, 4) || [], seen = new Set(links.map(x => x.url)), std = ['/apple-touch-icon.png', '/favicon.ico'].map(p => new URL(p, at).href).filter(u => !seen.has(u));
+  const at = page?.url || base, all = page?.links || [], links = all.slice(0, 4), late = all.slice(4).sort((a, b) => a.touch - b.touch).slice(0, 5).map(x => ({ ...x, late: true })), seen = new Set(all.map(x => x.url)), std = ['/apple-touch-icon.png', '/favicon.ico'].map(p => new URL(p, at).href).filter(u => !seen.has(u));
   // ประกาศไอคอนที่คมพอไว้แล้ว: ใช้ตามนั้น · มีแต่ตัวเล็กหรือไม่ประกาศเลย: ลองที่อยู่มาตรฐานก่อน
   const list = links[0]?.size >= 48 || links[0]?.svg ? [...links, ...std.map(url => ({ url }))] : [{ url: std[0] }, ...links, { url: std[1] }];
-  for (const x of list) {
-    if (!x.url || Date.now() > until) continue; if (STOCK_AT.test(x.url)) { junk = true; continue; } const f = await get(x.url, 'image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5', MAX, left(4000)).catch(() => null); if (!f || f.cut) continue;
+  for (const x of [...list, ...late]) { // late: หน้าเว็บประกาศไว้หลายไฟล์ แต่ตัวแรก ๆ เปิดไม่ได้ (ไฟล์ถูกย้ายหรือปิด) จึงลองตัวที่เหลือ
+    if (x.late && best) break; if (!x.url || Date.now() > until) continue; if (STOCK_AT.test(x.url)) { junk = true; continue; } const f = await get(x.url, 'image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5', MAX, left(4000)).catch(() => null); if (!f || f.cut) continue;
     const u = !STOCK_AT.test(f.url) && !away(f.url, host) && (host === 'nextjs.org' || !STOCK.has(`${f.b.length}-${crc32(f.b).toString(36)}`)) && await useIcon(f.b).catch(() => null); if (!u && kindOf(f.b)) junk = true;
     if (u && (!best || u.w > best.w)) best = { ...u, src: x.url.slice(0, 300) }; if (best && (best.w >= 48 || !best.w)) return best;
   }

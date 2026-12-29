@@ -30,6 +30,7 @@ cpd.go.th
 cppreference.com
 dcce.go.th
 defense.gov
+dga.or.th
 dla.go.th
 dlt.go.th
 documentcloud.org
@@ -90,7 +91,9 @@ muangthai.co.th
 mwa.co.th
 namecheap.com
 nasdaq.com
+nationtv.tv
 ncsu.edu
+nhso.go.th
 nih.gov
 nissan.co.th
 nlt.go.th
@@ -150,6 +153,7 @@ thailife.com
 thaiwatsadu.com
 thumbsup.in.th
 transport.co.th
+treasury.go.th
 treasury.gov
 tvbc.or.th
 udemy.com
