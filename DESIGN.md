@@ -58,6 +58,10 @@ Approved screens to match: `design/mockups/kyber-v1/` (kept on the work branch, 
 - Controls float. Desktop: one island on the left (Chat, Code, Dex, then the list of this page), a small capsule on top (model and effort), one round button top right, one capsule at the bottom. Phone: the same, with the island behind the menu button.
 - **The bottom capsule holds the next thing to do**: type a message, choose a plan, search settings, copy the base URL. One per page.
 - From 900px the island stays open. Check 390px and 1280px.
+- **The work panel** is the one island on the right of Chat. It holds the work, never controls of the site: up to four tabs (Output, Files, Plan, Sources), and a tab exists only when the job has something for it. Plain talk has no panel and no button.
+  - Wide screens: it opens by itself when real work starts, beside the conversation; between 900 and 1199px the list on the left steps aside while it is open. Phone: full page, tabs at the bottom where the thumb is, opened by the button in the top row (only an Excel or Word file just made still opens by itself, as before).
+  - The panel is a solid plate, not glass: it is read for minutes. Orange marks only the step at work and the thing picked. Publish is the one ink button.
+  - What waits for the customer's answer stands first in Plan and can be answered there.
 
 ## Material
 
