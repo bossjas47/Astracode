@@ -1600,10 +1600,14 @@ function toast(msg, kind = '', o = {}) { // o.onClick = กดแล้วทำ
   }
   setTimeout(() => t.remove(), o.ms || (o.onClick ? 9000 : 2800)); return t;
 }
+// ป้ายของหน้าต่างยืนยัน: โค้ดส่งมาเป็นอังกฤษ หน้าภาษาไทยเห็นเป็นไทย (เพิ่มคำใหม่ที่นี่ที่เดียว)
+const SHEET_TH = { OK: 'ตกลง', Cancel: 'ยกเลิก', Skip: 'ข้าม', Save: 'บันทึก', Confirm: 'ยืนยัน', Create: 'สร้าง', Send: 'ส่ง', Resend: 'ส่งใหม่', 'Send to everyone': 'ส่งถึงทุกคน', 'Pay now': 'จ่ายเลย', Remember: 'จำไว้', Reset: 'รีเซ็ต', Switch: 'สลับ', Undo: 'ย้อนกลับ', 'Undo all': 'ย้อนทั้งหมด', 'Replace all': 'แทนที่ทั้งหมด', 'Generate image': 'สร้างรูป', 'Add skill': 'เพิ่ม Skill',
+  Delete: 'ลบ', 'Delete forever': 'ลบถาวร', 'Delete folder': 'ลบโฟลเดอร์', 'Delete account forever': 'ลบบัญชีถาวร', Disconnect: 'ยกเลิกการเชื่อม', 'Revoke key': 'ยกเลิก key', 'Log out': 'ออกจากระบบ', 'Delete project': 'ลบโปรเจกต์', 'Rename project': 'เปลี่ยนชื่อโปรเจกต์', 'Delete workspace': 'ลบ workspace', 'New workspace': 'สร้าง workspace' };
+const sheetWord = s => (window.LANG !== 'en' && typeof SHEET_TH[s] === 'string' ? SHEET_TH[s] : s);
 function confirmSheet(msg, { title = 'ยืนยัน', ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
   return new Promise(res => {
     let done = false;
-    sheet(title, `<div class="sheet-form"><p class="sheet-msg">${esc(msg)}</p><div class="sheet-acts"><button type="button" class="btn out" data-c>${esc(cancel)}</button><button type="button" class="btn ${danger ? 'red' : 'blue'}" data-ok>${esc(ok)}</button></div></div>`, (d, close) => {
+    sheet(sheetWord(title), `<div class="sheet-form"><p class="sheet-msg">${esc(msg)}</p><div class="sheet-acts"><button type="button" class="btn out" data-c>${esc(sheetWord(cancel))}</button><button type="button" class="btn ${danger ? 'red' : 'blue'}" data-ok>${esc(sheetWord(ok))}</button></div></div>`, (d, close) => {
       const fin = v => { if (done) return; done = true; close(); res(v); };
       d.querySelector('[data-ok]').onclick = () => fin(true);
       d.querySelector('[data-c]').onclick = () => fin(false);
@@ -1615,7 +1619,7 @@ function confirmSheet(msg, { title = 'ยืนยัน', ok = 'OK', cancel = '
 function promptSheet(msg, def = '', { title = 'กรอกข้อมูล', placeholder = '', ok = 'Save', cancel = 'Cancel', type = 'text' } = {}) {
   return new Promise(res => {
     let done = false;
-    sheet(title, `<form class="sheet-form"><p class="sheet-msg">${esc(msg)}</p>${type === 'textarea' ? `<textarea name="val" rows="6" placeholder="${esc(placeholder)}">${esc(def)}</textarea>` : `<input name="val" type="${esc(type)}" value="${esc(def)}" placeholder="${esc(placeholder)}" required>`}<div class="sheet-acts"><button type="button" class="btn out" data-c>${esc(cancel)}</button><button class="btn blue">${esc(ok)}</button></div></form>`, (d, close) => {
+    sheet(sheetWord(title), `<form class="sheet-form"><p class="sheet-msg">${esc(msg)}</p>${type === 'textarea' ? `<textarea name="val" rows="6" placeholder="${esc(placeholder)}">${esc(def)}</textarea>` : `<input name="val" type="${esc(type)}" value="${esc(def)}" placeholder="${esc(placeholder)}" required>`}<div class="sheet-acts"><button type="button" class="btn out" data-c>${esc(sheetWord(cancel))}</button><button class="btn blue">${esc(sheetWord(ok))}</button></div></form>`, (d, close) => {
       const inp = d.querySelector('[name=val]');
       setTimeout(() => { inp.focus(); inp.select(); }, 30);
       const fin = v => { if (done) return; done = true; close(); res(v); };

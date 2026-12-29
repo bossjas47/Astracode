@@ -110,6 +110,7 @@ samitivejhospitals.com
 scacollege.ac.th
 sciencedirect.com
 scikit-learn.org
+scopus.com
 sec.or.th
 shutterstock.com
 spu.ac.th
@@ -130,6 +131,7 @@ thaiwatsadu.com
 thumbsup.in.th
 transport.co.th
 treasury.gov
+udemy.com
 uniqlo.com
 uob.co.th
 up.ac.th

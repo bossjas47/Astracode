@@ -2133,5 +2133,5 @@ window.I18N_WHOLE = {
 "# · คลาวด์":"# · cloud",
 "# · คลาวด์ · แก้ # ไฟล์: # (ย้อนได้ที่ ประวัติโปรเจกต์)":"# · cloud · # files changed: # (can be undone in Project history)",
   'กฎสั้นเกินไป': 'That rule is too short', 'ไม่เก็บรหัสผ่าน คีย์ หรือเลขบัตรไว้ในกฎ': 'Passwords, keys and card numbers are never kept in a rule', 'ทำบ่อยเกินไป รอสักครู่': 'Too many changes at once. Wait a moment', 'เก็บกฎได้ไม่เกิน # ข้อ ลบข้อที่ไม่ใช้ก่อน': 'You can keep up to # rules. Delete one you no longer use',
-  'ดูรายการไฟล์': 'Listed files', 'ข้อความใหม่': 'After', 'รายละเอียดงาน': 'Details', 'รวมไฟล์ Excel': 'Joined the spreadsheets', 'ถึงบรรทัด': 'To line', 'จำนวนบรรทัด': 'Lines',
+  'ดูรายการไฟล์': 'Listed files', 'ข้อความใหม่': 'After', 'รายละเอียดงาน': 'Details', 'รวมไฟล์ Excel': 'Joined the spreadsheets', 'ถึงบรรทัด': 'To line', 'จำนวนบรรทัด': 'Lines', 'ส่งใหม่': 'Resend', 'ส่งถึงทุกคน': 'Send to everyone',
 };
