@@ -40,6 +40,17 @@ test('หน้าเว็บประกาศไอคอนไว้หล�
   const web = fakeWeb({ 'https://tv.example.com/': () => new Response(`${touch}<link rel="icon" href="/logo.png">`), 'https://tv.example.com/logo.png': () => new Response(icon), 'https://shop.example.com/': () => new Response([16, 24, 32, 40, 41, 42].map(n => `<link rel="icon" sizes="${n}x${n}" href="/s-${n}.png">`).join('')), ...Object.fromEntries([40, 41, 42, 32].map(n => [`https://shop.example.com/s-${n}.png`, () => new Response(small)])) });
   try { assert.equal((await L.findLogo('tv.example.com')).src, 'https://tv.example.com/logo.png'); const n = web.hits.length; assert.equal((await L.findLogo('shop.example.com')).w, 32); assert.ok(!web.urls().slice(n).some(u => /s-(?:16|24)\.png/.test(u)), 'มีโลโก้แล้ว ไม่ไล่ขอไฟล์ที่เหลือ'); } finally { web.end(); }
 });
+test('หน้าเว็บหรือไฟล์ที่จงใจทำให้อ่านช้า: จบในเสี้ยววินาที และไม่คลายไฟล์เกินขนาดรูป', async () => {
+  const n = 700 * 1024, fast = (name, f) => { const t = performance.now(), r = f(); assert.ok(performance.now() - t < 1500, `${name} ${Math.round(performance.now() - t)} ms`); return r; };
+  for (const x of ['<link ', '<!--', '<link rel=icon href=/1>', '<link rel=icon ']) fast('ไอคอน ' + x, () => L.iconLinks(x.repeat(n / x.length), 'https://a.example.com/'));
+  for (const x of ['<meta ', '<script ', '<script>location ', '<meta http-equiv=refresh ']) fast('ส่งต่อ ' + x, () => L.nextPage(x.repeat(n / x.length), 'https://a.example.com/'));
+  assert.equal(fast('ความเห็นว่างเรียงกัน', () => L.kindOf(new TextEncoder().encode('<!---->'.repeat(400) + '<p>'))), ''); assert.equal(L.kindOf(new TextEncoder().encode('<!-- a --><!-- b --><svg xmlns="http://www.w3.org/2000/svg"></svg>')), 'svg');
+  assert.deepEqual(L.iconLinks('<!--[if IE]><link rel="icon" href="/ie.ico"><![endif]--><!--[if !IE]><!--><link rel="icon" href="/a.png"><!--<![endif]-->', 'https://a.example.com/').map(x => x.url), ['https://a.example.com/a.png']);
+  // PNG 16×16 ที่ข้อมูลข้างในคลายออกได้ 64 MB
+  const small = await L.writePng(solid(16, 16, [1, 2, 3])), big = new Uint8Array(await new Response(new Blob([new Uint8Array(64e6)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), at = small.findIndex((_, i) => small[i] === 73 && small[i + 1] === 68 && small[i + 2] === 65 && small[i + 3] === 84) - 4;
+  const bomb = new Uint8Array(at + 12 + big.length + 12); bomb.set(small.subarray(0, at)); new DataView(bomb.buffer).setUint32(at, big.length); bomb.set([73, 68, 65, 84], at + 4); bomb.set(big, at + 8); bomb.set(small.subarray(-12), at + 12 + big.length);
+  const was = process.memoryUsage().arrayBuffers, p = await L.readPng(bomb); assert.equal(p.w, 16); assert.ok(process.memoryUsage().arrayBuffers - was < 40e6, 'หยุดเมื่อได้ครบขนาดรูป'); bomb[24] = 255; assert.equal(await L.readPng(bomb), null, 'บิตต่อสีที่ไม่มีจริง');
+});
 test('PNG ทุกแบบสี: จริง มีจานสี เทา 16 บิต ตัวกรองแถว และจุดโปร่งใส', async () => {
   const p = await L.readPng(png(2, 1, 8, 6, [[255, 0, 0, 255, 0, 0, 255, 128]])); assert.deepEqual(at(p, 0, 0), [255, 0, 0, 255]); assert.deepEqual(at(p, 1, 0), [0, 0, 255, 128]);
   const pal = await L.readPng(png(4, 1, 2, 3, [[0b00011011]], [chunk('PLTE', Uint8Array.of(1, 2, 3, 10, 20, 30, 40, 50, 60, 70, 80, 90)), chunk('tRNS', Uint8Array.of(255, 0))])); assert.deepEqual([0, 1, 2, 3].map(x => at(pal, x, 0)), [[1, 2, 3, 255], [10, 20, 30, 0], [40, 50, 60, 255], [70, 80, 90, 255]]);

@@ -31,11 +31,14 @@ export function parentHost(h) {
 
 // ---------- รูปไหนใช้เป็นโลโก้ได้ ----------
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? (m[1] ?? m[2] ?? m[3]).replace(/&amp;/g, '&').replace(/&#x2f;/gi, '/').trim() : ''; };
+// อ่านหน้าเว็บแบบเดินหน้าอย่างเดียว ห้ามใช้ regex ที่ไล่หาปลายแท็กเอง: ใครก็ทำหน้าที่เปิดแท็กหรือความเห็นค้างไว้เป็นแสนตัวให้เซิร์ฟเวอร์เราคิดเป็นนาทีได้
+const bare = h => { let o = '', i = 0; for (;;) { const a = h.indexOf('<!--', i); if (a < 0) return o + h.slice(i); o += h.slice(i, a); const b = h.indexOf('-->', a + 2); if (b < 0) return o; i = b + 3; } };
+function* tags(h, name) { const re = new RegExp(`<${name}(?=[\\s/>])`, 'gi'); for (let m; (m = re.exec(h));) { const e = h.indexOf('>', m.index); if (e < 0) return; if (e - m.index < SVG_MAX * 3) yield [h.slice(m.index, e + 1), e + 1]; re.lastIndex = e + 1; } }
 /** <link rel="icon"> ทุกตัวในหน้า เรียงจากตัวที่เหมาะที่สุด: รูปแบบจุดขนาด 48 px ขึ้นไป (ใกล้ 128 px ก่อน) → SVG → รูปเล็ก */
 export function iconLinks(html, base) {
   const out = [], seen = new Set();
-  for (const [tag] of String(html).replace(/<!--[\s\S]*?-->/g, '').matchAll(/<link\s[^>]*>/gi)) {
-    const rel = attr(tag, 'rel').toLowerCase(), touch = /apple-touch-icon/.test(rel); if (!touch && !/(^|\s)icon(\s|$)/.test(rel)) continue;
+  for (const [tag] of tags(bare(String(html)), 'link')) {
+    if (out.length > 60) break; const rel = attr(tag, 'rel').toLowerCase(), touch = /apple-touch-icon/.test(rel); if (!touch && !/(^|\s)icon(\s|$)/.test(rel)) continue;
     const href = attr(tag, 'href'); let url; if (!href || /^data:,?$/.test(href)) continue; try { url = /^data:/i.test(href) ? href : new URL(href, base).href; } catch { continue; }
     if (!/^(?:https?|data):/i.test(url) || seen.has(url)) continue; seen.add(url);
     const type = attr(tag, 'type').toLowerCase(), sizes = [...attr(tag, 'sizes').matchAll(/(\d+)x\d+/gi)].map(m => +m[1]), path = url.split(/[?#]/)[0], svg = /svg/.test(type) || /\.svg$/i.test(path) || /^data:image\/svg/i.test(url), named = +(/(\d{2,3})x\1/.exec(path)?.[1] || 0);
@@ -46,7 +49,7 @@ export function iconLinks(html, base) {
 export function kindOf(b) {
   if (b.length < 16) return ''; const s = (i, n) => String.fromCharCode(...b.subarray(i, i + n));
   if (b[0] === 0x89 && s(1, 3) === 'PNG') return 'png'; if (b[0] === 255 && b[1] === 216) return 'jpeg'; if (s(0, 4) === 'GIF8') return 'gif'; if (s(0, 4) === 'RIFF' && s(8, 4) === 'WEBP') return 'webp'; if (s(4, 4) === 'ftyp' && /^avi[fs]/.test(s(8, 4))) return 'avif';
-  if (!b[0] && !b[1] && b[2] === 1 && !b[3] && b[4]) return 'ico'; return /^(?:\ufeff)?\s*(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*|<!DOCTYPE[^>[]*>\s*)*<svg[\s>]/i.test(new TextDecoder().decode(b.subarray(0, 3000))) ? 'svg' : '';
+  if (!b[0] && !b[1] && b[2] === 1 && !b[3] && b[4]) return 'ico'; return /^(?:\ufeff)?\s*(?:<\?xml[^>]*>\s*)?(?:<!DOCTYPE[^>[]*>\s*)?<svg[\s>]/i.test(bare(new TextDecoder().decode(b.subarray(0, 3000)))) ? 'svg' : '';
 }
 /** SVG แสดงผ่าน <img> เท่านั้นและส่งพร้อม CSP sandbox · ตรงนี้ตัดของที่รันได้ออกอีกชั้น และไม่ให้สีเปลี่ยนตามโหมดมืดของเครื่อง (แผ่นรองเป็นสีขาวเสมอ) */
 export function safeSvg(s) {
@@ -65,14 +68,19 @@ function frameSvg(s) {
 }
 
 // ---------- ถอดรูปเป็นจุดสี แล้วย่อเป็น PNG เล็ก ๆ แบบเดียวกันทุกเว็บ ----------
-const pipe = async (b, s) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(s)).arrayBuffer());
+// ป้อนทีละ 8 KB และหยุดทันทีที่ได้ครบ max: ไฟล์รูปไม่กี่ร้อย KB อาจจงใจทำให้คลายออกมาเป็นหลายร้อย MB
+const pipe = async (b, s, max = Infinity) => {
+  let i = 0, n = 0; const L = [], rd = new ReadableStream({ pull(c) { if (i >= b.length) c.close(); else c.enqueue(b.subarray(i, i += 8192)); } }).pipeThrough(s).getReader();
+  while (n < max) { const { done, value } = await rd.read(); if (done) break; L.push(value); n += value.length; } if (n >= max) rd.cancel().catch(() => {});
+  const o = new Uint8Array(n); let k = 0; for (const x of L) { o.set(x, k); k += x.length; } return o;
+};
 const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength);
 /** PNG → { w, h, d: RGBA } · แบบสานแถว (interlace) = null */
 export async function readPng(b) {
-  const v = view(b), w = v.getUint32(16), h = v.getUint32(20), bit = b[24], ct = b[25], n = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]; if (!n || b[28] || !w || !h || w * h > 1.7e6) return null;
+  const v = view(b), w = v.getUint32(16), h = v.getUint32(20), bit = b[24], ct = b[25], n = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]; if (!n || b[28] || !w || !h || w * h > 1.7e6 || ![1, 2, 4, 8, 16].includes(bit)) return null;
   const idat = []; let pal = null, tr = null; for (let p = 8; p + 12 <= b.length;) { const len = v.getUint32(p), t = String.fromCharCode(...b.subarray(p + 4, p + 8)), d = b.subarray(p + 8, p + 8 + len); if (t === 'IDAT') idat.push(d); else if (t === 'PLTE') pal = d; else if (t === 'tRNS') tr = d; else if (t === 'IEND') break; p += 12 + len; }
   const all = new Uint8Array(idat.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of idat) { all.set(x, o); o += x.length; }
-  const raw = await pipe(all, new DecompressionStream('deflate')), bpp = Math.max(1, n * bit >> 3), row = Math.ceil(w * n * bit / 8); if (raw.length < (row + 1) * h) return null;
+  const bpp = Math.max(1, n * bit >> 3), row = Math.ceil(w * n * bit / 8), raw = await pipe(all, new DecompressionStream('deflate'), (row + 1) * h); if (raw.length < (row + 1) * h) return null;
   const cur = new Uint8Array(row * h), d = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     const f = raw[y * (row + 1)], at = y * (row + 1) + 1, to = y * row;
@@ -169,7 +177,9 @@ async function get(url, accept, max, ms) {
 }
 /** หน้าแรกที่มีไว้ส่งต่ออย่างเดียว (พบบ่อยในเว็บโรงเรียนและหน่วยงานไทย) → ที่อยู่หน้าจริงในเว็บเดียวกัน · ไม่ใช่หน้าส่งต่อ หรือส่งไปเว็บอื่น = '' */
 export function nextPage(html, at) {
-  const tag = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh\b[^>]*>/i.exec(html)?.[0], to = (tag ? /\burl\s*=\s*["']?\s*([^"'>\s]+)/i.exec(tag) : /<script\b[^>]*>\s*(?:(?:window|document|top|self)\.)?location(?:\.href)?\s*(?:=|\.replace\()\s*["']([^"'\s]+)["']\s*\)?\s*;?\s*<\/script>/i.exec(html))?.[1]; if (!to) return '';
+  let to = ''; for (const [tag] of tags(html, 'meta')) if (/^refresh$/i.test(attr(tag, 'http-equiv'))) { to = /\burl\s*=\s*["']?\s*([^"'>\s]+)/i.exec(attr(tag, 'content'))?.[1] || ''; break; }
+  if (!to) for (const [, end] of tags(html, 'script')) if ((to = /^\s*(?:(?:window|document|top|self)\.)?location(?:\.href)?\s*(?:=|\.replace\()\s*["']([^"'\s]+)["']\s*\)?\s*;?\s*<\/script/i.exec(html.slice(end, end + 400))?.[1] || '')) break;
+  if (!to) return '';
   try { const a = new URL(at), u = new URL(to.replace(/&amp;/g, '&'), at), site = x => x.hostname.replace(/^www\./, ''); u.hash = ''; return /^https?:$/.test(u.protocol) && ('.' + site(u)).endsWith('.' + site(a)) && u.href !== a.href ? u.href.replace(/^http:/, 'https:') : ''; } catch { return ''; }
 }
 /** หาโลโก้ของเว็บหนึ่ง: ไอคอนที่หน้าแรกประกาศไว้ → ที่อยู่มาตรฐาน → เว็บแม่ (docs.example.com → example.com) · null = เจอแต่รูปที่ไม่ใช่โลโก้ของเว็บ · undefined = ไม่เจออะไรเลย (เว็บไม่ตอบ หรือตอบเป็นหน้ากันบอต) */
