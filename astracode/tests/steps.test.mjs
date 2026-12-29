@@ -95,3 +95,9 @@ test('page: a citation opens the page it stands for, and stays plain text when t
   assert.deepEqual(hrefs(say('ก [[4]](https://d.dev/4) ข [5](https://e.dev/5)', [])), ['https://d.dev/4', 'https://e.dev/5']); assert.deepEqual(hrefs(say('ก [1]', [search(1)], [{ url: 'javascript:alert(1)', title: 'x' }])), []);
   const link = say('[A](https://a.dev/1) [Z](https://z.dev/)', [search(1)]); assert.match(link, /href="https:\/\/a\.dev\/1"[^>]*><i class="s-lg"/); assert.match(link, /href="https:\/\/z\.dev\/"[^>]*>Z<\/a>/, 'a site that was never opened gets no logo');
 });
+test('page: only sites the search really found make our server fetch a logo; an address the AI wrote itself may only show one we already keep', () => {
+  const X = page(), src = [{ url: 'https://a.dev/1', title: 'A' }], work = [{ id: 1, k: 'search', g: 0, st: 'ok', q: 'q', n: 1, hosts: ['a.dev'] }], say = t => X.wkBody({ role: 'assistant', content: t, model: 'M', sources: src, work }, t), asks = h => [...h.matchAll(/src="(\/logo\/[^"]+)"/g)].map(x => x[1]);
+  assert.deepEqual([...new Set(asks(say('ก [1] ![A](https://kyber.hypatir.dev/logo/a.dev)')))], ['/logo/a.dev?only'], 'found by the search, also in the summary line');
+  const own = say('![x](https://kyber.hypatir.dev/logo/my-secret.evil.dev) ![y](/logo/other.evil.dev) ข [[4]](https://key.evil.dev/4)\n\nSources\n[2] https://list.evil.dev/z\n\nค [2]'); assert.deepEqual(asks(own).filter(x => /evil/.test(x)).map(x => x.split('?')[1]), ['only&kept', 'only&kept', 'only&kept', 'only&kept']);
+  X.LOGOS.set('my-secret.evil.dev', 0); assert.ok(!asks(say('![x](/logo/my-secret.evil.dev)')).some(x => /evil/.test(x)), 'not kept: not asked again'); X.LOGOS.set('b.dev', 0); assert.match(X.siteLogo('b.dev'), /b\.dev\?only"/, 'a site found later is asked for properly');
+});

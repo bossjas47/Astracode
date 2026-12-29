@@ -81,18 +81,20 @@ const noAttImgs = s => String(s || '').replace(ATT_IMG_RE, '');
 let CITE = null;
 const withCites = (c, draw) => { const was = CITE; CITE = c; try { return draw(); } finally { CITE = was; } };
 /** เลขอ้างอิงที่กดเปิดหน้าต้นทางได้ (url กับ title escape แล้ว) · วงเล็บมองไม่เห็นแต่ติดไปตอนคัดลอกและตอนทำ Excel */
-const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url)}<i>[</i>${n}<i>]</i></a>`;
+// เว็บที่ระบบค้นเจอหรือเปิดอ่านจริงในคำตอบนี้ · ที่อยู่ที่ AI เขียนเองใช้ได้แต่โลโก้ที่เคยเก็บไว้แล้ว: หน้าเว็บที่หลอก AI ให้แอบใส่ข้อมูลลูกค้าในชื่อเว็บ จะได้ไม่มีใครไปเปิดที่อยู่นั้นให้
+const citeHas = u => !!CITE?.hosts.has(siteOf(u));
+const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url, citeHas(url))}<i>[</i>${n}<i>]</i></a>`;
 function inline(s) { // s escape แล้ว
   const codes = [], maths = [];
   s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `\u0004${maths.push([1, m]) - 1}\u0004`)
     .replace(/(^|[^$\\])\$([^$\s\n][^$\n]*?[^$\s\n]|[^$\s\n\d])\$/g, (all, pre, m) => `${pre}\u0004${maths.push([0, m]) - 1}\u0004`);
-  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h)); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
+  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h, citeHas(h))); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
   s = s.replace(/!\[([^\]]*)\]\(((?:\/api\/img\/[\w/.-]+)|(?:data:image\/(?:png|jpeg|webp);base64,[\w+/=]+))\)/g, '<figure class="genfig"><img class="gen" src="$2" alt="$1" loading="lazy"><button type="button" class="img-dl" aria-label="ดาวน์โหลดรูป" title="ดาวน์โหลดรูป">' + ic('download') + '</button></figure>'); // รูปที่ AI สร้าง + ปุ่มดาวน์โหลด (เฉพาะจากเว็บเรา)
   s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/\[(?:\[(\d{1,2})\]|(\d{1,2}))\]\((https?:\/\/[^)\s]+)\)/g, (_, a, b, u) => citeChip(a || b, u))
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${CITE?.hosts.has(siteOf(u)) ? siteLogo(u) : ''}${t}</a>`);
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${citeHas(u) ? siteLogo(u) : ''}${t}</a>`);
   if (CITE) s = s.replace(/\[(\d{1,2})\](?!\(|:?\s*(?:<a |https?:))/g, (all, n) => { const x = CITE.no[n]; return x ? citeChip(n, esc(x.url), esc(x.title || '')) : all; });
   s = s.replace(/\u0004(\d+)\u0004/g, (_, i) => { const [blk, m] = maths[i]; return `<span class="${blk ? 'math-b' : 'math-i'}" data-tex="${m}">${m}</span>`; });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
@@ -1155,10 +1157,22 @@ async function pdfLib() {
   } catch { o.workerSrc = LIBS.pdfWorker[0]; }
   return pdfjsLib;
 }
-// ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง
+// ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง, ลิงก์, รูปและโลโก้
+const DOC_PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/(?:api|logo)\/|data:image\/)[^)\s>]+)>?[^)]*\)/, DOC_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/;
 async function mdDocx(src, name) {
   await lib('docx'); const D = window.docx, kids = [], lines = String(src).replace(/\r/g, '').split('\n');
-  const runs = (t, o = {}) => String(t).split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(p => p.startsWith('**') ? new D.TextRun({ text: p.slice(2, -2), bold: true, ...o }) : p.startsWith('`') ? new D.TextRun({ text: p.slice(1, -1), font: 'Consolas', ...o }) : p.length > 2 && p[0] === '*' ? new D.TextRun({ text: p.slice(1, -1), italics: true, ...o }) : new D.TextRun({ text: p, ...o }));
+  // รูปโหลดมาก่อนทั้งหมด · เปิดไม่ได้ = เหลือแค่คำบรรยาย ไม่ทิ้งโค้ด Markdown ไว้ในไฟล์
+  const pics = new Map(), urls = [...new Set([...String(src).matchAll(new RegExp(DOC_PIC, 'g'))].map(m => m[2]))].slice(0, 40);
+  if (urls.length) { await loadOnce('/slides.js').catch(() => {}); await Promise.all(urls.map(async u => { const p = await window.SLD?.picture(u); if (p) pics.set(u, p); })); }
+  const alone = t => new RegExp(`^(?:\\s*${DOC_PIC.source})+\\s*$`).test(t), plain = t => t.replace(new RegExp(DOC_PIC, 'g'), '$1').replace(new RegExp(DOC_LINK, 'g'), '$1');
+  const image = ([, alt, url], solo, cell, o) => { // โลโก้: เดี่ยว ๆ 1 นิ้ว ในตาราง 36 px ในประโยคสูงพอดีบรรทัด · รูปใหญ่: เต็มความกว้างหน้า ในตารางย่อพอดีช่อง
+    const p = pics.get(url); if (!p) return new D.TextRun({ text: alt, ...o }); const logo = Math.max(p.w, p.h) <= 160, [W, H] = cell ? logo ? [110, 36] : [150, 150] : !logo ? [600, 760] : solo ? [96, 96] : [110, 22], f = Math.min(1, W / p.w, H / p.h);
+    return new D.ImageRun({ data: Uint8Array.from(atob(p.src.split(',')[1]), c => c.charCodeAt(0)), transformation: { width: Math.round(p.w * f), height: Math.round(p.h * f) }, altText: { name: alt || 'image', title: alt, description: alt } });
+  };
+  const runs = (t, o = {}, cell = false) => { const solo = alone(t); return String(t).split(/(!\[[^\]\n]*\]\([^)\n]+\)|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(p => {
+    const pic = p[0] === '!' && DOC_PIC.exec(p), a = p[0] === '[' && DOC_LINK.exec(p); if (pic) return image(pic, solo, cell, o); if (a) return new D.ExternalHyperlink({ link: a[2], children: [new D.TextRun({ text: a[1].replace(/\*\*/g, ''), color: '1D4ED8', underline: {}, ...o })] });
+    return p.startsWith('**') ? new D.TextRun({ text: plain(p.slice(2, -2)), bold: true, ...o }) : p.startsWith('`') ? new D.TextRun({ text: p.slice(1, -1), font: 'Consolas', ...o }) : p.length > 2 && p[0] === '*' ? new D.TextRun({ text: plain(p.slice(1, -1)), italics: true, ...o }) : new D.TextRun({ text: p, ...o });
+  }); };
   const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
   // บทในเล่มรายงานหรือวิทยานิพนธ์: ใช้ TH Sarabun New 16 หัวข้อสีดำ ตามที่เล่มไทยใช้กัน · ชื่อตารางกับหัวข้อต้องอยู่หน้าเดียวกับสิ่งที่ตามมา
   const book = /^\s*#\s+บทที่\s*\d/.test(src), beforeTable = i => { while (++i < lines.length && !lines[i].trim()); return /^\s*\|.*\|\s*$/.test(lines[i] || ''); };
@@ -1166,13 +1180,13 @@ async function mdDocx(src, name) {
     const l = lines[i], h = /^(#{1,4})\s+(.*)$/.exec(l);
     if (h) { kids.push(new D.Paragraph({ heading: [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4][h[1].length - 1], keepNext: true, children: runs(h[2]) })); continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { const rows = []; let side = []; while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(cells(lines[i])); else side = cells(lines[i]).map(c => (/^:-+:$/.test(c) ? D.AlignmentType.CENTER : /-:$/.test(c) ? D.AlignmentType.RIGHT : undefined)); i++; } i--;
-      const w = Math.max(...rows.map(r => r.length)), long = Array.from({ length: w }, (_, c) => Math.max(...rows.map(r => Math.min(34, Math.max(6, (r[c] || '').replace(/[*`\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length + 1))))), all = long.reduce((x, y) => x + y, 0), b = { style: D.BorderStyle.SINGLE, size: 4, color: '999999' };
-      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, columnWidths: long.map(n => Math.round(9026 * n / all)), rows: rows.map((r, k) => new D.TableRow({ tableHeader: k === 0, cantSplit: true, children: Array.from({ length: w }, (_, c) => new D.TableCell({ width: { size: Math.round(9026 * long[c] / all), type: D.WidthType.DXA }, borders: { top: b, bottom: b, left: b, right: b }, shading: k === 0 ? { fill: 'E8EEF7' } : undefined, children: [new D.Paragraph({ alignment: side[c], children: runs(r[c] ?? '', k === 0 ? { bold: true } : {}) })] })) })) }));
+      const w = Math.max(...rows.map(r => r.length)), long = Array.from({ length: w }, (_, c) => Math.max(...rows.map(r => Math.min(34, Math.max(6, plain(r[c] || '').replace(/[*`\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length + 1))))), all = long.reduce((x, y) => x + y, 0), b = { style: D.BorderStyle.SINGLE, size: 4, color: '999999' }, art = rows.some(r => r.some(x => DOC_PIC.test(x)));
+      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, columnWidths: long.map(n => Math.round(9026 * n / all)), rows: rows.map((r, k) => new D.TableRow({ tableHeader: k === 0, cantSplit: true, children: Array.from({ length: w }, (_, c) => new D.TableCell({ verticalAlign: art ? D.VerticalAlign.CENTER : undefined, width: { size: Math.round(9026 * long[c] / all), type: D.WidthType.DXA }, borders: { top: b, bottom: b, left: b, right: b }, shading: k === 0 ? { fill: 'E8EEF7' } : undefined, children: [new D.Paragraph({ alignment: side[c], children: runs(r[c] ?? '', k === 0 ? { bold: true } : {}, true) })] })) })) }));
       kids.push(new D.Paragraph('')); continue; }
     const li = /^(\s*)[-*•]\s+(.*)$/.exec(l); if (li) { kids.push(new D.Paragraph({ bullet: { level: Math.min(3, li[1].length >> 1) }, children: runs(li[2]) })); continue; }
     const nl = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(l); if (nl) { kids.push(new D.Paragraph({ indent: { left: 360 }, children: runs(nl[2] + '. ' + nl[3]) })); continue; }
     if (/^---+$/.test(l.trim())) { kids.push(new D.Paragraph({ border: { bottom: { style: D.BorderStyle.SINGLE, size: 6, color: 'BBBBBB' } } })); continue; }
-    if (l.trim()) kids.push(new D.Paragraph({ spacing: { after: 120 }, keepNext: beforeTable(i), children: runs(l.replace(/^>\s?/, '')) }));
+    if (l.trim()) kids.push(new D.Paragraph({ spacing: { after: 120 }, keepNext: beforeTable(i), alignment: alone(l) ? D.AlignmentType.CENTER : undefined, children: runs(l.replace(/^>\s?/, '')) }));
   }
   const doc = new D.Document({ styles: { default: { document: { run: book ? { font: 'TH Sarabun New', size: 32 } : { font: 'Tahoma', size: 22 } }, ...(book && Object.fromEntries([40, 36, 32, 32].map((size, n) => ['heading' + (n + 1), { run: { font: 'TH Sarabun New', size, bold: true, color: '000000' }, paragraph: { spacing: { before: n ? 240 : 0, after: 120 }, ...(!n && { alignment: D.AlignmentType.CENTER }) } }]))) } }, sections: [{ children: kids }] });
   const a = document.createElement('a'); a.href = URL.createObjectURL(await D.Packer.toBlob(doc)); a.download = name.replace(/\.(docx?|md|pdf)$/i, '') + '.docx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1742,18 +1756,18 @@ function vendorLogo(name, cls = '') {
 }
 // ---------- โลโก้ของเว็บที่ค้นเจอ ----------
 // ขอผ่านเซิร์ฟเวอร์ของเรา (/logo/<โดเมน> · src/sitelogo.js) เบราว์เซอร์ลูกค้าจึงไม่แตะเว็บนั้น · ระหว่างรอและเว็บที่ไม่มีโลโก้ = ตัวอักษรแรก
-const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
+const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี · 0 ยังไม่เคยเก็บไว้ (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
 const siteOf = s => { const h = String(s || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#\s]/)[0].replace(/^www\./, ''); return /^(?:[^.\s:@]+\.)+[^.\s:@\d]{2,}$/.test(h) && !/\.(?:html?|[cm]?[jt]sx?|css|php|py|vue|svelte|md|json|txt|pdf|csv|xlsx?|docx?)$/.test(h) ? h : ''; };
 const siteLetter = h => { const p = h.split('.'), i = p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? 1 : 0; return (p[i][0] || '?').toUpperCase(); };
-const siteLogo = host => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false ? '' : `<img src="/logo/${encodeURIComponent(h)}?only" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
+const siteLogo = (host, sure = true) => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false || ok === 0 && !sure ? '' : `<img src="/logo/${encodeURIComponent(h)}?only${ok || sure ? '' : '&kept'}" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
 /** โลโก้ซ้อนกันเป็นกอง (หัวแถวที่ย่ออยู่) */
-const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(siteLogo).join('')}</span>` : ''; };
+const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(h => siteLogo(h)).join('')}</span>` : ''; };
 /** ชื่อเว็บพร้อมโลโก้เรียงในบรรทัด */
 const siteNames = hosts => (hosts || []).map(h => `<span class="s-h">${siteLogo(h)}${esc(h)}</span>`).join(' ');
 /** รายการหน้าเว็บ: [{ title, url, no }] · รับเฉพาะลิงก์ http(s) */
 const siteList = rows => `<ul class="s-list" data-notr>${rows.filter(x => /^https?:/i.test(x.url)).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}">${siteLogo(x.url)}<span><b>${esc(x.title || siteOf(x.url))}</b><small>${x.no ? `<em>[${x.no}]</em>` : ''}${esc(x.sub || siteOf(x.url))}</small></span></a></li>`).join('')}</ul>`;
 /** รูปมาถึงหรือไม่มีโลโก้: load/error ของรูปไม่ลอยขึ้นมาและไม่ข้าม shadow root จึงต้องดักที่รากของแต่ละที่ */
-const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; LOGOS.set(decodeURIComponent(i.getAttribute('src').slice(6).split('?')[0]), ev === 'load'); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
+const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; const [h, q] = i.getAttribute('src').slice(6).split('?'); LOGOS.set(decodeURIComponent(h), ev === 'load' || (/kept/.test(q) ? 0 : false)); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
 logoWatch(document);
 // ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมียอดเฉพาะโมเดลเหลือ
 const bySort = ms => [...ms].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), pickOrder = (ms, keep = '') => bySort(ms.filter(m => m.public !== 0 || m.mcredit > 0 || String(m.id) === String(keep)));

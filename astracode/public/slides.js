@@ -4,7 +4,7 @@
 // "# หัวข้อ" ขึ้นสไลด์ใหม่ · "- ข้อ" = bullet · | ตาราง | · ![คำบรรยาย](ลิงก์รูป) · "> " = โน้ตผู้พูด · หน่วยเป็นนิ้ว 1 นิ้ว = 96 px หน้าละ 13.33 × 7.5
 window.SLD = (() => {
   const W = 13.33, H = 7.5, IN = 96, FONT = "Tahoma, 'Noto Sans Thai', Loma, Garuda, sans-serif", INK = '1F2937', BODY = '374151', ACC = 'D97757', GREY = '6B7280';
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), plain = s => String(s).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((?:https?:|\/)[^)]*\)/g, '$1'), PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/api\/|data:image\/)[^)\s>]+)>?[^)]*\)/g;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), plain = s => String(s).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((?:https?:|\/)[^)]*\)/g, '$1'), PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/(?:api|logo)\/|data:image\/)[^)\s>]+)>?[^)]*\)/g;
   /** ข้อความหนึ่งบรรทัด → ช่วงตัวหนาและตัวธรรมดา */
   const runs = s => String(s).split(/(\*\*[^*]+\*\*)/).filter(Boolean).map(x => ({ t: plain(x), b: /^\*\*[^*]+\*\*$/.test(x) })), spans = r => r.map(x => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join('');
 
@@ -41,11 +41,12 @@ window.SLD = (() => {
     b.innerHTML = `<div style="${css({ color: BODY }, pt)}">${tableHtml(rows, pt, col.map(x => x * tight()))}</div>`; const hs = [...b.querySelectorAll('tr')].map(r => r.getBoundingClientRect().height / IN); return { col, hs, h: hs.reduce((a, x) => a + x, 0), wide: b.firstChild.firstChild.scrollWidth > w * IN + 2 };
   }
 
-  /** รูปจากลิงก์ → data URL กับขนาดจริง · เปิดไม่ได้ = null */
+  /** รูปจากลิงก์ → data URL กับขนาดจริง · เปิดไม่ได้ = null · หน้าเว็บโหลดได้เฉพาะจากเราเองกับ jsdelivr (CSP) · โลโก้ที่ AI เขียนที่อยู่เอง: ?kept (src/sitelogo.js) */
   async function picture(url) {
-    try { let src = url; if (!url.startsWith('data:')) { const r = await fetch(url); if (!r.ok) return null; const b = await r.blob(); if (!/^image\//.test(b.type) || b.size > 8e6) return null; src = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }); } const im = new Image(); im.src = src; await im.decode(); if (/^data:image\/(?:webp|avif|svg)/.test(src)) { const c = document.createElement('canvas'); c.width = im.naturalWidth || 1200; c.height = im.naturalHeight || 800; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c.toDataURL('image/png'); } return { src, w: im.naturalWidth || 1200, h: im.naturalHeight || 800 }; } catch { return null; }
+    try { let src = url; if (!url.startsWith('data:')) { const u = url.replace(/^https:\/\/kyber\.hypatir\.dev(?=\/)/, ''), logo = /^\/logo\/[^?#]+/.exec(u); if (!/^(?:\/(?!\/)|https:\/\/cdn\.jsdelivr\.net\/)/.test(u)) return null; const r = await fetch(logo ? logo[0] + '?kept' : u); if (!r.ok) return null; const b = await r.blob(); if (!/^image\//.test(b.type) || b.size > 8e6) return null; src = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }); } const im = new Image(); im.src = src; await im.decode(); if (/^data:image\/(?:webp|avif|svg)/.test(src)) { const c = document.createElement('canvas'), z = /^data:image\/svg/.test(src) ? Math.max(1, Math.min(4, 1200 / Math.max(im.naturalWidth, im.naturalHeight, 1))) : 1; c.width = Math.round((im.naturalWidth || 1200) * z); c.height = Math.round((im.naturalHeight || 800) * z); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c.toDataURL('image/png'); } return { src, w: im.naturalWidth || 1200, h: im.naturalHeight || 800 }; } catch { return null; }
   }
-  const into = (p, x, y, w, h) => { const f = Math.min(w / p.w, h / p.h); return { k: 'pic', src: p.src, alt: p.alt, x: x + (w - p.w * f) / 2, y: y + (h - p.h * f) / 2, w: p.w * f, h: p.h * f }; };
+  // รูปเล็ก (โลโก้ 128 px) ขยายเต็มช่องแล้วแตกเป็นเหลี่ยม: ใหญ่สุดเท่าที่ยังคม
+  const tiny = p => Math.max(p.w, p.h) <= 160, into = (p, x, y, w, h) => { const f = Math.min(w / p.w, h / p.h, 1 / (tiny(p) ? 72 : 40)); return { k: 'pic', src: p.src, alt: p.alt, x: x + (w - p.w * f) / 2, y: y + (h - p.h * f) / 2, w: p.w * f, h: p.h * f }; };
 
   /** Markdown → สไลด์ที่จัดแล้ว [{ no, from (สไลด์ในต้นฉบับ), title, els, notes, small, more }] */
   async function plan(src, { load = picture } = {}) {
@@ -57,7 +58,7 @@ window.SLD = (() => {
       }
       const o = { color: INK, bold: true }, tp = s.title ? best([28, 26, 24, 22, 20, 18], z => high(esc(plain(s.title)), WW, o, z) <= (z > 22 ? .6 : .95)) || 16 : 0;
       const page = (els, pt, more) => out.push({ ...base, title: plain(s.title), notes: more ? [] : s.notes, more, pt, els: [...(s.title ? [{ k: 'text', r: [{ r: [{ t: plain(s.title) + (more ? /[ก-ฮ]/.test(s.title) ? ' (ต่อ)' : ' (cont.)' : '') }], lv: 0 }], x: X, y: .45, w: WW, h: .98, pt: tp, ...o, anchor: 'm' }] : []), ...els] });
-      const y0 = s.title ? TOP : .6, full = BOT - y0, tx = { color: BODY }, side = good.length && (P.text.length || P.rows.length), w = side ? 6.5 : WW, room = z => high(list(P.text, z), w, tx, z), nP = good.length, box4 = (x, y, W0, H0) => nP === 1 ? [into(good[0], x, y, W0, H0)] : good.map((p, i) => { const c = side ? 1 : 2, n = side ? nP : Math.ceil(nP / 2), cw = (W0 - .25 * (c - 1)) / c, ch = (H0 - .25 * (n - 1)) / n; return into(p, x + (i % c) * (cw + .25), y + Math.floor(i / c) * (ch + .25), cw, ch); });
+      const y0 = s.title ? TOP : .6, full = BOT - y0, tx = { color: BODY }, side = good.length && (P.text.length || P.rows.length), w = side ? (good.every(tiny) ? 9.6 : 6.5) : WW, room = z => high(list(P.text, z), w, tx, z), nP = good.length, box4 = (x, y, W0, H0) => nP === 1 ? [into(good[0], x, y, W0, H0)] : good.map((p, i) => { const c = side ? 1 : 2, n = side ? nP : Math.ceil(nP / 2), cw = (W0 - .25 * (c - 1)) / c, ch = (H0 - .25 * (n - 1)) / n; return into(p, x + (i % c) * (cw + .25), y + Math.floor(i / c) * (ch + .25), cw, ch); });
       const P1 = good.length ? box4(side ? X + w + .35 : X, y0, side ? WW - w - .35 : WW, full) : [];
       if (!P.rows.length) {
         if (!P.text.length) { page(P1, 0); continue; }
@@ -106,5 +107,5 @@ window.SLD = (() => {
   async function file(P, Zip, L) {
     const z = await Zip.loadAsync(await fill(P, L).write({ outputType: 'arraybuffer' })); for (const n of Object.keys(z.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))) z.file(n, (await z.file(n).async('string')).replace(/<a:p>[\s\S]*?<\/a:p>/g, p => { let k = 0; const x = p.replace(/<a:pPr\b(?:[^>]*\/>|[\s\S]*?<\/a:pPr>)/g, m => k++ ? '' : m); return /[ก-ฮ]/.test(x) ? x.replace(/ lang="en-US"/g, ' lang="th-TH" altLang="en-US"') : x; })); return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
-  return { parse, plan, node, view, file };
+  return { parse, plan, node, view, file, picture };
 })();
