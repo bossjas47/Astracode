@@ -1505,7 +1505,7 @@ const PUB_GO = ic('rocket', 'sm') + ' เผยแพร่';
 async function sitePublish({ src, src_id, title = '' }) {
   let d0; try { d0 = await api('/sites'); } catch (x) { return toast(x.message, 'bad'); }
   const url = s => location.origin + '/s/' + s.slug + '/', ex = d0.sites.find(s => s.src === src && s.src_id === +src_id);
-  if (!d0.paid) return sheet('เผยแพร่เป็นเว็บ', `<div class="sheet-form"><p class="sheet-msg">เผยแพร่เว็บให้คนอื่นเข้าได้ ใช้ได้กับแพลนที่ชำระเงิน</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
+  if (!d0.paid) return sheet('เผยแพร่เป็นเว็บ', `<div class="sheet-form"><p class="sheet-msg">เผยแพร่เว็บให้คนอื่นเข้าได้ตั้งแต่แพลน Lite ขึ้นไป</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
   if (ex) return sheet('อัปเดตเว็บ', `<div class="sheet-form"><p class="sheet-msg">ต้นทางนี้เผยแพร่อยู่ที่</p><div class="row"><input readonly value="${esc(url(ex))}"><button type="button" class="btn out sm" id="spc">คัดลอก</button></div>
     <button type="button" class="btn blue" id="spu">${ic('rocket', 'sm')} อัปเดตเว็บเป็นเวอร์ชันล่าสุด</button><a class="btn out" href="${esc(url(ex))}" target="_blank" rel="noopener">เปิดเว็บ</a><a class="btn ghost" href="/sites">จัดการเว็บทั้งหมด</a>
     <small class="muted">ตอนนี้ v${ex.ver} · ย้อนกลับเวอร์ชันเก่าได้ที่หน้าเว็บของฉัน</small></div>`, (d, close) => {

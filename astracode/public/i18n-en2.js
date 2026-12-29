@@ -1017,7 +1017,7 @@ window.I18N_WHOLE = {
 "ถอดเสียงแล้ว #/# ช่วง#":"Transcribed #/# parts#",
 "· ไม่สำเร็จ #":"· # failed",
 "กำลังสรุป…":"Summing up…",
-"เผยแพร่เว็บให้คนอื่นเข้าได้ ใช้ได้กับแพลนที่ชำระเงิน":"Publishing a site for others comes with paid plans",
+"เผยแพร่เว็บให้คนอื่นเข้าได้ตั้งแต่แพลน Lite ขึ้นไป":"Publishing a site for others is available from the Lite plan up",
 "อัปเดตเว็บ":"Update the site",
 "ต้นทางนี้เผยแพร่อยู่ที่":"This is published at",
 "อัปเดตเว็บเป็นเวอร์ชันล่าสุด":"Update the site to the latest version",
