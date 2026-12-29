@@ -2268,7 +2268,7 @@ function renewStrip() { // แพลนรายเดือนใกล้ห�
   try { if (localStorage.getItem('renewX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
   const left = Math.ceil((o.exp - Date.now()) / 864e5), b = document.createElement('div'); b.className = 'ann promo';
   const link = `/plans?plan=${o.plan_id}${o.code ? '&coupon=' + encodeURIComponent(o.code) : ''}`;
-  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? L4('หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ', 'has ended. Your chats and files are still here') : left <= 1 ? L4('หมดอายุภายในวันนี้', 'ends today') : L4(`หมดอายุในอีก ${left} วัน`, `ends in ${left} days`)}</span>${o.code ? ` · <span>${L4('ต่ออายุลด', 'renew and save')}</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''}</span><a class="ann-go" href="${link}">Renew plan</a><button type="button" aria-label="Close">${ic('x')}</button>`;
+  b.innerHTML = `<span>${ic('refresh', 'sm')} <b>${esc(o.name)}</b> <span>${o.lapsed ? L4('หมดอายุแล้ว แชตและไฟล์ยังอยู่ครบ', 'has ended. Your chats and files are still here') : left <= 1 ? L4('หมดอายุภายในวันนี้', 'ends today') : L4(`หมดอายุในอีก ${left} วัน`, `ends in ${left} days`)}</span>${o.code ? ` · <span>${L4('ต่ออายุลด', 'renew and save')}</span> ${o.pct}% <b>${esc(o.code)}</b>` : ''}</span><a class="ann-go" href="${link}">${L4('ต่ออายุแพลน', 'Renew plan')}</a><button type="button" aria-label="Close">${ic('x')}</button>`;
   b.querySelector('button').onclick = () => { try { localStorage.setItem('renewX', key); } catch { /* ไม่มีที่เก็บ */ } b.remove(); }; // ปิดแล้วไม่ขึ้นอีกจนสถานะเปลี่ยน (ใกล้หมด → หมดแล้ว หรือแพลนใหม่)
   annAdd(b);
 }

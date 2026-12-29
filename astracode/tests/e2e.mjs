@@ -781,12 +781,12 @@ const FLOWS = [
     const cta = await u.page.locator('.v-hero a#hOpen[href="/chat"]').count(), noForm = await u.page.locator('#homeAuth').count();
     return [!g.errs.length || g.errs.join(' | '), form === 1 || 'no login form on home', reg === 1 || 'sign up tab does not switch', !early || 'signed up without accepting the terms', !!sent || 'sign up did not call /api/auth', cta === 1 && noForm === 0 || 'logged-in home changed'];
   }],
-  ['renew strip: an expired plan shows Renew plan with a close button; closing hides it and it stays hidden after reload', async () => {
+  ['renew strip: an expired plan shows a renew button and a close button; closing hides it and it stays hidden after reload', async () => {
     const me = { ...ME(0), renew: { plan_id: 3, name: 'Max', exp: Date.now() - 864e5, lapsed: true, code: 'RENEWTEST', pct: 10 } };
     const { page, errs } = await open('/chat', { '/api/me': me }); await page.waitForTimeout(400);
-    const strip = page.locator('.ann-dock .ann', { hasText: 'Renew plan' }), shown = await strip.count();
+    const strip = page.locator('.ann-dock .ann', { hasText: 'ต่ออายุแพลน' }), shown = await strip.count();
     await strip.locator('button[aria-label="Close"]').click().catch(() => {}); await page.waitForTimeout(100); const gone = await strip.count();
-    await page.reload(); await page.waitForTimeout(500); const again = await page.locator('.ann-dock .ann', { hasText: 'Renew plan' }).count();
+    await page.reload(); await page.waitForTimeout(500); const again = await page.locator('.ann-dock .ann', { hasText: 'ต่ออายุแพลน' }).count();
     return [!errs.length || errs.join(' | '), shown === 1 || 'renew strip not shown', gone === 0 || 'close did not hide it', again === 0 || 'shown again after reload'];
   }],
   ['whats new (V1): a map of the new layout shows once to a signed-in user; Next, Back, arrow keys and Escape work, on a phone and on a computer; a guest never sees it', async () => {
@@ -1992,8 +1992,8 @@ document.body.insertAdjacentHTML('beforeend', '<img id="late" src="pics/a.png">'
     const see = async (url, lang, W, kind) => { const day = 864e5, me = { ...ME(0), ...(kind === 'trial' ? { trial_offer: { trial_end: Date.now() + 1.5 * day, pct: 20, pct_high: 30, code: 'TRY20' } } : { renew: { plan_id: 3, name: 'Max', exp: Date.now() + 1.5 * day, code: 'BACK10', pct: 10 } }) }, at = `${url} ${lang} ${W} ${kind}: `;
       const { page, errs } = await open('/login', { '/api/me': me, '/api/chats': [], '/api/dex': dex, init: `try { localStorage.setItem('lang', '${lang}'); } catch { /* preview frame */ }` }); await page.setViewportSize({ width: W, height: 740 }); await page.goto('http://t.test' + url); const bar = page.locator('.ann-dock .ann', { hasText: kind === 'trial' ? 'TRY20' : 'BACK10' }); await bar.waitFor(); await page.waitForTimeout(500);
       const r = await page.evaluate(() => { const b = document.querySelector('.ann-dock').getBoundingClientRect(), R = document.querySelector('#dx')?.shadowRoot || document, hit = [...R.querySelectorAll('#dock, .crew, .compose, #compose, .v-top, .v-pickc')].filter(e => e.offsetHeight).filter(e => { const k = e.getBoundingClientRect(); return k.right > b.left && k.left < b.right && k.bottom > b.top + 1 && k.top < b.bottom - 1; }).map(e => e.id || e.className);
-        const press = [...document.querySelectorAll('.ann-dock .ann-go, .ann-dock button')].filter(e => { const k = e.getBoundingClientRect(); return k.height < 44 || !e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); }).length; return { hit, press, out: b.left < 0 || b.right > innerWidth, text: document.querySelector('.ann-dock').innerText.replace(/\s+/g, ' ') }; });
-      if (r.hit.length || r.press || r.out) bad.push(at + JSON.stringify(r)); if (/[\u0e00-\u0e7f]/.test(r.text) !== (lang === 'th')) bad.push(at + r.text);
+        const press = [...document.querySelectorAll('.ann-dock .ann-go, .ann-dock button')].map(e => { const k = e.getBoundingClientRect(), t = document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2); return k.height >= 44 && e.contains(t) ? '' : `${e.className || e.tagName} ${Math.round(k.x)},${Math.round(k.y)} ${Math.round(k.width)}x${k.height.toFixed(1)} under ${t ? t.tagName + '#' + t.id + '.' + t.getAttribute('class') : 'nothing'} (${document.readyState}, ${document.styleSheets.length} css)`; }).filter(Boolean); return { hit, press, out: b.left < 0 || b.right > innerWidth, text: document.querySelector('.ann-dock').innerText.replace(/\s+/g, ' '), go: document.querySelector('.ann-dock .ann-go').innerText }; });
+      if (r.hit.length || r.press.length || r.out) bad.push(at + JSON.stringify(r)); if ([r.text, r.go].some(t => /[\u0e00-\u0e7f]/.test(t) !== (lang === 'th'))) bad.push(at + r.text);
       await bar.locator('button').click(); await page.reload(); await page.waitForTimeout(700); if (await bar.count()) bad.push(at + 'came back after closing'); if (errs.length) bad.push(at + errs[0]); await page.close(); };
     await Promise.all([['/chat', 'en', 390, 'renew'], ['/chat', 'th', 1280, 'trial'], ['/dex', 'en', 1280, 'renew'], ['/dex', 'th', 390, 'renew'], ['/account', 'en', 390, 'trial']].map(x => see(...x))); return [!bad.length || bad.join(' · ')];
   }],
