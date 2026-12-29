@@ -260,7 +260,7 @@ function wkSheetDraw() {
 }
 async function wkLog(m) { // รายละเอียดของคำตอบที่โหลดกลับมา: ขอครั้งเดียวตอนเปิดดู
   const id = m.id || m.mid; if (m._log || m._logWait || !id || m.streaming || wkOf(m)?.some(s => s.a || s.r || s.l)) return;
-  m._logWait = true; m._logErr = false; try { m._log = await api(`/messages/${id}/steps`); } catch { m._logErr = true; } m._logWait = false; if (WKS?.m === m && WKS.d.isConnected) wkSheetDraw();
+  m._logWait = true; m._logErr = false; try { m._log = await api(`/messages/${id}/steps`); } catch { m._logErr = true; } m._logWait = false; window.WP?.soon(); if (WKS?.m === m && WKS.d.isConnected) wkSheetDraw();
 }
 function wkOpen(m, id, at) {
   const from = document.activeElement;
@@ -281,6 +281,6 @@ function wkOpen(m, id, at) {
   });
 }
 if (typeof document !== 'undefined') {
-  document.addEventListener('click', e => { const b = e.target.closest?.('[data-wk]'); if (!b || b.closest('.wk-bg')) return; const m = WK_REG.get(+b.dataset.wk); if (m) wkOpen(m, b.dataset.wks ?? null, b.dataset.wkat); });
+  document.addEventListener('click', e => { const b = e.target.closest?.('[data-wk]'); if (!b || b.closest('.wk-bg')) return; const m = WK_REG.get(+b.dataset.wk); if (m && !window.WP?.step(m, b)) wkOpen(m, b.dataset.wks ?? null, b.dataset.wkat); }); // แถบงานเปิดอยู่: ไปที่ขั้นนั้นในแท็บแผนแทนแผ่นลอย
   setInterval(() => { for (const e of document.querySelectorAll('.wk-s[data-t0]')) { const t = wkSec(Math.max(0, Date.now() - +e.dataset.t0)); if (e.textContent !== t) e.textContent = t; } }, 1000);
 }

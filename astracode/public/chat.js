@@ -295,7 +295,7 @@ async function chatView(id) {
     </aside></div>`;
   const host = keep || Object.assign(document.createElement('div'), { id: 'cmain', className: 'cmain' });
   if (!keep && !window.DEMO) setTimeout(() => { if (typeof codeDispatch !== 'function') prefetch('/code.js'); }, 3000); // สลับไป Code ได้ทันที
-  host.hidden = sideMode !== 'code'; app.querySelector('.chat').insertBefore(host, $('#canvas'));
+  host.hidden = sideMode !== 'code'; app.querySelector('.chat').insertBefore(host, $('#canvas')); window.WP?.mount(); // แถบงาน: จัดแผงขวาเป็นแท็บ ก่อนมีอะไรเปิดในแผง
   const side = $('#side');
   $('#sideoff').onclick = () => sideOff(true); $('#sideon').onclick = () => sideOff(false);
   $('#allp').onclick = () => { closeSide(); loadCode().then(projectsSheet).catch(x => toast(x.message, 'bad')); };
@@ -365,7 +365,7 @@ async function chatView(id) {
       if ($('#search')?.value.trim() === q) drawSide();
     }, 250);
   };
-  $('#cv-x').onclick = () => { $('#canvas').hidden = true; chat.ufSeen = null; window.KD?.close(); artMark(); };
+  $('#cv-x').onclick = () => { window.WP?.shut(); $('#canvas').hidden = true; chat.ufSeen = null; window.KD?.close(); artMark(); };
   $('#cv-sh').onclick = artShare;
   $('#cv-v').onchange = e => chat.art ? openArtifact(chat.art.id, +e.target.value) : chat.uf && ufOpen(chat.uf.id, +e.target.value);
   $('#cv-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([chat.cvCode || ''], { type: 'text/html' })); a.download = (chat.art ? chat.art.title : 'page').replace(/[\\/:*?"<>|]+/g, '_') + '.html'; a.click(); };
@@ -503,7 +503,7 @@ function openCanvas(code) {
   const cv = $('#canvas'); if (!cv) return showPreview(code);
   chat.cvCode = code; chat.art = null; chat.uf = null; cv.classList.remove('is-art', 'is-file'); if ($('#cv-s')) $('#cv-s').hidden = true; $('#cv-t').textContent = 'Canvas'; $('#cv-v').hidden = true; $('#cv-sh').hidden = true;
   const html = /^\s*<svg/i.test(code) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${code}</body>` : code;
-  cv.hidden = false;
+  cv.hidden = false; window.WP?.out('canvas');
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
   $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; $('#cv-cp').hidden = true; devWatch(); artMark();
   $('#cv-c code').innerHTML = hlCode(code, 'html');
@@ -1588,7 +1588,7 @@ function renderAll() {
   box.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHTML(m, i)).join('')
     : `<div class="empty">${DOTS.petHTML('empty-pet', 'idle', $('#effort')?.value || 'low')}<div class="stat">${UI1 ? '<span>' : ''}${esc(HELLO[Math.floor(Math.random() * HELLO.length)])}${UI1 ? '</span>' : ''}</div>${UI1 ? whereHTML() : chat.spaceId ? `<div>แชตใหม่ใน <b>${esc(chat.spaceName)}</b> · <button type="button" class="linkish" data-nospace>ไม่ใช้ workspace</button></div>` : ''}
        <div class="mode-seg sm" role="group" aria-label="Mode"><span class="on" aria-current="page">${ic('msg', 'sm')}Chat</span><a href="/code">${ic('code', 'sm')}Code</a><a href="/dex" data-dex-mode>${ic('sparkles', 'sm')}Dex</a></div></div>`;
-  sumLine(box, chat.msgs); if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene(); bgCheck(chat.id, chat.msgs);
+  sumLine(box, chat.msgs); if (!chat.msgs.length) DOTS.mount(box); if (y == null) { if (chat.msgs.length) toEnd(box); else { box.scrollTop = 0; AWAY.delete(box); } } head(); renderRich(box); if (y != null) box.scrollTop = y; chatEnvDraw(); crailDraw(); if (UI1) V1.scene(); bgCheck(chat.id, chat.msgs); window.WP?.soon();
   // renderRich เพิ่มของหลังเลื่อน (หัวบล็อกโค้ด ปุ่ม Excel สูตร): เลื่อนซ้ำ ไม่งั้นปุ่มใต้คำตอบล่าสุดจมอยู่หลังช่องพิมพ์
   if (chat.msgs.length && y == null) { const pin = () => { if (box.isConnected && !isAway(box) && leftOf(box) < 400) toEnd(box); }; pin(); requestAnimationFrame(pin); setTimeout(pin, 350); }
 }
@@ -1676,7 +1676,7 @@ function chatWorkTick() {
   el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); window.WP?.soon(); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && qHas(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
@@ -1856,9 +1856,9 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       if (d.model) ai.model = d.model;
       if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d); if (d.checker || d.step?.k === 'chk') chkEvent(d);
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
-      if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } }
+      if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } window.WP?.soon(); }
       if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
-      if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); window.WP?.soon(); if (d.t && chat.voice) voiceFeed(ai.content, false); }
       if (d.forgot) (ai.forgot ||= []).push(d.forgot); // เรื่องที่ AI เพิ่งลืม: มีให้กดเอากลับเฉพาะหน้าที่เปิดอยู่
       if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
@@ -2216,7 +2216,7 @@ async function agentSend(text0, { mode = agMode() } = {}) {
   const ctrl = { abort: () => { userStop = true; PCD.agent.stop(sid); } }; AGBG.set(cid, { ai, ctrl });
   setBusy(true); chat.agentBusy = true; chat.ctrl = ctrl; qDraw(); // ปุ่มหยุด = หยุด Agent · พิมพ์ระหว่างทำ = เข้าคิว
   // วาดข้อความ Agent ใหม่ทุกเหตุการณ์ (เครื่องมือ/ค่าใช้จ่าย/ข้อความ) · ช่อง "พิมพ์คำตอบ" ต้องคงข้อความ โฟกัส และตำแหน่งเคอร์เซอร์ไว้ (เดิมถูกสร้างใหม่ทุกครั้ง พิมพ์ไม่ติด)
-  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => { sbDraw();
+  const paint = () => { if (raf || !here()) return; raf = requestAnimationFrame(() => { sbDraw(); window.WP?.soon();
     raf = 0; if (!here()) return; const box = $('#msgs'), el = box?.lastElementChild, stick = box && nearBottom(box) && !el?.querySelector('.agask input:focus'); if (!el) return;
     const inp = el.querySelector('.agask input'), keep = inp && { v: inp.value, f: document.activeElement === inp, a: inp.selectionStart, b: inp.selectionEnd };
     el.outerHTML = msgHTML(ai, chat.msgs.length - 1);
@@ -2607,11 +2607,11 @@ function toolNew(content) {
 const toolCheck = () => { if (document.querySelector('.myt[data-myt]')) toolsJs().then(M => M.paint()).catch(() => {}); };
 const ART_RE = /\[\[art:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g;
 // ---------- Artifact: เปิดในแผงข้าง (คอม) / เต็มจอ (มือถือ) · เวอร์ชัน · แชร์ลิงก์ ----------
-async function openArtifact(id, v) {
+async function openArtifact(id, v, self) { // self = AI ทำเสร็จแล้วเปิดเอง ลูกค้าไม่ได้กด
   const cv = $('#canvas'); if (!cv) return;
   let a; try { a = await api('/artifacts/' + id + (v ? '?v=' + v : '')); } catch (x) { return toast(x.message, 'bad'); }
   chat.art = a; chat.artV = v || a.ver; chat.cvCode = a.html;
-  cv.hidden = false; cv.classList.add('is-art'); cv.classList.remove('is-file'); if ($('#cv-s')) $('#cv-s').hidden = true; chat.uf = null;
+  cv.hidden = false; cv.classList.add('is-art'); cv.classList.remove('is-file'); if ($('#cv-s')) $('#cv-s').hidden = true; chat.uf = null; window.WP?.out('art', self);
   if (chat.cvMsg) { removeEventListener('message', chat.cvMsg); chat.cvMsg = null; }
   $('#cv-t').textContent = a.title;
   $('#cv-v').innerHTML = a.versions.map(x => `<option value="${x.ver}" ${x.ver === chat.artV ? 'selected' : ''}>v${x.ver}</option>`).join(''); $('#cv-v').hidden = a.versions.length < 2;
@@ -2663,7 +2663,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-uf
 function ufLive(content) {
   const all = [...String(content || '').matchAll(UF_RE)], last = all.at(-1); if (!last) return;
   const key = last[1] + ':' + last[2]; if (chat.ufSeen === key) return; chat.ufSeen = key;
-  ufOpen(+last[1], 0, true);
+  if (window.WP?.may('uf:' + last[1]) !== false) ufOpen(+last[1], 0, true); // ลูกค้าดูแท็บอื่นอยู่ หรือปิดแผงไว้: ขึ้นจุดบอกแทน
 }
 // คิดสูตรด้วยชุดเดียวกับตัวตรวจไฟล์บนเซิร์ฟเวอร์ (/sheetcalc.js ไม่ใช้ Function/eval: CSP บังคับ และสูตรมาจากไฟล์ที่ใครก็ทำได้) · สูตรที่คิดไม่ได้และช่องที่พึ่งมัน = แสดงตัวสูตร ไม่เดาตัวเลข
 let shCalc = null, shCalcP = null; const sheetCalc = () => shCalc ? Promise.resolve(shCalc) : (shCalcP ||= import('/sheetcalc.js').then(m => shCalc = m, () => { shCalcP = null; return null; }));
@@ -2694,7 +2694,7 @@ async function ufOpen(id, v, live) {
   let f; try { f = await api('/files/' + id + (v ? '?v=' + v : '')); } catch (x) { return live ? null : toast(x.message, 'bad'); }
   if (nav !== ufNav) return; // กดเปิดไฟล์อื่นไปแล้วระหว่างรอ
   chat.uf = f; chat.art = null; window.KD?.close(); chat.ufSheet = Math.min(chat.ufSheet && chat.uf?.id === id ? chat.ufSheet : 0, (f.data.sheets?.length || 1) - 1);
-  cv.hidden = false; cv.classList.remove('is-art'); cv.classList.add('is-file');
+  cv.hidden = false; cv.classList.remove('is-art'); cv.classList.add('is-file'); window.WP?.out('uf', live);
   $('#cv-t').textContent = f.name;
   $('#cv-v').innerHTML = f.versions.map(x => `<option value="${x.ver}" ${x.ver === f.shown ? 'selected' : ''}>v${x.ver}${x.note ? ' · ' + esc(x.note.slice(0, 40)) : ''}</option>`).join(''); $('#cv-v').hidden = f.versions.length < 2;
   $('#cv-sh').hidden = true; $('#cv-f').hidden = true; $('#cv-c').hidden = true; $('#cv-stage').hidden = true; // กรอบพรีวิวอุปกรณ์เป็นของ Artifact: ไฟล์อยู่นอกกรอบ ไม่งั้นกว้างตามขนาดอุปกรณ์
