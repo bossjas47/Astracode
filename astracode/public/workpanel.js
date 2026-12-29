@@ -8,10 +8,10 @@ window.WP = (() => {
   /** ขั้นที่เป็นงานจริง = แผงเปิดเอง · คิด ค้นเว็บ อ่าน จำ และใช้แอป ไม่นับ: ถามคำตอบเดียวต้องไม่มีแผงเด้ง */
   const WORK = /^(?:page|file|write|edit|del|all|python|test|tests|see|use|match|api|sql|sec|pics|speed|stress|mig|manual|hook|scene|lib3d|glb|print3d|make3d|sheet|cmp|form|bill|deck|word|dash|refs|merge|stats|join|thesis|pdf|photo|rota)$/;
   const TEST = /^(?:test|tests|use|match|api|sql|sec|pics|speed|stress|mig|scene|glb|errs|chk|cite|sheet|deck|refs|thesis|rota)$/, QUIET = /^(?:think|words)$/, EDITS = /^(?:edit_file|write_file|multi_edit)$/;
-  const LANG = { js: 'JavaScript', javascript: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript', jsx: 'React', tsx: 'React', py: 'Python', python: 'Python', html: 'HTML', css: 'CSS', scss: 'CSS', sql: 'SQL', sh: 'Shell', bash: 'Shell', json: 'JSON', java: 'Java', kt: 'Kotlin', kotlin: 'Kotlin', swift: 'Swift', go: 'Go', rs: 'Rust', rust: 'Rust', php: 'PHP', rb: 'Ruby', ruby: 'Ruby', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#', csharp: 'C#', dart: 'Dart', yaml: 'YAML', yml: 'YAML', xml: 'XML', vue: 'Vue', svelte: 'Svelte', lua: 'Lua', r: 'R' };
-  const blank = () => ({ tab: 'out', pick: false, shut: false, live: '', mark: '', top: null, jobs: 0, run: 0, open: new Set(), more: new Set(), full: new Map(), base: new Map(), cell: null, from: null, shown: false });
+  const LANG = { js: 'JavaScript', javascript: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript', jsx: 'React', tsx: 'React', py: 'Python', python: 'Python', html: 'HTML', svg: 'SVG', css: 'CSS', scss: 'CSS', sql: 'SQL', sh: 'Shell', bash: 'Shell', json: 'JSON', java: 'Java', kt: 'Kotlin', kotlin: 'Kotlin', swift: 'Swift', go: 'Go', rs: 'Rust', rust: 'Rust', php: 'PHP', rb: 'Ruby', ruby: 'Ruby', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#', csharp: 'C#', dart: 'Dart', yaml: 'YAML', yml: 'YAML', xml: 'XML', vue: 'Vue', svelte: 'Svelte', lua: 'Lua', r: 'R' };
+  const blank = () => ({ tab: 'out', pick: false, shut: false, live: '', cv: null, mark: '', top: null, jobs: 0, run: 0, open: new Set(), more: new Set(), full: new Map(), base: new Map(), cell: null, from: null, shown: false });
   let S = blank(), T = 0, MEMS = null, memAt = 0;
-  const memo = new WeakMap(), D = new Map(), GOT = new Map(), KIN = new Map();
+  let RN = 0, PIECES = {}, linkAt = 0; const memo = new WeakMap(), D = new Map(), GOT = new Map(), KIN = new Map();
   const on = () => typeof UI1 !== 'undefined' && UI1 && !!$('#canvas > .wp-body'), lines = t => String(t ?? '').replace(/\r/g, '').split('\n');
 
   // ---------- อ่านแชต ----------
@@ -25,7 +25,7 @@ window.WP = (() => {
   /** ของที่อยู่ในข้อความเดียว · จำไว้จนกว่าข้อความจะยาวขึ้น */
   function read(m) {
     const c = String(m.content || ''), key = c.length + (m.streaming ? 's' : ''), had = memo.get(m); if (had?.key === key) return had;
-    const r = { key, arts: [], ufs: [], gfs: [], dls: [], made: [], code: [], asks: [], approves: [], py: [], att: [], pics: [], say: '' }; memo.set(m, r);
+    const r = { key, n: ++RN, arts: [], ufs: [], gfs: [], dls: [], made: [], code: [], asks: [], approves: [], py: [], att: [], pics: [], say: '' }; memo.set(m, r);
     if (c.includes('[[')) {
       for (const x of c.matchAll(ART_RE)) r.arts.push({ id: +x[1], v: +x[2], name: x[3] }); for (const x of c.matchAll(UF_RE)) r.ufs.push({ id: +x[1], v: +x[2], name: x[3] });
       for (const x of c.matchAll(GF_RE)) r.gfs.push({ ref: x[1], name: x[2], pic: /^\/api\/img\/[\w/.-]+$/.test(x[3]) ? x[3] : '' });
@@ -38,7 +38,35 @@ window.WP = (() => {
     const p = parseTools(c); r.dls = p.files.map((f, k) => ({ name: f.name, k })); r.approves = p.approves; r.py = p.py; r.code = fences(p.text); if (/```ask/.test(p.text)) r.asks = parseAsk(hideAsks(p.text, m.streaming), m.streaming).asks || [];
     return r;
   }
-  const fences = t => [...String(t).matchAll(/```([^\n`]*)\n([\s\S]*?)```/g)].map(x => { const path = /\bfile=(\S+)/.exec(x[1])?.[1]?.replace(/^\/+|\.\.\//g, ''), lang = x[1].trim().split(/\s/)[0].toLowerCase(), text = x[2].replace(/\n$/, ''); return { path, lang, text }; }).filter(x => x.path || (LANG[x.lang] && lines(x.text).length >= 8));
+  /** หน้าเว็บเต็มหน้าหรือภาพ SVG ที่มาเป็นก้อนโค้ดในคำตอบ (แพลนที่ไม่มี Artifact ได้แบบนี้): เป็นผลงานหนึ่งชิ้น · ไม่นับตัวอย่างโค้ดสั้น ๆ แบบให้เลือกของ Kyber Design (version=) หน้าที่ต้องให้เซิร์ฟเวอร์เติมก่อน (PHP, Jinja, EJS) และหน้าที่ import ไฟล์ข้างเคียง */
+  const TPL = /\{%|<\?(?:php\b|=)|<%|\{\{\s*(?:url_for|asset|route|csrf\w*|block|super)\b/, NEARIN = /<script\b[^>]*\bmodule\b[^>]*>[^<]*?\b(?:from|import)\s*\(?\s*["']\.{0,2}\//i;
+  const pageOf = (lang, t, info) => /\bversion=\d/.test(info) ? '' : /^(?:svg|xml)$/.test(lang) ? (/^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(t) ? 'svg' : '') : lang === 'html' && /<(?:!doctype\s+html|html|body)[\s>]/i.test(t) && !TPL.test(t) && !NEARIN.test(t) ? 'web' : '';
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' }, flat = t => String(t ?? '').replace(/\u2063/g, '').trim();
+  const titleOf = t => { const w = re => (re.exec(t)?.[1] || '').replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, k) => ENT[k]).replace(/\s+/g, ' ').trim(), a = w(/<title[^>]*>([^<]{1,90})/i); return /^(?:document|untitled)?$/i.test(a) ? w(/<h1[^>]*>([^<]{1,90})/i) : a; };
+  const pageWord = k => k === 'svg' ? L4('ภาพ SVG', 'SVG picture') : L4('หน้าเว็บ', 'Web page'), pageKey = f => 'cv:' + (f.path || f.title || f.page), isIndex = f => /(?:^|\/)index\.html?$/i.test(f.path || '');
+  const CSS_AT = /<link\b[^>]*?\bhref\s*=\s*["']?(?!https?:|\/\/|data:)([^"'\s>?#]+\.css)\b[^>]*>/gi, JS_AT = /<script\b([^>]*?)\bsrc\s*=\s*["']?(?!https?:|\/\/|data:)([^"'\s>?#]+\.(?:[mc]?js|jsx|tsx?))\b[^"'\s>]*["']?([^>]*)>\s*<\/script\s*>/gi, PIC_AT = /(<img\b[^>]*?\bsrc\s*=\s*)(?:"([^"?#:]+\.svg)"|'([^'?#:]+\.svg)')/gi;
+  const NEAR = /\b(?:from|import)\s*\(?\s*["']\.{0,2}\//, refsOf = t => [...[...t.matchAll(CSS_AT)].map(x => x[1]), ...[...t.matchAll(JS_AT)].map(x => x[2])], picsOf = t => [...t.matchAll(PIC_AT)].map(x => x[2] || x[3]), base = p => p.split('/').pop();
+  /** ชื่อไฟล์ที่หน้าอ้างถึง นับจากโฟลเดอร์ของหน้านั้น */
+  const at = (from, ref) => { const out = []; for (const s of (ref[0] === '/' ? ref : (from || '').replace(/[^/]*$/, '') + ref).split('/')) if (s === '..') out.pop(); else if (s && s !== '.') out.push(s); return out.join('/'); };
+  /** หน้าที่แยก .css .js มาเป็นก้อนอื่นในแชต (disk = ไฟล์ล่าสุดของแชต ชื่อ → เนื้อหา): ได้หน้าเดียวที่เปิดดูได้ (t) กับชื่อไฟล์ที่รวมเข้ามา (used) วิธีเดียวกับ bundleProject ฝั่งเซิร์ฟเวอร์ · null = ไฟล์ที่ต้องใช้ยังไม่ครบ (รูป .svg ที่ไม่มีไม่ถือว่าขาด) */
+  function whole(f, disk) {
+    if (!f.near) return { t: f.text, used: [] }; const all = [...f.refs, ...f.pics], keys = all.map(ref => { const p = at(f.path, ref); return disk.has(p) ? p : [...disk.keys()].find(k => k.endsWith('/' + p) || p.endsWith('/' + k)); });
+    if (keys.slice(0, f.refs.length).includes(undefined)) return null; const src = keys.map(k => disk.get(k)), was = (f.was ||= []).find(w => w.src.every((x, i) => x === src[i])); if (was) return was.t ? was : null; // ไฟล์ที่ใช้ยังเหมือนเดิม: ไม่รวมใหม่ทุกครั้งที่วาดแถบ
+    const late = [], text = ref => src[all.indexOf(ref)]; let bad = false;
+    let t = f.text.replace(PIC_AT, (m, a, x, y) => text(x || y) ? `${a}"data:image/svg+xml,${encodeURIComponent(text(x || y))}"` : m).replace(CSS_AT, (m, ref) => `<style${/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i.exec(m)?.[0] || ''}>\n${text(ref)}\n</style>`).replace(JS_AT, (_, a, ref, b) => {
+      const c = text(ref), attr = a + b; if (NEAR.test(c) || (/(?:x|ts)$/i.test(ref) && !/babel/i.test(attr))) bad = true; // สคริปต์ที่ import ไฟล์ข้างเคียง TypeScript และ JSX: เปิดในหน้าเดียวไม่ได้
+      const tag = `<script${attr.replace(/\s+(?:defer|async)\b(?:=["']?[^"'\s>]*["']?)?/gi, '').trimEnd()}>\n${c.replace(/<\/script/gi, '<\\/script')}\n</script>`; if (!/\bdefer\b/i.test(attr) || /\bmodule\b/i.test(attr)) return tag; late.push(tag); return ''; // defer ใช้กับสคริปต์ฝังไม่ได้ → ท้าย body
+    });
+    if (late.length) { const k = t.toLowerCase().lastIndexOf('</body>'), l = late.join('\n') + '\n'; t = k < 0 ? t + l : t.slice(0, k) + l + t.slice(k); }
+    const r = { src, used: [...new Set(keys.filter(Boolean))], t: bad ? '' : t }; f.was.push(r); return bad ? null : r;
+  }
+  function fences(t) {
+    const l = [...String(t).matchAll(/```([^\n`]*)\n([\s\S]*?)```/g)].map(x => { const path = /\bfile=["']?([^\s"']+)/.exec(x[1])?.[1]?.replace(/^\/+|\.\.\//g, ''), lang = x[1].trim().split(/\s/)[0].toLowerCase(), text = x[2].replace(/\n$/, ''), page = pageOf(lang, text, x[1]); return { path, lang, text, page, title: page && titleOf(text), refs: page === 'web' ? refsOf(text) : [], pics: page === 'web' ? picsOf(text) : [] }; });
+    for (const f of l) f.near = f.refs.length + f.pics.length > 0; const pg = l.filter(f => f.refs.length); if (pg.length === 1) for (const re of [/^css$/, /^(?:js|javascript)$/]) { // AI ลืมใส่ชื่อไฟล์: หน้านี้เรียกไฟล์ที่ไม่มีใครชื่อตรงอยู่ไฟล์เดียว และมีก้อนไม่มีชื่อก้อนเดียว = ไฟล์นั้น
+      const want = pg[0].refs.filter(r => re.test(base(r).split('.').pop()) && !l.some(f => f.path && base(f.path) === base(r))), free = l.filter(f => !f.path && re.test(f.lang)); if (want.length === 1 && free.length === 1) free[0].path = at(pg[0].path, want[0]);
+    }
+    return l.filter(x => x.path || x.page || (LANG[x.lang] && lines(x.text).length >= 8));
+  }
   const stepsOf = j => j.ans.flatMap(({ m }) => wkOf(m) || []), todosOf = j => j.ans.findLast(a => a.m.todos?.length)?.m.todos || null, bg = () => window.BGW?.list?.(chat.id) || [];
   const hasPlan = j => j.ans.some(({ m }) => m.todos?.length || m.agent || wkOf(m)?.some(s => !QUIET.test(s.k)));
   const nameOf = j => (j.m && (read(j.m).say || read(j.m).att[0]?.name)) || L4('เริ่มแชต', 'Start of the chat');
@@ -48,14 +76,23 @@ window.WP = (() => {
     if (a.m.agent && a.m.ask) w.agent = a.m.ask; if (!chat.busy && !a.m.streaming && a.i === chat.msgs.length - 1) w.asks = read(a.m).asks;
     w.approves = j.ans.flatMap(x => read(x.m).approves).filter(x => APPR.get(x.id)?.status === 'pending'); w.n = w.asks.length + w.approves.length + (w.agent ? 1 : 0); return w;
   }
-  /** ชิ้นงานที่เปิดในแท็บผลงานได้ ใหม่สุดก่อน */
+  /** ชิ้นงานที่เปิดในแท็บผลงานได้ ใหม่สุดก่อน · คิดใหม่เมื่อข้อความในแชตเปลี่ยนเท่านั้น */
   function pieces() {
-    const l = new Map(), put = (key, o) => { l.delete(key); l.set(key, { key, ...o }); };
-    for (const m of chat.msgs) { const r = read(m); for (const a of r.arts) put('art:' + a.id, { k: 'art', ...a }); for (const u of r.ufs) put('uf:' + u.id, { k: 'uf', ...u }); for (const g of [...r.gfs, ...r.made]) put('gf:' + g.name, { k: 'gf', ...g }); }
-    return [...l.values()].reverse();
+    const mark = [chat.id, L4('ก', 'a'), ...chat.msgs.map(m => read(m).n)].join(); if (mark === PIECES.mark) return PIECES.l;
+    const l = new Map(), put = (key, o) => { l.delete(key); l.set(key, { key, ...o }); }, disk = new Map(), pages = new Map();
+    for (const m of chat.msgs) {
+      const r = read(m); for (const a of r.arts) put('art:' + a.id, { k: 'art', ...a }); for (const u of r.ufs) put('uf:' + u.id, { k: 'uf', ...u }); for (const g of [...r.gfs, ...r.made]) put('gf:' + g.name, { k: 'gf', ...g });
+      if (m.role === 'user' || !r.code.length) continue; const own = r.code.filter(f => f.page), key = own.map(pageKey), part = r.code.some(f => f.path && !f.page); for (const f of r.code) if (f.path) disk.set(f.path, f.text);
+      for (const f of [...(part ? [...pages.values()].filter(f => f.near && !key.includes(pageKey(f))) : []), ...own].sort((a, b) => isIndex(a) - isIndex(b))) { // หน้าที่ส่งมาใหม่ หรือหน้าเดิมที่รอบนี้แก้แค่ .css .js = รุ่นถัดไปของชิ้นเดิม
+        const h = l.get(pageKey(f)), w = whole(f, disk); if (w && w.t !== h?.all.at(-1)) put(pageKey(f), { k: 'cv', page: f.page, path: f.path, used: w.used, title: f.title, name: f.title || f.path || pageWord(f.page), by: m, all: [...(h?.all || []), w.t], raw: [...(h?.raw || []), f.text], v: (h?.v || 0) + 1 });
+      }
+      for (const f of own) pages.set(pageKey(f), f);
+    }
+    PIECES = { mark, disk, l: [...l.values()].reverse() }; return PIECES.l;
   }
   /** ชิ้นที่แท็บผลงานแสดงอยู่ตอนนี้ */
-  const shown = () => S.live === 'gf' ? 'gf:' + chat.gf?.name : S.live === 'uf' && chat.uf ? 'uf:' + chat.uf.id : S.live === 'art' && chat.art?.id ? 'art:' + chat.art.id : S.live;
+  const shown = () => S.live === 'gf' ? 'gf:' + chat.gf?.name : S.live === 'uf' && chat.uf ? 'uf:' + chat.uf.id : isArt() ? 'art:' + chat.art.id : S.live === 'canvas' && S.cv ? S.cv.key : S.live;
+  const isArt = () => /^(?:art|canvas)$/.test(S.live) && !!chat.art?.id; // หน้าจากก้อนโค้ดที่ลูกค้าแก้แล้วเก็บ กลายเป็น Artifact ทั้งที่แผงเปิดค้างอยู่
   function have(js) {
     const h = { out: pieces().length > 0 || (!!S.live && !$('#canvas').hidden), files: false, plan: waits(js).n > 0 || bg().length > 0, src: false };
     for (const j of js) {
@@ -160,8 +197,8 @@ window.WP = (() => {
     js.forEach((j, n) => { for (const { m, i } of [...j.ans, ...j.res].sort((a, b) => a.i - b.i)) {
       const r = read(m); for (const a of r.arts) put('art:' + a.id, n, { kind: 'art', ...a }); for (const u of r.ufs) put('uf:' + u.id, n, { kind: 'uf', ...u }); for (const g of [...r.gfs, ...r.made]) put('gf:' + g.name, n, { kind: 'gf', pic: '', ...g }); for (const d of r.dls) put('dl:' + d.name, n, { kind: 'dl', name: d.name, at: `${i}:${d.k}` });
       if (m.role !== 'user') r.code.forEach((c, k) => {
-        if (!c.path) return put(`x:${i}:${k}`, n, { kind: 'code', name: L4(`โค้ด ${LANG[c.lang]}`, `${LANG[c.lang]} code`), lang: LANG[c.lang], text: c.text, was: kin(i, k, c.text) });
-        const h = l.get('c:' + c.path); put('c:' + c.path, n, { kind: 'code', name: c.path, lang: LANG[c.lang] || LANG[c.path.split('.').pop().toLowerCase()] || '', text: c.text, was: h ? (h.job === n ? h.was : h.text) : handed(c.path, i) ?? kin(i, k, c.text) });
+        if (!c.path && !c.page) return put(`x:${i}:${k}`, n, { kind: 'code', name: L4(`โค้ด ${LANG[c.lang]}`, `${LANG[c.lang]} code`), lang: LANG[c.lang], text: c.text, was: kin(i, k, c.text) });
+        const key = c.path ? 'c:' + c.path : pageKey(c), h = l.get(key); put(key, n, { kind: 'code', name: c.path || c.title || pageWord(c.page), page: c.page, title: c.title, out: c.page && pageKey(c), lang: LANG[c.lang] || LANG[(c.path || '').split('.').pop().toLowerCase()] || '', text: c.text, was: h ? (h.job === n ? h.was : h.text) : (c.path && handed(c.path, i)) || kin(i, k, c.text) });
       });
       if (m.agent) for (const s of m.steps || []) if (EDITS.test(s.name) && s.preview && s.st === 'ok') { const p = String(agArg(s)), h = l.get('ag:' + p); put('ag:' + p, n, { kind: 'ag', name: p, prev: [...(h?.job === n ? h.prev : []), s.preview] }); }
     } });
@@ -170,9 +207,9 @@ window.WP = (() => {
   const pageText = x => x.html ?? x.data?.md ?? '';
   /** ผลเทียบของไฟล์หนึ่ง · Artifact กับไฟล์ในบัญชีต้องขอรุ่นก่อนจากเซิร์ฟเวอร์ จึงคืนสถานะ wait แล้ววาดซ้ำเมื่อมาถึง */
   function diffOf(f, start = true) {
-    const pick = S.base.get(f.key), key = `${chat.id}|${f.key}|${pick ?? 'a' + f.first}|${f.v ?? ''}|${f.text?.length ?? ''}|${f.prev?.length ?? ''}`, had = D.get(key); if (had || !start) return had; if (f.kind === 'gf' || f.kind === 'dl') return null;
+    const pick = S.base.get(f.key), key = `${chat.id}|${f.key}|${pick ?? 'a' + f.first}|${f.v ?? ''}|${f.text?.length ?? ''}|${f.prev?.length ?? ''}`, had = D.get(key); if (had && (f.kind !== 'code' || (had.now === f.text && had.old === f.was)) || !start) return had; if (f.kind === 'gf' || f.kind === 'dl') return null;
     const d = { st: 'wait', key }; if (D.size > 80) D.delete(D.keys().next().value); D.set(key, d);
-    if (f.kind === 'code') return Object.assign(d, { st: 'ok' }, textDiff(f.was, f.text));
+    if (f.kind === 'code') return Object.assign(d, { st: 'ok', now: f.text, old: f.was }, textDiff(f.was, f.text)); // ความยาวเท่าเดิมแต่เนื้อหาเปลี่ยน (เช่น รหัสสี) ต้องเทียบใหม่
     if (f.kind === 'ag') { const L = f.prev.flatMap(p => lines(p)), a = L.filter(x => /^\+ /.test(x)).length; return Object.assign(d, { st: 'ok', raw: L, a, d: L.filter(x => /^- /.test(x)).length }); }
     const url = v => (f.kind === 'art' ? '/artifacts/' : '/files/') + f.id + '?v=' + v;
     (async () => { const now = await get(url(f.v)), vs = (now.versions || []).map(x => x.ver).filter(v => v < f.v).sort((a, b) => b - a), from = pick ?? vs.find(v => v < f.first) ?? 0, was = from ? await get(url(from)) : null; Object.assign(d, { vs, from }, now.kind === 'sheet' ? sheetDiff(was?.data, now.data) : textDiff(was && pageText(was), pageText(now)), { st: 'ok', now }); })()
@@ -204,15 +241,15 @@ window.WP = (() => {
     const row = x => n++ >= MAX ? '' : x.swap ? `<li><b></b><span>${L4(`ย้ายตำแหน่ง ${num(x.swap)} แถว เนื้อหาเหมือนเดิม`, `${num(x.swap)} ${x.swap === 1 ? 'row' : 'rows'} moved, same content`)}</span></li>` : x.t ? `<li data-t="${x.t === '+' ? 'a' : 'd'}"><b>${x.at}</b><span><small>${x.col ? (x.t === '+' ? L4('เพิ่มคอลัมน์', 'Column added') : L4('ลบคอลัมน์', 'Column removed')) : x.t === '+' ? L4('เพิ่มแถว', 'Row added') : L4('ลบแถว', 'Row removed')}</small>${x.t === '+' ? `<ins>${esc(x.text)}</ins>` : `<del>${esc(x.text)}</del>`}</span></li>` : `<li><b>${x.at}</b><span>${x.kind ? `<small>${typeof x.b === 'number' ? L4('จากข้อความเป็นตัวเลข', 'Text became a number') : L4('จากตัวเลขเป็นข้อความ', 'Number became text')}</small>` : ''}<del>${esc(val(x.a))}</del> ${ic('right', 'sm')} <ins>${esc(val(x.b))}</ins></span></li>`;
     return d.sheets.map(s => (d.sheets.length > 1 || s.fresh || s.gone ? `<h4 class="wp-sh" data-notr>${esc(s.name)}</h4>` : '') + (s.fresh ? `<p class="wp-note">${L4(`แผ่นงานใหม่ ${num(s.n)} แถว`, `New sheet, ${num(s.n)} rows`)}</p>` : s.gone ? `<p class="wp-note">${L4('แผ่นงานนี้ถูกลบ', 'This sheet was removed')}</p>` : s.big ? `<p class="wp-note">${L4('เปลี่ยนเกือบทุกแถว', 'Almost every row changed')}</p>` : `<ul class="wp-cells" data-notr>${s.list.map(row).join('')}</ul>`)).join('') + (n > MAX ? `<button type="button" class="wp-btn" data-wpmore="${esc('all:' + f.key)}">${L4(`แสดงอีก ${num(n - MAX)} จุด`, `Show ${num(n - MAX)} more`)}</button>` : '');
   }
-  const ext = n => (/\.(\w{1,5})$/.exec(n)?.[1] || '').toLowerCase(), iconOf = f => f.kind === 'art' || f.k === 'art' ? 'web' : f.kind === 'uf' || f.k === 'uf' ? ufIcon(f.name) : f.kind === 'code' || f.kind === 'ag' ? 'filecode' : /^(?:png|jpe?g|webp|gif|svg)$/.test(ext(f.name)) ? 'image' : /^(?:xlsx?|csv)$/.test(ext(f.name)) ? 'sheet' : ext(f.name) === 'pptx' ? 'layers' : 'filetext';
-  const typeOf = f => f.kind === 'art' || f.k === 'art' ? L4('หน้าเว็บ', 'Web page') : f.kind === 'uf' || f.k === 'uf' ? ufLabel(f.name) : f.kind === 'code' ? f.lang : f.kind === 'ag' ? L4('ไฟล์บนคอม', 'File on your computer') : GF_T[ext(f.name)] || ext(f.name).toUpperCase() || L4('ไฟล์', 'File');
+  const ext = n => (/\.(\w{1,5})$/.exec(n)?.[1] || '').toLowerCase(), iconOf = f => f.page === 'svg' ? 'image' : f.kind === 'art' || f.k === 'art' || f.page ? 'web' : f.kind === 'uf' || f.k === 'uf' ? ufIcon(f.name) : f.kind === 'code' || f.kind === 'ag' ? 'filecode' : /^(?:png|jpe?g|webp|gif|svg)$/.test(ext(f.name)) ? 'image' : /^(?:xlsx?|csv)$/.test(ext(f.name)) ? 'sheet' : ext(f.name) === 'pptx' ? 'layers' : 'filetext';
+  const typeOf = f => f.page ? (f.title ? pageWord(f.page) : f.page === 'svg' ? 'SVG' : 'HTML') : f.kind === 'art' || f.k === 'art' ? L4('หน้าเว็บ', 'Web page') : f.kind === 'uf' || f.k === 'uf' ? ufLabel(f.name) : f.kind === 'code' ? f.lang : f.kind === 'ag' ? L4('ไฟล์บนคอม', 'File on your computer') : GF_T[ext(f.name)] || ext(f.name).toUpperCase() || L4('ไฟล์', 'File');
   const delta = d => !d || d.st !== 'ok' ? '' : d.fresh ? `<em>${L4('ใหม่', 'New')}</em>` : d.sheets ? `<em>${L4(`${num(d.cells)} จุด`, `${num(d.cells)} ${d.cells === 1 ? 'change' : 'changes'}`)}</em>` : `${d.a ? `<em data-t="a">+${num(d.a)}</em>` : ''}${d.d ? `<em data-t="d">−${num(d.d)}</em>` : ''}` || `<em>${L4('ไม่เปลี่ยน', 'No change')}</em>`;
   function fileRow(f, near) {
     const got = f.kind === 'gf' || f.kind === 'dl', open = !got && S.open.has('f:' + f.key), d = got ? null : diffOf(f, near || open), dl = f.kind === 'gf' ? `data-ref="${f.ref}" data-name="${esc(f.name)}"` : `data-dl="${f.at}"`;
     const name = `<i class="wp-ic">${ic(iconOf(f))}</i><span class="wp-fm"><b data-notr>${esc(f.name)}</b><small>${[typeOf(f), f.v ? `v${f.v}` : ''].filter(Boolean).join(' · ')}</small></span>`;
     if (got) return `<li class="wp-f"><div class="wp-fr">${f.kind === 'gf' && f.pic ? `<button type="button" class="wp-fo" data-wpout="${esc(f.key)}">${name}</button>` : `<span class="wp-fo">${name}</span>`}<button type="button" class="wp-ib" ${dl} aria-label="${L4('ดาวน์โหลด', 'Download')} ${esc(f.name)}">${ic('download')}</button></div></li>`;
     const from = d?.from ? `<button type="button" class="wp-btn" data-wpbase="${esc(f.key)}" aria-haspopup="menu">${L4(`เทียบกับ v${d.from}`, `Compared with v${d.from}`)}${d.vs.length > 1 ? ic('down', 'sm') : ''}</button>` : f.kind === 'code' && d?.rows ? `<span class="wp-cap">${L4('เทียบกับโค้ดเดิม', 'Compared with the code before')}</span>` : `<span class="wp-cap">${d?.st === 'ok' && f.kind !== 'ag' ? L4('ไฟล์ใหม่', 'New file') : ''}</span>`;
-    const acts = `<div class="wp-fa">${d?.st === 'ok' ? from : '<span class="wp-cap"></span>'}${f.kind === 'art' || f.kind === 'uf' ? `<button type="button" class="wp-btn" data-wpout="${esc(f.key)}">${L4('เปิดดู', 'Open')}</button>` : ''}${f.kind === 'art' || f.kind === 'code' ? `<button type="button" class="wp-ib" data-wpcopy="${esc(f.key)}" aria-label="${L4('คัดลอกทั้งไฟล์', 'Copy the whole file')}">${ic('copy')}</button>` : ''}${f.kind !== 'ag' ? `<button type="button" class="wp-ib" data-wpsave="${esc(f.key)}" aria-label="${L4('ดาวน์โหลด', 'Download')}">${ic('download')}</button>` : ''}</div>`;
+    const acts = `<div class="wp-fa">${d?.st === 'ok' ? from : '<span class="wp-cap"></span>'}${f.kind === 'art' || f.kind === 'uf' || (f.page && pieces().some(p => p.key === f.out)) ? `<button type="button" class="wp-btn" data-wpout="${esc(f.out || f.key)}">${L4('เปิดดู', 'Open')}</button>` : ''}${f.kind === 'art' || f.kind === 'code' ? `<button type="button" class="wp-ib" data-wpcopy="${esc(f.key)}" aria-label="${L4('คัดลอกทั้งไฟล์', 'Copy the whole file')}">${ic('copy')}</button>` : ''}${f.kind !== 'ag' ? `<button type="button" class="wp-ib" data-wpsave="${esc(f.key)}" aria-label="${L4('ดาวน์โหลด', 'Download')}">${ic('download')}</button>` : ''}</div>`;
     return `<li class="wp-f"><button type="button" class="wp-fr" data-wpf="${esc(f.key)}" aria-expanded="${open}">${name}<span class="wp-n">${delta(d)}</span>${ic('right', 'sm')}</button>${open ? `<div class="wp-fd">${acts}${!d || d.st === 'wait' ? `<p class="wp-note" role="status">${L4('กำลังเทียบกับรุ่นก่อน…', 'Comparing with the version before…')}</p>` : d.st === 'bad' ? `<p class="wp-note">${L4('โหลดรุ่นก่อนไม่ได้', 'The earlier version could not be loaded.')} <button type="button" class="linkish" data-wpredo="${esc(d.key)}">${L4('ลองใหม่', 'Try again')}</button></p>` : diffHTML(f, d)}</div>` : ''}</li>`;
   }
   /** จุดที่ต้องแก้ซึ่งขั้นตรวจนั้นเจอ (0 = ผ่าน) */
@@ -240,7 +277,8 @@ window.WP = (() => {
     const rows = now.map((f, k) => fileRow(f, k < 6)), ds = comp.map(f => diffOf(f, false)).filter(d => d?.st === 'ok' && !d.sheets && !d.fresh), sum = k => ds.reduce((n, d) => n + (d[k] || 0), 0), a = sum('a'), d = sum('d');
     return [['f', now.length ? `<p class="wp-sum">${L4(`${now.length} ไฟล์จากงานล่าสุด`, `${now.length} ${now.length === 1 ? 'file' : 'files'} from the latest job`)}${a && ds.length > 1 ? ` <em data-t="a">+${num(a)}</em>` : ''}${d && ds.length > 1 ? ` <em data-t="d">−${num(d)}</em>` : ''}</p><ul class="wp-list">${rows.join('')}</ul>` : ''],
       ['t', T1.length ? h3('ผลทดสอบ', 'Test results', T1.length) + `<ul class="wp-list">${T1.join('')}</ul>` : ''], ['s', sh.length ? h3('เทอร์มินัล', 'Terminal', sh.length > 1 ? sh.length : '') + shellHTML(sh, js.indexOf(sj)) : ''],
-      ['p', past.length ? h3('ก่อนหน้านี้ในแชตนี้', 'Earlier in this chat', past.length) + `<ul class="wp-list">${past.slice(0, S.more.has('past') ? 200 : 6).map(f => fileRow(f, false)).join('')}</ul>${past.length > 6 && !S.more.has('past') ? `<button type="button" class="wp-btn" data-wpmore="past">${L4(`ดูอีก ${past.length - 6} ไฟล์`, `${past.length - 6} more files`)}</button>` : ''}` : '']];
+      ['p', past.length ? h3('ก่อนหน้านี้ในแชตนี้', 'Earlier in this chat', past.length) + `<ul class="wp-list">${past.slice(0, S.more.has('past') ? 200 : 6).map(f => fileRow(f, false)).join('')}</ul>${past.length > 6 && !S.more.has('past') ? `<button type="button" class="wp-btn" data-wpmore="past">${L4(`ดูอีก ${past.length - 6} ไฟล์`, `${past.length - 6} more files`)}</button>` : ''}` : ''],
+      ['z', pieces().some(p => p.k === 'cv') && !have(js).plan ? selfRow(L4('เปิดแถบนี้เองเมื่อหน้าเว็บเสร็จ', 'Open this panel when a page is finished')) : '']];
   }
 
   // ---------- แผนและความคืบหน้า ----------
@@ -264,7 +302,7 @@ window.WP = (() => {
     return `<div class="wp-dots"${st === 'run' ? ' data-live' : st === 'off' ? ' data-off' : ''} role="img" aria-label="${t ? L4(`เสร็จ ${done} จาก ${l.length}`, `${done} of ${l.length} done`) : L4(`ทำไปแล้ว ${l.length} ขั้น`, `${l.length} steps so far`)}">${l.slice(-60).map(x => `<i data-st="${x}"></i>`).join('')}</div>`;
   }
   function planPane(js) {
-    const w = waits(js), last = js.at(-1), j = w.n || (chat.busy && last) ? last : js.findLast(hasPlan) || last; if (!j) return []; const st = stateOf(j, js, w), t = todosOf(j), n = countOf(j), ms = spanOf(j), live = j.ans.at(-1)?.m, B = bg(), past = js.filter(x => x !== j && hasPlan(x)).reverse(), auto = localStorage.getItem('wpAuto') !== '0';
+    const w = waits(js), last = js.at(-1), j = w.n || (chat.busy && last) ? last : js.findLast(hasPlan) || last; if (!j) return []; const st = stateOf(j, js, w), t = todosOf(j), n = countOf(j), ms = spanOf(j), live = j.ans.at(-1)?.m, B = bg(), past = js.filter(x => x !== j && hasPlan(x)).reverse();
     const time = st === 'run' && live?._w0 ? `<span class="wk-s" data-t0="${live._w0}">${wkSec(Math.max(0, Date.now() - live._w0))}</span>` : ms >= 950 ? wkSec(ms) : '';
     const ask = w.n ? `<div class="wp-ask">${w.agent ? `<div class="wp-q"><b data-notr>${esc(w.agent.question)}</b><div>${w.agent.options.map(o => `<button type="button" class="wp-btn" data-agans="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>` : ''}${w.approves.map(a => approveHTML(a)).join('')}${askHTML(w.asks, true)}</div>` : '', steps = stepList(j);
     return [['h', `<h2 class="wp-h" data-notr>${esc(nameOf(j).replace(/\s+/g, ' ').slice(0, 220))}</h2><p class="wp-sum" data-st="${st}"><i class="wp-pt" aria-hidden="true"></i><b>${stateWord(st)}</b>${n ? `<span>${L4(`${n} ขั้น`, `${n} ${n === 1 ? 'step' : 'steps'}`)}</span>` : ''}${time ? `<span>${time}</span>` : ''}</p>${dots(j, st)}`], ['a', ask],
@@ -272,8 +310,10 @@ window.WP = (() => {
       ['s', steps ? h3('ขั้นตอน', 'Steps') + steps : ''],
       ['b', B.length ? h3('งานเบื้องหลัง', 'Background work', B.length) + `<ul class="wp-list">${B.map(x => { const s = x.started_at ? Math.round(((x.finished_at || Date.now()) - x.started_at) / 1000) : 0; return `<li><button type="button" class="wp-tr" data-bgw="${x.id}"><i class="wp-ic">${bgIcon(x.status)}</i><span class="wp-fm"><b data-notr>${esc(x.title)}</b><small>${bgWord(x.status)}${s > 0 && x.finished_at ? ` · ${bgTime(s)}` : ''}</small></span>${ic('right', 'sm')}</button></li>`; }).join('')}</ul>` : ''],
       ['p', past.length ? h3('งานก่อนหน้านี้ในแชต', 'Earlier jobs in this chat', past.length) + `<ul class="wp-list">${past.slice(0, S.more.has('jobs') ? 100 : 5).map(x => { const key = 'j:' + x.i, open = S.open.has(key), c = countOf(x), q = spanOf(x); return `<li class="wp-f"><button type="button" class="wp-tr" data-wpjob="${x.i}" aria-expanded="${open}"><span class="wp-fm"><b data-notr>${esc(nameOf(x).replace(/\s+/g, ' ').slice(0, 160))}</b><small>${[c && L4(`${c} ขั้น`, `${c} ${c === 1 ? 'step' : 'steps'}`), q >= 950 && wkSec(q)].filter(Boolean).join(' · ')}</small></span>${ic('right', 'sm')}</button>${open ? `<div class="wp-fd">${stepList(x)}</div>` : ''}</li>`; }).join('')}</ul>${past.length > 5 && !S.more.has('jobs') ? `<button type="button" class="wp-btn" data-wpmore="jobs">${L4(`ดูอีก ${past.length - 5} งาน`, `${past.length - 5} more jobs`)}</button>` : ''}` : ''],
-      ['z', WIDE.matches ? `<label class="wp-auto"><span>${L4('เปิดแถบนี้เองเมื่อ AI เริ่มทำงาน', 'Open this panel when the AI starts working')}</span><span class="sw"><input type="checkbox" data-wpauto ${auto ? 'checked' : ''}><span></span></span></label>` : '']];
+      ['z', selfRow(L4('เปิดแถบนี้เองเมื่อ AI เริ่มทำงาน', 'Open this panel when the AI starts working'))]];
   }
+  /** สวิตช์ให้แถบเปิดเองหรือไม่ (จอกว้างเท่านั้น) · อยู่ท้ายแท็บแผน แชตที่ไม่มีแผนอยู่ท้ายแท็บไฟล์ */
+  const selfRow = say => WIDE.matches ? `<label class="wp-auto"><span>${say}</span><span class="sw"><input type="checkbox" data-wpauto ${localStorage.getItem('wpAuto') !== '0' ? 'checked' : ''}><span></span></span></label>` : '';
 
   // ---------- แหล่งข้อมูล ----------
   const NEED = () => { if (Date.now() - memAt > 60000 && me?.auto_memory !== -1) { memAt = Date.now(); api('/memories').then(l => { MEMS = Array.isArray(l) ? l : []; soon(); }, () => { memAt = Date.now() - 50000; }); } return MEMS || []; };
@@ -334,7 +374,7 @@ window.WP = (() => {
     return uf && !DESK.matches ? auto() : able() && (uf || WIDE.matches); // มือถือ: แผงบังช่องพิมพ์ ลูกค้าต้องปิดก่อนสั่งต่อเสมอ การปิดจึงไม่ได้แปลว่าไม่อยากให้เปิดอีก
   }
   /** หัวแท็บผลงาน: ปุ่ม Publish ของหน้าเว็บ และตัวเลือกเมื่อแชตนี้มีหลายชิ้น */
-  function head() { const p = $('#cv-pub'), l = pieces(), b = $('#cv-p'), m = $('#cv-m'); if (m) m.hidden = !!chat.uf || !!chat.gf || !chat.cvCode; if (p) p.hidden = S.live !== 'art' || !chat.art?.id || (typeof site !== 'undefined' && site?.sites === '0'); if (b) { b.hidden = !(l.length > 1 || (l.length === 1 && S.live && l[0].key !== shown())); b.setAttribute('aria-label', L4(`เลือกชิ้นอื่น มี ${l.length} ชิ้น`, `Choose another piece, ${l.length} in this chat`)); } }
+  function head() { const p = $('#cv-pub'), l = pieces(), b = $('#cv-p'), m = $('#cv-m'); if (m) m.hidden = !!chat.uf || !!chat.gf || !chat.cvCode; if (p) p.hidden = !isArt() || (typeof site !== 'undefined' && site?.sites === '0'); if (b) { b.hidden = !(l.length > 1 || (l.length === 1 && S.live && l[0].key !== shown())); b.setAttribute('aria-label', L4(`เลือกชิ้นอื่น มี ${l.length} ชิ้น`, `Choose another piece, ${l.length} in this chat`)); } }
 
   // ---------- เปิด ปิด สลับแท็บ ----------
   const rectOf = e => { const r = e?.getBoundingClientRect?.(); return r?.width ? r : null; };
@@ -344,16 +384,41 @@ window.WP = (() => {
   }
   /** openArtifact, ufOpen และ openCanvas เรียกเมื่อของขึ้นในแผงแล้ว · self = เปิดเองตามงาน ลูกค้าไม่ได้กด */
   function out(kind, self) {
-    if (!on()) return; const c = $('#canvas'); S.live = kind; c.removeAttribute('data-wait'); if (kind !== 'gf' && $('#cv-g')) $('#cv-g').hidden = true; if (kind !== 'uf') S.cell = null; unpick();
+    if (!on()) return; const c = $('#canvas'); S.live = kind; S.cv = null; if (kind === 'canvas') fromCode(); c.removeAttribute('data-wait'); if (kind !== 'gf' && $('#cv-g')) $('#cv-g').hidden = true; if (kind !== 'uf') S.cell = null; unpick();
     if (!self) { S.tab = 'out'; S.shut = false; } else if (!S.pick) S.tab = 'out'; if (S.mark === shown() && S.tab === 'out') S.mark = ''; draw();
   }
+  /** หน้าจากก้อนโค้ดขึ้นในแผงแล้ว: ใช้ชื่อของหน้า และให้เลือกรุ่นได้เมื่อ AI ส่งหน้าเดิมมาหลายรอบ */
+  function fromCode() {
+    const t = flat(chat.cvCode), p = pieces().find(x => x.k === 'cv' && x.all.some(y => flat(y) === t)), v = $('#cv-v'); if (!p) return; const at = p.all.map(flat).lastIndexOf(t) + 1; S.cv = { key: p.key, last: p.all.at(-1) }; $('#cv-t').textContent = p.name;
+    v.hidden = p.v < 2; if (p.v > 1) v.innerHTML = p.all.map((_, i) => `<option value="${i + 1}" ${i + 1 === at ? 'selected' : ''}>v${i + 1}</option>`).reverse().join('');
+  }
+  /** หน้าที่คำตอบนี้ทำหรือแก้ · แก้พร้อมกันหลายหน้า (เช่น แก้ style.css) = หน้าที่เปิดอยู่ก่อน */
+  function made(m) { const l = on() ? pieces().filter(p => p.k === 'cv' && p.by === m) : []; return l.find(p => p.key === S.cv?.key) || l[0]; }
+  /** คำตอบจบแล้วมีหน้าเว็บเป็นก้อนโค้ด: เปิดให้ดูเองตามกติกาเดียวกับ Artifact (จอกว้าง และลูกค้าไม่ได้ปิดไว้) */
+  function page(m) { const p = made(m); if (p && may(p.key)) openCanvas(p.all.at(-1), true); }
+  /** design.js เอาไปแทนหน้าที่เปิดค้างอยู่ */
+  const fresh = m => made(m)?.all.at(-1);
+  /** หน้าจากก้อนโค้ดที่เปิดอยู่: ชื่อไฟล์ของหน้า (path) กับไฟล์ที่รวมเข้ามา (used) */
+  const piece = () => on() && S.live === 'canvas' && S.cv ? pieces().find(p => p.key === S.cv.key) : null;
+  /** ไฟล์แยกของเว็บที่เปิดอยู่ (ปุ่มทำต่อใน Code): ทุกหน้าที่มีชื่อไฟล์ในแชตนี้ กับ .css .js ที่หน้าเหล่านั้นใช้ · null = หน้าเดียวจบ หรือลูกค้าแก้เองหรือเลือกรุ่นเก่าไว้ (ใช้หน้าที่เห็นอยู่) */
+  function parts(code) {
+    const c = piece(), l = c?.path && c.all.at(-1) === code ? pieces().filter(p => p.k === 'cv' && p.path) : [], k = [...new Set(l.flatMap(p => [p.path, ...p.used]))];
+    return k.length > 1 && k.length <= 20 && k.includes('index.html') && k.every(x => !/[\\<>:"|?*]/.test(x)) ? Object.fromEntries(k.map(x => [x, PIECES.disk.get(x)])) : null;
+  }
+  /** ลูกค้ากดลิงก์ไปหน้าอื่นของเว็บเดียวกันในหน้าตัวอย่าง: เปิดหน้านั้นในแถบ · AI ยังไม่ได้ทำหน้านั้นก็บอกตรง ๆ */
+  function link(h) {
+    const c = piece(), ref = String(h).slice(0, 200).split(/[?#]/)[0]; if (!c || !ref || Date.now() - linkAt < 400) return; linkAt = Date.now(); const to = at(c.path, ref), want = [to, to + '.html', (to && to + '/') + 'index.html'].filter(x => /\w/.test(x) && x !== '.html');
+    const l = pieces().filter(p => p.k === 'cv' && p.path), p = want.map(x => l.find(p => p.path === x) || l.find(p => p.path.endsWith('/' + x))).find(Boolean); if (p) bring(p); else toast(L4(`แชตนี้ยังไม่มีหน้า ${to.slice(0, 60) || '/'} สั่ง AI ทำเพิ่มได้`, `This chat has no ${to.slice(0, 60) || '/'} page yet. You can ask the AI to make it.`));
+  }
+  /** ปุ่ม Preview ของก้อนโค้ด: ได้หน้าที่รวมไฟล์อื่นแล้ว · ไม่ใช่หน้าเว็บที่ครบ = โค้ดเดิม */
+  function join(text) { const t = flat(text); for (const p of on() ? pieces() : []) { const i = p.k === 'cv' ? p.raw.map(flat).lastIndexOf(t) : -1; if (i >= 0) return p.all[i]; } return text; }
   /** แท็บผลงานเปิดอยู่: ถ้ามีของใหม่ ของข้างในเก่ากว่าในแชต หรือยังว่าง ให้โหลดชิ้นนั้น (รุ่นเก่าที่ลูกค้าเลือกดูเองอยู่ ไม่ไปแตะ) */
   function load() {
     const l = pieces(), p = l.find(x => x.key === S.mark) || (!S.live && l[0]) || l.find(x => x.key === shown()); if (!p) return;
-    if (p.key === shown() && (p.k === 'gf' || (p.k === 'art' ? chat.art : chat.uf).ver >= p.v)) S.mark = ''; else bring(p);
+    if (p.key === shown() && (p.k === 'gf' || (p.k === 'cv' ? S.cv.last === p.all.at(-1) : (p.k === 'art' ? chat.art : chat.uf).ver >= p.v))) S.mark = ''; else bring(p);
   }
   async function bring(p) {
-    const c = $('#canvas'), run = ++S.run; S.mark = ''; S.tab = 'out'; if (p.k === 'gf') return gf(p); $('#cv-t').textContent = p.name; S.live = ''; c.dataset.wait = 'on'; c.hidden = false; draw(); await (p.k === 'art' ? openArtifact(p.id) : ufOpen(p.id)); if (run === S.run && c.dataset.wait) { c.dataset.wait = 'bad'; S.again = p; }
+    const c = $('#canvas'), run = ++S.run; S.mark = ''; S.tab = 'out'; if (p.k === 'gf') return gf(p); if (p.k === 'cv') return openCanvas(p.all.at(-1)); $('#cv-t').textContent = p.name; S.live = ''; c.dataset.wait = 'on'; c.hidden = false; draw(); await (p.k === 'art' ? openArtifact(p.id) : ufOpen(p.id)); if (run === S.run && c.dataset.wait) { c.dataset.wait = 'bad'; S.again = p; }
   }
   /** ไฟล์สำเร็จรูป (PDF ใบเสนอราคา ชุดรูป …): ภาพหน้าแรกกับปุ่มดาวน์โหลด */
   function gf(p, self) {
@@ -422,7 +487,7 @@ window.WP = (() => {
     if (d.wpgo != null) { const [n, id] = d.wpgo.split(':'), m = chat.msgs.find(x => x._wk === +n); return m && goStep(m, id, true); }
     if (d.wkfull != null || d.wkretry != null) { const r = b.closest('li')?.querySelector('[data-wks]'), m = r && chat.msgs.find(x => x._wk === +r.dataset.wk); if (!m) return; if (d.wkretry != null) { wkLog(m).then?.(soon); return draw(); } const key = r.dataset.wk + ':' + r.dataset.wks, s = S.full.get(key) || new Set(); flip(s, d.wkfull); S.full.set(key, s); return draw(); }
     if (d.wpbase != null) { const f = file(d.wpbase), x = diffOf(f); return x?.vs?.length > 1 && V1.menu(b, x.vs.slice(0, 30).map(v => [v, null, 'v' + v, '', v === x.from ? ic('check', 'sm') : '']), v => { V1.close(); S.base.set(f.key, +v); draw(); }, { w: 180, label: L4('เทียบกับรุ่น', 'Compare with version') }); }
-    if (d.wpcopy != null || d.wpsave != null) { const f = file(d.wpcopy ?? d.wpsave); if (!f) return; (async () => { const x = f.kind === 'code' ? null : await get((f.kind === 'art' ? '/artifacts/' : '/files/') + f.id + '?v=' + f.v), t = x ? pageText(x) : f.text; if (d.wpcopy != null) return copy(t, b); if (f.kind === 'uf') return ufDownload(x); const l = document.createElement('a'), name = f.kind === 'art' ? f.name.replace(/[\\/:*?"<>|]+/g, '_') + '.html' : f.name.includes('.') ? f.name.split('/').pop() : 'code.txt'; l.href = URL.createObjectURL(new Blob([t], { type: f.kind === 'art' ? 'text/html' : 'text/plain' })); l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); })().catch(x => toast(x.message, 'bad')); }
+    if (d.wpcopy != null || d.wpsave != null) { const f = file(d.wpcopy ?? d.wpsave); if (!f) return; (async () => { const x = f.kind === 'code' ? null : await get((f.kind === 'art' ? '/artifacts/' : '/files/') + f.id + '?v=' + f.v), t = x ? pageText(x) : f.text; if (d.wpcopy != null) return copy(t, b); if (f.kind === 'uf') return ufDownload(x); const l = document.createElement('a'), name = f.kind === 'art' || (f.page && f.key === f.out) ? f.name.replace(/[\\/:*?"<>|]+/g, '_') + (f.page === 'svg' ? '.svg' : '.html') : f.name.includes('.') ? f.name.split('/').pop() : 'code.txt'; l.href = URL.createObjectURL(new Blob([t], { type: f.kind === 'art' ? 'text/html' : 'text/plain' })); l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); })().catch(x => toast(x.message, 'bad')); }
   }
   /** เรียกทุกครั้งที่วาดหน้าแชต ก่อนมีอะไรเปิดในแผง */
   function mount() {
@@ -433,7 +498,8 @@ window.WP = (() => {
     c.querySelector('.cv-b').insertAdjacentHTML('beforeend', `<div class="wp-wait" role="status"><i class="bgw-dots" aria-hidden="true"></i><p>${L4('กำลังเปิด…', 'Opening…')}</p><p>${L4('เปิดชิ้นนี้ไม่ได้', 'This piece could not be opened')}</p><button type="button" class="wp-btn" data-wpagain>${L4('ลองใหม่', 'Try again')}</button></div>`);
     c.addEventListener('click', clicks); c.addEventListener('change', e => { if (e.target.dataset.wpauto != null) localStorage.setItem('wpAuto', e.target.checked ? '1' : '0'); }); c.addEventListener('dblclick', e => { if (e.target.closest('#cv-s td')) unpick(); });
     list.onkeydown = e => { const l = [...list.children], i = l.indexOf(document.activeElement), k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (k == null || i < 0) return; e.preventDefault(); const b = l[(k + l.length) % l.length]; show(b.dataset.wpt, { pick: true }); $('#wpt-' + b.dataset.wpt)?.focus(); };
-    c.querySelector('#cv-p').onclick = e => { const now = shown(); V1.menu(e.currentTarget, pieces().map(p => [esc(p.key), iconOf(p), `<span data-notr>${esc(p.name)}</span>`, [typeOf(p), p.v && 'v' + p.v].filter(Boolean).join(' · '), p.key === now ? ic('check', 'sm') : '']), v => { V1.close(); const p = pieces().find(x => x.key === v); if (p) bring(p); }, { w: 320, label: L4('ผลงานในแชตนี้', 'Results in this chat') }); };
+    c.querySelector('#cv-p').onclick = e => { const now = shown(); V1.menu(e.currentTarget, pieces().map(p => [esc(p.key), iconOf(p), `<span data-notr>${esc(p.name)}</span>`, [p.path && p.path !== p.name ? p.path : typeOf(p), p.v && 'v' + p.v].filter(Boolean).join(' · '), p.key === now ? ic('check', 'sm') : '']), v => { V1.close(); const p = pieces().find(x => x.key === v); if (p) bring(p); }, { w: 320, label: L4('ผลงานในแชตนี้', 'Results in this chat') }); };
+    c.querySelector('#cv-v').addEventListener('change', e => { const h = !chat.art && S.live === 'canvas' && pieces().find(x => x.key === S.cv?.key)?.all[e.target.value - 1]; if (h) openCanvas(h); });
     c.querySelector('#cv-pub').onclick = () => { const a = chat.art; if (a?.id) sitePublish({ src: 'artifact', src_id: a.id, title: a.title }); };
     c.querySelector('#cv-m').onclick = e => V1.menu(e.currentTarget, [['cv-sh', 'share'], ['cv-dl', 'download'], ['cv-tc', 'code']].filter(([id]) => !$('#' + id).hidden).map(([id, i]) => [id, i, $('#' + id).getAttribute('aria-label')]), id => { V1.close(); $('#' + id).click(); }, { w: 240, label: L4('คำสั่งอื่น', 'More') }); // แผงแคบ: แชร์ ดาวน์โหลด และทำต่อใน Code อยู่ในเมนูนี้
     new MutationObserver(sync).observe(c, { attributes: true, attributeFilter: ['hidden'] });
@@ -444,5 +510,5 @@ window.WP = (() => {
     b.onclick = () => { if ($('#canvas').hidden) show('', { from: b }); else $('#cv-x').click(); }; return b;
   }
   WIDE.addEventListener('change', () => { if (on()) room(S.shown); });
-  return { mount, btn, soon, show, out, may, shut, step, cmp, sheets: sheetDiff, get state() { return S; } };
+  return { mount, btn, soon, show, out, page, fresh, join, piece, parts, link, may, shut, step, cmp, sheets: sheetDiff, get state() { return S; } };
 })();

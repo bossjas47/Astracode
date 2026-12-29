@@ -18,25 +18,32 @@ window.KD = (() => {
 
   // ---------- Artifact และ Canvas ในแชต: หน้าเดียวจบในไฟล์เดียว บันทึกแล้วเป็นเวอร์ชันใหม่ของ Artifact ----------
   let A = null, over = null, away = false; const PAGE = 'index.html';
-  const instrument = (h, gl) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (three ? k3Tag() + REL : ''); return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, x => x + add) : add + h; };
+  /** หน้าที่ยังไม่ใช่ Artifact อาจเป็นหนึ่งในหลายหน้าของเว็บเดียวกัน: ลิงก์ไปไฟล์อื่นส่งให้แถบงานเปิด ไม่อย่างนั้นกรอบจะออกไปหน้าที่ไม่มีจริง */
+  const LINKS = '<script>addEventListener("click",e=>{const a=e.isTrusted&&e.target.closest&&e.target.closest("a[href]"),h=a?a.getAttribute("href"):null;if(h==null||e.defaultPrevented||/^(?:[a-z][\\w+.-]*:|#|\\/\\/)/i.test(h))return;e.preventDefault();parent.postMessage({page:h},"*")});document.currentScript.remove()</'.concat('script>');
+  const instrument = (h, gl, loose) => { const three = is3D(h); h = nameScripts(h, PAGE); h = KDK.mark(/^\s*<svg/i.test(h) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${h}</body>` : h); const add = STORAGE_SHIM + (gl ? KEEP_GL : '') + CAPTURE + KDK.script() + (loose ? LINKS : '') + (three ? k3Tag() + REL : ''); return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, x => x + add) : add + h; };
   /** หน้าหนึ่งใน iframe ที่เราคุม: ส่ง HTML เข้าไปเมื่อพร้อม เก็บข้อความคอนโซล รับภาพ */
   function sheetOf(f, html, src, onkd) {
     const P = { f, logs: [], pending: true, loading: true, shotOk: null };
-    P.on = e => { if (e.source !== f.contentWindow) return; const d = e.data || {}; if (d.ready && P.pending) { P.pending = false; f.contentWindow.postMessage({ html }, '*'); } if (d.loaded) P.loading = false; if (d.kd) onkd(d.kd); if ('shotResult' in d) { P.shotOk?.(d); P.shotOk = null; } if (d.log && P.logs.length < 300 && !/^Failed to fetch resource/.test(d.msg)) P.logs.push({ type: d.log, msg: String(d.msg) }); };
+    P.on = e => { if (e.source !== f.contentWindow) return; const d = e.data || {}; if (typeof d.page === 'string') window.WP?.link(d.page); if (d.ready && P.pending) { P.pending = false; f.contentWindow.postMessage({ html }, '*'); } if (d.loaded) P.loading = false; if (d.kd) onkd(d.kd); if ('shotResult' in d) { P.shotOk?.(d); P.shotOk = null; } if (d.log && P.logs.length < 300 && !/^Failed to fetch resource/.test(d.msg)) P.logs.push({ type: d.log, msg: String(d.msg) }); };
     P.shot = o => new Promise(ok => { const t = setTimeout(() => { P.shotOk = null; ok({ err: 'จับภาพไม่ทัน' }); }, 12000); P.shotOk = d => { clearTimeout(t); ok({ img: d.shotResult, text: d.text, err: d.err }); }; f.contentWindow.postMessage({ ...o, shot: 1 }, '*'); });
     P.close = () => removeEventListener('message', P.on); addEventListener('message', P.on); f.src = src; return P;
   }
   let sheet1 = null, saving = Promise.resolve();
+  /** หน้าที่มาเป็นก้อนโค้ด: บอก AI ว่ามาจากไฟล์ไหน ให้ส่งชื่อไฟล์เดิมกลับมา แถบงานจึงนับเป็นรุ่นถัดไปของหน้าเดียวกัน */
+  function loose() {
+    const p = window.WP?.piece(), mine = A?.mine, many = !mine && p?.used.length; return (many ? `หน้านี้รวมจากไฟล์ ${[p.path || 'HTML', ...p.used].join(', ')} ที่คุณตอบในแชตนี้ เลขบรรทัดข้างล่างนับจากหน้าที่รวมแล้ว แก้เฉพาะไฟล์ที่ต้องแก้ ตอบไฟล์ละบล็อก เป็นเนื้อหาทั้งไฟล์และใช้ชื่อไฟล์เดิม เช่น \`\`\`${p.used[0].split('.').pop()} file=${p.used[0]}\n`
+      : `หน้านี้คือโค้ด HTML ล่าสุดที่คุณตอบในแชตนี้ ให้ตอบกลับเป็น HTML ทั้งไฟล์ที่แก้แล้วในบล็อก \`\`\`html${p?.path ? ' file=' + p.path : ''} บล็อกเดียว\n`) + (mine ? `[โค้ดปัจจุบันที่ผู้ใช้แก้เองแล้ว]\n${A.html}\n` : '');
+  }
   const ART = {
     code: false, get src() { return A?.id ? '/api/artifacts/frame' : '/preview.html'; }, get key() { return A?.key; }, get gen() { return chat.id; }, get frame() { return A && (away || !$('#canvas')?.hidden) ? $('#cv-f') : null; }, get shown() { return !$('#cv-f')?.hidden; }, get stage() { return $('#cv-fr'); }, get under() { return $('#canvas .cv-b'); }, get shell() { return $('#canvas'); }, get list() { return $('#msgs'); },
     get msgs() { return chat.msgs; }, get busy() { return !!chat.busy; }, get halted() { return false; }, cloud: false, get model() { return curModel(); }, get dev() { return devState; }, set dev(v) { Object.assign(devState, v); },
     paths: () => A ? [PAGE] : [], has: p => p === PAGE && !!A, content: () => over?.get(PAGE) ?? A?.html ?? '', del: async () => {}, over(m) { over = m; }, build() { return instrument(this.content()); }, write: l => { const f = l.find(x => x.path === PAGE); return f ? save(f.content) : null; },
-    async run() { if (!A || window.DEMO) return; const a = A; if (is3D(A.html)) await k3Load(); if (A !== a) return; sheet1?.close(); sheet1 = sheetOf($('#cv-f'), this.built = instrument(A.html), this.src, d => art.hear(d)); art.ran(PAGE); }, ready: () => sheet1 ? settled(sheet1) : null, fit: () => fitDevice(), shot: o => sheet1 ? sheet1.shot(o) : {}, logs: () => sheet1?.logs || [],
+    async run() { if (!A || window.DEMO) return; const a = A; if (is3D(A.html)) await k3Load(); if (A !== a) return; sheet1?.close(); sheet1 = sheetOf($('#cv-f'), this.built = instrument(A.html, false, !A.id), this.src, d => art.hear(d)); art.ran(PAGE); }, ready: () => sheet1 ? settled(sheet1) : null, fit: () => fitDevice(), shot: o => sheet1 ? sheet1.shot(o) : {}, logs: () => sheet1?.logs || [],
     pane: p => { const c = $('#canvas'); if (!c || !A) return; if (p === 'ai') { away = !c.hidden && matchMedia('(max-width: 899px)').matches; if (away) c.hidden = true; } else if (away) { away = false; c.hidden = false; devWatch(); } },
     /* มือถือ: แผงเต็มจอ จึงสลับไปดูคำตอบแล้วกลับมาเอง */ tell: o => send({ own: o }), say: async o => { const j = chat.artJob; await send({ own: o }); if (chat.artJob !== j) await chat.artJob?.made; }, redraw: () => renderAll(), status: () => {}, unapply: () => {},
     /* กำลังดูเวอร์ชันเก่าอยู่ */ get old() { return !!A?.id && !!chat.art && chat.artV !== chat.art.ver; }, get mine() { return !!A?.mine; }, async mended(id, ver, was, html) { await api('/artifacts/' + id, { method: 'PUT', body: { html, into: ver, mend: 1 } }); if (A?.id === id && A.html === was) { A.html = chat.cvCode = html; const c = $('#cv-c code'); if (c) c.innerHTML = hlCode(html, 'html'); } },
     get note() { return this.noteOf(A?.id); },
-    /* id มาจากคนเรียก: ตอนตรวจงานเอง แผงอาจปิดอยู่ (มือถือ) หรือเปิดหน้าอื่นค้างไว้ */ noteOf: (id, look) => id ? `${PAGE} คือ HTML ของ Artifact id=${id} แก้ด้วยเครื่องมือ artifact: ส่ง id=${id} กับ edits=[{old_string, new_string}] ${look ? 'เรียก artifact read=true ก่อนถ้าไม่เห็นโค้ดปัจจุบัน แล้วคัดลอก old_string ให้ตรงตัว' : 'คัดลอก old_string จาก HTML ด้านล่างให้ตรงตัว'} ห้ามสร้าง Artifact ใหม่${A?.id === id && A.mine ? ' ผู้ใช้แก้หน้านี้เองหลังจากที่คุณทำ ถ้าต้องดูส่วนอื่นให้เรียก artifact read=true ก่อน' : ''}\n` : `หน้านี้คือโค้ด HTML ล่าสุดที่คุณตอบในแชตนี้ ให้ตอบกลับเป็น HTML ทั้งไฟล์ที่แก้แล้วในบล็อก \`\`\`html บล็อกเดียว\n${A?.mine ? `[โค้ดปัจจุบันที่ผู้ใช้แก้เองแล้ว]\n${A.html}\n` : ''}`,
+    /* id มาจากคนเรียก: ตอนตรวจงานเอง แผงอาจปิดอยู่ (มือถือ) หรือเปิดหน้าอื่นค้างไว้ */ noteOf: (id, look) => id ? `${PAGE} คือ HTML ของ Artifact id=${id} แก้ด้วยเครื่องมือ artifact: ส่ง id=${id} กับ edits=[{old_string, new_string}] ${look ? 'เรียก artifact read=true ก่อนถ้าไม่เห็นโค้ดปัจจุบัน แล้วคัดลอก old_string ให้ตรงตัว' : 'คัดลอก old_string จาก HTML ด้านล่างให้ตรงตัว'} ห้ามสร้าง Artifact ใหม่${A?.id === id && A.mine ? ' ผู้ใช้แก้หน้านี้เองหลังจากที่คุณทำ ถ้าต้องดูส่วนอื่นให้เรียก artifact read=true ก่อน' : ''}\n` : loose(),
   };
   const titleOf = h => flat(/<title[^>]*>([^<]{1,80})/i.exec(h)?.[1] || /<h1[^>]*>([\s\S]{1,200}?)<\/h1>/i.exec(h)?.[1]?.replace(/<[^>]+>/g, '') || 'Artifact').slice(0, 80);
   function save(html, force) { // เก็บเป็นเวอร์ชันใหม่ · แก้ต่อเนื่องในช่วงเดียวกันรวมเป็นเวอร์ชันเดียว
@@ -44,7 +51,7 @@ window.KD = (() => {
     saving = saving.catch(() => {}).then(async () => {
       if (!a.id && !me?.plan?.artifacts) { a.mine = 1; return; } // แพลนที่ไม่มี Artifact: แก้และดาวน์โหลดได้ แต่ไม่เก็บในบัญชี
       const r = a.id ? await api('/artifacts/' + a.id, { method: 'PUT', body: { html, into: a.mine || undefined } }) : await api('/artifacts', { method: 'POST', body: { html, title: titleOf(html), chat_id: chat.id || undefined } });
-      if (!a.id) { a.id = r.id; toast(L4('เก็บเป็น Artifact แล้ว', 'Saved as an Artifact'), 'ok'); } a.mine = r.ver; if (A !== a) return; chat.art = { ...(chat.art || { title: r.title, share_token: null }), id: a.id, ver: r.ver, versions: r.versions }; chat.artV = r.ver; artHead();
+      if (!a.id) { a.id = r.id; toast(L4('เก็บเป็น Artifact แล้ว', 'Saved as an Artifact'), 'ok'); } a.mine = r.ver; if (A !== a) return; chat.art = { ...(chat.art || { title: r.title, share_token: null }), id: a.id, ver: r.ver, versions: r.versions }; chat.artV = r.ver; artHead(); window.WP?.soon();
     }); return saving;
   }
 
@@ -467,6 +474,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   function mini(box, html) { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.tabIndex = -1; f.title = ''; f.style.transform = `scale(${box.clientWidth / 1280})`; const P = sheetOf(f, STILL + html, '/api/artifacts/frame', () => {}); box.append(f); f.onload = () => setTimeout(() => P.close(), 3000); }
   /** แผงปิดอยู่ (หรือเปิดหน้าอื่น): ส่วนที่ล็อกไว้ก็ต้องเหมือนเดิม จึงใส่คืนในเวอร์ชันที่ AI เพิ่งเก็บ */
   async function locked(a, ver) { const l = art.stored('art:' + a.id); if (!l.length) return; const r = art.hold(a.html, l); if (r.n) { try { await api('/artifacts/' + a.id, { method: 'PUT', body: { html: r.html, into: ver, mend: 1 } }); a.html = r.html; } catch (x) { console.warn('Kyber Design', x); return; } } art.heldSay(r.n, r.lost); }
+  const WHOLE = /<(?:!doctype\s+html|html|body)[\s>]/i; // หน้าเต็ม: ตัวอย่างโค้ดสั้น ๆ ในคำตอบต้องไม่มาแทนหน้าที่เปิดอยู่
   function made(ai, round = 1) {
     let up; const shown = new Promise(r => { up = r; }), cid = chat.id; making++;
     const job = (async () => {
@@ -474,7 +482,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
       if (m) {
         const a = await api(`/artifacts/${m[1]}?v=${m[2]}`); if (chat.id !== cid) return; if (ART.frame && (A.id === a.id || !A.id)) { Object.assign(A, { html: a.html, mine: 0 }); const ran = put(a); window.WP?.out('art', true); await ran; if (await art.guard()) await ART.run(); } else { await locked(a, +m[2]); if (window.WP?.may('art:' + a.id) ?? (!A && $('#canvas')?.hidden && matchMedia('(min-width: 1200px)').matches)) await openArtifact(a.id, 0, true); } up();
         if (!document.hidden && chat.id === cid) { ownKey = a.id + ':' + m[2]; await art.checkMade(ai, A?.id === a.id ? A.html : a.html, round, a.id); }
-      } else if (ART.frame && !A.id) { const b = [...String(ai.content || '').matchAll(/```html([^\n]*)\n([\s\S]*?)\n```/gi)].filter(x => !/version=\d/.test(x[1])).pop(); if (b) { Object.assign(A, { html: b[2], mine: 0 }); await put(); if (await art.guard()) await ART.run(); } }
+      } else if (ART.frame && !A.id) { const b = window.WP?.fresh(ai) || [...String(ai.content || '').matchAll(/```html([^\n]*)\n([\s\S]*?)\n```/gi)].filter(x => !/version=\d/.test(x[1]) && (WHOLE.test(x[2]) || !WHOLE.test(A.html))).pop()?.[2]; if (b) { Object.assign(A, { html: b, mine: 0 }); const ran = put(); window.WP?.out('canvas', true); await ran; if (await art.guard()) await ART.run(); } }
     })().catch(x => console.warn('Kyber Design', x)).finally(() => { making--; up(); ART.pane('run'); if (round === 1) art.finish(); }); job.made = shown; return job;
   }
   // ในหน้า Code ทุกอย่างผ่านชื่อเดิม (code.js เรียก KD.…) · แชตใช้ KD.art / KD.open / KD.made

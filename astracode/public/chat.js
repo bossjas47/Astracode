@@ -368,11 +368,11 @@ async function chatView(id) {
   $('#cv-x').onclick = () => { window.WP?.shut(); $('#canvas').hidden = true; chat.ufSeen = null; window.KD?.close(); artMark(); };
   $('#cv-sh').onclick = artShare;
   $('#cv-v').onchange = e => chat.art ? openArtifact(chat.art.id, +e.target.value) : chat.uf && ufOpen(chat.uf.id, +e.target.value);
-  $('#cv-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([chat.cvCode || ''], { type: 'text/html' })); a.download = (chat.art ? chat.art.title : 'page').replace(/[\\/:*?"<>|]+/g, '_') + '.html'; a.click(); };
+  $('#cv-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([chat.cvCode || ''], { type: 'text/html' })); a.download = (chat.art ? chat.art.title : window.WP?.state.cv ? $('#cv-t').textContent : 'page').replace(/[\\/:*?"<>|]+/g, '_') + '.html'; a.click(); };
   $('#cv-cp').onclick = e => copy(chat.cvCode || '', e.target);
   $('#cv-tc').onclick = async e => { // เก็บหน้าที่ AI เขียนเป็นโปรเจกต์ใหม่ใน Code
     const code = chat.cvCode || '', svg = /^\s*<svg/i.test(code), b = e.currentTarget; b.disabled = true;
-    try { const r = await api('/projects', { method: 'POST', body: { name: chat.art?.title || 'จาก Canvas ' + new Date().toLocaleDateString(LOC), files: { 'index.html': svg ? `<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh">${code}</body>` : code } } }); location.href = '/code?p=' + r.id; }
+    try { const r = await api('/projects', { method: 'POST', body: { name: chat.art?.title || (window.WP?.state.cv && $('#cv-t').textContent) || 'จาก Canvas ' + new Date().toLocaleDateString(LOC), files: window.WP?.parts(code) || { 'index.html': svg ? `<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh">${code}</body>` : code } } }); location.href = '/code?p=' + r.id; }
     catch (x) { toast(x.message, 'bad'); b.disabled = false; }
   };
   app.querySelectorAll('[data-cv]').forEach(b => b.onclick = () => {
@@ -429,7 +429,7 @@ async function chatView(id) {
     if (b.classList.contains('cp-code')) copy(b.closest('.code').querySelector('code').textContent, b);
     if (b.dataset.zip) zipFiles(+b.dataset.zip, b).catch(x => toast('ทำ zip ไม่ได้: ' + x.message, 'bad'));
     if (b.classList.contains('art-up')) return void (location.href = '/plans?from=artifact');
-    if (b.classList.contains('run-code')) openCanvas(b.closest('.code').querySelector('code').textContent);
+    if (b.classList.contains('run-code')) { const t = b.closest('.code').querySelector('code').textContent; openCanvas(window.WP?.join(t) ?? t); }
     if (b.classList.contains('run-py')) runPyChat(b.closest('.code'));
     if (b.dataset.edit != null) editMsg(+b.dataset.edit);
     if (b.dataset.star != null) { const m = chat.msgs[+b.dataset.star], on = !m.starred; api(`/messages/${m.id}/star`, { method: 'POST', body: { on } }).then(() => { m.starred = on ? 1 : 0; renderAll(); toast(on ? 'บุ๊กมาร์กแล้ว ดูได้ที่เมนูแชต → บุ๊กมาร์ก' : 'เลิกบุ๊กมาร์กแล้ว', on ? 'ok' : ''); }).catch(x => toast(x.message, 'bad')); }
@@ -499,11 +499,11 @@ async function bookmarksSheet() {
     d.querySelector('#bml').innerHTML = list.map(b => `<a class="mem tm" style="display:block;color:inherit" href="/chat?id=${b.chat_id}#m${b.id}"><small class="muted">${esc(b.title)} · ${when(b.created_at)}</small><br>${esc(b.content.replace(/[#*`>]/g, '').slice(0, 220))}</a>`).join('') || '<p class="muted">ยังไม่มีบุ๊กมาร์ก กดไอคอนดาวใต้คำตอบเพื่อเก็บไว้</p>'; };
   sheet('บุ๊กมาร์ก', '<div class="sheet-form"><input id="bmq" type="search" placeholder="ค้นหาในบุ๊กมาร์ก" aria-label="ค้นหาในบุ๊กมาร์ก"><div id="bml"><p class="muted">กำลังโหลด...</p></div></div>', d => { draw(d); let t; d.querySelector('#bmq').oninput = e => { clearTimeout(t); t = setTimeout(() => draw(d, e.target.value.trim()), 300); }; });
 }
-function openCanvas(code) {
+function openCanvas(code, self) { // self = แถบงานเปิดให้เอง ลูกค้าไม่ได้กด
   const cv = $('#canvas'); if (!cv) return showPreview(code);
   chat.cvCode = code; chat.art = null; chat.uf = null; cv.classList.remove('is-art', 'is-file'); if ($('#cv-s')) $('#cv-s').hidden = true; $('#cv-t').textContent = 'Canvas'; $('#cv-v').hidden = true; $('#cv-sh').hidden = true;
   const html = /^\s*<svg/i.test(code) ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${code}</body>` : code;
-  cv.hidden = false; window.WP?.out('canvas');
+  cv.hidden = false; window.WP?.out('canvas', self);
   app.querySelectorAll('[data-cv]').forEach(x => x.classList.toggle('on', x.dataset.cv === 'prev'));
   $('#cv-f').hidden = false; $('#cv-c').hidden = true; $('#cv-stage').hidden = false; $('#cv-dev').hidden = false; $('#cv-cp').hidden = true; devWatch(); artMark();
   $('#cv-c code').innerHTML = hlCode(code, 'html');
@@ -1926,6 +1926,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   if (pcClean(ai.content).trim()) chat.pcBlank = 0;
   if (!streamErr && !aborted && !empty && parseTools(ai.content).py.length) return pyRun(ai); // AI เรียก run_python: รันในเบราว์เซอร์แล้วส่งผลกลับให้ทำต่อ
   if (!streamErr && !aborted && !empty && (window.KD?.page || /\[\[art:\d+\|/.test(ai.content))) chat.artJob = kdRun(ai, own?.auto ? own.round + 1 : 1); // แผงข้างแชตแสดงเวอร์ชันใหม่ แล้ว AI เปิดดูงานตัวเอง
+  else if (!streamErr && !aborted && !empty) window.WP?.page(ai); // หน้าเว็บมาเป็นก้อนโค้ด (แพลนที่ไม่มี Artifact)
   if (!streamErr && !aborted && !empty) { setTimeout(() => qNext(chat.id), 600); firstTip(); schedTip(); } else qDraw();
   if (!streamErr && !aborted && Date.now() - t0 > 15000) PCD?.notify('Kyber ตอบเสร็จแล้ว', hideMarks(ai.content).replace(/[#*`>\[\]]/g, '').slice(0, 140)); // แอป Desktop: แจ้งเตือนเมื่อสลับไปทำอย่างอื่นระหว่างรอ
 }

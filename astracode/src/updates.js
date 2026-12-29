@@ -29,11 +29,11 @@ export const UPDATES = [
     ],
     d: [
       { th: 'หน้าแชตมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูลของงานนั้น แท็บขึ้นเฉพาะที่งานใช้ บนมือถือเปิดจากปุ่มข้างปุ่มสามจุด', en: 'Chat has a work panel on the right with the result, files, plan and sources of the job. Tabs appear only when the job uses them. On a phone, open it with the button beside the three dots.' },
-      { th: 'ผลงาน: หน้าเว็บ เอกสาร ตาราง และสไลด์เปิดข้างแชต ชี้จุดหรือช่องที่อยากแก้แล้วสั่ง AI ต่อได้ และกด Publish หน้าเว็บจากแถบได้เลย', en: 'Result: pages, documents, sheets and slides open beside the chat. Point at a part or a cell and tell the AI what to change, or publish a page from the panel.' },
+      { th: 'ผลงาน: หน้าเว็บ เอกสาร ตาราง และสไลด์เปิดข้างแชต ชี้จุดหรือช่องที่อยากแก้แล้วสั่ง AI ต่อได้ และกด Publish หน้าเว็บจากแถบได้ (แพลน Lite ขึ้นไป)', en: 'Result: pages, documents, sheets and slides open beside the chat. Point at a part or a cell and tell the AI what to change, or publish a page from the panel (Lite plan and up).' },
       { th: 'ไฟล์: เทียบของเดิมกับของที่แก้ เป็นบรรทัดในโค้ดและเอกสาร เป็นช่องใน Excel พร้อมผลทดสอบและข้อความที่โค้ดพิมพ์ออกมา', en: 'Files: the old and the new side by side, line by line in code and documents, cell by cell in Excel, with test results and what the code printed.' },
       { th: 'แผน: ดูได้ว่าเสร็จกี่ขั้น กำลังทำอะไร และมีเรื่องไหนรอคุณ ตอบหรืออนุมัติได้ในแถบ', en: 'Plan: how many steps are done, what is being worked on and what is waiting for you. Answer or approve right there.' },
       { th: 'แหล่งข้อมูล: เว็บที่ AI อ่านและหน้าที่ใช้ในคำตอบ ไฟล์ที่แนบ และความจำที่ AI เห็น', en: 'Sources: the sites the AI read, the pages used in the answer, your attached files and the memories the AI sees.' },
-      { th: 'บนจอกว้าง แถบเปิดเองเมื่อ AI เริ่มทำงาน ปิดการเปิดเองได้ท้ายแท็บแผน และลากขอบซ้ายเพื่อปรับความกว้างได้', en: 'On a wide screen the panel opens by itself when the AI starts working. Turn that off at the end of the Plan tab, and drag the left edge to set the width.' },
+      { th: 'บนจอกว้าง แถบเปิดเองเมื่อ AI เริ่มทำงาน มีสวิตช์ปิดการเปิดเองท้ายแท็บแผนหรือแท็บไฟล์ และลากขอบซ้ายเพื่อปรับความกว้างได้', en: 'On a wide screen the panel opens by itself when the AI starts working. The switch for that is at the end of the Plan or Files tab. Drag the left edge to set the width.' },
     ] },
   { v: '1.3', at: Date.parse('2026-12-30T00:05:00+07:00'),
     t: { th: 'โลโก้เว็บในผลค้นหา กดเลขอ้างอิงเปิดหน้าต้นทางได้ และ Wallet เปลี่ยนชื่อเป็นเครดิต', en: 'Website logos in search results, citations that open the source, and Wallet is now called credit' },
