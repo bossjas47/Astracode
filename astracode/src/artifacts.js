@@ -170,7 +170,7 @@ async function artSave(req, env, u, a) {
     const ok = a && +b.into === a.ver && (await env.DB.prepare('UPDATE artifact_versions SET html=? WHERE artifact_id=? AND ver=? AND created_at>?').bind(html, id, a.ver, now - 900e3).run()).meta.changes; return ok ? json({ ok: true, id, ver: a.ver, title }) : err('หน้านี้มีเวอร์ชันใหม่กว่าแล้ว', 409);
   }
   if (!a) {
-    if (!artPaid(await planOf(env, u))) return err('เก็บเป็น Artifact ใช้ได้กับแพลนที่ชำระเงิน', 403);
+    if (!artPaid(await planOf(env, u))) return err('เก็บเป็น Artifact ได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
     const chat = +b.chat_id ? await env.DB.prepare('SELECT id FROM chats WHERE id=? AND user_id=?').bind(+b.chat_id, u.id).first() : null; title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
     id = (await env.DB.prepare('INSERT INTO artifacts (user_id,chat_id,title,created_at,updated_at) VALUES (?,?,?,?,?) RETURNING id').bind(u.id, chat?.id ?? null, title, now, now).first()).id;
     await env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, 1, html, now).run();
@@ -211,7 +211,7 @@ export async function artApi(req, env, u, path, M, url) {
   if (m[2] === '/share' && M === 'POST') {
     const b = await req.json().catch(() => ({}));
     if (!b.on) { await env.DB.prepare('UPDATE artifacts SET share_token=NULL, share_ver=NULL, gallery=NULL WHERE id=?').bind(a.id).run(); return json({ ok: true, share_token: null }); }
-    if (!artPaid(await planOf(env, u))) return err('แชร์ Artifact ใช้ได้กับแพลนที่ชำระเงิน', 403);
+    if (!artPaid(await planOf(env, u))) return err('แชร์ Artifact ได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
     if (!a.share_token && (await env.DB.prepare('SELECT COUNT(*) n FROM artifacts WHERE user_id=? AND share_token IS NOT NULL').bind(u.id).first()).n >= ART_SHARES) return err(`เปิดแชร์ได้พร้อมกันไม่เกิน ${ART_SHARES} ลิงก์ ปิดแชร์ชิ้นเก่าก่อน`, 403);
     const ver = b.ver ? Math.min(+b.ver, a.ver) : null, tok = a.share_token || rand(16);
     await env.DB.prepare('UPDATE artifacts SET share_token=?, share_ver=?, gallery=? WHERE id=?').bind(tok, ver, b.gallery ? 1 : null, a.id).run(); // ถูกรายงานแล้วไม่ล้างตัวนับ (กันปิด-เปิดหลบ)

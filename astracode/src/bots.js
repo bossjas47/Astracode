@@ -35,7 +35,7 @@ export async function botsApi(req, env, u, path, M, url) {
     return json({ bots: list.map(b => ({ ...view(b), leads: b.leads })), paid: artPaid(plan), max: BOT_MAX, models });
   }
   if (path === '/api/bots' && M === 'POST') {
-    if (!artPaid(await planOf(env, u))) return err('บอทตอบแชตใช้ได้กับแพลนที่ชำระเงิน', 403);
+    if (!artPaid(await planOf(env, u))) return err('บอทตอบแชตใช้ได้ตั้งแต่แพลน Lite ขึ้นไป', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM bots WHERE user_id=?').bind(u.id).first()).n >= BOT_MAX) return err(`สร้างบอทได้ไม่เกิน ${BOT_MAX} ตัว`, 403);
     const b = await body(), now = Date.now();
     const r = await DB.prepare('INSERT INTO bots (user_id,token,name,greeting,knowledge,created_at,updated_at) VALUES (?,?,?,?,?,?,?) RETURNING *').bind(u.id, rand(12), clean(b.name, 60).trim() || 'ร้านของฉัน', clean(b.greeting, 300) || 'สวัสดีค่ะ มีอะไรให้ช่วยไหมคะ', clean(b.knowledge, BOT_KNOW), now, now).first();
