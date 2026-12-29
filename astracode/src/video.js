@@ -1,5 +1,5 @@
 // ---------- สร้างวิดีโอ (Seedance ผ่าน maxplus /v1/videos) ----------
-// ลูกค้าจ่ายจาก Wallet ต่อคลิป (ตั้งราคาในหลังบ้าน) · สร้างไม่สำเร็จ = คืนเงินอัตโนมัติ · ไฟล์ mp4 เก็บใน R2 (SLIPS) video/<user>/<id>.mp4
+// ลูกค้าจ่ายจากเครดิตต่อคลิป (ตั้งราคาในหลังบ้าน) · สร้างไม่สำเร็จ = คืนเงินอัตโนมัติ · ไฟล์ mp4 เก็บใน R2 (SLIPS) video/<user>/<id>.mp4
 // ต้นทุน ~฿37.5 ต่อคลิป 5 วินาที 1080p · key = Secret ตามชื่อในตั้งค่า video_key_name (ค่าเริ่มต้น VIDEO_KEY)
 import { err, json, limited, plainErr } from './core.js';
 import { dayCapHit, getSettings, sideErr } from './billing.js';
@@ -12,7 +12,7 @@ export const ensureVideos = env => vReady ||= env.DB.batch([env.DB.prepare(TABLE
   .then(() => Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})))).catch(e => { vReady = null; throw e; });
 export const VIDEO_MAX_S = 30, VIDEO_IMGS = 9, VIDEO_AUDIOS = 3;
 // เครื่องมือของ AI (แชต / Code / Kyber Harness): สร้างวิดีโอในเซสชันนั้นเลย · ราคาเหมาต่อคลิป (ไม่ขึ้นกับความยาว)
-export const videoToolDef = price => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (1080p, 4-30 seconds, Seedance) when the user asks for a video/clip/animation. Costs ฿${price} per clip from the user's Wallet, refunded automatically if it fails, so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
+export const videoToolDef = price => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (1080p, 4-30 seconds, Seedance) when the user asks for a video/clip/animation. Costs ฿${price} per clip from the user's credit, given back automatically if it fails, so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
   prompt: { type: 'string', description: 'Detailed English scene description' }, duration: { type: 'integer', description: 'Seconds, 4-30 (default 5)' }, aspect: { type: 'string', enum: ['16:9', '9:16'] },
   use_attached_images: { type: 'boolean', description: 'Use the images the user attached in this message as references (up to 9)' } }, required: ['prompt'] } } });
 export const vidMarker = id => `\n\n[[vid:${id}]]\n`;
@@ -27,7 +27,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
   images = (Array.isArray(images) ? images : []).filter(x => typeof x === 'string' && /^(data:image\/|https:\/\/)/.test(x)).slice(0, VIDEO_IMGS);
   audios = (Array.isArray(audios) ? audios : []).filter(x => typeof x === 'string' && /^(data:audio\/|https:\/\/)/.test(x)).slice(0, VIDEO_AUDIOS);
   const now = Date.now(), took = await DB.prepare('UPDATE users SET balance=balance-?1 WHERE id=?2 AND balance>=?1 RETURNING balance').bind(c.price, u.id).first();
-  if (!took) throw Object.assign(new Error(`ยอดเงินใน Wallet ไม่พอ (คลิปละ ฿${c.price}) เติมเงินก่อน`), { status: 402 });
+  if (!took) throw Object.assign(new Error(`เครดิตไม่พอ (คลิปละ ฿${c.price}) เติมเงินก่อน`), { status: 402 });
   const v = await DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration) VALUES (?,?,?,'queued',?,?,?,?,?,?) RETURNING *").bind(u.id, prompt, aspect, c.price, VIDEO_COST, now, now, chat_id || null, duration).first();
   await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -c.price, took.balance, 'video', 'สร้างวิดีโอ #' + v.id, now).run();
   try {
@@ -40,7 +40,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
 }
 // เรียกจากลูปเครื่องมือของแชต/Code
 export async function videoTool(env, u, cid, a, { images = [] } = {}) {
-  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was charged to the Wallet (refunded if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
+  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was taken from the user's credit (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
   catch (e) { return { result: 'Error: ' + e.message, ok: false, label: 'สร้างวิดีโอ' }; }
 }
 export async function videoConf(env) {
@@ -122,7 +122,7 @@ export async function videoV1(req, env, k, path) {
   const u = { id: k.id }, out = (d, st = 200) => json(d, st, V1_CORS);
   if (path === '/v1/videos' && req.method === 'POST') {
     if (await limited(env, 'api:' + k.kid, 60, 60e3)) return out({ error: { message: 'Rate limit reached: 60 requests per minute per key.', type: 'rate_limit_error' } }, 429);
-    if (await dayCapHit(env, k.id)) return out({ error: { message: 'Daily wallet limit reached (set on the account page).', type: 'insufficient_quota' } }, 429);
+    if (await dayCapHit(env, k.id)) return out({ error: { message: 'Daily credit limit reached (set on the account page).', type: 'insufficient_quota' } }, 429);
     const month = monthKey(), spent = k.spent_month === month ? (+k.spent || 0) : 0;
     const conf = await videoConf(env);
     if (k.budget != null && spent + conf.price > k.budget) return out({ error: { message: `This key has used its monthly budget (THB ${k.budget}).`, type: 'insufficient_quota' } }, 429);

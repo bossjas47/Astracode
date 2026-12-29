@@ -667,8 +667,8 @@ test('harness (Kyber 3.0): model dies mid-task with no server fallback: after th
   assert.match(messages.at(-1).content, /ทำต่อจนเสร็จ/);
 });
 
-test('harness (Kyber 3.0): out of credit (402) or "unavailable on the selected channel" switches at once (retrying never helps); the customer wallet 402 does not', async () => {
-  for (const [status, msg, expectSwitch] of [[402, 'Insufficient credit', true], [400, 'This model is unavailable on the selected Channel', true], [402, 'ยอดเงินใน Wallet ไม่พอ', false], [400, 'messages: too long', false]]) {
+test('harness (Kyber 3.0): out of credit (402) or "unavailable on the selected channel" switches at once (retrying never helps); the customer\'s own 402 does not', async () => {
+  for (const [status, msg, expectSwitch] of [[402, 'Insufficient credit', true], [400, 'This model is unavailable on the selected Channel', true], [402, 'ยอดเงินใน Wallet ไม่พอ', false], [402, 'เครดิตไม่พอ · สแกน QR เติมเงินแล้วใช้ต่อได้ทันที', false], [402, 'Not enough credit. Top up with a QR code to keep going now', false], [400, 'messages: too long', false]]) {
     const seen = [];
     const fetchImpl = async (url, init) => {
       if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [] }));

@@ -18,7 +18,7 @@ type Rect = { x: number; y: number; w: number; rgb: number; a: number };
 const queue: (() => void)[] = [];
 const parse = (s: string): [number, number] => { const m = /rgba\((\d+),(\d+),(\d+),([\d.e-]+)\)/.exec(s); return m ? [(+m[1]! << 16) | (+m[2]! << 8) | +m[3]!, +m[4]!] : [parseInt(s.slice(1), 16), 1]; };
 function canvas(w: number, h: number) {
-  const rects: Rect[] = [], g: Record<string, unknown> = { fillStyle: '#000000', globalAlpha: 1, fillRect(this: { fillStyle: string; globalAlpha: number }, x: number, y: number, W: number) { if (typeof this.fillStyle !== 'string') return; const [rgb, a] = parse(this.fillStyle); rects.push({ x: x + W / 2, y: y + W / 2, w: W, rgb, a: a * this.globalAlpha }); }, clearRect() { rects.length = 0; }, createRadialGradient: () => ({ addColorStop() {} }) };
+  const rects: Rect[] = [], g: Record<string, unknown> = { fillStyle: '#000000', globalAlpha: 1, fillRect(this: { fillStyle: string; globalAlpha: number }, x: number, y: number, W: number) { if (typeof this.fillStyle !== 'string') return; const [rgb, a] = parse(this.fillStyle); rects.push({ x: x + W / 2, y: y + W / 2, w: W, rgb, a: a * this.globalAlpha }); }, clearRect() { rects.length = 0; }, createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) };
   for (const k of ['beginPath', 'roundRect', 'fill', 'stroke', 'arc', 'save', 'restore', 'setTransform']) g[k] = () => {};
   return { rects, getContext: () => g, clientWidth: w, clientHeight: h, width: 0, height: 0, isConnected: true, dataset: {} as Record<string, string>, getBoundingClientRect: () => ({ width: w, height: h, left: 0 }) };
 }

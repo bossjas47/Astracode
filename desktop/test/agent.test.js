@@ -27,8 +27,8 @@ test('agent: calls a tool, sends the result back, stops when the model answers',
 });
 
 test('agent: API errors surface in Thai; tool images are attached as a user message', async () => {
-  const bad = fakeFetch([{ error: { message: 'Insufficient', message_th: 'ยอดเงินใน Wallet ไม่พอ' } }]);
-  await assert.rejects(runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'x' }], callTool: async () => '', fetchImpl: bad.fetch }), /Wallet ไม่พอ/);
+  const bad = fakeFetch([{ error: { message: 'Insufficient', message_th: 'เครดิตไม่พอ' } }]);
+  await assert.rejects(runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'x' }], callTool: async () => '', fetchImpl: bad.fetch }), /เครดิตไม่พอ/);
   const f = fakeFetch([{ choices: [{ message: { tool_calls: [{ id: 'c', type: 'function', function: { name: 'shot', arguments: '{}' } }] } }] }, { choices: [{ message: { content: 'เห็นแล้ว' } }] }]);
   await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'x' }], callTool: async () => ({ text: 'ok', images: ['data:image/png;base64,AAA'] }), fetchImpl: f.fetch });
   assert.equal(f.seen[1].messages.at(-1).content[1].image_url.url, 'data:image/png;base64,AAA');

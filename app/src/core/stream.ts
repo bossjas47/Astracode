@@ -22,7 +22,7 @@ export type StreamEvent = {
   todo?: Todo[];
   /** เรื่องที่ AI เพิ่งลืม (ให้กดเอากลับได้) */
   forgot?: Forgot;
-  /** ตัดจาก Wallet: โมเดลนอกแพลน หรือลิมิตเต็ม */
+  /** หักจากเครดิต: โมเดลนอกแพลน หรือลิมิตเต็ม */
   wallet?: boolean;
   overflow?: boolean;
   smart?: { planner: string; executor: string };

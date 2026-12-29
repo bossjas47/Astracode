@@ -52,7 +52,7 @@ test('web chat paid from the wallet cannot spend more than the balance', async (
   const bal = () => t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance;
   // ข้อความยาว ~2,000 token × ฿0.1 = ~฿200 > ยอด ฿2: ไม่ส่งไปโมเดล ไม่ตัดเงิน
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: pro.id, text: 'x'.repeat(8000) } }));
-  assert.ok(ev.some(e => /Wallet ไม่พอ/.test(e.error || '')), JSON.stringify(ev).slice(0, 300));
+  assert.ok(ev.some(e => /เครดิตไม่พอ/.test(e.error || '')), JSON.stringify(ev).slice(0, 300));
   assert.equal(fm.hits.length, 0, 'model not called'); assert.equal(bal(), 2);
   // ข้อความสั้น (รวม system ~600 token = ~฿60): ส่งได้ แต่เพดาน output ถูกจำกัดตามยอดที่เหลือ ~฿140
   t.DB.raw.exec('DELETE FROM rate'); t.DB.raw.prepare('UPDATE users SET balance=400 WHERE id=?').run(u.id); // ช่องแรกใช้ได้ครึ่งยอด = ฿200

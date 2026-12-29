@@ -15,7 +15,7 @@ const ADV_WHY = {
   strong: () => L4('โมเดลที่เลือกเก่งระดับที่ปรึกษาอยู่แล้ว รอบนี้จึงไม่ถาม', 'The model you chose is already this strong, so it is not used'),
   uncen: () => L4('ใช้กับโมเดล Uncen ไม่ได้', 'Not available for Uncen models'),
   kind: () => L4('โมเดลสร้างภาพใช้ที่ปรึกษาไม่ได้', 'Not used when making pictures'),
-  plan: () => L4('แพลนนี้ไม่มีโมเดลที่ปรึกษา เติม Wallet แล้วใช้ได้', 'Your plan has no advisor model. Top up your Wallet to use one'),
+  plan: () => L4('แพลนนี้ไม่มีโมเดลที่ปรึกษา เติมเครดิตแล้วใช้ได้', 'Your plan has no advisor model. Top up credit to use one'),
   limit: () => L4('ลิมิตเต็ม ที่ปรึกษาพักจนกว่าลิมิตจะคืน', 'Limit reached. The advisor rests until it resets'),
   none: () => L4('ตอนนี้ไม่มีโมเดลที่ปรึกษาให้ใช้', 'No advisor model is available right now'),
 };

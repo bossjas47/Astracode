@@ -17,8 +17,8 @@ export function troubleText(t: Trouble): string {
     case 'slots': return L('Other chats are still being answered. Wait until one of them is done.', 'กำลังตอบแชตอื่นอยู่ครบจำนวน รอให้แชตใดแชตหนึ่งเสร็จก่อน');
     case 'maintenance': return L('Kyber is being updated. Try again in a few minutes.', 'Kyber กำลังปรับปรุงระบบ ลองใหม่ในอีกไม่กี่นาที');
     case 'paused': return L('The AI is paused for a while. The problem is on our side, and nothing was charged. Try again later.', 'AI หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่คิดเงิน ลองใหม่ได้ในอีกสักพัก');
-    case 'wallet': return lang() === 'th' && t.text ? t.text : L('There is not enough in your Wallet for this message.', 'ยอดเงินใน Wallet ไม่พอสำหรับข้อความนี้');
-    case 'plan': return L('Your plan does not include this model. Choose another one, or top up your Wallet to use every model.', 'แพลนของคุณใช้โมเดลนี้ไม่ได้ เลือกโมเดลอื่น หรือเติม Wallet เพื่อใช้ทุกโมเดล');
+    case 'wallet': return lang() === 'th' && t.text ? t.text : L('There is not enough credit for this message.', 'เครดิตไม่พอสำหรับข้อความนี้');
+    case 'plan': return L('Your plan does not include this model. Choose another one, or top up credit to use every model.', 'แพลนของคุณใช้โมเดลนี้ไม่ได้ เลือกโมเดลอื่น หรือเติมเครดิตเพื่อใช้ทุกโมเดล');
     case 'picture': return L('This model cannot read pictures. Choose another model.', 'โมเดลนี้อ่านรูปไม่ได้ เลือกโมเดลอื่น');
     case 'audio': return L('This model cannot listen to audio. Choose another model.', 'โมเดลนี้ฟังเสียงไม่ได้ เลือกโมเดลอื่น');
     case 'files': return L('These files are too large for one message. Send fewer at a time.', 'ไฟล์รวมกันใหญ่เกินไปสำหรับข้อความเดียว แบ่งส่งทีละน้อย');

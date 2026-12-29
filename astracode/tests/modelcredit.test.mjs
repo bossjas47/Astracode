@@ -59,7 +59,7 @@ test('model credit: the part a request costs beyond the credit left is charged f
   const p = await payModelCredit(t.env, u.id, [A], 2.5);
   assert.equal(p.rest, 1.5); assert.equal(p.charge, 4.5, 'rest × (price ÷ cost) = 1.5 × 3');
   assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 5.5);
-  assert.match(t.DB.raw.prepare("SELECT ref FROM wallet_tx WHERE user_id=? AND kind='api'").get(u.id).ref, /เกินเครดิตแพ็ก/);
+  assert.match(t.DB.raw.prepare("SELECT ref FROM wallet_tx WHERE user_id=? AND kind='api'").get(u.id).ref, /เกินยอดแพ็ก/);
   const p2 = await payModelCredit(t.env, u.id, [A], 10); // credit is empty, wallet has 5.5 left
   assert.equal(p2.charge, 5.5); assert.equal(t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 0, 'never below zero');
   await grantModelCredit(t.env, u.id, { models: [a.id], amount: 5, days: 7, note: 'แพ็ก Y' }, null);

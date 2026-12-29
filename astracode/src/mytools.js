@@ -278,7 +278,7 @@ const view = (t, last, keys, perms) => {
 const permsOf = async (env, uid) => parse((await env.DB.prepare('SELECT perms_json FROM mcp_servers WHERE user_id=? AND url=?').bind(uid, OWN_URL).first())?.perms_json, {});
 export async function toolsApi(req, env, u, path, M) {
   const D = env.DB, on = toolsOn(env); await ensureMine(env);
-  if (['POST', 'PUT'].includes(M) && /^\/api\/tools(\/\d+(\/run)?)?$/.test(path) && u.role !== 'admin' && !(u.balance >= WALLET_MIN) && !((await planOf(env, u))?.price > 0)) return err('สร้างและลองเครื่องมือได้เมื่อมีแพลนหรือเงินใน Wallet', 402); // รันโค้ดบนเครื่องของเรา
+  if (['POST', 'PUT'].includes(M) && /^\/api\/tools(\/\d+(\/run)?)?$/.test(path) && u.role !== 'admin' && !(u.balance >= WALLET_MIN) && !((await planOf(env, u))?.price > 0)) return err('สร้างและลองเครื่องมือได้เมื่อมีแพลนหรือเครดิต', 402); // รันโค้ดบนเครื่องของเรา
   const body = async () => await req.json().catch(() => ({})) || {};
   const show = async (id, ver) => { const t = await oneTool(env, u.id, id, ver); if (!t) throw userErr('ไม่พบเครื่องมือนี้ อาจลบไปแล้ว', 404); return view(t, await lastVer(env, id), await keysOf(env, t), await permsOf(env, u.id)); };
   const byHand = async (code, id) => { // ลูกค้าเขียนหรือแก้โค้ดเอง: ผ่านการลองแล้วใช้เวอร์ชันนั้นเลย (ยังขาดคีย์ = รอใส่คีย์)

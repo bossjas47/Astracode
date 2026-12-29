@@ -129,7 +129,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const paid = rs[1]?.results?.[0];
     if (!paid && await DB.prepare("SELECT 1 FROM usage WHERE user_id=? AND src='reset' AND id>?").bind(u.id, last).first()) return err('ลิมิตเพิ่งถูกคืนไปแล้ว ราคาเปลี่ยน ลองใหม่อีกครั้ง', 409);
     if (!paid && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
-    if (!paid) return err(`ยอดใน Wallet ไม่พอ (ต้องใช้ ฿${q.price})`, 402);
+    if (!paid) return err(`เครดิตไม่พอ (ต้องใช้ ฿${q.price})`, 402);
     await logReset(env, u.id, 'buy', `${q.pct}% (฿${q.price})`, { by: u.email });
     await audit(env, u, 'buy limit reset', { pct: q.pct, units: q.units, price: q.price });
     return json({ ok: true, ...q, balance: paid.balance, usage: await usageStatus(env, u, plan) });
@@ -219,12 +219,12 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/notifications') { // กระดิ่ง: คำนวณจากข้อมูลที่มีอยู่ ไม่มีตารางใหม่ (อ่านแล้ว/ยัง เก็บฝั่งเบราว์เซอร์)
     const now = Date.now(), out = updateNotices(u, now);
     for (const p of (await DB.prepare("SELECT p.id,p.amount,p.status,p.kind,COALESCE(p.approved_at,p.created_at) t,pl.name FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.user_id=? AND p.status IN ('approved','rejected') AND p.slip_key NOT IN ('wallet','coupon') AND COALESCE(p.approved_at,p.created_at)>? ORDER BY t DESC LIMIT 10").bind(u.id, now - 14 * DAY).all()).results)
-      out.push({ t: p.t, kind: p.status === 'approved' ? 'ok' : 'bad', text: p.status === 'approved' ? (p.kind === 'topup' ? `เติมเงิน ฿${p.amount} เข้า Wallet แล้ว` : `ชำระเงิน ฿${p.amount} สำเร็จ เปิดแพลน ${p.name || ''} แล้ว`) : `สลิป ฿${p.amount} ไม่ผ่านการตรวจ`, href: '/account' });
+      out.push({ t: p.t, kind: p.status === 'approved' ? 'ok' : 'bad', text: p.status === 'approved' ? (p.kind === 'topup' ? `เติมเครดิต ฿${p.amount} แล้ว` : `ชำระเงิน ฿${p.amount} สำเร็จ เปิดแพลน ${p.name || ''} แล้ว`) : `สลิป ฿${p.amount} ไม่ผ่านการตรวจ`, href: '/account' });
     if (u.plan_id && u.plan_expires > now && u.plan_expires < now + 3 * DAY) out.push({ t: u.plan_expires - 3 * DAY, kind: 'warn', text: `แพลนจะหมดอายุ ${new Date(u.plan_expires + BKK).toISOString().slice(0, 10)}`, href: '/plans' });
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
-    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติม Wallet เพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติมเครดิตเพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
     // สลับโมเดลอัตโนมัติ (โมเดลที่เลือกล่ม/ไม่ตอบ → ใช้ตัวสำรอง) 24 ชม. ล่าสุด: รวมต่อคู่โมเดล บอกจำนวนครั้ง · ลูกค้า API มักไม่รู้ตัวว่าถูกสลับ
     const fb = new Map();
     for (const e of (await DB.prepare("SELECT detail, created_at FROM events WHERE kind='fallback' AND created_at>? AND detail LIKE ? ORDER BY id DESC LIMIT 200").bind(now - DAY, '%"user":' + u.id + '}').all().catch(() => ({ results: [] }))).results) {
@@ -234,7 +234,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const x of fb.values()) out.push({ t: x.t, kind: 'warn', text: `${x.from} ไม่พร้อมใช้งานชั่วคราว ระบบสลับไปใช้ ${x.to} ให้อัตโนมัติ ${x.n} ครั้งใน 24 ชม.${x.src === 'api' ? ' (ผ่าน API)' : ''}`, href: '/status' });
     return json(out.sort((a, b) => b.t - a.t));
   }
-  if (path === '/api/gift') { // โค้ดของขวัญ: ตัดเงินจาก Wallet ของผู้ให้ คนรับกรอกโค้ดแล้วเงินเข้า Wallet
+  if (path === '/api/gift') { // โค้ดของขวัญ: หักจากเครดิตของผู้ให้ คนรับกรอกโค้ดแล้วเงินเข้า Wallet
     if (M === 'GET') return json((await DB.prepare('SELECT code,amount,created_at,used_at FROM gift_codes WHERE from_user=? ORDER BY created_at DESC LIMIT 50').bind(u.id).all()).results);
     if (M !== 'POST') return err('method not allowed', 405);
     const gb = await req.json(), amount = Math.round(+gb.amount * 100) / 100, to = String(gb.email || '').trim().toLowerCase(), note = String(gb.message || '').trim().slice(0, 300);
@@ -242,13 +242,13 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return err('อีเมลผู้รับไม่ถูกต้อง');
     if (to && await limited(env, 'giftmail:' + u.id, 10, DAY)) return err('ส่งของขวัญทางอีเมลได้วันละ 10 ครั้ง', 429);
     const took = await DB.prepare(`UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance`).bind(amount, u.id).first(); // ตัดแบบ atomic กันยอดติดลบ
-    if (!took) return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('ยอดเงินใน Wallet ไม่พอ', 402);
+    if (!took) return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('เครดิตไม่พอ', 402);
     const code = 'GIFT-' + rand(6).toUpperCase();
     try {
       await DB.batch([DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -amount, took.balance, 'gift', code, Date.now()),
         DB.prepare('INSERT INTO gift_codes (code,amount,from_user,created_at) VALUES (?,?,?,?)').bind(code, amount, u.id, Date.now())]);
     } catch (e) { await walletAdd(env, u.id, amount, 'refund', 'gift failed').catch(() => {}); throw e; } // หักเงินแล้วแต่สร้างโค้ดไม่สำเร็จ: คืนเงิน
-    if (to) await mail(env, to, `คุณได้รับของขวัญ ฿${amount} จาก Kyber`, mailBox('คุณได้รับของขวัญ', `${esc(u.email.split('@')[0])} ส่งเครดิต Kyber ฿${amount} ให้คุณ${note ? `<br><br>"${esc(note)}"` : ''}<br><br>โค้ดของขวัญ: <b style="font-size:20px;letter-spacing:1px">${code}</b><br>เข้าสู่ระบบแล้วกรอกโค้ดที่หน้าบัญชี → Wallet → "ใช้โค้ดของขวัญ"`, 'รับของขวัญ', siteUrl(env) + '/account')).catch(() => {});
+    if (to) await mail(env, to, `คุณได้รับของขวัญ ฿${amount} จาก Kyber`, mailBox('คุณได้รับของขวัญ', `${esc(u.email.split('@')[0])} ส่งเครดิต Kyber ฿${amount} ให้คุณ${note ? `<br><br>"${esc(note)}"` : ''}<br><br>โค้ดของขวัญ: <b style="font-size:20px;letter-spacing:1px">${code}</b><br>เข้าสู่ระบบแล้วกรอกโค้ดที่หน้าบัญชี → เครดิต → "ใช้โค้ดของขวัญ"`, 'รับของขวัญ', siteUrl(env) + '/account')).catch(() => {});
     return json({ code, amount, sent: !!to });
   }
   if (path === '/api/gift/redeem' && M === 'POST') {
@@ -300,7 +300,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     return json(rows);
   }
   if (path === '/api/setup-cmd' && M === 'POST') { // คำสั่งติดตั้ง 1 บรรทัด: สร้าง key ใหม่ + ลิงก์สคริปต์ใช้ครั้งเดียว
-    if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อเชื่อมต่อโปรแกรม', 403);
+    if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติมเครดิต (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อเชื่อมต่อโปรแกรม', 403);
     if ((await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if (await limited(env, 'setupcmd:' + u.id, 10, 3600e3)) return err('สร้างคำสั่งบ่อยเกินไป ลองใหม่ภายหลัง', 429);
     const { setupApi } = await import('./setup.js'); return setupApi(req, env, u, new URL(req.url).origin);
@@ -312,7 +312,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       return json(rows);
     }
     if (M !== 'POST') return err('method not allowed', 405); // เดิม PUT ก็สร้าง key ได้ โดยข้ามเงื่อนไขแพลนและสิทธิ์ทีมด้านล่าง
-    if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติม Wallet (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
+    if (!((await planOf(env, u))?.price > 0) && !(u.balance >= WALLET_MIN) && !(await import('./credits.js').then(C => C.modelCreditIds(env, u.id)).catch(() => new Set())).size) return err('เติมเครดิต (ขั้นต่ำ ฿1) หรือใช้แพลนที่ชำระเงิน เพื่อสร้าง API key', 403);
     if ((await planOf(env, u))?._team?.api_off) return err('หัวหน้าทีมปิดสิทธิ์สร้าง API key ของคุณไว้', 403);
     if ((await DB.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id=? AND revoked=0').bind(u.id).first()).n >= 10) return err('สร้าง key ได้สูงสุด 10 อัน');
     const kb = await req.json(), name = String(kb.name || 'default').trim().slice(0, 40) || 'default';
@@ -390,7 +390,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (r[2] === '/say') { const t = String(b.text || '').trim().slice(0, 20000); if (!t) return err('ข้อความว่าง'); await DB.prepare('INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?)').bind(+r[1], 'user', '📱 ' + t, Date.now()).run(); /* บันทึกลงแชตทันที ทุกเครื่องเห็นข้อความเดียวกัน */ const inbox = [...parse(row.inbox || '[]', []), t].slice(-10); await DB.prepare('UPDATE agent_remote SET inbox=? WHERE chat_id=?').bind(JSON.stringify(inbox), +r[1]).run(); return json({ ok: true }); }
     return err('not found', 404);
   }
-  // แพ็กเสริม Agent: ซื้อด้วย Wallet ได้โควตาใช้ Agent (แอป Desktop / คลาวด์) แยกจากลิมิตแชต · ปิดไว้จนแอดมินเปิด (agent_pack_enabled)
+  // แพ็กเสริม Agent: ซื้อจากเครดิตได้โควตาใช้ Agent (แอป Desktop / คลาวด์) แยกจากลิมิตแชต · ปิดไว้จนแอดมินเปิด (agent_pack_enabled)
   if (path === '/api/google' && M === 'GET') return googleStatus(env, u);
   if (path === '/api/google' && M === 'DELETE') return googleDisconnect(env, u);
   if (path === '/api/google/connect' && M === 'GET') return googleConnectStart(env, origin(req, env), u, url.searchParams.get('popup') === '1');
@@ -421,7 +421,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       const took = await DB.prepare(`UPDATE users SET balance=balance-?1, cloud_until=MAX(?2, COALESCE(cloud_until,0))+?3 WHERE id=?4 AND balance>=?1 AND ${walletIdle(u.id)} RETURNING balance, cloud_until`).bind(price, now, days * DAY, u.id).first(); // ต่อวันใน SQL: กดซื้อพร้อมกันสองครั้ง = ได้สองรอบ (เดิมจ่ายสองครั้งได้รอบเดียว)
       if (!took && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
       const until = took?.cloud_until;
-      if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
+      if (!took) return err(`เครดิตไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'cloudaddon', `Kyber Cloud Add-on ${days} วัน`, now).run();
       return json({ ...info, until, balance: took.balance });
     }
@@ -437,7 +437,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       if (await limited(env, 'apack:' + u.id, 5, 3600e3)) return err('ลองใหม่ภายหลัง', 429);
       const took = await DB.prepare(`UPDATE users SET balance=balance-?1, agent_pack_from=?2, agent_pack_until=?3, agent_pack_units=?4 WHERE id=?5 AND balance>=?1 AND COALESCE(agent_pack_from,0)=?6 AND ${walletIdle(u.id)} RETURNING balance`).bind(price, now, now + days * DAY, units, u.id, u.agent_pack_from || 0).first(); // agent_pack_from เดิมต้องตรง: สองคำขอพร้อมกันผ่านได้คำขอเดียว
       if (!took && await walletBusy(env, u.id)) return err(BUSY_MSG, 409);
-      if (!took) return err(`ยอดเงินใน Wallet ไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
+      if (!took) return err(`เครดิตไม่พอ (ต้องมี ฿${price}) เติมเงินก่อน`, 402);
       await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -price, took.balance, 'agentpack', `แพ็ก Agent ${days} วัน`, now).run();
       return json({ ...info, active: true, until: now + days * DAY, pct: 0, balance: took.balance });
     }
@@ -491,7 +491,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!p || (p.user_id !== u.id && u.role !== 'admin')) return err('ไม่พบใบเสร็จ', 404);
     const b = await getSettings(env, ['business_name', 'business_address', 'business_tax_id']);
     return json({ id: p.id, no: 'AC' + String(p.id).padStart(6, '0'), date: p.approved_at || p.created_at, email: p.email, amount: p.amount, discount: p.discount, coupon: p.coupon,
-      item: p.kind === 'topup' ? 'เติมเงิน Wallet' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
+      item: p.kind === 'topup' ? 'เติมเครดิต' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
   }
   if (path === '/api/tickets') {
     if (M === 'GET') return json((await DB.prepare('SELECT * FROM tickets WHERE user_id=? ORDER BY updated_at DESC').bind(u.id).all()).results);

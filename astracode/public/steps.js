@@ -101,9 +101,9 @@ const wkWord = (s, run = s.st === 'run') => { const k = WK_K[s.k] || WK_K.app; i
 const wkTopic = (m, s) => (s.st === 'run' ? thinkTopic(wkThought(m, s)) : s.q || thinkTopic(wkThought(m, s))).replace(/[`*_#]/g, '');
 /** บรรทัดรอง: เกิดอะไรขึ้นในขั้นนั้น */
 function wkInfo(m, s) {
-  const run = s.st === 'run', hosts = (s.hosts || []).join(', '), o = [];
+  const run = s.st === 'run', o = [];
   if (s.st === 'ask') o.push(L4('รอคุณอนุญาต', 'Waiting for your permission')); else if (s.st === 'off') o.push(L4('หยุดก่อนเสร็จ', 'Stopped before it finished'));
-  if (s.k === 'search') { if (run) o.push(hosts ? L4('กำลังเปิด ', 'Opening ') + hosts : L4('กำลังหาเว็บที่ตรงกับคำถาม', 'Looking for pages that match')); else if (s.st === 'bad') o.push(L4('ไม่เจอหน้าที่ตรงกับคำถาม', 'No page matched')); else if (s.st === 'ok') o.push(`${L4(`เจอ ${s.n} หน้า`, `${s.n} ${s.n === 1 ? 'page' : 'pages'}`)}${hosts ? ': ' + hosts : ''}`); }
+  if (s.k === 'search') { if (run) o.push(s.hosts?.length ? L4('กำลังเปิด', 'Opening') : L4('กำลังหาเว็บที่ตรงกับคำถาม', 'Looking for pages that match')); else if (s.st === 'bad') o.push(L4('ไม่เจอหน้าที่ตรงกับคำถาม', 'No page matched')); else if (s.st === 'ok') o.push(L4(`เจอ ${s.n} หน้า`, `${s.n} ${s.n === 1 ? 'page' : 'pages'}`)); }
   else if (s.k === 'test' && !run) o.push(s.n ? L4(`เจอจุดผิด ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? L4('ไม่เจอจุดผิด', 'No errors') : '');
   else if (s.k === 'adv' && !run) o.push(s.full ? L4('ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง', 'All questions used, so the model decided alone') : s.st === 'bad' ? L4('ไม่ได้คำแนะนำ โมเดลทำต่อเอง', 'No advice this time, the model went on alone') : '', typeof advMoney === 'function' ? advMoney(s) : '');
   else if (s.k === 'chk' && !run && s.st !== 'off') o.push(s.st === 'bad' ? L4('ตรวจไม่สำเร็จ', 'The check did not work') : s.n ? L4(`พบ ${s.n} จุด`, `Found ${s.n} ${s.n === 1 ? 'fault' : 'faults'}`) : L4('ไม่พบจุดผิด', 'No faults found'), typeof advMoney === 'function' ? advMoney(s) : '');
@@ -125,7 +125,7 @@ function wkInfo(m, s) {
   else if (s.k === 'use' && s.st === 'ok') o.push(s.halt ? L4(`ติดที่ขั้น ${s.halt} จาก ${s.of}`, `Stuck at step ${s.halt} of ${s.of}`) : s.held ? L4(`หยุดก่อนขั้น ${s.held} เพราะเป็นการจ่ายเงินหรือลบของจริง`, `Stopped before step ${s.held}: it pays or deletes for real`) : L4(`ผ่านครบ ${s.of} ขั้น`, `All ${s.of} steps worked`));
   else if (s.k === 'many' && !run && s.n) o.push(L4(`ค้นและเปิดดู ${s.n} ครั้ง`, `${s.n} ${s.n === 1 ? 'look-up' : 'look-ups'}`), s.st === 'bad' ? L4('หยุดกลางทาง', 'Stopped part way') : '');
   else if (s.k === 'sec' && s.st === 'ok') o.push(s.n ? L4(`เจอ ${s.n} จุดที่ควรแก้`, `${s.n} ${s.n === 1 ? 'thing' : 'things'} to fix`) : L4('ไม่เจอจุดเสี่ยง', 'Nothing found'));
-  else if (/^(?:fix|docs)$/.test(s.k) && s.st !== 'run') o.push(s.st === 'bad' ? L4('ไม่เจอข้อมูลที่ตรง', 'Nothing that matches') : (s.hosts || []).join(', '));
+  else if (/^(?:fix|docs)$/.test(s.k) && s.st !== 'run') o.push(s.st === 'bad' ? L4('ไม่เจอข้อมูลที่ตรง', 'Nothing that matches') : '');
   else if (s.k === 'sheet' && s.st === 'ok') o.push(s.n ? [s.bad && L4(`ผิด ${s.bad} จุด`, `${s.bad} wrong`), s.n > (s.bad || 0) && L4(`ควรดู ${s.n - (s.bad || 0)} จุด`, `${s.n - (s.bad || 0)} to look at`)].filter(Boolean).join(' · ') : L4('ไม่เจอจุดผิด', 'Nothing wrong found'));
   else if (s.k === 'cmp' && s.st === 'ok') o.push(s.n ? L4(`ต่างกัน ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'difference' : 'differences'}`) : L4('เหมือนกันทุกข้อ', 'No differences'));
   else if (s.k === 'form' && s.st === 'ok') o.push(s.of != null ? L4(`เจอช่องว่าง ${s.of} ช่อง`, `${s.of} ${s.of === 1 ? 'blank' : 'blanks'} found`) : L4(`กรอก ${s.n} ช่อง`, `${s.n} filled`), s.left ? L4(`ยังว่าง ${s.left} ช่อง`, `${s.left} still empty`) : '');
@@ -150,12 +150,16 @@ function wkInfo(m, s) {
   else if (s.n > 1 && /^(?:write|edit|page|file|python|tool)$/.test(s.k)) o.push(L4(`${s.n} บรรทัด`, `${s.n} lines`));
   return o.filter(Boolean).join(' · ');
 }
-const wkIcon = s => s.st === 'run' ? '<i class="wk-i"><i class="bgw-dots" aria-hidden="true"></i></i>' : `<i class="wk-i">${s.st === 'bad' ? ic('alert', 'sm') : s.k === 'think' || s.k === 'say' ? '<i class="wk-dot"></i>' : ic((WK_K[s.k] || WK_K.app)[0], 'sm')}</i>`;
+/** เว็บที่ขั้นนั้นเจอหรือเปิด: โลโก้กับชื่อ (รายชื่อสั้น ๆ ใต้หัวข้อ) */
+const wkSites = s => s.st !== 'bad' && /^(?:search|fix|docs)$/.test(s.k) ? siteNames(s.hosts) : '';
+/** เว็บของขั้นที่เปิดหน้าเดียว · ไฟล์ในโปรเจกต์ไม่ใช่เว็บ = '' */
+const wkSite = s => /^(?:open|see|use|style)$/.test(s.k) ? siteOf(s.q) : '';
+const wkIcon = s => s.st === 'run' ? '<i class="wk-i"><i class="bgw-dots" aria-hidden="true"></i></i>' : `<i class="wk-i">${s.st === 'bad' ? ic('alert', 'sm') : wkSite(s) ? siteLogo(wkSite(s)) : s.k === 'think' || s.k === 'say' ? '<i class="wk-dot"></i>' : ic((WK_K[s.k] || WK_K.app)[0], 'sm')}</i>`;
 function wkRow(m, s) {
   const n = wkNo(m), run = s.st === 'run', time = run ? `<span class="wk-s" data-t0="${m._w0 + s.at}">${wkSec(Math.max(0, Date.now() - m._w0 - s.at))}</span>` : s.ms >= 950 ? `<span class="wk-s">${wkSec(s.ms)}</span>` : '';
-  const topic = s.k === 'think' ? wkTopic(m, s) : s.k === 'say' ? s.q : '', info = s.k === 'say' ? '' : wkInfo(m, s);
+  const topic = s.k === 'think' ? wkTopic(m, s) : s.k === 'say' ? s.q : '', info = s.k === 'say' ? '' : [esc(wkInfo(m, s)), wkSites(s)].filter(Boolean).join('&ensp;');
   const head = s.k === 'say' ? `<b data-notr>${esc(topic)}</b>` : s.k === 'think' ? `<b data-notr>${topic && !run ? esc(topic) : wkWord(s)}</b>` : `<b>${wkWord(s)}${s.q ? ` <q data-notr>${esc(s.q)}</q>` : ''}</b>`;
-  return `<li class="wk-r" data-k="${esc(s.k)}" data-st="${esc(s.st || 'ok')}"><button type="button" data-wk="${n}" data-wks="${s.id}">${wkIcon(s)}<span class="wk-m">${head}${run && topic ? `<small data-notr>${esc(topic)}</small>` : info ? `<small data-notr>${esc(info)}</small>` : ''}</span>${time}${ic('right', 'sm')}</button></li>`;
+  return `<li class="wk-r" data-k="${esc(s.k)}" data-st="${esc(s.st || 'ok')}"><button type="button" data-wk="${n}" data-wks="${s.id}">${wkIcon(s)}<span class="wk-m">${head}${run && topic ? `<small data-notr>${esc(topic)}</small>` : info ? `<small data-notr>${info}</small>` : ''}</span>${time}${ic('right', 'sm')}</button></li>`;
 }
 /** ช่วงที่ไม่มีขั้นไหนทำอยู่: บอกว่ารออะไร */
 const wkWait = m => { const w = wkOf(m); return `<li class="wk-r wk-w" data-st="run" role="status"><div>${wkIcon({ st: 'run' })}<span class="wk-m"><b data-notr>${w?.length ? L4('กำลังอ่านผลที่ได้มา', 'Reading what came back') : `${esc(m.model || 'AI')} ${L4('กำลังอ่านคำถาม', 'is reading your question')}`}</b><small class="waitslow">${L4('ใช้เวลานานกว่าปกติ ถ้ารอนานเกินไป กดปุ่มหยุดแล้วลองใหม่ หรือเปลี่ยนโมเดล', 'This is taking longer than usual. If it goes on, press stop and try again, or choose another model.')}</small></span></div></li>`; };
@@ -169,14 +173,22 @@ function wkSum(list) {
 const wkSpan = list => Math.max(...list.map(s => s.at + (s.ms || 0))) - Math.min(...list.map(s => s.at));
 function wkBlock(m, list, live) {
   const n = wkNo(m);
-  if (!live) { const bad = list.filter(s => s.st === 'bad').length, ms = wkSpan(list), l = list.at(-1), icon = list.find(s => s.k !== 'think' && s.k !== 'words'); return `<button type="button" class="wk-sum" data-wk="${n}" data-wkat="${list[0].id}">${icon ? ic((WK_K[icon.k] || WK_K.app)[0], 'sm') : ic('sparkles', 'sm')}<span>${esc(wkSum(list))}${l.st === 'off' ? ` · ${L4('หยุดก่อนเสร็จ', 'stopped')}` : bad ? ` · ${L4(`ไม่สำเร็จ ${bad}`, `${bad} did not work`)}` : ''}${ms >= 950 ? ` · ${wkSec(ms)}` : ''}</span>${ic('right', 'sm')}</button>`; }
+  if (!live) { const bad = list.filter(s => s.st === 'bad').length, ms = wkSpan(list), l = list.at(-1), icon = list.find(s => s.k !== 'think' && s.k !== 'words'), sites = siteStack([...list.map(wkSite), ...list.flatMap(s => (s.st !== 'bad' && s.k === 'search' && s.hosts) || [])], 3); return `<button type="button" class="wk-sum" data-wk="${n}" data-wkat="${list[0].id}">${sites || (icon ? ic((WK_K[icon.k] || WK_K.app)[0], 'sm') : ic('sparkles', 'sm'))}<span>${esc(wkSum(list))}${l.st === 'off' ? ` · ${L4('หยุดก่อนเสร็จ', 'stopped')}` : bad ? ` · ${L4(`ไม่สำเร็จ ${bad}`, `${bad} did not work`)}` : ''}${ms >= 950 ? ` · ${wkSec(ms)}` : ''}</span>${ic('right', 'sm')}</button>`; }
   const busy = list.some(s => s.st === 'run'), show = list.slice(-4), rest = list.length - show.length;
   return `<div class="wk-live">${rest ? `<button type="button" class="wk-more" data-wk="${n}">${L4(`ทำไปแล้วอีก ${rest} ขั้น`, `${rest} earlier ${rest === 1 ? 'step' : 'steps'}`)}${ic('right', 'sm')}</button>` : ''}<ol class="wk-l">${show.map(s => wkRow(m, s)).join('')}${busy ? '' : wkWait(m)}</ol></div>`;
 }
 /** การ์ดในคำตอบ: ที่ปรึกษาคนไหนตอบเรื่องอะไร ใช้ไปเท่าไร · แตะ = คำแนะนำเต็ม */
 const wkAdv = (m, list) => list.filter(s => s.k === 'adv' && s.st === 'ok').map(s => `<button type="button" class="wk-adv" data-wk="${wkNo(m)}" data-wks="${s.id}"><span class="advb-i">${vendorLogo(s.app || '', 'xs') || ic('bulb', 'sm')}</span><span class="wk-m"><b>${L4(`คำแนะนำจาก <span data-notr>${esc(s.app || '')}</span>`, `Advice from <span data-notr>${esc(s.app || '')}</span>`)}</b><small data-notr>${[advMoney(s), esc(s.q || '')].filter(Boolean).join(' · ')}</small></span>${ic('right', 'sm')}</button>`).join('');
 /** เนื้อคำตอบ: ขั้นตอน · ข้อความ · ขั้นตอน · ข้อความ ตามลำดับที่เกิดจริง · fin = วิธีวาดข้อความช่วงสุดท้าย (แชต: ย่อรายละเอียดได้) */
-function wkBody(m, text, fin) {
+/** แหล่งอ้างอิงของคำตอบ (inline ใน app.js): เลขในรายการท้ายคำตอบมาก่อน ไม่มีจึงใช้ผลค้น · คำตอบเก่าที่ค้นหลายครั้งเริ่มนับ [1] ใหม่ทุกครั้ง (ไม่มี s.no) เลขเดียวหมายถึงได้หลายหน้า จึงไม่ทำลิงก์ */
+function citesOf(m) {
+  const no = {}, w = wkOf(m) || [], found = w.filter(s => s.k === 'search' && s.st === 'ok'), src = Array.isArray(m.sources) ? m.sources.filter(x => /^https?:/i.test(x?.url)) : [];
+  for (const x of String(m.content || '').matchAll(/^[ \t]*(?:[-*][ \t]*)?\[(\d{1,2})\]:?[ \t]*(?:\[([^\n]*?)\]\()?(https?:\/\/[^\s)]+)/gm)) no[x[1]] ||= { title: x[2] || '', url: x[3] };
+  if (found.length && (found.length === 1 || found.every(s => s.no))) src.forEach((x, k) => { no[k + 1] ||= x; });
+  const hosts = new Set([...src.map(x => siteOf(x.url)), ...Object.values(no).map(x => siteOf(x.url)), ...w.map(wkSite), ...w.flatMap(s => s.hosts || [])].filter(Boolean)); return hosts.size ? { no, hosts } : null;
+}
+function wkBody(m, text, fin) { return withCites(citesOf(m), () => wkParts(m, text, fin)); }
+function wkParts(m, text, fin) {
   const w = wkOf(m) || [], parts = String(text || '').split(SEG_MARK).map(t => t.trim()), last = parts.reduce((a, t, i) => t ? i : a, -1), n = Math.max(parts.length, ...w.map(s => s.g + 1)); let h = '', buf = [];
   for (let i = 0; i < n; i++) {
     buf.push(...w.filter(s => s.g === i)); if (!parts[i]) continue;
@@ -236,7 +248,7 @@ function wkDetail(m, s) {
     + (/^(?:adv|chk)$/.test(s.k) && s.b > 0 || s.pct > 0 ? `<dl class="wk-kv"><div><dt>${L4('ค่าใช้จ่าย', 'Cost')}</dt><dd>${advMoney(s)}</dd></div></dl>` : '')
     + (small.length ? `<dl class="wk-kv">${small.map(([k, v]) => `<div><dt>${name(k)}</dt><dd data-notr>${esc(v)}</dd></div>`).join('')}</dl>` : '')
     + large.map(([k, v], i) => label(large.length === 1 && !WK_A[k] ? ask : name(k), 'a' + i, big(String(v))) + wkBox(String(v), 'a' + i)).join('')
-    + (d.l ? `${label(L4('หน้าที่เจอ', 'Pages found'))}<ul class="wk-pages" data-notr>${d.l.filter(([, u]) => /^https?:/i.test(u)).map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(t)}</b><small>${esc(u.replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 90))}</small></a></li>`).join('')}</ul>` : '')
+    + (d.l ? `${label(L4('หน้าที่เจอ', 'Pages found'))}${siteList(d.l.map(([title, url]) => ({ title, url, sub: String(url).replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 90) })))}` : '')
     + (d.r ? `${s.k === 'chk' && !s.n && s.st === 'ok' ? `<p class="wk-none">${L4('อ่านคำขอเทียบกับงานแล้ว ไม่พบจุดผิด', 'Read the request next to the work and found no faults.')}</p>` : s.k === 'adv' || s.k === 'chk' ? `${label(s.k === 'chk' ? L4('จุดที่พบ', 'What was found') : L4('คำแนะนำ', 'The advice'))}<div class="msg wk-say" data-notr><div class="b">${md(d.r)}</div></div>` : label(L4('ผลที่ AI ได้กลับมา', 'What came back'), 'r', big(d.r)) + wkBox(d.r, 'r')}${d.rn ? `<p class="wk-none">${L4(`แสดง ${num(d.r.length)} จาก ${num(d.rn)} ตัวอักษร`, `Showing ${num(d.r.length)} of ${num(d.rn)} characters`)}</p>` : ''}` : s.st === 'run' ? `<p class="wk-none" role="status">${L4('ยังทำขั้นนี้อยู่ ผลจะขึ้นตรงนี้เมื่อเสร็จ', 'Still working. The result shows here when it is done.')}</p>` : d.l || !args.length && d.gone ? '' : `<p class="wk-none">${L4('ขั้นนี้ไม่มีผลเป็นข้อความ', 'This step has no written result.')}</p>`);
 }
 function wkSheetDraw() {

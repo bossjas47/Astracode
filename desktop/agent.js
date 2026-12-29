@@ -181,7 +181,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       } else if (!netErr) wd.stop();
       const n = retryWaits ? retryWaits.length : 4;
       let hard = !!(netErr?.soft && HARD_RE.test(netErr.message));
-      if (!netErr && !r.ok && HARD_STATUS.has(r.status)) { const txt = (r.text ? await r.text().catch(() => '') : JSON.stringify(await r.json?.().catch(() => ({})) || {})) || '', h = r.headers, st = r.status; r = { ok: false, status: st, headers: h, json: async () => JSON.parse(txt || '{}'), body: null }; hard = st === 402 ? !/wallet/i.test(txt) : HARD_RE.test(txt); }
+      if (!netErr && !r.ok && HARD_STATUS.has(r.status)) { const txt = (r.text ? await r.text().catch(() => '') : JSON.stringify(await r.json?.().catch(() => ({})) || {})) || '', h = r.headers, st = r.status; r = { ok: false, status: st, headers: h, json: async () => JSON.parse(txt || '{}'), body: null }; hard = st === 402 ? !/wallet|เครดิตไม่พอ|not enough credit/i.test(txt) : HARD_RE.test(txt); }
       if (!netErr && !hard && !RETRY_STATUS.has(r.status)) break;
       const stall = netErr && /ไม่ตอบภายใน/.test(netErr.message); if (stall) stalls++; if (!failAt) failAt = Date.now();
       if (switches < 2 && (hard || attempt >= n || stalls > 1 || (failAt && Date.now() - failAt > failSwitchMs))) {

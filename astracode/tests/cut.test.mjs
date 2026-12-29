@@ -1,4 +1,4 @@
-// Kyber Cut add-on: ปิดอยู่จนแอดมินเปิด · ทดลอง 7 วันครั้งเดียว (แม้ Wallet ว่าง) · ซื้อด้วย Wallet ฿399/฿3,990 · ต่ออายุ · โควตา AI 3 ชม./60 ชม.
+// Kyber Cut add-on: ปิดอยู่จนแอดมินเปิด · ทดลอง 7 วันครั้งเดียว (แม้ Wallet ว่าง) · ซื้อจากเครดิต ฿399/฿3,990 · ต่ออายุ · โควตา AI 3 ชม./60 ชม.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv } from './helpers.mjs';

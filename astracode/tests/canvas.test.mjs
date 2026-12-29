@@ -67,7 +67,7 @@ test('canvas: a model whose provider fails hands the rewrite to its fallback mod
 test('command bar: every typed word must match; title-prefix hits rank first', () => {
   const k = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/cmdk.js'), 'utf8');
   const { cmdkRank } = new Function(k.slice(k.indexOf('const cmdkNorm'), k.indexOf('let cmdkData')) + '\nreturn { cmdkRank };')();
-  const items = [{ t: 'Top up', s: 'เติมเงินเข้า Wallet', k: 'wallet' }, { t: 'แชตร้านกาแฟ' }, { t: 'กาแฟดริป', s: 'สูตร' }, { t: 'Plans', k: 'แพลน ราคา' }];
+  const items = [{ t: 'Top up', s: 'เติมเครดิต', k: 'เติมเงิน wallet' }, { t: 'แชตร้านกาแฟ' }, { t: 'กาแฟดริป', s: 'สูตร' }, { t: 'Plans', k: 'แพลน ราคา' }];
   assert.deepEqual(cmdkRank(items, 'เติมเงิน').map(x => x.t), ['Top up']);
   assert.deepEqual(cmdkRank(items, 'กาแฟ').map(x => x.t), ['กาแฟดริป', 'แชตร้านกาแฟ']);
   assert.deepEqual(cmdkRank(items, 'กาแฟ สูตร').map(x => x.t), ['กาแฟดริป']);

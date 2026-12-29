@@ -1420,11 +1420,11 @@ function cloudSheet() {
 // ดูสถานะงาน Agent ตลอดที่เปิดหน้า Code: ขึ้นป้าย + พอเสร็จโหลดไฟล์ใหม่ให้อัตโนมัติ
 let agPoll = 0;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && IDE.pid) agWatch().catch(() => {}); }); // กลับมาที่แอป: เช็กงาน Agent ใหม่ทันที
-// เตือนครั้งเดียวต่อระดับ: ลิมิตเกิน 80% หรือเงินใน Wallet (ผู้ใช้ไม่มีแพลน) ต่ำกว่า ฿10
+// เตือนครั้งเดียวต่อระดับ: ลิมิตเกิน 80% หรือเครดิต (ผู้ใช้ไม่มีแพลน) ต่ำกว่า ฿10
 function lowWarn(u) {
   const p = Math.max(u.pct4h || 0, u.pctWeek || 0), k = p >= 100 ? 'full' : p >= 80 ? 'hi' : !me.plan?.paid && me.balance > 0 && me.balance < 10 ? 'wal' : '';
   if (!k || IDE.warned === k) return; IDE.warned = k;
-  toast(k === 'wal' ? `เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · เติมได้ที่เมนู เติมเงิน` : k === 'full' ? 'ลิมิตเต็มแล้ว · เติม Wallet เพื่อใช้ต่อ หรืออัปเกรดแพลน' : `ใช้ลิมิตไปแล้ว ${Math.round(p)}%`, k === 'hi' ? '' : 'bad');
+  toast(k === 'wal' ? `เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · เติมได้ที่เมนู เติมเงิน` : k === 'full' ? 'ลิมิตเต็มแล้ว · เติมเครดิตเพื่อใช้ต่อ หรืออัปเกรดแพลน' : `ใช้ลิมิตไปแล้ว ${Math.round(p)}%`, k === 'hi' ? '' : 'bad');
 }
 async function agWatch() {
   clearInterval(agPoll);

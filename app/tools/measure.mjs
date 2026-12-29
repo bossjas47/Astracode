@@ -28,8 +28,11 @@ const K = Number(sh('wm size').match(/(\d+)x\d+/)[1]) / 720, swipe = (from, to, 
 const swipes = n => sh(`for i in $(seq ${n}); do ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(600, 1250, 140)}; sleep 0.7; ${swipe(1250, 600, 140)}; sleep 0.7; done`);
 
 async function open(mode, auto) {
-  sh('am force-stop ' + PKG); await sleep(1500); adb('logcat', '-c'); // สั่งเปิดทันทีที่ปิด Android เคยไม่เริ่มแอปให้เลย
-  const t = sh(`am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=${mode.split('-')[0]}&calm=${mode === 'split' ? 1 : 0}&cps=${CPS}&auto=${auto}" ${PKG}`);
+  let t = '';
+  for (let i = 0; i < 3 && !/TotalTime/.test(t); i++) { // สั่งเปิดทันทีที่ปิด Android เคยไม่เริ่มแอปให้เลย · บางครั้งตอบ LaunchState: UNKNOWN โดยไม่มีเวลา สั่งใหม่ได้
+    sh('am force-stop ' + PKG); await sleep(1500 * (i + 1)); adb('logcat', '-c');
+    t = sh(`am start -W -a android.intent.action.VIEW -d "dev.hypatir.kyber://lab?mode=${mode.split('-')[0]}&calm=${mode === 'split' ? 1 : 0}&cps=${CPS}&auto=${auto}" ${PKG}`);
+  }
   if (!/TotalTime/.test(t)) throw new Error('Android ไม่ได้เริ่มแอป: ' + t);
   await until('ready', 40e3);
   return Number((t.match(/TotalTime: (\d+)/) || [])[1]);

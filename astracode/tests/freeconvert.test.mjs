@@ -18,7 +18,7 @@ test('free user with no wallet money sees the cheapest plan (Go first) to buy on
   assert.equal((await t.json('/api/me', { cookie: p.cookie })).data.starter, null, 'paid plan: no banner');
 });
 
-test('welcome email says how to start (Wallet or the Go plan) and never promises free use', async () => {
+test('welcome email says how to start (top up credit or the Go plan) and never promises free use', async () => {
   const t = await makeEnv({ RESEND_KEY: 'k' });
   addPlan(t.DB, { name: 'Go', price: 69 });
   const real = globalThis.fetch, mails = [];
@@ -28,7 +28,7 @@ test('welcome email says how to start (Wallet or the Go plan) and never promises
     await welcomeMail(t.env, { email: 'new@example.com' });
   } finally { globalThis.fetch = real; }
   assert.equal(mails.length, 1); assert.match(mails[0].subject, /ยินดีต้อนรับ/);
-  assert.match(mails[0].html, /เติม Wallet/); assert.match(mails[0].html, /Go ฿69/); assert.doesNotMatch(mails[0].html, /ใช้ฟรี|ฟรีไม่จำกัด/);
+  assert.match(mails[0].html, /เติมเครดิต/); assert.match(mails[0].html, /Go ฿69/); assert.doesNotMatch(mails[0].html, /ใช้ฟรี|ฟรีไม่จำกัด/);
 });
 
 test('Free → customer: share of sign-ups who paid real money within 1 and 7 days; coupons, wallet-paid and admins do not count', async () => {

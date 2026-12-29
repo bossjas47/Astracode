@@ -1,4 +1,4 @@
-# เงินและลิมิต: ซื้อรีเซ็ตจาก Wallet ใช้สิทธิ์รีเซ็ต ประวัติ กระดิ่ง ประมาณลิมิตตอนพิมพ์ และสวิตช์ Smart ในแชตที่เป็นงาน (เซิร์ฟเวอร์ทดสอบ ไม่มีเงินจริง)
+# เงินและลิมิต: ซื้อรีเซ็ตจากเครดิต ใช้สิทธิ์รีเซ็ต ประวัติ กระดิ่ง ประมาณลิมิตตอนพิมพ์ และสวิตช์ Smart ในแชตที่เป็นงาน (เซิร์ฟเวอร์ทดสอบ ไม่มีเงินจริง)
 appId: dev.hypatir.kyber
 name: 17-limits
 ---
@@ -35,7 +35,7 @@ name: 17-limits
 - tapOn: { id: menu }
 - extendedWaitUntil: { visible: { id: bell }, timeout: 10000 }
 - tapOn: { id: bell }
-- extendedWaitUntil: { visible: { text: ".*was added to your Wallet.*" }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: ".*of credit was added.*" }, timeout: 20000 }
 - takeScreenshot: 17-bell
 - tapOn: { id: sheet-close }
 - extendedWaitUntil: { visible: { id: composer }, timeout: 10000 }

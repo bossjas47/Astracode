@@ -47,9 +47,9 @@ test('plan limit full: every tool format says when it resets and where to pay, a
   assert.equal(s.fm.hits.length, 0); s.fm.close();
 });
 
-test('plan full with money in the Wallet: points to the switch, not to another payment', async () => {
+test('plan full with credit left: points to the switch, not to another payment', async () => {
   const s = await setup({ plan: { used: 100 }, balance: 42 }), r = await s.say();
-  assert.match(r.d.error.message, /Turn on your Wallet \(THB 42\.00 left\) to keep going now: https:\/\/kyber\.test\/topup$/);
+  assert.match(r.d.error.message, /Turn on your credit \(THB 42\.00 left\) to keep going now: https:\/\/kyber\.test\/topup$/);
   s.t.DB.raw.prepare('UPDATE users SET wallet_overflow=1').run(); assert.equal((await s.say()).status, 200, 'with the switch on the same call goes through'); s.fm.close();
 });
 
@@ -59,9 +59,9 @@ test('plan full: names a model that is still free on the plan', async () => {
   assert.match((await s.say()).d.error.message, /Still free on your plan: lite-one\./); assert.equal((await s.say('lite-one')).status, 200); s.fm.close();
 });
 
-test('empty Wallet: calls explain and link to the QR page; balance checks and the model list still answer', async () => {
+test('no credit left: calls explain and link to the QR page; balance checks and the model list still answer', async () => {
   const s = await setup(), r = await s.say();
-  assert.equal(r.status, 402); assert.match(r.d.error.message, /^Wallet balance is too low\. Top up with a QR code .*\/topup\?amt=100$/); assert.match(r.d.error.message_th, /^ยอดเงินใน Wallet ไม่พอ · /);
+  assert.equal(r.status, 402); assert.match(r.d.error.message, /^Not enough credit\. Top up with a QR code .*\/topup\?amt=100$/); assert.match(r.d.error.message_th, /^เครดิตไม่พอ · /);
   const c = await s.go('/v1/responses', { model: 'chat-one', input: 'hi' }, CODEX); assert.equal(c.status, 429); assert.equal(c.d.error.type, 'usage_limit_reached'); assert.equal(c.d.error.resets_at, undefined);
   assert.equal(s.t.DB.raw.prepare("SELECT status FROM api_log WHERE path='/v1/responses'").get().status, 402, 'the log keeps the real reason');
   assert.deepEqual((await s.go('/v1/models')).d.data.map(m => m.id), ['chat-one']);
@@ -69,7 +69,7 @@ test('empty Wallet: calls explain and link to the QR page; balance checks and th
   assert.equal((await s.go('/v1/nothing')).status, 402); s.fm.close();
 });
 
-test('key budget and daily Wallet cap say when they reset and where to change them', async () => {
+test('key budget and daily credit cap say when they reset and where to change them', async () => {
   const s = await setup({ balance: 100, budget: 5 }), r = await s.say();
   assert.equal(r.status, 429); assert.match(r.d.error.message, /monthly budget \(THB 5\)\. Resets in .* Raise the budget of this key: https:\/\/kyber\.test\/developers$/); s.fm.close();
 });
@@ -189,7 +189,7 @@ test('the switch is saved per key without touching the other settings', async ()
   const k = (await s.t.json('/api/keys', { cookie: s.u.cookie })).data[0]; assert.deepEqual([k.flex, k.budget, k.memory], [1, 7, 1]); s.fm.close();
 });
 
-test('warning at 80%, when full and when the Wallet runs low: once per window, by email and push', async () => {
+test('warning at 80%, when full and when credit runs low: once per window, by email and push', async () => {
   const sent = [], real = globalThis.fetch;
   globalThis.fetch = async (url, o) => String(url).includes('api.resend.com') ? (sent.push(JSON.parse(o.body)), new Response('{}')) : real(url, o);
   try {
@@ -202,9 +202,9 @@ test('warning at 80%, when full and when the Wallet runs low: once per window, b
     assert.equal(mine.length, 1, 'the call that opens the window and the refused one after it are one alert'); assert.match(mine[0].html, /รีเซ็ตใน/); n.fm.close();
     const h = await setup({ plan: { used: 85, set: { limit_4h: 100, limit_week: 1000 } }, env: { RESEND_KEY: 'x' } }); sent.length = 0; await h.say(); await h.say(); const keys = () => h.t.DB.raw.prepare("SELECT key FROM rate WHERE key LIKE 'apilim:%'").all().map(r => r.key.split(':').slice(4, 6).join(':'));
     assert.deepEqual(keys(), ['h4:80']); assert.equal(sent.length, 0, 'the 4-hour window is a push only'); h.t.DB.raw.prepare('UPDATE usage SET units=100 WHERE units=85').run(); assert.equal((await h.say()).status, 429); await h.say(); assert.deepEqual(keys().sort(), ['h4:100', 'h4:80']); h.fm.close();
-    const w = await setup({ balance: 20.0001, env: { RESEND_KEY: 'x' } }); sent.length = 0; await w.say(); await w.say(); assert.equal(sent.length, 1); assert.match(sent[0].subject, /เงินใน Wallet เหลือ ฿(19|20)/);
+    const w = await setup({ balance: 20.0001, env: { RESEND_KEY: 'x' } }); sent.length = 0; await w.say(); await w.say(); assert.equal(sent.length, 1); assert.match(sent[0].subject, /เครดิตเหลือ ฿(19|20)/);
     w.t.DB.raw.prepare('UPDATE users SET balance=1.0001').run(); await w.say(); await w.say(); assert.equal(sent.length, 2); assert.match(sent[1].subject, /หมดแล้ว/);
-    const z = await setup({ env: { RESEND_KEY: 'x' } }); sent.length = 0; await z.say(); assert.equal(sent.length, 0, 'someone who never had Wallet money gets no "Wallet is empty" mail'); z.fm.close(); w.fm.close();
+    const z = await setup({ env: { RESEND_KEY: 'x' } }); sent.length = 0; await z.say(); assert.equal(sent.length, 0, 'someone who never topped up gets no "credit is used up" mail'); z.fm.close(); w.fm.close();
   } finally { globalThis.fetch = real; }
 });
 
@@ -224,7 +224,7 @@ test('admin: share of blocked users who made a successful call within 24 hours, 
   const t = await makeEnv(), now = Date.now(), log = (u, at, status, err = null) => t.DB.raw.prepare('INSERT INTO api_log (key_id,user_id,path,status,err,created_at) VALUES (1,?,?,?,?,?)').run(u, '/v1/responses', status, err, now - at);
   await t.call('/api/me'); const H1 = 36e5;
   const h0 = Math.floor((now - 60 * H1) / H1) * H1, at = (u, t, ...x) => log(u, now - t, ...x); at(8, h0 + 30 * 6e4, 500, 'x'); at(8, h0 + 24 * H1 + 29 * 6e4, 200); at(8, h0 + 24 * H1 + 31 * 6e4, 200); at(9, h0 + 5 * 6e4, 500, 'x'); at(9, h0 + 1 * 6e4, 200); at(9, h0 + 24 * H1 + 6 * 6e4, 200); // 8 = กลับมาทันในนาทีที่ 29 · 9 = ไม่ทัน
-  log(1, 50 * H1, 402, 'Wallet balance is too low.'); log(1, 40 * H1, 200); log(2, 50 * H1, 402, 'Wallet balance is too low.'); log(3, 50 * H1, 429, 'Plan limit reached.'); log(3, 20 * H1, 200); log(4, 2 * H1, 429, 'Plan limit reached.'); log(5, 50 * H1, 429, 'Rate limit reached: 60'); log(6, 50 * H1, 404, 'The model "x" does not exist'); log(6, 49 * H1, 200); log(7, 50 * H1, 404, 'not found');
+  log(1, 50 * H1, 402, 'Wallet balance is too low.'); log(1, 40 * H1, 200); log(2, 50 * H1, 402, 'Not enough credit.'); log(3, 50 * H1, 429, 'Plan limit reached.'); log(3, 20 * H1, 200); log(4, 2 * H1, 429, 'Plan limit reached.'); log(5, 50 * H1, 429, 'Rate limit reached: 60'); log(6, 50 * H1, 404, 'The model "x" does not exist'); log(6, 49 * H1, 200); log(7, 50 * H1, 404, 'not found');
   t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,created_at,kind) VALUES (1,0,100,'s','approved',?,'topup')").run(now - 45 * H1);
   const d = await H.comeBack(t.env, now), get = k => d.rows.find(r => r.k === k).w[3];
   assert.deepEqual(get('wallet'), { n: 2, back: 1, paid: 1, wait: 0 }); assert.deepEqual(get('plan'), { n: 1, back: 0, paid: 0, wait: 1 }, 'a block less than a day old waits for its result'); assert.deepEqual(get('model'), { n: 1, back: 1, paid: 0, wait: 0 }); assert.deepEqual([get('down').n, get('down').back], [2, 1]);

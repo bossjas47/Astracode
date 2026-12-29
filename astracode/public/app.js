@@ -77,15 +77,23 @@ const ATT_IMG_RE = /\n*!\[รูปที่แนบ\]\((\/api\/img\/\d+\/[\w-]
 const attImgsOf = s => [...String(s || '').matchAll(ATT_IMG_RE)].map(m => m[1]);
 const noAttImgs = s => String(s || '').replace(ATT_IMG_RE, '');
 // ---------- Markdown ----------
+// แหล่งอ้างอิงของคำตอบที่กำลังวาด { no: { เลข: { title, url } }, hosts: Set ของเว็บที่เปิดจริง } · null = ไม่ทำลิงก์
+let CITE = null;
+const withCites = (c, draw) => { const was = CITE; CITE = c; try { return draw(); } finally { CITE = was; } };
+/** เลขอ้างอิงที่กดเปิดหน้าต้นทางได้ (url กับ title escape แล้ว) · วงเล็บมองไม่เห็นแต่ติดไปตอนคัดลอกและตอนทำ Excel */
+const citeChip = (n, url, title = '') => `<a class="s-c" href="${url}" target="_blank" rel="noopener" title="${title || url}" data-notr>${siteLogo(url)}<i>[</i>${n}<i>]</i></a>`;
 function inline(s) { // s escape แล้ว
   const codes = [], maths = [];
   s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `\u0004${maths.push([1, m]) - 1}\u0004`)
     .replace(/(^|[^$\\])\$([^$\s\n][^$\n]*?[^$\s\n]|[^$\s\n\d])\$/g, (all, pre, m) => `${pre}\u0004${maths.push([0, m]) - 1}\u0004`);
+  s = s.replace(/!\[[^\]]*\]\((?:https:\/\/kyber\.hypatir\.dev)?\/logo\/([^)\s?]+)[^)\s]*\)/g, (_, h) => siteLogo(h)); // AI ใส่โลโก้ในคำตอบเอง (ที่อยู่มากับผลค้นเว็บ)
   s = s.replace(/!\[([^\]]*)\]\(((?:\/api\/img\/[\w/.-]+)|(?:data:image\/(?:png|jpeg|webp);base64,[\w+/=]+))\)/g, '<figure class="genfig"><img class="gen" src="$2" alt="$1" loading="lazy"><button type="button" class="img-dl" aria-label="ดาวน์โหลดรูป" title="ดาวน์โหลดรูป">' + ic('download') + '</button></figure>'); // รูปที่ AI สร้าง + ปุ่มดาวน์โหลด (เฉพาะจากเว็บเรา)
   s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[(?:\[(\d{1,2})\]|(\d{1,2}))\]\((https?:\/\/[^)\s]+)\)/g, (_, a, b, u) => citeChip(a || b, u))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${CITE?.hosts.has(siteOf(u)) ? siteLogo(u) : ''}${t}</a>`);
+  if (CITE) s = s.replace(/\[(\d{1,2})\](?!\(|:?\s*(?:<a |https?:))/g, (all, n) => { const x = CITE.no[n]; return x ? citeChip(n, esc(x.url), esc(x.title || '')) : all; });
   s = s.replace(/\u0004(\d+)\u0004/g, (_, i) => { const [blk, m] = maths[i]; return `<span class="${blk ? 'math-b' : 'math-i'}" data-tex="${m}">${m}</span>`; });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
 }
@@ -419,9 +427,9 @@ document.addEventListener('click', async e => {
   catch (x) { toast(x.message, 'bad'); }
 });
 const navL = (h, t, i) => `<a class="l${curl().pathname === h ? ' on' : ''}" href="${h}">${ic(i)}<span>${t}</span></a>`;
-// มุมขวาบน: ล็อกอินแล้ว = วงแหวนลิมิต (กดเปิดรายละเอียด) + ยอด Wallet + ปุ่มบัญชี · ยังไม่ล็อกอิน = Log in + Get started free
+// มุมขวาบน: ล็อกอินแล้ว = วงแหวนลิมิต (กดเปิดรายละเอียด) + ยอดเครดิต + ปุ่มบัญชี · ยังไม่ล็อกอิน = Log in + Get started free
 const navRight = () => me
-  ? `<div class="nav-r"><button type="button" class="nav-lim" aria-label="ลิมิตการใช้งาน">${limHTML(me.usage)}</button><button type="button" class="nav-bell" aria-label="การแจ้งเตือน">${ic('bell')}<i hidden></i></button><a class="nav-wal" href="/plans?topup=1" aria-label="เติมเงิน Wallet (ยอด ฿${baht(me.balance)})"><span class="w-amt">฿${baht(me.balance)}</span><span class="w-add">${ic('wallet', 'sm')}+<span class="w-t">เติมเงิน</span></span></a><a class="nav-av" href="/account" aria-label="บัญชี ${esc(me.email)}">${esc((me.email || '?')[0].toUpperCase())}</a></div>`
+  ? `<div class="nav-r"><button type="button" class="nav-lim" aria-label="ลิมิตการใช้งาน">${limHTML(me.usage)}</button><button type="button" class="nav-bell" aria-label="การแจ้งเตือน">${ic('bell')}<i hidden></i></button><a class="nav-wal" href="/plans?topup=1" aria-label="เติมเครดิต (มี ฿${baht(me.balance)})"><span class="w-amt">฿${baht(me.balance)}</span><span class="w-add">${ic('wallet', 'sm')}+<span class="w-t">เติมเงิน</span></span></a><a class="nav-av" href="/account" aria-label="บัญชี ${esc(me.email)}">${esc((me.email || '?')[0].toUpperCase())}</a></div>`
   : curl().pathname === '/login' ? '<div class="nav-r"><a class="btn out sm" href="/">หน้าแรก</a></div>'
   : '<div class="nav-r"><a class="btn out sm nav-login" href="/login">Log in</a><a class="btn blue sm" href="/login">Get started free</a></div>';
 // กระดิ่งแจ้งเตือน: โหลดครั้งเดียวต่อ 5 นาที จุดแดง = มีรายการใหม่กว่าที่เปิดดูล่าสุด
@@ -617,7 +625,7 @@ const K4FIG = {
 const k4Fig = n => `<svg class="k4-fig f-${n}" viewBox="0 0 280 200" aria-hidden="true">${K4FIG[n]}</svg>`;
 const page = html => { const again = !!app.querySelector('.view'), y = scrollY; app.innerHTML = `<div class="view${again ? ' still' : ''}${html.startsWith('<nav class="nav"') ? ' with-side' : ''}">${html}</div>`; navRecents(); if (app.querySelector('.k5-nav')) k5TopBind(); if (app.querySelector(UI1 ? '.k4' : '.k4-apph')) k4Bind(); if (UI1) V1.after(); if (again) scrollTo(0, y); let seen = 0; try { seen = +localStorage.getItem('clSeen') || 0; } catch { /* ไม่มีที่เก็บ */ } if (site?.cl_latest > seen) app.querySelector('#clnav')?.classList.add('dot'); if (me) notifLoad(); };
 
-// หลอดแพ็กเหมา Token / เครดิตโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
+// หลอดแพ็กเหมา Token / ยอดเฉพาะโมเดล: เหลือเท่าไร ใช้ไปเท่าไร เฉลี่ยวันละเท่าไร พอใช้อีกกี่วัน (หน้าบัญชี + ป๊อปอัปลิมิต)
 const tokFmt = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString() + 'M' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString() + 'K' : String(Math.round(n || 0));
 function packMeter(c) {
   const tok = c.tokens_total > 0, total = tok ? c.tokens_total : c.amount, left = tok ? c.tokens : c.left, used = Math.max(0, total - left);
@@ -627,19 +635,19 @@ function packMeter(c) {
   const lasts = perDay > 0 ? left / perDay : Infinity;
   const fore = !(used > 0) ? 'ยังไม่ได้ใช้' : `ใช้เฉลี่ยวันละ ~${f(perDay)} · ${lasts >= daysLeft ? `พอใช้จนแพ็กหมดอายุ` : `ถ้าใช้แบบนี้ <b>พออีก ~${Math.max(1, Math.floor(lasts))} วัน</b>`}`;
   const exp = new Date(c.expires_at).toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
-  return `<div class="pk-head"><b>${ic('tag', 'sm')} ${c.pack ? 'แพ็ก ' + esc(c.pack) : 'เครดิตโมเดล'}</b><span class="muted">หมด ${exp} · อีก ${daysLeft} วัน</span></div>
+  return `<div class="pk-head"><b>${ic('tag', 'sm')} ${c.pack ? 'แพ็ก ' + esc(c.pack) : 'ยอดเฉพาะโมเดล'}</b><span class="muted">หมด ${exp} · อีก ${daysLeft} วัน</span></div>
     <div class="pk-num"><b>${tok ? tokFmt(left) : '฿' + (Math.round(left * 100) / 100).toLocaleString()}</b><span>${tok ? 'token ' : ''}เหลือ จาก ${f(total)}</span></div>
     <div class="pk-bar${pct < 15 ? ' low' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="แพ็กเหลือ ${Math.round(pct)}%"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="pk-row"><span>ใช้ไป ${f(used)} (${Math.round(100 - pct)}%)</span><span>เหลือ ${Math.round(pct)}%</span></div>
-    <div class="muted pk-note">${fore}<br>ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลน/Wallet</div>`;
+    <div class="muted pk-note">${fore}<br>ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลนและเครดิต</div>`;
 }
 const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 const FAQ = [
-  [L4('ใช้ฟรีได้ไหม', 'Is there a free plan?'), L4('สมัครไม่เสียเงิน แต่จะใช้ AI ได้ต้องมีแพลนหรือมีเงินใน Wallet เติมเท่าที่จะใช้ก็ได้ ไม่ต้องซื้อแพลน', 'Signing up is free. To use the AI you need a plan or money in your Wallet. You can top up a small amount without buying a plan.')],
+  [L4('ใช้ฟรีได้ไหม', 'Is there a free plan?'), L4('สมัครไม่เสียเงิน แต่จะใช้ AI ได้ต้องมีแพลนหรือเติมเครดิตไว้ เติมเท่าที่จะใช้ก็ได้ ไม่ต้องซื้อแพลน', 'Signing up is free. To use the AI you need a plan or some credit. You can top up a small amount without buying a plan.')],
   ['ลิมิตนับยังไง', 'ลิมิตเป็นรายเดือน จ่ายจบ ไม่มีเพดานรายสัปดาห์ ใช้หนักวันไหนก็ได้ แสดงเป็น % ด้านบนหน้าแชต เริ่มนับรอบเมื่อส่งข้อความแรกและรีเซ็ตทุก 30 วัน ถ้าเต็มก่อน ต่ออายุแพลนแล้วเริ่มรอบใหม่ได้ทันที'],
   ['ทำไมแต่ละโมเดลใช้ลิมิตไม่เท่ากัน', 'โมเดลที่เก่งกว่ามีต้นทุนสูงกว่า จึงกิน % เร็วกว่า DeepSeek ใช้ได้เยอะที่สุด'],
   ['Instant / Low / High / Max คืออะไร', 'คือระดับความคิดของ AI: Instant ตอบทันทีไม่คิดก่อน ส่วน Low, High และ Max ให้ AI คิดก่อนตอบ ยิ่งสูงยิ่งตอบโจทย์ยากได้ดี แต่ช้ากว่าและใช้ลิมิตมากกว่า'],
-  ['จ่ายเงินยังไง', 'เลือกแพลน (รายเดือน 30 วัน หรือรายปี 365 วัน) แล้วสแกน QR PromptPay อัปโหลดสลิป ระบบตรวจสลิปอัตโนมัติและเปิดแพลนให้ทันที (หรือแอดมินตรวจให้) หรือจ่ายด้วยเงินใน Wallet ก็ได้'],
+  ['จ่ายเงินยังไง', 'เลือกแพลน (รายเดือน 30 วัน หรือรายปี 365 วัน) แล้วสแกน QR PromptPay อัปโหลดสลิป ระบบตรวจสลิปอัตโนมัติและเปิดแพลนให้ทันที (หรือแอดมินตรวจให้) หรือจ่ายจากเครดิตที่มีก็ได้'],
   ['แนบไฟล์อะไรได้บ้าง', 'โค้ดและไฟล์ข้อความแทบทุกชนิด, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) และรูป (เฉพาะโมเดลที่อ่านรูปได้) ครั้งละไม่เกิน 5 ไฟล์ ไฟล์ยาวจะใช้ลิมิตมากขึ้น และ PDF ที่เป็นภาพสแกนอ่านไม่ได้'],
   ['ต้องลงแอปไหม', 'ไม่ต้อง ใช้บนเว็บได้เลย · ถ้าอยากได้แอป มีให้โหลดสำหรับ Android, Windows และ Linux ในหน้าแรก'],
 ];
@@ -765,7 +773,7 @@ const k4Vs = p => p.vs?.x > 0 && p.vs.of !== p.name ? L4(`ลิมิต <b>${n
 const k4Lim = p => p.req ? L4(`<b>${num(p.req.month)}</b> request ต่อเดือน`, `<b>${num(p.req.month)}</b> requests a month`)
   : planBuys(p).slice(0, 1).map(([n, t]) => `<b>${n}</b> ${esc(t)}`)[0] || k4Vs(p);
 function k4Benefit(p, period = 'month') {
-  if (!(p.price > 0)) return L4('ใช้ได้ทุกโมเดล จ่ายตามที่ใช้จริงจาก Wallet', 'Use every model and pay as you go from your Wallet.');
+  if (!(p.price > 0)) return L4('ใช้ได้ทุกโมเดล จ่ายตามที่ใช้จริงจากเครดิต', 'Use every model and pay as you go from your credit.');
   const seats = p.seats > 1 ? (p.shared_pool ? L4(` ใช้งบรวมกัน ${p.seats} คน`, `, shared by ${p.seats} members.`) : L4(` สำหรับ ${p.seats} คน แยกโควตา`, ` for ${p.seats} members, each with their own quota.`)) : '';
   const lim = k4Lim(p) || esc(p.compare || p.description || ''), save = period === 'year' && p.price_year && p.price_year < p.price * 12 ? Math.round((1 - p.price_year / (p.price * 12)) * 100) : 0;
   return lim + seats + (p.featured && p.models?.length ? '<br>' + L4(`ใช้ได้ ${p.models.length} โมเดล`, `${p.models.length} models`) : '') + (save ? '<br>' + L4(`ประหยัด ${save}% เทียบรายเดือน`, `${save}% less than monthly`) : '');
@@ -911,7 +919,7 @@ function appAuth() {
   if (!me) return auth();
   const draw = (msg = '') => {
     appCard(L4('เข้าแอป Kyber', 'Log in to the app'), L4(`แอปในเครื่องนี้จะใช้บัญชี <b>${esc(me.email)}</b>`, `The app on this phone will use <b>${esc(me.email)}</b>`),
-      `<ul class="k4m-app-list"><li>${L4('อ่านและส่งแชต ใช้แพลนและ Wallet ของบัญชีนี้ได้', 'It can read and send your chats, and use your plan and Wallet.')}</li><li>${L4('ยกเลิกได้ทุกเมื่อที่หน้าบัญชี หัวข้ออุปกรณ์', 'You can log it out any time in My account, under devices.')}</li></ul>
+      `<ul class="k4m-app-list"><li>${L4('อ่านและส่งแชต ใช้แพลนและเครดิตของบัญชีนี้ได้', 'It can read and send your chats, and use your plan and credit.')}</li><li>${L4('ยกเลิกได้ทุกเมื่อที่หน้าบัญชี หัวข้ออุปกรณ์', 'You can log it out any time in My account, under devices.')}</li></ul>
       <p class="k4m-app-warn">${L4('ถ้าไม่ได้เพิ่งกดล็อกอินในแอป Kyber เอง ให้กดยกเลิก', 'If you did not just tap Log in inside the Kyber app, choose Cancel.')}</p>
       <div class="err" id="e" role="alert">${esc(msg)}</div><button type="button" class="btn blue k4-pri" id="appok">${L4('ใช้บัญชีนี้ในแอป', 'Use this account')}</button><button type="button" class="btn out" id="appno">${L4('ยกเลิก', 'Cancel')}</button>
       <button type="button" class="k4m-app-other" id="appsw">${L4('ใช้บัญชีอื่น', 'Use another account')}</button>`);
@@ -979,7 +987,7 @@ function auth(host = null) { // host = วางฟอร์มในหน้�
   };
   const draw = () => {
     const tabs = mode === 'login' || mode === 'register';
-    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${UI1 ? host ? '' : '<div class="v-field v-lfield" id="lField" aria-hidden="true"></div><canvas class="v-lholo" id="lHolo" aria-hidden="true"></canvas>' : host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed to sign up', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? (UI1 ? L4('ยินดีต้อนรับกลับ', 'Welcome back') : 'Welcome back') : !host && mode === 'register' ? (UI1 ? L4('สร้างบัญชี Kyber', 'Create your account') : 'Create your account') : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? (UI1 ? L4('ใช้บัญชีเดียวกันทั้งเว็บ แอปคอม มือถือ และ API', 'One account for the web, desktop, phone and API.') : 'Log in to pick up where you left off.') : mode === 'register' ? (UI1 ? L4('สมัครไม่เสียเงิน เลือกแพลนหรือเติม Wallet ทีหลังได้', 'Signing up is free. Pick a plan or top up when you are ready.') : 'Signing up is free. Pick a plan or top up when you are ready.') : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
+    const html = `<div class="auth ${host ? 'auth-inline' : 'wrap k4-auth k4m k4m-auth' + (appBack ? ' k4m-app' : '')}">${UI1 ? host ? '' : '<div class="v-field v-lfield" id="lField" aria-hidden="true"></div><canvas class="v-lholo" id="lHolo" aria-hidden="true"></canvas>' : host || appBack || !k4Pub() ? '' : `<aside class="k4 k4m-art" aria-label="What you get with a Kyber account">${k4Art('horizon')}<div class="k4-acard"><p>Every frontier model. <i>One account.</i></p><ul>${['Claude, ChatGPT, Gemini and DeepSeek in one workspace', 'No card needed to sign up', 'Paid plans are paid by PromptPay', 'Same account on the web, desktop, Android and CLI'].map(t => `<li>${k4i('check', 'icon check')}${t}</li>`).join('')}</ul></div></aside>`}${host && tabs ? '' : `<div class="k4-auth-t">${appBack ? APP_LOGO : ''}<h1>${appBack && mode === 'login' ? L4('ล็อกอินเข้าแอป', 'Log in to the app') : !host && mode === 'login' ? (UI1 ? L4('ยินดีต้อนรับกลับ', 'Welcome back') : 'Welcome back') : !host && mode === 'register' ? (UI1 ? L4('สร้างบัญชี Kyber', 'Create your account') : 'Create your account') : title[mode]}</h1>${host ? '' : `<p class="k4-lead">${appBack && tabs ? L4('ล็อกอินแล้วกดยืนยันอีกครั้ง แอปจึงเข้าบัญชีได้', 'Log in here, then confirm to open your account in the app.') : mode === 'login' ? (UI1 ? L4('ใช้บัญชีเดียวกันทั้งเว็บ แอปคอม มือถือ และ API', 'One account for the web, desktop, phone and API.') : 'Log in to pick up where you left off.') : mode === 'register' ? (UI1 ? L4('สมัครไม่เสียเงิน เลือกแพลนหรือเติมเครดิตทีหลังได้', 'Signing up is free. Pick a plan or top up when you are ready.') : 'Signing up is free. Pick a plan or top up when you are ready.') : 'Claude, ChatGPT, Gemini และ DeepSeek ในที่เดียว ใช้ได้ทั้งมือถือ เว็บ และแอปบนคอม'}</p>`}</div>`}
       <div class="k4-abox">${tabs ? `<div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">${UI1 ? L4('เข้าสู่ระบบ', 'Log in') : 'Log in'}</button><button class="${mode === 'register' ? 'on' : ''}" data-m="register">${UI1 ? L4('สมัคร', 'Sign up') : 'Sign up'}</button></div>` : ''}
       <form class="card" id="f">${tabs && (site.google || site.line) ? `<div class="social">${site.google && appWeb ? appWebNote(appWeb) : site.google ? `<a class="btn out" href="${social('google')}"><svg class="k4-g" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M22.6 12q0-1.1-.2-2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.2l3.5 2.8a11.1 11.1 0 0 0 3.3-8.3"/><path fill="#34a853" d="M12 23a11.3 11.3 0 0 0 7.4-2.7l-3.6-2.8A6.8 6.8 0 0 1 5.7 14L2 16.8A11.3 11.3 0 0 0 12 23"/><path fill="#fbbc05" d="M5.7 14a6.5 6.5 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z"/><path fill="#ea4335" d="M12 5.5a6 6 0 0 1 4.3 1.7l3.2-3.2A11 11 0 0 0 2 7.2L5.7 10A6.7 6.7 0 0 1 12 5.5"/></svg>Continue with Google</a>` : ''}
         ${site.line ? `<a class="btn out line" href="${social('line')}">Continue with LINE</a>` : ''}<div class="or"><span>หรือ</span></div></div>` : ''}
@@ -1210,9 +1218,9 @@ const readingAt = (box, m, id) => { const k = box._chat, same = m && k && (k.m =
 const TERMS = [
   ['1. บริการ', 'Kyber (เดิมคือ AstraCode) ซึ่งพัฒนาโดย Hypatia ให้บริการแชตกับโมเดล AI จากผู้ให้บริการหลายราย (เช่น OpenAI, Anthropic, Google, DeepSeek, Moonshot) ผ่านเว็บไซต์ รายชื่อโมเดลที่ใช้ได้ขึ้นอยู่กับแพลน และอาจเปลี่ยนแปลงได้ตามความพร้อมของผู้ให้บริการ'],
   ['2. บัญชีผู้ใช้', 'ผู้ใช้ต้องให้อีเมลที่ใช้งานได้ และรักษารหัสผ่านเป็นความลับ บัญชีหนึ่งใช้ได้หนึ่งคน ห้ามแชร์ ขาย หรือให้เช่าบัญชี หากพบการใช้งานผิดเงื่อนไข เราอาจระงับบัญชีโดยไม่คืนเงิน'],
-  ['3. แพลนและการชำระเงิน', 'แพลนแบบชำระเงินมีอายุ 30 วัน (รายเดือน) หรือ 365 วัน (รายปี) นับจากวันที่ชำระเงินได้รับการอนุมัติ การต่ออายุแพลนเดิมจะบวกเวลาต่อจากวันหมดอายุเดิม ถ้าลิมิตรอบเดือนเต็มแล้วตอนชำระเงิน ระบบเริ่มลิมิตรอบใหม่ให้ทันที และนับเวลาใหม่จากวันนั้นแทนส่วนที่เหลือของรอบที่ใช้หมดแล้ว ชำระได้ทั้งผ่าน PromptPay (แนบสลิปเพื่อตรวจอัตโนมัติ/โดยแอดมิน) หรือตัดเงินจาก Wallet สลิปปลอม สลิปซ้ำ หรือยอดไม่ตรงจะไม่ได้รับการอนุมัติ'],
+  ['3. แพลนและการชำระเงิน', 'แพลนแบบชำระเงินมีอายุ 30 วัน (รายเดือน) หรือ 365 วัน (รายปี) นับจากวันที่ชำระเงินได้รับการอนุมัติ การต่ออายุแพลนเดิมจะบวกเวลาต่อจากวันหมดอายุเดิม ถ้าลิมิตรอบเดือนเต็มแล้วตอนชำระเงิน ระบบเริ่มลิมิตรอบใหม่ให้ทันที และนับเวลาใหม่จากวันนั้นแทนส่วนที่เหลือของรอบที่ใช้หมดแล้ว ชำระได้ทั้งผ่าน PromptPay (แนบสลิปเพื่อตรวจอัตโนมัติ/โดยแอดมิน) หรือหักจากเครดิตที่เติมไว้ สลิปปลอม สลิปซ้ำ หรือยอดไม่ตรงจะไม่ได้รับการอนุมัติ'],
   ['4. การคืนเงิน', 'ไม่คืนเงินหลังเปิดใช้แพลนแล้ว ยกเว้นกรณีระบบขัดข้องจนใช้งานไม่ได้ต่อเนื่องเกิน 72 ชั่วโมงโดยเป็นความผิดของเรา ซึ่งจะคืนเงินหรือชดเชยวันใช้งานตามสัดส่วน ติดต่อแอดมินภายใน 7 วันนับจากวันที่เกิดปัญหา'],
-  ['4.1 Wallet และ API', 'เงินใน Wallet ใช้จ่ายค่าแพลน ค่า API สำหรับนักพัฒนา และค่าใช้งานเมื่อลิมิตแพลนเต็ม (ถ้าเปิดไว้) คิดตามราคาต่อ token ที่แสดงในหน้าราคา เงินใน Wallet ไม่มีวันหมดอายุ แต่ถอนเป็นเงินสดไม่ได้ เครดิตจากคูปองและการชวนเพื่อนไม่มีมูลค่าเป็นเงิน'],
+  ['4.1 เครดิตและ API', 'เครดิต (เดิมเรียกว่า Wallet) คือยอดเงินบาทในบัญชีของคุณ ใช้จ่ายค่าแพลน ค่า API สำหรับนักพัฒนา และค่าใช้งานเมื่อลิมิตแพลนเต็ม (ถ้าเปิดไว้) คิดตามราคาต่อ token ที่แสดงในหน้าราคา เครดิตไม่มีวันหมดอายุ แต่ถอนเป็นเงินสดไม่ได้ ส่วนที่ได้จากคูปองและการชวนเพื่อนไม่มีมูลค่าเป็นเงิน'],
   ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตรายเดือน (รอบ 30 วัน) แสดงเป็น % ในหน้าแชต โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
   ['6. การใช้งานที่ห้าม', 'ห้ามใช้บริการเพื่อกิจกรรมที่ผิดกฎหมาย หลอกลวง ละเมิดสิทธิ์ผู้อื่น สร้างมัลแวร์ หรือเนื้อหาที่ผิดนโยบายของผู้ให้บริการ AI ห้ามใช้โปรแกรมอัตโนมัติยิงคำขอ หรือพยายามเลี่ยงลิมิต'],
   ['6.1 เบราว์เซอร์ของ AI และการทดสอบความปลอดภัย', 'ในแอปคอม AI เปิดเว็บและกดใช้งานในเบราว์เซอร์ของตัวเองได้ ผู้ใช้ต้องกดยอมรับข้อตกลงก่อนใช้ครั้งแรก และรับผิดชอบต่อเว็บที่สั่งให้ AI เปิดและสิ่งที่ AI ทำบนเว็บนั้น ห้ามใช้ AI เข้าถึง ทดสอบเจาะ หรือรบกวนระบบที่ไม่ได้เป็นเจ้าของหรือไม่ได้รับอนุญาตจากเจ้าของ การทดสอบความปลอดภัย (เช่น SQL injection, XSS) และการรันโค้ดในหน้าเว็บทำได้เฉพาะเว็บในเครื่องหรือวงแลนของผู้ใช้ เบราว์เซอร์ของ AI ไม่เปิดเว็บหน่วยงานรัฐ ทหาร สถานศึกษา ธนาคาร การชำระเงิน และโรงพยาบาล ไม่พิมพ์รหัสผ่าน ข้อมูลบัตร หรือ OTP และไม่แก้ captcha หากฝ่าฝืน เราอาจระงับบัญชีโดยไม่คืนเงิน'],
@@ -1228,7 +1236,7 @@ const PRIVACY = [
   ['สิทธิ์ของคุณ (PDPA)', 'ลบแชตได้เองทุกเมื่อจากเมนูด้านข้าง ดาวน์โหลดสำเนาข้อมูลทั้งหมด และลบบัญชีได้เองที่หน้าบัญชี การลบบัญชีจะลบแชต โปรเจกต์ ความจำ เครื่องมือ และ API key ทันที ข้อมูลการชำระเงินเก็บต่อตามที่กฎหมายกำหนด'],
   ['ความจำและคำสั่งส่วนตัว', 'AI จำเรื่องที่ใช้ได้นานจากแชต Code และ Kyber Cloud ของคุณ เช่น ชื่อ งานที่ทำ หรือรูปแบบคำตอบที่ชอบ ข้อความเหล่านี้และคำสั่งส่วนตัวถูกส่งไปยังผู้ให้บริการ AI พร้อมแชตของคุณ และเมื่อคุณถามถึงเรื่องที่เคยคุย AI ค้นแชตเก่าในบัญชีเดียวกันได้ ระบบไม่เก็บรหัสผ่าน คีย์ เลขบัตร หรือเลขประจำตัวประชาชนไว้ในความจำ และจะถามก่อนจำเรื่องสุขภาพ ศาสนา การเมือง หรือเรื่องทำนองนี้ คุณดู แก้ ลบ ให้ถามก่อนทุกครั้ง หรือปิดความจำได้ที่หน้าบัญชี'],
   ['เครื่องมือที่คุณสร้าง', 'โค้ดและข้อมูลที่เครื่องมือจดไว้เก็บในบัญชีของคุณ คีย์ที่คุณใส่เก็บแบบเข้ารหัสและส่งไปเฉพาะเว็บที่เขียนไว้บนการ์ดของเครื่องมือ ผู้ให้บริการ AI ได้รับโค้ดและผลที่เครื่องมือคืนมา แต่ไม่ได้รับคีย์ เมื่อคุณลบเครื่องมือ โค้ด คีย์ และข้อมูลที่จดไว้จะถูกลบทันที'],
-  ['การค้นเว็บ', 'AI ค้นด้วยระบบค้นของ Kyber เอง และระบบนี้ไม่บันทึกว่าใครค้นอะไร เว็บที่ถูกเปิดอ่านเห็นแค่ว่าคำขอมาจาก Kyber ถ้าคุณถามถึงเว็บหรือแบรนด์ไหน ระบบอาจเปิดเว็บนั้นตอนที่ถาม และส่งคำค้นบางคำไปที่ช่องค้นหาของเว็บนั้น คำค้นหรือบางคำในนั้นอาจถูกส่งไปที่แหล่งข้อมูลสาธารณะ เช่น Wikipedia ด้วย ถ้าคลังของเราไม่มีคำตอบ อาจส่งไปที่บริการค้นหาสำรอง (Tavily) เวลา AI เปิดหน้าเว็บให้เห็นภาพ หน้านั้นเปิดในเบราว์เซอร์เปล่าบน Cloudflare ที่ไม่ได้ล็อกอินบัญชีไหนไว้ และเวลาเช็กแพ็กเกจ ระบบส่งเฉพาะชื่อแพ็กเกจไปที่ npm หรือ PyPI เวลาหาวิธีแก้ error ระบบตัดที่อยู่ไฟล์และเลขบรรทัดออกก่อน แล้วค้นข้อความ error กับชื่อแพ็กเกจที่ GitHub และ Stack Overflow เวลาตรวจบรรณานุกรม ระบบส่งชื่อเรื่อง ชื่อผู้แต่ง และเลข DOI หรือ ISBN ของงานที่อ้างไปค้นที่ฐานข้อมูลสาธารณะ เช่น Crossref และ Open Library ทุกกรณีไม่มีชื่อหรืออีเมลของคุณติดไป ถ้าคุณยอมให้โปรแกรมเขียนโค้ดในเครื่องส่งโฟลเดอร์มาให้เครื่องมือของเราตรวจ เราเก็บไฟล์ชุดนั้นไว้ 2 ชั่วโมงแล้วลบ'],
+  ['การค้นเว็บ', 'AI ค้นด้วยระบบค้นของ Kyber เอง และระบบนี้ไม่บันทึกว่าใครค้นอะไร เว็บที่ถูกเปิดอ่านเห็นแค่ว่าคำขอมาจาก Kyber โลโก้ของเว็บในผลค้นส่งมาจากเซิร์ฟเวอร์ของเรา เบราว์เซอร์ของคุณจึงไม่ได้ติดต่อเว็บเหล่านั้น ถ้าคุณถามถึงเว็บหรือแบรนด์ไหน ระบบอาจเปิดเว็บนั้นตอนที่ถาม และส่งคำค้นบางคำไปที่ช่องค้นหาของเว็บนั้น คำค้นหรือบางคำในนั้นอาจถูกส่งไปที่แหล่งข้อมูลสาธารณะ เช่น Wikipedia ด้วย ถ้าคลังของเราไม่มีคำตอบ อาจส่งไปที่บริการค้นหาสำรอง (Tavily) เวลา AI เปิดหน้าเว็บให้เห็นภาพ หน้านั้นเปิดในเบราว์เซอร์เปล่าบน Cloudflare ที่ไม่ได้ล็อกอินบัญชีไหนไว้ และเวลาเช็กแพ็กเกจ ระบบส่งเฉพาะชื่อแพ็กเกจไปที่ npm หรือ PyPI เวลาหาวิธีแก้ error ระบบตัดที่อยู่ไฟล์และเลขบรรทัดออกก่อน แล้วค้นข้อความ error กับชื่อแพ็กเกจที่ GitHub และ Stack Overflow เวลาตรวจบรรณานุกรม ระบบส่งชื่อเรื่อง ชื่อผู้แต่ง และเลข DOI หรือ ISBN ของงานที่อ้างไปค้นที่ฐานข้อมูลสาธารณะ เช่น Crossref และ Open Library ทุกกรณีไม่มีชื่อหรืออีเมลของคุณติดไป ถ้าคุณยอมให้โปรแกรมเขียนโค้ดในเครื่องส่งโฟลเดอร์มาให้เครื่องมือของเราตรวจ เราเก็บไฟล์ชุดนั้นไว้ 2 ชั่วโมงแล้วลบ'],
   ['OpenDex บนคอมของคุณ', 'Dex ทำงานในโฟลเดอร์ที่คุณเลือกเท่านั้น และเริ่มเมื่อคุณอนุมัติ ถ้ามีหลายงานพร้อมกัน แอปทำสำเนาของโฟลเดอร์ไว้ในเครื่องของคุณและลบเมื่องานจบ ระหว่างที่คุณเปิดกระดานงาน แอปส่งภาพย่อของเบราว์เซอร์ที่ Dex ใช้มาแสดงให้คุณเห็นคนเดียว ภาพล่าสุดทับภาพเดิม และถูกลบเมื่องานจบ แอปไม่ส่งภาพหน้าจอของคุณในกระดานนี้'],
 ];
 async function terms() {
@@ -1667,7 +1675,7 @@ function envNewSheet(cur, opts, start, info = '', ok = cloudOk) {
 }
 // ใส่ข้อความตั้งต้นในช่องพิมพ์ (ไม่ทับข้อความที่พิมพ์ไว้)
 const prefill = (sel, text) => { const t = $(sel); if (!t || !text || t.value.trim()) return; t.value = text; t.dispatchEvent(new Event('input')); t.focus(); };
-// Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud): ซื้อด้วย Wallet ในแตะเดียว · done() เรียกหลังซื้อสำเร็จ
+// Kyber Cloud Add-on (แพลนที่ไม่รวม Kyber Cloud): ซื้อจากเครดิตในแตะเดียว · done() เรียกหลังซื้อสำเร็จ
 async function cloudAddonSheet(done) {
   const info = await api('/cloud-addon').catch(() => null);
   if (!info?.enabled) return sheet('Kyber Cloud', `<div class="sheet-form"><p class="sheet-msg">Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป</p><a class="btn blue" href="/plans">ดูแพลน</a></div>`);
@@ -1679,7 +1687,7 @@ async function cloudAddonSheet(done) {
   const until = info.until ? `<p class="ca-until">${ic('check', 'sm')} ใช้ได้ถึง ${new Date(info.until).toLocaleDateString(typeof LOC === 'string' ? LOC : 'th-TH', { dateStyle: 'medium' })} · ซื้อเพิ่ม = ต่อจากวันเดิม</p>` : '';
   sheet('Kyber Cloud Add-on', `<div class="ca">${rig}<p class="env-sub">${info.inPlan ? 'แพลนของคุณรวม Kyber Cloud อยู่แล้ว' : `แพลน ${esc(me.plan.name)} ยังไม่รวม Kyber Cloud เพิ่มได้เป็นรายเดือน ใช้ได้ไม่จำกัดเหมือน Pro`}</p>${until}
     <ul class="ca-feat">${feats.map(f => `<li>${ic('check', 'sm')}<span>${f}</span></li>`).join('')}</ul>
-    <div class="ca-price"><b>฿${info.price}</b><span>/${info.days} วัน · หักจาก Wallet (มี ฿${baht(me.balance)})</span></div>
+    <div class="ca-price"><b>฿${info.price}</b><span>/${info.days} วัน · หักจากเครดิต (มี ฿${baht(me.balance)})</span></div>
     <p class="ca-note muted">ค่าโมเดลระหว่างทำงานหักลิมิตแพลนตามปกติ</p>
     ${info.inPlan ? '' : `<button type="button" class="btn blue ca-buy" id="cabuy">${info.until ? 'ต่ออายุ' : 'เพิ่ม Cloud Add-on'} · ฿${info.price}</button>`}
     <a class="btn out ca-up" href="/plans">อัปเกรดเป็น Pro (รวม Kyber Cloud)</a></div>`, (d, close) => {
@@ -1689,7 +1697,7 @@ async function cloudAddonSheet(done) {
       try {
         const r = await api('/cloud-addon', { method: 'POST' }); me.balance = r.balance; me.plan.cowork = true; me.plan.cloud_addon = r.until;
         close(); toast('เพิ่ม Kyber Cloud แล้ว ใช้ได้ถึง ' + new Date(r.until).toLocaleDateString('th-TH', { dateStyle: 'medium' }), 'ok'); done?.();
-      } catch (x) { b.disabled = false; toast(x.message, 'bad'); if (/Wallet/.test(x.message)) setTimeout(() => { location.href = '/plans?topup=1'; }, 1400); }
+      } catch (x) { b.disabled = false; toast(x.message, 'bad'); if (/เครดิต|Wallet/.test(x.message)) setTimeout(() => { location.href = '/plans?topup=1'; }, 1400); }
     });
   });
 }
@@ -1732,7 +1740,22 @@ function vendorLogo(name, cls = '') {
   const inner = /^data:image\//.test(custom || '') ? `<img src="${esc(custom)}" alt="">` : VENDOR_SVG[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${VENDOR_SVG[k]}</svg>` : `<b>${esc((vendorOf(name)[0] || '?').toUpperCase())}</b>`;
   return `<span class="vlogo ${cls}">${inner}</span>`;
 }
-// ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมีเครดิตของมันเหลือ
+// ---------- โลโก้ของเว็บที่ค้นเจอ ----------
+// ขอผ่านเซิร์ฟเวอร์ของเรา (/logo/<โดเมน> · src/sitelogo.js) เบราว์เซอร์ลูกค้าจึงไม่แตะเว็บนั้น · ระหว่างรอและเว็บที่ไม่มีโลโก้ = ตัวอักษรแรก
+const LOGOS = new Map(); // โดเมน → true ได้โลโก้แล้ว · false ไม่มี (วาดซ้ำจะไม่ขอใหม่และไม่กะพริบ)
+const siteOf = s => { const h = String(s || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#\s]/)[0].replace(/^www\./, ''); return /^(?:[^.\s:@]+\.)+[^.\s:@\d]{2,}$/.test(h) && !/\.(?:html?|[cm]?[jt]sx?|css|php|py|vue|svelte|md|json|txt|pdf|csv|xlsx?|docx?)$/.test(h) ? h : ''; };
+const siteLetter = h => { const p = h.split('.'), i = p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? 1 : 0; return (p[i][0] || '?').toUpperCase(); };
+const siteLogo = host => { const h = siteOf(host), ok = LOGOS.get(h); return h ? `<i class="s-lg" data-l="${esc(siteLetter(h))}"${ok ? ' data-ok=""' : ''} aria-hidden="true">${ok === false ? '' : `<img src="/logo/${encodeURIComponent(h)}?only" alt="" width="18" height="18" decoding="async">`}</i>` : ''; };
+/** โลโก้ซ้อนกันเป็นกอง (หัวแถวที่ย่ออยู่) */
+const siteStack = (hosts, max = 4) => { const l = [...new Set(hosts.map(siteOf).filter(Boolean))].slice(0, max); return l.length ? `<span class="s-st" aria-hidden="true">${l.map(siteLogo).join('')}</span>` : ''; };
+/** ชื่อเว็บพร้อมโลโก้เรียงในบรรทัด */
+const siteNames = hosts => (hosts || []).map(h => `<span class="s-h">${siteLogo(h)}${esc(h)}</span>`).join(' ');
+/** รายการหน้าเว็บ: [{ title, url, no }] · รับเฉพาะลิงก์ http(s) */
+const siteList = rows => `<ul class="s-list" data-notr>${rows.filter(x => /^https?:/i.test(x.url)).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}">${siteLogo(x.url)}<span><b>${esc(x.title || siteOf(x.url))}</b><small>${x.no ? `<em>[${x.no}]</em>` : ''}${esc(x.sub || siteOf(x.url))}</small></span></a></li>`).join('')}</ul>`;
+/** รูปมาถึงหรือไม่มีโลโก้: load/error ของรูปไม่ลอยขึ้นมาและไม่ข้าม shadow root จึงต้องดักที่รากของแต่ละที่ */
+const logoWatch = root => { for (const ev of ['load', 'error']) root.addEventListener(ev, e => { const i = e.target, box = i.nodeName === 'IMG' && i.parentNode; if (!box || !box.classList?.contains('s-lg')) return; LOGOS.set(decodeURIComponent(i.getAttribute('src').slice(6).split('?')[0]), ev === 'load'); if (ev === 'load') box.setAttribute('data-ok', ''); else i.remove(); }, true); };
+logoWatch(document);
+// ลำดับในหน้าเลือกโมเดล = ช่อง sort ในหลังบ้านอย่างเดียว (รุ่นใหม่มีแค่ป้าย "ใหม่" ไม่ลัดคิว: เดิมค่ายสลับที่กันทุกครั้งที่มีรุ่นใหม่) · โมเดลนอกแพลนต่อท้ายใน me.models จึงเรียงใหม่ตรงนี้ · public=0 = ปิดขายแล้ว ไม่ขึ้นในรายการ ยกเว้นตัวที่เลือกอยู่หรือมียอดเฉพาะโมเดลเหลือ
 const bySort = ms => [...ms].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), pickOrder = (ms, keep = '') => bySort(ms.filter(m => m.public !== 0 || m.mcredit > 0 || String(m.id) === String(keep)));
 const isPick = m => !!m?.pick || /(^|,)\s*pick\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด pick = ตัวแนะนำของค่าย (แตะค่ายแล้วได้ตัวนี้ก่อน · ขึ้นก่อนในหน้าราคา)
 // ยังไม่เคยเลือกโมเดล = ตัวแนะนำตัวแรกในแพลน ไม่ใช่ตัวแรกของรายการ (ตัวแรกคือรุ่นแรงสุดของค่ายแรก กินลิมิตเยอะ)
@@ -1748,7 +1771,7 @@ let _mst = null, _mstP = null; // คุณภาพจริงต่อโม�
 // ตระกูล Uncen: กำลังปรับคุณภาพ · Harness (Agent/Code) + โมเดลที่ไม่เหมาะกับงานหลายขั้นตอน: เตือนว่าอาจพลาด
 const isUncen = m => /uncen/i.test(m?.name || '');
 const noAgent = m => /(^|,)\s*noagent\s*(,|$)/i.test(m?.cats || ''); // แอดมินติดหมวด noagent = ซ่อนจากโหมด Agent (เช่น GLM 5.4 ตอบยาวรวดเดียวแทนเรียกเครื่องมือ)
-// โปรของโมเดล (จาก /api/me และ /api/pricing): จ่ายด้วยลิมิต = ใช้ลิมิตน้อยลง · จ่ายด้วย Wallet = ราคาลด · หมดเวลาแล้วหายเอง
+// โปรของโมเดล (จาก /api/me และ /api/pricing): จ่ายด้วยลิมิต = ใช้ลิมิตน้อยลง · จ่ายจากเครดิต = ราคาลด · หมดเวลาแล้วหายเอง
 const offerNow = m => { const o = m?.offer; return !o || (o.until && o.until <= Date.now()) || !(m.wallet ? o.off : o.less) ? null : o; };
 const offerDay = o => o.until ? new Date(o.until).toLocaleDateString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short' }) : '';
 const offerTag = m => { const o = offerNow(m); return !o ? '' : m.wallet ? L4(`ลด ${o.off}%`, `${o.off}% off`) : L4(`ลิมิต −${o.less}%`, `Limit −${o.less}%`); };
@@ -1776,7 +1799,7 @@ function modelWarnHTML(m, { harness = false, flagged = [], sel = '' } = {}) {
   let k, t, alt = null, once = false;
   if (harness && noAgent(m)) { k = 'weak'; t = 'โมเดลนี้ไม่รองรับโหมด Agent: ระบบจะใช้โมเดลอื่นทำงาน Agent แทน'; alt = agentAlt(m, flagged); once = true; }
   else if (st?.ok != null && st.ok < 90) { k = 'unstable'; t = `ไม่เสถียรชั่วคราว: 7 วันล่าสุดตอบสำเร็จ ${st.ok}% · ระบบจะสลับไปตัวสำรองให้เมื่อพลาด`; alt = stableAlt(m, { harness, flagged }); }
-  else if (isPricey(m)) { k = 'pricey'; t = 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเงินใน Wallet หมดเร็ว'; once = true; }
+  else if (isPricey(m)) { k = 'pricey'; t = 'แพงพิเศษ: ราคาต่อ token สูงกว่าโมเดลทั่วไปหลายเท่า ใช้ลิมิตและเครดิตหมดเร็ว'; once = true; }
   else if (isUncen(m) && site?.uncen_notice === '1') { k = 'upd'; t = 'กำลังอยู่ระหว่างการอัปเดตคุณภาพ · Model จะตอบช้าลงและสะดุดเป็นบางครั้ง'; } // แอดมินเปิดปิดในหลังบ้าน (ตั้งค่า)
   if (!k) return '';
   const key = `${k}:${m.id}`; if (once && _mwSeen.has(key)) return '';
@@ -1788,10 +1811,10 @@ const PICK_GROUPS = [['code', 'สำหรับงานโค้ดและ 
 function modelSheet(which) {
   if (UI1) { const b = $({ '#model': '#mdl', '#nmodel': '#nmdl', '#cmodel': '#cmdl' }[which]); return V1.picker(which, b?.offsetParent ? b : document.activeElement, { from: b?.closest('.v-pickc'), cover: !!b?.offsetParent, align: 'center' }); }
   const cur = $(which).value, auto = $(which).querySelector('option[value="auto"]');
-  const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เครดิต ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
+  const free = m => m.mcredit > 0 ? (m.mtokens ? `แพ็ก ~${m.mtokens >= 1e6 ? Math.round(m.mtokens / 1e5) / 10 + 'M' : Math.round(m.mtokens / 1e3) + 'K'} token` : `เหลือ ฿${m.mcredit}`) : me.plan?.free_models?.includes(m.id) ? 'ฟรีไม่จำกัด' : me.claude_credit && /^claude\b.*\beco$/i.test(m.name.trim()) ? `แถม ≈$${me.claude_credit.usd}` : '';
   const right = m => { const f = free(m); return f ? `<span class="np-free">${esc(f)}</span>` : site.picker_mult === '0' ? '' : `<span class="np-x">${mulHTML(m)}</span>`; };
   const tags = m => (offerNow(m) ? `<span class="np-off">${esc(offerTag(m))}</span>` : '') + (m.new_until > Date.now() ? '<span class="np-new">ใหม่</span>' : '') + (isPricey(m) ? '<span class="np-hot">แพงพิเศษ</span>' : '') + (_mst?.[m.id]?.ok != null && _mst[m.id].ok < 90 ? '<span class="np-upd">ไม่เสถียร</span>' : isUncen(m) && site?.uncen_notice === '1' ? '<span class="np-upd">กำลังอัปเดต</span>' : '') + (m.locked ? `<span class="np-lock">${ic('lock', 'sm')}</span>` : '');
-  const line = m => esc(m.note || [m.wallet && 'จ่ายจาก Wallet', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
+  const line = m => esc(m.note || [m.wallet && 'จ่ายจากเครดิต', m.vision && 'อ่านรูป', m.effort !== 'none' && 'Thinking'].filter(Boolean).join(' · ') || 'ทั่วไป');
   const row = m => `<button type="button" class="np-row${String(m.id) === cur ? ' on' : ''}${m.locked ? ' lock' : ''}" data-v="${m.id}" data-q="${esc((m.name + ' ' + (m.note || '')).toLowerCase())}">${vendorLogo(m.name)}<span class="np-t"><b>${esc(m.name)}${tags(m)}</b><small><i class="np-dot" data-dot="${m.id}"></i>${line(m)}</small></span>${right(m)}${String(m.id) === cur ? `<i class="np-ck">${ic('check')}</i>` : ''}</button>`;
   const ms = pickOrder(me.models, cur).filter(m => !(which === '#model' && typeof agentOn === 'function' && agentOn() && noAgent(m))), groupOf = m => (PICK_GROUPS.find(([k]) => catsOf(m).includes(k)) || ['other'])[0];
   const views = {
@@ -1938,7 +1961,7 @@ async function usageSheet(tab = 'ov', range = '7') {
       ${p ? `<div class="uz-qc"><h4>แพลน ${esc(p.name)} ${(p.use4h && p.pct4h >= 100) || p.pctMonth >= 100 ? '<span class="uz-pill bad">✕ เต็ม</span>' : (p.use4h && p.pct4h >= 80) || p.pctMonth >= 80 ? '<span class="uz-pill warn">! ใกล้เต็ม</span>' : '<span class="uz-pill ok">✓ ปกติ</span>'}</h4>
         ${p.use4h ? `<div class="uz-qr"><span>รอบ 4 ชม.</span><b>เหลือ ${rest(p.pct4h)}%${left(p.reset4h)}</b></div>${bar(rest(p.pct4h), rest(p.pct4h) < 15)}` : ''}
         <div class="uz-qr"><span>เดือนนี้</span><b>เหลือ ${rest(p.pctMonth)}%${left(p.resetMonth)}</b></div>${bar(rest(p.pctMonth), rest(p.pctMonth) < 15)}</div>` : `<div class="uz-qc"><h4>แพลน</h4><p class="muted" style="margin:0;font-size:13px">ยังไม่มีแพลนที่เสียเงิน</p><a class="btn blue sm" href="/plans" style="margin-top:10px">ดูแพลน</a></div>`}
-      <div class="uz-qc"><h4>Wallet <b class="uz-num">฿${baht(q.wallet.balance)}</b></h4><div class="uz-qr"><span>ใช้ไป 7 วัน</span><b>฿${baht(q.wallet.spent7)}</b></div><div class="uz-qr"><span>ใช้ต่อเมื่อลิมิตแพลนเต็ม</span><b>${q.wallet.overflow ? 'เปิดอยู่' : 'ปิดอยู่'}</b></div><a class="btn out sm" href="/plans?topup=1" style="margin-top:10px">เติมเงิน</a></div>
+      <div class="uz-qc"><h4>เครดิต <b class="uz-num">฿${baht(q.wallet.balance)}</b></h4><div class="uz-qr"><span>ใช้ไป 7 วัน</span><b>฿${baht(q.wallet.spent7)}</b></div><div class="uz-qr"><span>ใช้ต่อเมื่อลิมิตแพลนเต็ม</span><b>${q.wallet.overflow ? 'เปิดอยู่' : 'ปิดอยู่'}</b></div><a class="btn out sm" href="/plans?topup=1" style="margin-top:10px">เติมเงิน</a></div>
       ${q.packs.map(c => `<div class="uz-qc wide">${packMeter(c)}</div>`).join('')}
       ${q.status.length ? `<div class="uz-qc wide"><h4>สถานะโมเดล <small class="muted">ตอนนี้</small></h4><div class="uz-st">${q.status.map(s => `<div><b>${esc(s.name)}</b><span class="uz-pill ${ST[s.state][0]}">${ST[s.state][1]}</span>${s.state === 'partial' ? `<small class="muted">${s.down}/${s.total} ตัว · ระบบสลับตัวสำรองให้</small>` : ''}</div>`).join('')}</div></div>` : ''}</div>`;
   };
@@ -2053,7 +2076,7 @@ async function skillsSheet(selectedIds, onChange) {
 }
 
 
-// Skill ที่ผูกโมเดลประจำ: เปิดแล้วสลับไปโมเดลนั้นให้ (ถ้าแพลน/Wallet ใช้ได้)
+// Skill ที่ผูกโมเดลประจำ: เปิดแล้วสลับไปโมเดลนั้นให้ (ถ้าแพลนหรือเครดิตใช้ได้)
 function skillModel(s) {
   const el = document.querySelector('#model') || document.querySelector('#cmodel'); if (!s?.model_id || !el || +el.value === s.model_id) return;
   if (![...el.options].some(o => +o.value === s.model_id)) return toast('โมเดลประจำของ Skill นี้ไม่อยู่ในแพลนของคุณ ใช้โมเดลที่เลือกอยู่แทน');
@@ -2132,12 +2155,12 @@ function limitSheet() {
     <div class="ls-sub-acts"><button type="button" class="btn sm ${sel === x.id ? 'blue' : 'out'}" data-subuse="${x.id}">${sel === x.id ? ic('check', 'sm') + ' ใช้ใบนี้อยู่' : 'ใช้ใบนี้'}</button>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`;
   sheet('ลิมิตการใช้งาน', `<div class="ls">
     ${(me.model_credits || []).filter(c => c.pack).map(c => `<a class="ls-card ls-pack ls-pack-top" href="/plans?packs=1">${packMeter(c)}</a>`).join('')}
-    ${multi ? `<div class="ls-head"><span class="ls-plan">แพลนของคุณ ${me.subs.length} ใบ</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
+    ${multi ? `<div class="ls-head"><span class="ls-plan">แพลนของคุณ ${me.subs.length} ใบ</span><span class="muted">เครดิต ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     <button type="button" class="btn sm ${sel ? 'out' : 'blue'} ls-auto" data-subuse="0">${sel ? '' : ic('check', 'sm') + ' '}อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบถัดไป</button>
-    ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">Wallet ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
+    ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">เครดิต ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h, u.req?.left4)}${card('เดือนนี้', u.pctWeek, u.resetWeek, u.req?.left)}`}
     <p class="muted ls-note">${(cs || u).req ? 'แพลนนี้นับเป็นจำนวน request: ส่ง 1 ครั้ง = 1 request ทุกโมเดล AI เรียกเครื่องมือกี่รอบนับเท่านั้น' : 'ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า'}</p>${reset}
-    ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจาก Wallet · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
+    ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจากเครดิต · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {
       api('/limits/history').then(h => { if (h.length) d.querySelector('#rsh').innerHTML = `<details class="rst-h2"><summary>ประวัติรีเซ็ตลิมิต</summary>${h.map(r => `<div class="rst-row"><span>${r.kind === 'grant' ? 'ได้รับสิทธิ์ ' + esc(r.scope || '') + ' ×' + (r.n || 1) : r.kind === 'use' ? 'ใช้สิทธิ์ ' + esc(r.scope || '') : r.kind === 'buy' ? 'ซื้อรีเซ็ต ' + esc(r.scope || '') : 'แอดมินรีเซ็ตให้'}</span><small>${when(r.created_at)}</small></div>`).join('')}</details>`; }).catch(() => {});
@@ -2150,8 +2173,8 @@ function limitSheet() {
         o.innerHTML = opts.filter(x => !seen.has(x.units) && seen.add(x.units)).map(x => `<button type="button" class="btn out" data-rbuy="${x.pct}" data-price="${x.price}" style="flex-direction:column;align-items:flex-start;height:auto;padding:10px 12px"><b>คืน ${x.restore_pct < x.pct ? x.restore_pct : x.pct}%</b><span class="muted" style="font-size:12.5px">฿${baht(x.price)}</span></button>`).join('');
         o.querySelectorAll('[data-rbuy]').forEach(btn => btn.onclick = async () => {
           const pct = +btn.dataset.rbuy, price = +btn.dataset.price;
-          if (q.balance < price) { d.querySelector('#rbe').innerHTML = `ยอดใน Wallet ไม่พอ (มี ฿${baht(q.balance)} ต้องใช้ ฿${baht(price)}) · <a href="/plans?topup=1">เติมเงิน</a>`; return; }
-          if (!await confirmSheet(`ซื้อรีเซ็ตลิมิต ${pct}% ราคา ฿${baht(price)}? ตัดจาก Wallet ทันที`, { title: 'ซื้อรีเซ็ตลิมิต', ok: 'ซื้อ' })) return limitSheet(); // confirmSheet ปิดแผ่นนี้ไปแล้ว: เปิดกลับ
+          if (q.balance < price) { d.querySelector('#rbe').innerHTML = `เครดิตไม่พอ (มี ฿${baht(q.balance)} ต้องใช้ ฿${baht(price)}) · <a href="/plans?topup=1">เติมเงิน</a>`; return; }
+          if (!await confirmSheet(`ซื้อรีเซ็ตลิมิต ${pct}% ราคา ฿${baht(price)}? หักจากเครดิตทันที`, { title: 'ซื้อรีเซ็ตลิมิต', ok: 'ซื้อ' })) return limitSheet(); // confirmSheet ปิดแผ่นนี้ไปแล้ว: เปิดกลับ
           try { const r = await api('/limits/buy', { method: 'POST', body: { pct, price } }); me.usage = r.usage; me.balance = r.balance; if (me.subs?.length > 1) await refreshUsage(); const lim = $('#lim') || $('#clim'); if (lim) lim.innerHTML = limHTML(me.usage); toast(`คืนลิมิต ${r.restore_pct}% แล้ว`, 'ok'); }
           catch (e) { toast(e.message, 'bad'); }
           limitSheet();
@@ -2217,13 +2240,13 @@ const promoOn = () => site.promo?.until > Date.now();
 const promoEnd = () => new Date(site.promo.until).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // แถบประกาศหลายอัน (โปรลิมิต · โปรเติมเงิน · ทดลองใกล้หมด) เรียงในกล่องเดียว ไม่ทับกัน
 function annAdd(b) { let d = app.querySelector(':scope > .ann-dock'); if (!d) { d = document.createElement('div'); d.className = 'ann-dock'; app.prepend(d); } d.append(b); }
-function promoStrip() { // โปรเติม Wallet แถม %: แถบเล็กบนสุด ปิดได้ (จำไว้)
+function promoStrip() { // โปรเติมเครดิตแถม %: แถบเล็กบนสุด ปิดได้ (จำไว้)
   const tp = site.topup_promo; if (!tp || !me || localStorage.getItem('tpromo') === String(tp.end)) return;
   if (tp.end <= Date.now()) return;
   // UI 2.5: แถบนับถอยหลังถึงวันหมดโปรจริง (วัน ชม. นาที วินาที) · แตะข้อความไปหน้าเติมเงิน
   const b = document.createElement('div'); b.className = 'ann promo cd25';
   const two = n => String(n).padStart(2, '0'), tick = () => { const ms = Math.max(0, tp.end - Date.now()), s0 = Math.floor(ms / 1000); return `${two(Math.floor(s0 / 86400))}<small>D</small> ${two(Math.floor(s0 / 3600) % 24)}<small>H</small> ${two(Math.floor(s0 / 60) % 60)}<small>M</small> ${two(s0 % 60)}<small>S</small>`; };
-  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>${L4(`แถม ${tp.pct}% · เติม Wallet ฿${tp.min}+`, `${tp.pct}% extra · top up ฿${tp.min} or more`)}<span class="cd-x"> · ${L4('จบใน', 'ends in')}</span></a><span class="cd-t" role="timer" aria-label="${L4('เวลาที่เหลือของโปร', 'Time left for this offer')}">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
+  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>${L4(`แถม ${tp.pct}% · เติมเครดิต ฿${tp.min}+`, `${tp.pct}% extra · top up ฿${tp.min} or more`)}<span class="cd-x"> · ${L4('จบใน', 'ends in')}</span></a><span class="cd-t" role="timer" aria-label="${L4('เวลาที่เหลือของโปร', 'Time left for this offer')}">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
   const t = b.querySelector('.cd-t'), iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); t.innerHTML = tick(); if (tp.end <= Date.now()) { clearInterval(iv); b.remove(); } }, 1000);
   b.querySelector('button').onclick = () => { try { localStorage.setItem('tpromo', String(tp.end)); } catch { /* ไม่มีที่เก็บ */ } clearInterval(iv); b.remove(); };
   annAdd(b);
@@ -2257,7 +2280,7 @@ function whySheet() {
   setTimeout(() => { if (!FIRST_AT.includes(pageName()) || document.querySelector('.sheet-bg, .v-open, dialog[open]') || document.querySelector('#t')?.value) return; let sent = false; const send = (why, text) => { sent = true; me.first = null; return api('/first-week', { method: 'PUT', body: { why, text } }); };
     sheet(L4('แพลนหมดแล้ว ยังไม่ต่อเพราะอะไร', 'Your plan has ended. What kept you from renewing?'), `<p class="v-whyn">${L4('ตอบข้อเดียว เราใช้แก้ระบบให้ตรงจุด แชตและไฟล์ของคุณยังอยู่ครบ', 'One answer is enough. It tells us what to fix. Your chats and files are all still here.')}</p><div class="v-why">${W.map(([k, t]) => `<button type="button" class="v-btn" data-w="${k}">${t}</button>`).join('')}</div>`, (d, close) => {
       const mo = new MutationObserver(() => { if (!d.isConnected) { mo.disconnect(); if (!sent) send('skip').catch(() => {}); } }); mo.observe(document.body, { childList: true });
-      const next = { price: ['/plans?topup=1', L4('เติม Wallet จ่ายเท่าที่ใช้', 'Top up and pay for what you use')], limit: ['/start?sum=1', L4('ดูแพลนที่พอดีกับที่ใช้จริง', 'See the plan that fits your use')], unused: ['/start', L4('ดูงานที่ลองทำได้เลย', 'See jobs to try')], setup: ['/coding#steps', L4('ให้หน้าเว็บช่วยดูว่าติดตรงไหน', 'Let the page find where it stops')], quality: ['/support', L4('ส่งตัวอย่างให้ทีมงานดู', 'Send us an example')] };
+      const next = { price: ['/plans?topup=1', L4('เติมเครดิต จ่ายเท่าที่ใช้', 'Top up and pay for what you use')], limit: ['/start?sum=1', L4('ดูแพลนที่พอดีกับที่ใช้จริง', 'See the plan that fits your use')], unused: ['/start', L4('ดูงานที่ลองทำได้เลย', 'See jobs to try')], setup: ['/coding#steps', L4('ให้หน้าเว็บช่วยดูว่าติดตรงไหน', 'Let the page find where it stops')], quality: ['/support', L4('ส่งตัวอย่างให้ทีมงานดู', 'Send us an example')] };
       d.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const k = b.dataset.w, box = d.querySelector('.sheet-b'), n = next[k]; send(k).catch(() => {});
         box.innerHTML = `<form><label for="whyT">${L4('อยากบอกเพิ่มไหม (ไม่บังคับ)', 'Anything to add? (optional)')}</label><textarea id="whyT" name="t" maxlength="300" rows="3"></textarea><div class="v-why row2"><button class="v-btn ink">${L4('ส่ง', 'Send')}</button>${n ? `<a class="v-btn" href="${n[0]}">${n[1]}</a>` : ''}</div></form>`;
         box.querySelector('form').onsubmit = async e => { e.preventDefault(); const t = e.target.t.value.trim(); try { if (t) await send(k, t); toast(L4('ขอบคุณครับ ทีมงานได้รับแล้ว', 'Thank you. We have it'), 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } }; });
@@ -2506,7 +2529,7 @@ async function disablePush() {
 // ---------- วิดีโอที่ AI สร้างในแชต / Code [[vid:id]]: การ์ดที่เช็กสถานะเองจนเสร็จ แล้วเล่นได้ทันที ----------
 const VID_RE = /\[\[vid:(\d+)\]\]|\[\[adult-consent\]\]/g;
 const vidStrip = t => String(t || '').replace(VID_RE, '');
-const ADULT_TERMS = ['คุณอายุ 18 ปีบริบูรณ์ขึ้นไป', 'สื่อ 18+ อาจผิดกฎหมายในประเทศที่คุณอยู่ (ในไทย การผลิตหรือเผยแพร่สื่อลามกมีโทษตามประมวลกฎหมายอาญามาตรา 287 และ พ.ร.บ.คอมพิวเตอร์ฯ) คุณรับความเสี่ยงและรับผิดชอบการใช้และการเผยแพร่เองทั้งหมด', 'ห้ามเนื้อหาเกี่ยวกับผู้เยาว์หรือผู้ที่ดูอายุต่ำกว่า 18 ปีทุกรูปแบบ รวมถึงการ์ตูนและอนิเมะ ฝ่าฝืนจะถูกระงับบัญชีและอาจแจ้งเจ้าหน้าที่', 'ห้ามเลียนแบบบุคคลจริง (ดีปเฟก) และห้ามใช้รูปหรือเสียงของผู้อื่นโดยไม่ได้รับอนุญาต', 'ห้ามเนื้อหาที่ไม่ยินยอม การข่มขืน การล่วงละเมิด การแอบถ่าย หรือการแก้แค้นด้วยภาพลับ', 'คิดเงินจาก Wallet ต่องาน สร้างไม่สำเร็จคืนเงินอัตโนมัติ สื่อที่สร้างเก็บเป็นส่วนตัวในบัญชีคุณ'];
+const ADULT_TERMS = ['คุณอายุ 18 ปีบริบูรณ์ขึ้นไป', 'สื่อ 18+ อาจผิดกฎหมายในประเทศที่คุณอยู่ (ในไทย การผลิตหรือเผยแพร่สื่อลามกมีโทษตามประมวลกฎหมายอาญามาตรา 287 และ พ.ร.บ.คอมพิวเตอร์ฯ) คุณรับความเสี่ยงและรับผิดชอบการใช้และการเผยแพร่เองทั้งหมด', 'ห้ามเนื้อหาเกี่ยวกับผู้เยาว์หรือผู้ที่ดูอายุต่ำกว่า 18 ปีทุกรูปแบบ รวมถึงการ์ตูนและอนิเมะ ฝ่าฝืนจะถูกระงับบัญชีและอาจแจ้งเจ้าหน้าที่', 'ห้ามเลียนแบบบุคคลจริง (ดีปเฟก) และห้ามใช้รูปหรือเสียงของผู้อื่นโดยไม่ได้รับอนุญาต', 'ห้ามเนื้อหาที่ไม่ยินยอม การข่มขืน การล่วงละเมิด การแอบถ่าย หรือการแก้แค้นด้วยภาพลับ', 'หักจากเครดิตต่องาน สร้างไม่สำเร็จคืนให้อัตโนมัติ สื่อที่สร้างเก็บเป็นส่วนตัวในบัญชีคุณ'];
 const vidCards = t => [...new Set([...String(t || '').matchAll(VID_RE)].map(m => m[1] || 'adult'))].map(id => id === 'adult'
   ? `<div class="vid-card adult-card" data-adult="1"><b>เงื่อนไขการสร้างรูปและคลิป 18+</b><ul>${ADULT_TERMS.map(x => `<li>${x}</li>`).join('')}</ul><label class="row"><input type="checkbox" class="adult-chk"> ฉันอายุ 18 ปีขึ้นไป อ่านและยอมรับเงื่อนไขและความเสี่ยงทางกฎหมายด้วยตัวเอง</label><button type="button" class="btn sm adult-ok" disabled>ยอมรับ</button></div>`
   : `<div class="vid-card" data-vid="${id}"><div class="vid-wait"><span class="cw-spin"></span> กำลังสร้าง… รูปไม่ถึงนาที คลิปประมาณ 1–5 นาที</div></div>`).join('');

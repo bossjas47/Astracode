@@ -122,31 +122,31 @@ document.addEventListener('click', e => {
   else if (u.pathname === '/chat' && u.searchParams.get('mode') === 'cowork') { e.preventDefault(); switchMode('cowork', u.pathname + u.search); }
   else if (u.pathname === '/chat' && curMode() !== 'chat') { e.preventDefault(); switchMode('chat', u.search ? u.pathname + u.search : null); }
 });
-// ลิมิตแพลนเต็มแต่มีเงินใน Wallet: เปิด "ใช้ Wallet ต่อเมื่อลิมิตเต็ม" ในแตะเดียว แล้วส่งข้อความเดิมต่อ
+// ลิมิตแพลนเต็มแต่มีเครดิต: เปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ในแตะเดียว แล้วส่งข้อความเดิมต่อ
 let wovAsked = false;
 async function walletOffer(bal) {
   if (wovAsked) return; wovAsked = true;
-  const ok = await confirmSheet(`ลิมิตของแพลนเต็มแล้ว ใช้เงินใน Wallet (฿${baht(bal)}) ต่อเลยไหม? คิดตามราคาขายต่อข้อความ จนกว่าลิมิตจะรีเซ็ต (ปิดได้ที่หน้าบัญชี)`, { title: 'ใช้ Wallet ต่อ', ok: 'ใช้ Wallet ต่อ' });
+  const ok = await confirmSheet(`ลิมิตของแพลนเต็มแล้ว ใช้เครดิต (฿${baht(bal)}) ต่อเลยไหม? คิดตามราคาขายต่อข้อความ จนกว่าลิมิตจะรีเซ็ต (ปิดได้ที่หน้าบัญชี)`, { title: 'ใช้เครดิตต่อ', ok: 'ใช้เครดิตต่อ' });
   wovAsked = false; if (!ok) return; await walletOn();
 }
 async function walletOn() {
-  try { await api('/me', { method: 'PUT', body: { wallet_overflow: true } }); me.wallet_overflow = 1; setUsage(me.usage); toast('เปิดแล้ว ลิมิตเต็มจะตัดจาก Wallet แทน · กดส่งอีกครั้งได้เลย', 'ok'); }
+  try { await api('/me', { method: 'PUT', body: { wallet_overflow: true } }); me.wallet_overflow = 1; setUsage(me.usage); toast('เปิดแล้ว ลิมิตเต็มจะหักจากเครดิตแทน · กดส่งอีกครั้งได้เลย', 'ok'); }
   catch (x) { toast(x.message, 'bad'); }
 }
 document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
-// ผู้ใช้ Free ที่ไม่มีเงินใน Wallet และไม่มีแพ็ก: บอกตั้งแต่เปิดหน้าแชตว่าต้องเติม Wallet หรือซื้อแพลน พร้อมปุ่มกดได้ทันที (ไม่ต้องส่งข้อความแล้วเจอ error)
+// ผู้ใช้ Free ที่ไม่มีเครดิตและไม่มีแพ็ก: บอกตั้งแต่เปิดหน้าแชตว่าต้องเติมเครดิต หรือซื้อแพลน พร้อมปุ่มกดได้ทันที (ไม่ต้องส่งข้อความแล้วเจอ error)
 function starterHTML() {
   const s = me.starter; if (!s) return '';
-  return `<div class="notice starter" role="status"><div><b>เริ่มใช้ AI ได้ 2 แบบ</b><span><i>เติม Wallet จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล หรือสมัคร</i> <b>${esc(s.name)} ฿${baht(s.price)}</b><i>/เดือน ใช้ได้ทั้งเดือนตามลิมิต</i></span></div>`
-    + `<div class="starter-acts"><a class="btn out sm" href="/try">ดูงานจริง</a><a class="btn out sm" href="/plans?topup=1">เติม Wallet</a><a class="btn blue sm" href="/plans?plan=${+s.id}"><span>ซื้อ</span>&nbsp;${esc(s.name)} ฿${baht(s.price)}</a></div></div>`;
+  return `<div class="notice starter" role="status"><div><b>เริ่มใช้ AI ได้ 2 แบบ</b><span><i>เติมเครดิต จ่ายตามที่ใช้จริง ใช้ได้ทุกโมเดล หรือสมัคร</i> <b>${esc(s.name)} ฿${baht(s.price)}</b><i>/เดือน ใช้ได้ทั้งเดือนตามลิมิต</i></span></div>`
+    + `<div class="starter-acts"><a class="btn out sm" href="/try">ดูงานจริง</a><a class="btn out sm" href="/plans?topup=1">เติมเครดิต</a><a class="btn blue sm" href="/plans?plan=${+s.id}"><span>ซื้อ</span>&nbsp;${esc(s.name)} ฿${baht(s.price)}</a></div></div>`;
 }
 function notice(u) {
   if (me.starter) return starterHTML();
   if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้ Wallet ต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้ Wallet ต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
+    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้เครดิตต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้เครดิตต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
-  if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เงินใน Wallet เหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿${+site.topup_min || 25})</a></div>`;
+  if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿${+site.topup_min || 25})</a></div>`;
   return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}</div>` : '';
 }
 // แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
@@ -181,7 +181,7 @@ function k4Bar() {
   R.prepend($('#lim')); bar.append(R); R.before($('#envb'), $('#mpill'));
   $('#k4th').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* ไม่มีที่เก็บ */ } if (window.applyTheme) window.applyTheme(); else document.documentElement.dataset.theme = dark ? 'dark' : 'light'; };
   $('#k4sh').onclick = () => chatShare(chat.chats.find(c => c.id === chat.id));
-  const su = $('#acct'); if (su) { su.querySelector(':scope > .ic')?.remove(); su.insertAdjacentHTML('beforeend', ic('down', 'sm')); const sm = su.querySelector('small'); if (sm) sm.textContent = `${me.plan.name} · Wallet ฿${baht(me.balance)}`; }
+  const su = $('#acct'); if (su) { su.querySelector(':scope > .ic')?.remove(); su.insertAdjacentHTML('beforeend', ic('down', 'sm')); const sm = su.querySelector('small'); if (sm) sm.textContent = `${me.plan.name} · ${L4('เครดิต', 'Credit')} ฿${baht(me.balance)}`; }
 }
 // ช่องของโมเดล (Ultra fast / Fewer refusals): โมเดลเดิมบน pool อีกตัว ส่ง lane ไปกับคำขอ เปิดได้ทีละช่อง · เซิร์ฟเวอร์คิดตามตัวคูณของช่องนั้น
 const LANES = [['fast', 'Ultra fast', '<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>'], ['lax', 'Fewer refusals', '<path d="M19.5 4.5c-7.5 0-12 4.2-12 11v4"/><path d="M7.5 15.5H14c3.6-1.6 5.5-5.2 5.5-11"/><path d="m4.5 19.5 6-6"/>']];
@@ -914,7 +914,7 @@ function sbDraw() {
 function sbPop(d, cache) {
   const fresh = Math.max(0, d.tin - d.tcr), tot = d.tin + d.tout || 1, w = n => (n / tot * 100).toFixed(1) + '%', n = x => Number(x || 0).toLocaleString('en-US');
   const money = me?.plan?.paid ? (d.pct > 0 ? `<div class="sp-r"><span>Plan limit used (this session)</span><b>+${d.pct < 0.1 ? '<0.1' : d.pct.toFixed(1)}%</b></div>` : '')
-    : `<div class="sp-r"><span>Estimated cost (Wallet)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
+    : `<div class="sp-r"><span>Estimated cost (credit)</span><b>${SB.cost?.id === chat.id ? '฿' + SB.cost.baht.toFixed(2) : '…'}</b></div>`;
   return `<div class="sb-pop" role="dialog" aria-label="Token usage"><div class="sp-h"><span>${ic('layers', 'sb-ic')}Token usage</span><b>${n(d.tin + d.tout)}</b></div>
     <div class="sp-bar" aria-hidden="true"><i class="c" style="width:${w(d.tcr)}"></i><i class="f" style="width:${w(fresh)}"></i><i class="o" style="width:${w(d.tout)}"></i></div>
     <div class="sp-leg"><span class="c">Cached</span><span class="f">Uncached</span><span class="o">Output</span></div>
@@ -1164,7 +1164,7 @@ const chatActs = window.chatActs = {
       fd.querySelectorAll('[data-v]').forEach(x => x.onclick = async () => { fclose(); await api('/chats/' + c.id, { method: 'PUT', body: { folder_id: +x.dataset.v || null } }); loadSide(); toast('Moved', 'ok'); });
     });
   },
-  cst: async c => { const x = await api(`/chats/${c.id}/cost`).catch(() => null); if (!x) return toast('โหลดไม่สำเร็จ', 'bad'); sheet('ต้นทุนแชตนี้', `<div class="sheet-form"><p style="margin:0">ตอบแล้ว <b>${x.replies}</b> ครั้ง · โทเคนเข้า <b>${kTok(x.tin)}</b> · โทเคนออก <b>${kTok(x.tout)}</b></p><p style="margin:0">ค่าใช้จ่ายโดยประมาณที่ราคาจ่ายตามใช้ (Wallet/API): <b>฿${x.baht.toFixed(2)}</b></p><p class="muted" style="margin:0">ถ้าใช้ผ่านแพลน ค่านี้ไม่ถูกเรียกเก็บ แต่ใช้เทียบว่าแชตไหนกินลิมิตมาก ไม่นับ cache จึงสูงกว่าจริงเล็กน้อย</p></div>`); },
+  cst: async c => { const x = await api(`/chats/${c.id}/cost`).catch(() => null); if (!x) return toast('โหลดไม่สำเร็จ', 'bad'); sheet('ต้นทุนแชตนี้', `<div class="sheet-form"><p style="margin:0">ตอบแล้ว <b>${x.replies}</b> ครั้ง · โทเคนเข้า <b>${kTok(x.tin)}</b> · โทเคนออก <b>${kTok(x.tout)}</b></p><p style="margin:0">ค่าใช้จ่ายโดยประมาณที่ราคาจ่ายตามใช้ (เครดิต/API): <b>฿${x.baht.toFixed(2)}</b></p><p class="muted" style="margin:0">ถ้าใช้ผ่านแพลน ค่านี้ไม่ถูกเรียกเก็บ แต่ใช้เทียบว่าแชตไหนกินลิมิตมาก ไม่นับ cache จึงสูงกว่าจริงเล็กน้อย</p></div>`); },
   arc: async c => { await api('/chats/' + c.id, { method: 'PUT', body: { archived: 1 } }); if (chat.id === c.id) openChat(null); else loadSide(); toast('เก็บถาวรแล้ว'); },
   del: async c => { await api('/chats/' + c.id, { method: 'DELETE' }); if (chat.id === c.id) openChat(null); else loadSide(); toast('ย้ายเข้าถังขยะแล้ว · แตะเพื่อกู้คืน', '', { onClick: async () => { await api(`/chats/${c.id}/restore`, { method: 'POST' }); loadSide(); } }); }, // อยู่ในถังขยะ 30 วัน จึงไม่ถามยืนยัน
   cmp: c => chatCompact(c.id), con: () => connInChat(), exp: () => exportMenu(),
@@ -1562,7 +1562,7 @@ function msgHTML(m, i, isNew) {
   const W = wkOn(m), folded = t0 => { const t = t0.replace(/[ \t]*(?:[—–:-][ \t]*)?(?:\(`?file_id ?[=:] ?\d+`?\)|`file_id ?[=:] ?\d+`)/g, ''), f = !m.streaming && typeof splitSummary === 'function' ? splitSummary(t) : null; return f ? `${md(f.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(f.rest)}</details>` : md(t); };
   const did = dlFiles.length || pyCodes.length || approves.length || arts.length || m.pyOut || /\[\[(?:vid|uf|gf|qz|bg|tool|mem):/.test(m.content || ''); // สั่งรันโค้ด/ทำไฟล์โดยไม่พูดอะไร = ไม่ใช่คำตอบว่าง
   const mcpH = m.mcps?.length ? `<div class="steps-bar mcp-live" style="cursor:default">${ic('server', 'sm')}<span>${m.mcps.map(x => esc(x.tool)).join(', ')}</span></div>` : '';
-  return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP || did ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? folded(text) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : did ? '' : emptyHTML(m)}</div>${m.agent && !m.streaming ? chkCard(m) : ''}${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
+  return `<div class="msg ai ${isNew ? 'new' : ''}">${W || hasSegs(m) ? '' : thinkHTML(m)}${taskTodoHTML(m)}${W ? '' : mcpH}${m.agent ? agentHTML(m, i) : ''}<div class="b">${W ? wkBody(m, text, folded) + (text.replace(/\u2063/g, '').trim() || m.streaming || asks.length || imgP || did ? '' : emptyHTML(m)) : hasSegs(m) ? segHTML(m, text) : text ? withCites(citesOf(m), () => folded(text)) : m.thinking || asks.length ? '' : imgP ? `<details class="imgp"><summary class="muted">${ic('image', 'sm')} สั่งสร้างรูปแล้ว · ดูคำบรรยายรูป</summary><p>${esc(imgP)}</p></details>` : did ? '' : emptyHTML(m)}</div>${m.agent && !m.streaming ? chkCard(m) : ''}${askHTML(asks, last && !m.streaming)}${typeof followHTML === 'function' && !asks.length && last && !chat.busy ? followHTML(follows) : ''}${sourcesHTML(m)}
     ${vidCards(m.content)}${ufCards(m.content)}${gfCards(m.content)}${qzCards(m.content)}${arts.map((a, n) => artCard(a, n === arts.length - 1 && m.look && window.KD ? KD.card(m) : '')).join('')}${!arts.length && m.look && window.KD ? KD.card(m) : ''}${toolCards(m, i, dlFiles, pyCodes, approves)}${toolNew(m.content)}${bgChips(m.content)}${memNotes(m)}
     ${!m.streaming && i >= 0 ? zipBtn(m, i) : ''}
     ${m.note ? `<div class="mnote">${esc(m.note)}</div>` : ''}
@@ -1578,8 +1578,8 @@ function sourcesUsed(m) {
 }
 const sourcesHTML = m => {
   if (!m.sources?.length || m.streaming) return ''; const all = sourcesUsed(m), used = all.filter(x => x.used), rest = all.filter(x => !x.used), top = used.length ? used : rest; if (!all.length) return '';
-  const row = x => `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.url)}"><b>${x.k + 1}</b>${esc(x.title || x.host)}</a>`, note = (th, en) => `<p class="src-n">${L4(th, en)}</p>`;
-  return `<details class="srcbox" data-notr><summary>${ic('globe', 'sm')}<span>${used.length ? L4(`อ้างอิง ${used.length} หน้า`, `${used.length} ${used.length === 1 ? 'source' : 'sources'} used`) : L4(`เปิดดู ${all.length} หน้า`, `${all.length} pages read`)}</span><span class="src-fav">${[...new Set(top.map(x => x.host))].slice(0, 4).map(h => `<i>${esc(h[0].toUpperCase())}</i>`).join('')}</span>${ic('down', 'sm')}</summary><div class="srcs">${top.map(row).join('')}</div>${used.length && rest.length ? note(`อ่านแล้วแต่ไม่ได้ใช้ในคำตอบ ${rest.length} หน้า`, `${rest.length} more read, not used in the answer`) + `<div class="srcs">${rest.map(row).join('')}</div>` : ''}</details>`;
+  const rows = l => siteList(l.map(x => ({ title: x.title, url: x.url, no: x.k + 1 }))), note = (th, en) => `<p class="src-n">${L4(th, en)}</p>`;
+  return `<details class="srcbox" data-notr><summary>${siteStack(top.map(x => x.host))}<span>${used.length ? L4(`อ้างอิง ${used.length} หน้า`, `${used.length} ${used.length === 1 ? 'source' : 'sources'} used`) : L4(`เปิดดู ${all.length} หน้า`, `${all.length} pages read`)}</span>${ic('down', 'sm')}</summary>${rows(top)}${used.length && rest.length ? note(`อ่านแล้วแต่ไม่ได้ใช้ในคำตอบ ${rest.length} หน้า`, `${rest.length} more read, not used in the answer`) + rows(rest) : ''}</details>`;
 };
 function renderAll() {
   { const w = $('#k4await'), lm = chat.msgs.at(-1); if (w) w.hidden = !(lm && lm.role !== 'user' && !lm.streaming && !chat.busy && /```ask[ \t]*\n/.test(lm.content || '')); }
@@ -1605,7 +1605,7 @@ function crailDraw() {
   const recent = (chat.chats || []).filter(c => !c.project_id).slice(0, 5);
   rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
     <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
-    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>Wallet</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
+    <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>เครดิต</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
     <section><h2>เครื่องมือ</h2><div class="k4-cr-ls">${CRAIL_TOOLS.map(([i, t, d], n) => `<button type="button" data-crtool="${n}">${ic(i, 'sm')}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></section>
     ${recent.length ? `<section><h2>แชตล่าสุด</h2><div class="k4-cr-ls">${recent.map(c => `<button type="button" data-crchat="${c.id}">${ic('msg', 'sm')}<span><b>${esc(c.title || 'แชตใหม่')}</b></span></button>`).join('')}</div></section>` : ''}`;
   rail.querySelector('[data-crlim]').onclick = limitSheet;
@@ -1716,8 +1716,8 @@ async function stream(body, signal, onData) {
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
-    if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติม Wallet แล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
-    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้ Wallet เมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy, live: !!d.live });
+    if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติมเครดิตแล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
+    throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้เครดิตเมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy, live: !!d.live });
   }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   for (;;) {
@@ -1729,7 +1729,7 @@ async function stream(body, signal, onData) {
     }
   }
 }
-const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: ตัดเงินจาก Wallet ตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เงินใน Wallet'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
+const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
 async function editMsg(idx) {
   if (chat.busy) return;
   const m = chat.msgs[idx]; if (!m?.id) return;
@@ -1802,7 +1802,7 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (ok === 'net') { chat.imgWake = 'send'; if (document.visibilityState === 'visible') imgWake(); return; } // เน็ตหลุดตอนปิดจอ: กลับมาแล้วส่งต่อให้เอง
     if (!ok) return;
   }
-  // แพลนไม่รวม Agent และไม่มีแพ็ก/เงินใน Wallet: บอกก่อนส่ง และให้ปิด Agent แล้วส่งเป็นแชตปกติได้ในแตะเดียว (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้")
+  // แพลนไม่รวม Agent และไม่มีแพ็ก/เครดิต: บอกก่อนส่ง และให้ปิด Agent แล้วส่งเป็นแชตปกติได้ในแตะเดียว (เดิมขึ้นว่า "แพลนไม่รวมโมเดลนี้")
   if (!own && !regenerate && !resume && !edit_id && agentOn() && me.plan?.paid && !me.plan.agent && !(me.balance >= 1)) {
     const pk = await api('/agent-pack').catch(() => null);
     if (!pk?.active) {
@@ -1983,7 +1983,7 @@ function pcSheet() {
   sheet('ใช้คอมเครื่องนี้', `<div class="sheet-form"><p class="sheet-msg">AI อ่าน/เขียนไฟล์ รันคำสั่ง และใช้ MCP ในเครื่องนี้ได้ <b>เฉพาะในโฟลเดอร์ที่เลือก</b> · เขียนไฟล์ได้เองในโฟลเดอร์นี้ · รันคำสั่งถามในหน้าต่างของ Windows (เลือก "รันอัตโนมัติ" ได้ คำสั่งลบ/อันตรายยังถามเสมอ)</p>
     <p style="margin:0">${chat.pc ? `โฟลเดอร์: <b>${esc(chat.pc.path)}</b>${chat.pc.auto ? '<br>รันคำสั่งอัตโนมัติ: <b>เปิด</b> (ยกเว้นคำสั่งอันตราย) <button type="button" class="btn out sm" id="pcauto">ปิด</button>' : ''}` : 'ยังไม่ได้เลือกโฟลเดอร์'}</p>
     <div class="row"><button type="button" class="btn blue sm" id="pcpick">${ic('folder', 'sm')} ${chat.pc ? 'เปลี่ยนโฟลเดอร์' : 'เลือกโฟลเดอร์'}</button>${chat.pc ? `<button type="button" class="btn out sm" id="pcopen">เปิดโฟลเดอร์</button>` : ''}<button type="button" class="btn out sm" id="pcmcp">${ic('server', 'sm')} MCP ในเครื่อง</button>${PCD.roblox ? `<button type="button" class="btn out sm" id="pcrbx">${ic('play', 'sm')} Roblox Studio</button>` : ''}${PCD.plugins ? `<button type="button" class="btn out sm" id="pcplug">${ic('layers', 'sm')} ปลั๊กอิน</button>` : ''}${PCD.agent?.schedules ? `<button type="button" class="btn out sm" id="pcsch">${ic('bell', 'sm')} งานตั้งเวลา</button>` : ''}</div>
-    ${chat.pc && PCD.agent ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="pcag" ${localStorage.getItem('pcAgent') !== '0' ? 'checked' : ''}><span></span></span> <span><b>โหมด Agent</b> · ทำงานเองต่อเนื่องแบบ Claude Code (อ่าน/แก้ไฟล์ รันคำสั่ง ค้นเว็บ จนเสร็จ) · ใช้ลิมิต/Wallet ผ่าน API</span></label>
+    ${chat.pc && PCD.agent ? `<label class="sw-row"><span class="sw"><input type="checkbox" id="pcag" ${localStorage.getItem('pcAgent') !== '0' ? 'checked' : ''}><span></span></span> <span><b>โหมด Agent</b> · ทำงานเองต่อเนื่องแบบ Claude Code (อ่าน/แก้ไฟล์ รันคำสั่ง ค้นเว็บ จนเสร็จ) · ใช้ลิมิตหรือเครดิตผ่าน API</span></label>
       <div id="pcagopt" style="display:grid;gap:8px" ${localStorage.getItem('pcAgent') !== '0' ? '' : 'hidden'}><div class="row"><select id="pcagm" style="width:auto">${AG_MODES.map(([k, l]) => `<option value="${k}" ${agMode() === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select id="pcagr" style="width:auto">${[30, 80, 150, 200].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentMax') || 80) === n ? 'selected' : ''}>สูงสุด ${n} รอบ</option>`).join('')}</select><select id="pcagh" style="width:auto" title="งานยาว: ครบรอบแล้ว Agent ทำต่อเองเป็นช่วง ๆ จนงานเสร็จ ครบเวลา ลิมิตหมด หรือไม่คืบหน้า · คอมไม่หลับระหว่างทำ">${[[0, 'ไม่ทำงานยาว'], [2, 'งานยาว 2 ชม.'], [6, 'งานยาว 6 ชม.'], [12, 'งานยาว 12 ชม.'], [24, 'งานยาว 24 ชม.']].map(([h, l]) => `<option value="${h}" ${(+localStorage.getItem('pcAgentHours') || 0) === h ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="pcags" style="width:auto"><option value="code" ${localStorage.getItem('pcAgentStyle') !== 'work' ? 'selected' : ''}>งานโค้ด</option><option value="work" ${localStorage.getItem('pcAgentStyle') === 'work' ? 'selected' : ''}>งานทั่วไป / เอกสาร</option></select><select id="pcagb" style="width:auto">${[0, 5, 20, 50, 100].map(n => `<option value="${n}" ${(+localStorage.getItem('pcAgentBudget') || 0) === n ? 'selected' : ''}>${n ? `เพดาน ฿${n}/งาน` : 'ไม่จำกัดเงินต่องาน'}</option>`).join('')}</select></div>
         <div id="pcpack" class="muted" style="font-size:12.5px"></div>
@@ -2003,8 +2003,8 @@ function pcSheet() {
     d.querySelector('#pcags')?.addEventListener('change', e => localStorage.setItem('pcAgentStyle', e.target.value));
     const pk = d.querySelector('#pcpack'); // ค่าใช้ Agent: แพลนที่รวม Agent / แพ็กเสริม / Wallet
     if (pk) api('/agent-pack').then(p => {
-      pk.innerHTML = p.inPlan ? `${ic('check', 'sm')} แพลนของคุณรวม Agent แล้ว (หักลิมิตแพลน)` : p.active ? `${ic('check', 'sm')} แพ็ก Agent ใช้ไป ${p.pct.toFixed(1)}% · หมดอายุ ${when(p.until)}` : p.enabled ? `Agent หักจาก Wallet ตามจริง · หรือซื้อ<b>แพ็ก Agent ฿${p.price}/${p.days} วัน</b> <button type="button" class="btn blue sm" id="pcbuy">ซื้อด้วย Wallet</button>` : 'Agent หักจาก Wallet ตามจริง (แพลน Plus ขึ้นไปใช้ลิมิตแพลนได้)';
-      pk.querySelector('#pcbuy')?.addEventListener('click', async () => { if (!await confirmSheet(`ซื้อแพ็ก Agent ฿${p.price} (ใช้ได้ ${p.days} วัน) โดยหักจาก Wallet?`, { title: 'แพ็ก Agent', ok: 'ซื้อ' })) return; try { const r = await api('/agent-pack', { method: 'POST' }); me.balance = r.balance; toast('ซื้อแพ็ก Agent แล้ว', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } });
+      pk.innerHTML = p.inPlan ? `${ic('check', 'sm')} แพลนของคุณรวม Agent แล้ว (หักลิมิตแพลน)` : p.active ? `${ic('check', 'sm')} แพ็ก Agent ใช้ไป ${p.pct.toFixed(1)}% · หมดอายุ ${when(p.until)}` : p.enabled ? `Agent หักจากเครดิตตามจริง · หรือซื้อ<b>แพ็ก Agent ฿${p.price}/${p.days} วัน</b> <button type="button" class="btn blue sm" id="pcbuy">ซื้อจากเครดิต</button>` : 'Agent หักจากเครดิตตามจริง (แพลน Plus ขึ้นไปใช้ลิมิตแพลนได้)';
+      pk.querySelector('#pcbuy')?.addEventListener('click', async () => { if (!await confirmSheet(`ซื้อแพ็ก Agent ฿${p.price} (ใช้ได้ ${p.days} วัน) โดยหักจากเครดิต?`, { title: 'แพ็ก Agent', ok: 'ซื้อ' })) return; try { const r = await api('/agent-pack', { method: 'POST' }); me.balance = r.balance; toast('ซื้อแพ็ก Agent แล้ว', 'ok'); close(); } catch (x) { toast(x.message, 'bad'); } });
     }).catch(() => {});
     d.querySelector('#pcagrem')?.addEventListener('change', e => localStorage.setItem('pcAgentRemote', e.target.checked ? '1' : '0'));
     d.querySelector('#pcbar')?.addEventListener('click', () => { close(); PCD.bar.open().catch(() => {}); });
@@ -2325,7 +2325,7 @@ function agentTour() {
   const ex = localStorage.getItem('pcAgentStyle') === 'work' ? AG_ROLES.flatMap(r => r[1]).slice(0, 6) : ['/explain', 'หาว่าทำไมหน้า login กดแล้วไม่ไปต่อ แล้วแก้ให้', 'เพิ่มปุ่ม export เป็น Excel ในหน้ารายงาน แล้วรันเทสต์', '/init'];
   sheet('เริ่มใช้โหมด Agent', `<div class="sheet-form agtour"><ol><li><b>สั่งเป็นงาน ไม่ต้องสั่งทีละขั้น</b> Agent จะอ่านโค้ด แก้ไฟล์ รันเทสต์ และแก้ error เองจนเสร็จ</li><li><b>เลือกระดับอนุญาต</b> เริ่มที่ "ถามก่อนทุกครั้ง" หรือ "วางแผนก่อน" แล้วค่อยปล่อยให้ทำเองเมื่อมั่นใจ · ย้อนไฟล์ได้ทุกขั้น</li><li><b>คุมระหว่างทาง</b> พิมพ์แทรกแล้วกด Enter ได้ตลอด · กดปุ่มหยุดเมื่อไรก็ได้ · ดู/อนุญาตจากมือถือได้</li></ol>
     <b>ลองสั่ง</b><div class="row" style="flex-wrap:wrap">${ex.map(x => `<button type="button" class="btn out sm" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-    <p class="muted" style="margin:0;font-size:12.5px">ค่าใช้จ่ายหักลิมิต/Wallet ตาม token จริง ตั้งเพดานเงินต่องานได้ในเมนูนี้ · แนะนำโมเดล Claude Sonnet / Opus Eco</p><button class="btn blue" id="agtok">เข้าใจแล้ว</button></div>`, (d, close) => {
+    <p class="muted" style="margin:0;font-size:12.5px">ค่าใช้จ่ายหักลิมิตหรือเครดิตตาม token จริง ตั้งเพดานเงินต่องานได้ในเมนูนี้ · แนะนำโมเดล Claude Sonnet / Opus Eco</p><button class="btn blue" id="agtok">เข้าใจแล้ว</button></div>`, (d, close) => {
     const done = () => { localStorage.setItem('agTour', '1'); close(); };
     d.querySelector('#agtok').onclick = done;
     d.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { const t = $('#t'); t.value = b.dataset.ex; t.oninput?.(); done(); t.focus(); });
@@ -2840,7 +2840,7 @@ async function taskZip(list) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' })); a.download = 'งาน-' + new Date().toISOString().slice(0, 10) + '.zip'; origClick.call(a);
 }
 
-// ---------- สร้างวิดีโอ (คลิปละ 5 วินาที 1080p · จ่ายจาก Wallet · ไม่สำเร็จคืนเงินอัตโนมัติ) ----------
+// ---------- สร้างวิดีโอ (คลิปละ 5 วินาที 1080p · จ่ายจากเครดิต · ไม่สำเร็จคืนเงินอัตโนมัติ) ----------
 function videoSheet() {
   let aspect = '16:9', timer = 0, dur = 5, refs = [];
   sheet('สร้างวิดีโอ', `<div class="sheet-form" id="vsf"><p class="muted">กำลังโหลด...</p></div>`, (d, close) => {
@@ -2854,13 +2854,13 @@ function videoSheet() {
       if (r.error) { box.innerHTML = `<p class="muted">${esc(r.error)}</p>`; return; }
       if (!r.enabled) { box.innerHTML = `<p class="muted">ระบบสร้างวิดีโอยังไม่เปิดให้ใช้ ติดต่อแอดมิน</p>${r.why ? `<p class="sheet-msg">${ic('alert', 'sm')} สำหรับแอดมิน: ${esc(r.why)}</p>` : ''}`; return; }
       const keep = box.querySelector('#vprompt')?.value ?? '';
-      box.innerHTML = `<p class="sheet-msg">${ic('play', 'sm')} 1080p · ยาวได้ถึง ${r.max_s} วินาที · <b>฿${r.price} ต่อคลิป</b> (ไม่ขึ้นกับความยาว) จ่ายจาก Wallet (คงเหลือ ฿${(+me.balance || 0).toFixed(2)}) · สร้างไม่สำเร็จคืนเงินอัตโนมัติ</p>
+      box.innerHTML = `<p class="sheet-msg">${ic('play', 'sm')} 1080p · ยาวได้ถึง ${r.max_s} วินาที · <b>฿${r.price} ต่อคลิป</b> (ไม่ขึ้นกับความยาว) จ่ายจากเครดิต (คงเหลือ ฿${(+me.balance || 0).toFixed(2)}) · สร้างไม่สำเร็จคืนเงินอัตโนมัติ</p>
         <textarea id="vprompt" rows="4" maxlength="2000" placeholder="อธิบายฉาก เช่น มุมกล้อง แสง การเคลื่อนไหว อารมณ์ภาพ · เขียนเป็นภาษาอังกฤษจะได้ผลดีที่สุด"></textarea>
         <div class="row"><div class="seg" role="group" aria-label="สัดส่วนภาพ"><button type="button" data-asp="16:9" class="${aspect === '16:9' ? 'on' : ''}">16:9 แนวนอน</button><button type="button" data-asp="9:16" class="${aspect === '9:16' ? 'on' : ''}">9:16 แนวตั้ง</button></div>
           <label style="flex:1;min-width:120px">ความยาว<select id="vdur">${Array.from({ length: r.max_s - 3 }, (_, k) => k + 4).map(s => `<option value="${s}" ${s === dur ? 'selected' : ''}>${s} วินาที</option>`).join('')}</select></label></div>
         <div class="row"><button type="button" class="btn out sm" id="vref">${ic('clip', 'sm')} แนบรูป/เสียงอ้างอิง</button><input type="file" id="vreff" accept="image/*,audio/*" multiple hidden><small class="muted" id="vrefn">${refs.length ? refs.length + ' ไฟล์' : `รูปได้ ${r.max_images} ใบ · เสียง ${r.max_audios} ไฟล์ (ไม่จำเป็น)`}</small></div>
         <button type="button" class="btn blue" id="vgo">${ic('play', 'sm')} สร้างวิดีโอ ฿${r.price}</button>
-        ${me.balance < r.price ? '<a class="btn out" href="/plans?topup=1">เติมเงิน Wallet</a>' : ''}
+        ${me.balance < r.price ? '<a class="btn out" href="/plans?topup=1">เติมเครดิต</a>' : ''}
         <div class="vid-list">${r.items.map(card).join('') || '<p class="muted">ยังไม่มีวิดีโอ</p>'}</div>`;
       box.querySelector('#vprompt').value = keep;
       box.querySelector('#vdur').onchange = e => { dur = +e.target.value; };
@@ -2870,7 +2870,7 @@ function videoSheet() {
         box.querySelector('#vrefn').textContent = `รูป ${refs.filter(x => x.kind === 'image').length} · เสียง ${refs.filter(x => x.kind === 'audio').length}`; e.target.value = ''; };
       box.querySelectorAll('[data-asp]').forEach(b => b.onclick = () => { aspect = b.dataset.asp; box.querySelectorAll('[data-asp]').forEach(x => x.classList.toggle('on', x === b)); });
       box.querySelector('#vgo').onclick = async e => { const p = box.querySelector('#vprompt').value.trim(); if (p.length < 5) return toast('อธิบายฉากที่ต้องการก่อน', 'bad');
-        if (!confirm(`สร้างวิดีโอ 1 คลิป ฿${r.price} จาก Wallet?`)) return; e.target.disabled = true;
+        if (!confirm(`สร้างวิดีโอ 1 คลิป ฿${r.price} จากเครดิต?`)) return; e.target.disabled = true;
         try { const x = await api('/videos', { method: 'POST', body: { prompt: p, aspect, duration: dur, images: refs.filter(f => f.kind === 'image').map(f => f.data), audios: refs.filter(f => f.kind === 'audio').map(f => f.data), chat_id: chat.id || null } }); refs = []; me.balance = x.balance; box.querySelector('#vprompt').value = ''; toast('เริ่มสร้างแล้ว เสร็จแล้วดูได้ที่นี่', 'ok'); } catch (y) { toast(y.message, 'bad'); }
         draw(); };
       box.querySelectorAll('[data-vdel]').forEach(b => b.onclick = async () => { if (!confirm('ลบวิดีโอนี้?')) return; await api('/videos/' + b.dataset.vdel, { method: 'DELETE' }).catch(x => toast(x.message, 'bad')); draw(); });

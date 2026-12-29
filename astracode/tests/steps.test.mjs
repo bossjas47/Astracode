@@ -56,15 +56,15 @@ test('Code: the answer shows thinking, reading and writing as they happen, in th
 // ฝั่งหน้าเว็บ: เรียงขั้นกับข้อความ บรรทัดสรุป และแยกแหล่งที่มาที่ใช้จริง
 const page = (lang = 'th') => {
   const src = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), app = src('app.js'), chat = src('chat.js'), grab = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); return s.slice(i, s.indexOf(b, i)); };
-  const box = vm.createContext({ URL, window: { LANG: lang }, console }); vm.runInContext(`const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), ic = n => '<svg data-i="' + n + '"></svg>', md = t => '<p>' + esc(t) + '</p>', num = String, me = { models: [] }, hideMarks = t => t;
-${grab(app, 'const L4 = ', '\n')}\n${grab(app, 'const thinkTopic = ', '\n')}\n${grab(app, 'const thinkText = ', '\nconst thinkHTML')}\n${grab(app, 'const SEG_MARK', '\n')}\n${grab(app, 'function onStreamEvent', '\n}')}\n}\n${src('steps.js')}\n${grab(chat, 'const srcHost', 'function renderAll')}
-globalThis.X = { wkBody, wkOn, wkOf, wkNow, wkSum, wkAll, onStreamEvent, sourcesUsed, sourcesHTML };`, box); return box.X;
+  const box = vm.createContext({ URL, window: { LANG: lang }, console }); vm.runInContext(`const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), ic = n => '<svg data-i="' + n + '"></svg>', md = t => '<p>' + inline(esc(t)) + '</p>', num = String, me = { models: [] }, hideMarks = t => t;
+${grab(app, 'const L4 = ', '\n')}\n${grab(app, 'let CITE = null', 'const cells = ')}\n${grab(app, 'const LOGOS = ', 'logoWatch(document)')}\n${grab(app, 'const thinkTopic = ', '\n')}\n${grab(app, 'const thinkText = ', '\nconst thinkHTML')}\n${grab(app, 'const SEG_MARK', '\n')}\n${grab(app, 'function onStreamEvent', '\n}')}\n}\n${src('steps.js')}\n${grab(chat, 'const srcHost', 'function renderAll')}
+globalThis.X = { LOGOS, siteOf, siteLogo, citesOf, wkBody, wkOn, wkOf, wkNow, wkSum, wkAll, onStreamEvent, sourcesUsed, sourcesHTML };`, box); return box.X;
 };
 test('page: the steps sit between the texts, a finished part is one line, the part under way is open', () => {
   const X = page(), m = { role: 'assistant', content: '', model: 'M <1>', streaming: true }, body = () => X.wkBody(m, m.content);
   assert.ok(X.wkOn(m)); assert.match(body(), /M &lt;1&gt; กำลังอ่านคำถาม/); const s = (id, k, st, more) => X.onStreamEvent(m, { step: { id, k, st, g: 0, at: id * 1000, ...more } });
-  s(1, 'search', 'run', { q: '<b>Zub</b>', hosts: ['zub.dev'] }); assert.match(body(), /กำลังค้นเว็บ <q data-notr>&lt;b&gt;Zub/); assert.match(body(), /กำลังเปิด zub\.dev/); assert.equal(X.wkNow(m), 'กำลังค้นเว็บ <b>Zub</b>');
-  s(1, 'search', 'ok', { q: 'Zub', n: 3, ms: 2000, hosts: ['zub.dev'] }); assert.match(body(), /เจอ 3 หน้า: zub\.dev/); assert.match(body(), /กำลังอ่านผลที่ได้มา/); assert.equal(X.wkNow(m), '');
+  s(1, 'search', 'run', { q: '<b>Zub</b>', hosts: ['zub.dev'] }); assert.match(body(), /กำลังค้นเว็บ <q data-notr>&lt;b&gt;Zub/); assert.match(body(), /กำลังเปิด&ensp;<span class="s-h"><i class="s-lg" data-l="Z" aria-hidden="true"><img src="\/logo\/zub\.dev\?only"[^>]*><\/i>zub\.dev/); assert.equal(X.wkNow(m), 'กำลังค้นเว็บ <b>Zub</b>');
+  s(1, 'search', 'ok', { q: 'Zub', n: 3, ms: 2000, hosts: ['zub.dev'] }); assert.match(body(), /เจอ 3 หน้า&ensp;<span class="s-h">.*zub\.dev/); assert.match(body(), /กำลังอ่านผลที่ได้มา/); assert.equal(X.wkNow(m), '');
   X.onStreamEvent(m, { t: 'ขอดูเพิ่ม' }); assert.match(body(), /wk-sum[\s\S]*ขอดูเพิ่ม/); assert.ok(!/wk-live/.test(body()), 'typing: nothing else moves');
   X.onStreamEvent(m, { t: SEG }); s(3, 'open', 'run', { g: 1, q: 'zub.dev/a' }); assert.match(body(), /wk-sum[\s\S]*ขอดูเพิ่ม[\s\S]*wk-live[\s\S]*zub\.dev\/a/); for (let i = 4; i < 9; i++) s(i, 'open', 'ok', { g: 1, ms: 100 }); assert.match(body(), /ทำไปแล้วอีก 2 ขั้น/);
   s(3, 'open', 'bad', { g: 1, ms: 900 }); X.onStreamEvent(m, { t: 'จบ' }); m.streaming = false; assert.match(body(), /อ่านเว็บ 6 หน้า · ไม่สำเร็จ 1/); assert.equal(X.wkAll(m).filter(x => x.k === 'say').length, 1, 'what the AI said on the way is in the list, the answer itself is not');
@@ -78,4 +78,20 @@ test('page: sources the answer used come first, the rest are said to be unused',
   const used = c => X.sourcesUsed({ content: c, sources }).filter(x => x.used).map(x => x.host).join(); assert.equal(used('ดูที่ [Zub](https://www.zub.dev/)'), 'zub.dev'); assert.equal(used('ตาม [2] ครับ'), 'b.dev'); assert.equal(used('```\na[1]\n```'), ''); assert.equal(used('[1](https://c.dev/)'), 'c.dev');
   const h = X.sourcesHTML({ content: 'จาก b.dev', sources }); assert.match(h, /อ้างอิง 1 หน้า/); assert.match(h, /ไม่ได้ใช้ในคำตอบ 2 หน้า/); assert.ok(h.indexOf('S1') < h.indexOf('S0')); assert.match(X.sourcesHTML({ content: 'ไม่รู้', sources }), /เปิดดู 3 หน้า/); assert.equal(X.sourcesHTML({ content: '', sources, streaming: true }), '');
   assert.ok(!/javascript:/.test(X.sourcesHTML({ content: '', sources: [{ url: 'javascript:alert(1)', title: 'x' }] })));
+});
+test('page: the logo of a site comes from our own server, falls back to its first letter, and a file name is not a site', () => {
+  const X = page(); assert.deepEqual(['https://www.Zub.dev/a?b', 'docs.zub.dev/x', 'zub.co.th', 'http://localhost:3000/', '127.0.0.1/a', 'index.html', 'src/app.js', 'worker.ts', 'หน้าแรก', '', null, 'a b.dev'].map(X.siteOf), ['zub.dev', 'docs.zub.dev', 'zub.co.th', '', '', '', '', '', '', '', '', '']);
+  assert.match(X.siteLogo('docs.zub.dev'), /data-l="Z"/); assert.match(X.siteLogo('m.co'), /data-l="M"/); assert.equal(X.siteLogo('app.js'), ''); assert.match(X.siteLogo('ธนาคาร.ไทย'), /\/logo\/%E0/);
+  X.LOGOS.set('zub.dev', true); assert.match(X.siteLogo('zub.dev'), /data-ok=""/); X.LOGOS.set('zub.dev', false); assert.ok(!/<img/.test(X.siteLogo('zub.dev')), 'a site without a logo is not asked again');
+  const m = { role: 'assistant', content: 'ok', model: 'M', work: [{ id: 1, k: 'open', g: 0, st: 'ok', q: 'a.dev/x' }, { id: 2, k: 'see', g: 0, st: 'ok', q: 'index.html' }, { id: 3, k: 'search', g: 0, st: 'ok', q: 'x', n: 2, hosts: ['b.dev', 'a.dev'] }] };
+  assert.match(X.wkBody(m, 'ok'), /class="wk-sum"[^>]*><span class="s-st"[^>]*><i class="s-lg" data-l="A".*data-l="B"/); assert.equal(X.wkBody(m, 'ok').match(/s-lg/g).length, 2, 'each site once');
+});
+test('page: a citation opens the page it stands for, and stays plain text when that cannot be known', () => {
+  const X = page(), sources = ['https://a.dev/1', 'https://b.dev/2', 'https://c.dev/3?x=1&y=2'].map((url, i) => ({ url, title: 'T"' + i })), search = (id, more) => ({ id, k: 'search', g: 0, st: 'ok', q: 'q' + id, n: 2, hosts: ['a.dev'], ...more });
+  const say = (content, work, src = sources) => X.wkBody({ role: 'assistant', content, model: 'M', sources: src, work }, content).split('wk-t')[1], hrefs = h => [...h.matchAll(/class="s-c" href="([^"]+)"/g)].map(x => x[1]);
+  const one = say('ก [2] ข [3][1] ค [9] `a[1]` x[2](y)', [search(1)]); assert.deepEqual(hrefs(one), ['https://b.dev/2', 'https://c.dev/3?x=1&amp;y=2', 'https://a.dev/1']); assert.match(one, /title="T&quot;1"[^>]*><i class="s-lg".*?<\/i><i>\[<\/i>2<i>\]<\/i><\/a>/); assert.match(one, /ค \[9\]/); assert.match(one, /<code>a\[1\]<\/code>/);
+  assert.deepEqual(hrefs(say('ก [2]', [search(1), search(2)])), [], 'an old answer with two searches: [2] can be two pages'); assert.deepEqual(hrefs(say('ก [2]', [search(1, { no: 1 }), search(2, { no: 1 })])), ['https://b.dev/2']);
+  assert.deepEqual(hrefs(say('ก [1]\n\nSources\n[1] [Own](https://own.dev/z)\n[2] https://b.dev/2', [search(1)])), ['https://own.dev/z'], 'the list the answer wrote itself wins, and the list is not turned into chips');
+  assert.deepEqual(hrefs(say('ก [[4]](https://d.dev/4) ข [5](https://e.dev/5)', [])), ['https://d.dev/4', 'https://e.dev/5']); assert.deepEqual(hrefs(say('ก [1]', [search(1)], [{ url: 'javascript:alert(1)', title: 'x' }])), []);
+  const link = say('[A](https://a.dev/1) [Z](https://z.dev/)', [search(1)]); assert.match(link, /href="https:\/\/a\.dev\/1"[^>]*><i class="s-lg"/); assert.match(link, /href="https:\/\/z\.dev\/"[^>]*>Z<\/a>/, 'a site that was never opened gets no logo');
 });

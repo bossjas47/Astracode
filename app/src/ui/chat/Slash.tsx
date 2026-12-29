@@ -38,7 +38,7 @@ export function Slash({ text, put, onHeight }: { text: string; put: (t: string) 
   useLayoutEffect(() => { if (q === undefined) onHeight(0); }, [q === undefined]);
   if (q === undefined) return null;
   const cmd = L('command', 'คำสั่ง'), own: Item[] = [
-    { key: 'usage', name: 'usage', kind: cmd, note: L('Your limit, Wallet and plan', 'ลิมิต Wallet และแพลนของคุณ'), run: () => { if (conv) openLimits(conv); } },
+    { key: 'usage', name: 'usage', kind: cmd, note: L('Your limit, credit and plan', 'ลิมิต เครดิต และแพลนของคุณ'), run: () => { if (conv) openLimits(conv); } },
     { key: 'autocompact', name: 'autocompact', kind: cmd, note: compactNote(me), run: () => openShorten() },
     { key: 'advisor', name: 'advisor', kind: cmd, note: advising ? L('On: choose the model, how often, or turn it off', 'เปิดอยู่: เลือกที่ปรึกษา จำนวนครั้ง หรือปิด') : L('Let this model ask a stronger one on hard points', 'ให้โมเดลนี้ถามโมเดลที่เก่งกว่าเมื่อเจอจุดยาก'), run: () => advisorDo() },
     { key: 'ways', name: 'ways', kind: cmd, note: waysNote(), run: () => put('/ways ') },

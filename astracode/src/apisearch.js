@@ -2,7 +2,7 @@
 // 1) Claude Code: เครื่องมือ WebSearch ของมันส่งคำขอแยกมาที่ /v1/messages มีแต่ tool web_search_* กับข้อความ "Perform a web search for the query: …" → ค้นแล้วตอบเองในรูปแบบเดิมของมัน ลูกค้าไม่ต้องตั้งอะไร
 // 2) โปรแกรมอื่น (Codex, OpenCode, Cursor, Cline …) และ Claude Code: MCP แบบ Streamable HTTP ที่ /v1/mcp มีเครื่องมือ web_search, web_fetch, check_package, see_page กับ find_fix, version_docs, use_page, match_picture, check_security (devtools.js; สามตัวหลังทำงานกับไฟล์ที่โปรแกรมส่งมาทาง upfiles.js) · ต่อที่ /v1/mcp?advisor=1 = ได้ ask_advisor ด้วย (คิดเงินตามโมเดลที่ถาม) · ไม่มี session ไม่มีสตรีม ตอบ JSON ก้อนเดียว
 import { limited, rand } from './core.js';
-import { SEARCH_DOWN, noPage, readLinks, webSearch } from './ai.js';
+import { LOGO_NOTE, SEARCH_DOWN, noPage, readLinks, webSearch } from './ai.js';
 import { event } from './billing.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
@@ -26,7 +26,7 @@ export async function searchFor(env, k, query, { only = [], not = [] } = {}) {
   const list = found.filter(x => (!only.length || inside(x.url, only)) && !(not.length && inside(x.url, not)));
   return { list, note: found.note || (found.length && !list.length ? 'Pages were found, but none on the domains you asked for.' : '') };
 }
-export const asText = ({ list, note, error }) => error || [note, ...list.map((x, i) => `[${i + 1}] ${x.title || x.url}\n${x.url}\n${String(x.content || '').trim()}`)].filter(Boolean).join('\n\n') || 'Nothing was found for this query. Try other words, the exact name, or English.';
+export const asText = ({ list, note, error }) => error || [note, ...list.map((x, i) => `[${i + 1}] ${x.title || x.url}\n${x.url}\n${String(x.content || '').trim()}`), list.length && LOGO_NOTE].filter(Boolean).join('\n\n') || 'Nothing was found for this query. Try other words, the exact name, or English.';
 
 // ---------- WebSearch ของ Claude Code ----------
 const ASK = /^\s*Perform a web search for the query:\s*/i;

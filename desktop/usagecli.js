@@ -17,9 +17,9 @@ function formatUsage(d, c = {}) {
   for (const x of q.packs) {
     const tok = x.tokens_total > 0, tot = tok ? x.tokens_total : x.amount, lf = tok ? x.tokens : x.left, r = tot > 0 ? lf / tot * 100 : 0;
     const used = Math.max(0, tot - lf), perDay = used / Math.max(1, (Date.now() - (x.created_at || Date.now())) / 864e5), lasts = perDay > 0 ? lf / perDay : Infinity, dl = Math.max(0, Math.ceil((x.expires_at - Date.now()) / 864e5));
-    out.push(` ${pad(x.pack ? 'แพ็ก ' + x.pack : 'เครดิตโมเดล', 23)}${k(col(r), bar(r))}  ${tok ? nf(lf) + '/' + nf(tot) : '฿' + lf + '/฿' + tot}${used > 0 && lasts < dl ? ' · ' + k('yellow', `พออีก ~${Math.max(1, Math.floor(lasts))} วัน`) : ` · หมดอายุอีก ${dl} วัน`}`);
+    out.push(` ${pad(x.pack ? 'แพ็ก ' + x.pack : 'ยอดเฉพาะโมเดล', 23)}${k(col(r), bar(r))}  ${tok ? nf(lf) + '/' + nf(tot) : '฿' + lf + '/฿' + tot}${used > 0 && lasts < dl ? ' · ' + k('yellow', `พออีก ~${Math.max(1, Math.floor(lasts))} วัน`) : ` · หมดอายุอีก ${dl} วัน`}`);
   }
-  out.push(` ${pad('Wallet', 23)}฿${q.wallet.balance.toFixed(2)} · ใช้ไป 7 วัน ฿${q.wallet.spent7.toFixed(2)}`);
+  out.push(` ${pad('เครดิต', 23)}฿${q.wallet.balance.toFixed(2)} · ใช้ไป 7 วัน ฿${q.wallet.spent7.toFixed(2)}`);
   const list = d.models.list;
   if (list.length) {
     out.push('', k('bold', 'โมเดล'));

@@ -1,6 +1,6 @@
 // ยอดใช้จริงจาก maxplus (Management API, token ccmk- ที่มีสิทธิ์ usage:read) เทียบกับต้นทุนที่ระบบเราบันทึก
 // ใช้หาว่าเครดิตหายไปกับ key ไหน และเราบันทึกต้นทุนต่ำกว่าที่โดนเก็บจริงเท่าไร
-// เอกสาร: maxplus-ai.cc/docs/api · ตัวเลขเงินของ maxplus เป็น "เครดิต" ไม่ใช่ดอลลาร์ (฿1 = 3 เครดิต ตามที่ตั้งใน key_funds)
+// เอกสาร: maxplus-ai.cc/docs/api · ตัวเลขเงินของ maxplus เป็น "เครดิต" ไม่ใช่ดอลลาร์ (฿1 = 3 เครดิตตามที่ตั้งใน key_funds)
 import { BKK, DAY } from './core.js';
 import { getSetting } from './billing.js';
 

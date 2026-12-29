@@ -1,4 +1,4 @@
-// แพ็กเหมา Token: แอดมินสร้างแพ็ก (หลายโมเดล) → ลูกค้าไม่มีแพลนซื้อด้วย Wallet → ได้เครดิตเฉพาะโมเดล ใช้แชทได้ · Wallet ไม่พอ/แพ็กปิดขายซื้อไม่ได้ · ยอดขายนับเป็นรายได้ Wallet
+// แพ็กเหมา Token: แอดมินสร้างแพ็ก (หลายโมเดล) → ลูกค้าไม่มีแพลนซื้อจากเครดิต → ได้เครดิตเฉพาะโมเดล ใช้แชทได้ · Wallet ไม่พอ/แพ็กปิดขายซื้อไม่ได้ · ยอดขายนับเป็นรายได้ Wallet
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';

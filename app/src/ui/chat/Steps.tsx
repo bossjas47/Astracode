@@ -4,12 +4,14 @@ import { imageSource } from '@/core/images';
 import type { Message } from '@/core/chat';
 import { hideMarks } from '@/core/marks';
 import { workOf } from '@/core/rows';
+import { siteOf, sitesOf } from '@/core/sites';
 import { money } from '@/core/advisor';
 import { allRows, FIELDS, info, kindOf, span, spanOf, summary, thoughtOf, topic, word, type Detail, type Row, type Step } from '@/core/steps';
 import { L, lang, useLang } from '@/i18n';
 import { Press, Txt } from '../bits';
 import { Icon, isIcon, type IconName } from '../Icon';
 import { kyber, useKyber } from '../kyber';
+import { Logo, Logos, Sites } from '../Logo';
 import { Markdown } from '../Markdown';
 import { show, Sheet } from '../overlay';
 import { useTheme } from '../theme';
@@ -27,13 +29,14 @@ function Clock({ from }: { from: number }) {
 }
 const StepRow = memo(function StepRow({ m, s, onPress, line = true }: { m: Message; s: Row; onPress?: () => void; line?: boolean }) {
   const { c } = useTheme(), lg = useLang(), run = s.st === 'run', icon = iconOf(s), step = s as Step, W = { ...m, work: m.work };
-  const head = s.k === 'say' ? s.q : s.k === 'think' ? (!run && topic(W, step)) || word(step, lg) : word(step, lg), q = s.k === 'say' || s.k === 'think' ? '' : s.q, sub = s.k === 'say' ? '' : s.k === 'think' ? (run ? topic(W, step) : '') : info(step, lg);
+  const head = s.k === 'say' ? s.q : s.k === 'think' ? (!run && topic(W, step)) || word(step, lg) : word(step, lg), q = s.k === 'say' || s.k === 'think' ? '' : s.q, sub = s.k === 'say' ? '' : s.k === 'think' ? (run ? topic(W, step) : '') : info(step, lg), sites = s.k === 'say' ? [] : sitesOf(step), one = !step.hosts?.length && s.st === 'ok' ? sites[0] : undefined; // เปิดหน้าเดียว = โลโก้แทนไอคอน
   return (
-    <Press onPress={onPress} label={[head, q, sub].filter(Boolean).join(', ')} accessibilityHint={onPress ? L('Shows what the AI asked for and what came back', 'ดูคำสั่งที่ AI ส่งและผลที่ได้') : undefined} disabled={!onPress} style={[st.row, { opacity: 1 }]}>
-      <View style={st.mark}>{run ? <Busy /> : icon ? <Icon name={icon} size={18} color={s.st === 'bad' ? c.red : c.quiet} /> : <View style={[st.dot, { backgroundColor: c.muted }]} />}{line && <View style={[st.line, { backgroundColor: c.line }]} />}</View>
+    <Press onPress={onPress} label={[head, q, sub, ...(step.hosts?.length ? sites : [])].filter(Boolean).join(', ')} accessibilityHint={onPress ? L('Shows what the AI asked for and what came back', 'ดูคำสั่งที่ AI ส่งและผลที่ได้') : undefined} disabled={!onPress} style={[st.row, { opacity: 1 }]}>
+      <View style={st.mark}>{run ? <Busy /> : one ? <Logo host={one} size={20} /> : icon ? <Icon name={icon} size={18} color={s.st === 'bad' ? c.red : c.quiet} /> : <View style={[st.dot, { backgroundColor: c.muted }]} />}{line && <View style={[st.line, { backgroundColor: c.line }]} />}</View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt kind="row" numberOfLines={2}>{s.k === 'say' || (s.k === 'think' && !run && !!topic(W, step)) ? head : <Txt kind="row" style={{ fontFamily: 'KyberSans-SemiBold' }}>{head}</Txt>}{q ? <Txt kind="row" tone="body">{'  ' + q}</Txt> : null}</Txt>
         {sub ? <Txt kind="small" tone="muted" numberOfLines={2}>{sub}</Txt> : null}
+        {step.hosts?.length && sites.length ? <Sites hosts={sites} /> : null}
       </View>
       {run && m.start ? <Clock from={m.start + s.at} /> : (s.ms ?? 0) >= 950 ? <Txt kind="tiny" tone="muted">{span(s.ms!, lg)}</Txt> : null}
     </Press>
@@ -55,9 +58,9 @@ function Waiting({ m, first }: { m: Message; first: boolean }) {
 export const Steps = memo(function Steps({ m, steps, live }: { m: Message; steps: Step[]; live: boolean }) {
   const { c } = useTheme(), lg = useLang(), open = (id?: Step['id']) => openSteps(m.key, id);
   if (!live) {
-    const bad = steps.filter(x => x.st === 'bad').length, ms = spanOf(steps), first = steps.find(x => x.k !== 'think' && x.k !== 'words'), icon = first && iconOf({ ...first, st: 'ok' }), off = steps.at(-1)?.st === 'off';
+    const bad = steps.filter(x => x.st === 'bad').length, ms = spanOf(steps), first = steps.find(x => x.k !== 'think' && x.k !== 'words'), icon = first && iconOf({ ...first, st: 'ok' }), sites = steps.flatMap(x => /^(?:fix|docs)$/.test(x.k) ? [] : sitesOf(x)), off = steps.at(-1)?.st === 'off';
     const text = summary(steps, lg) + (off ? ' · ' + L('stopped', 'หยุดก่อนเสร็จ') : bad ? ' · ' + L(`${bad} did not work`, `ไม่สำเร็จ ${bad}`) : '') + (ms >= 950 ? ' · ' + span(ms, lg) : '');
-    return <Press onPress={() => open()} label={text} accessibilityHint={L('Shows every step', 'ดูทุกขั้น')} testID="steps-line" style={st.sum}><Icon name={icon || 'sparkles'} size={18} color={c.muted} /><Txt kind="row" tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>{text}</Txt><Icon name="right" size={15} color={c.muted} /></Press>;
+    return <Press onPress={() => open()} label={text} accessibilityHint={L('Shows every step', 'ดูทุกขั้น')} testID="steps-line" style={st.sum}>{sites.length ? <Logos hosts={sites} max={3} /> : <Icon name={icon || 'sparkles'} size={18} color={c.muted} />}<Txt kind="row" tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>{text}</Txt><Icon name="right" size={15} color={c.muted} /></Press>;
   }
   const last = steps.slice(-4), rest = steps.length - last.length, busy = steps.some(x => x.st === 'run');
   return (
@@ -118,7 +121,7 @@ function One({ m, s }: { m: Message; s: Row }) {
       {args.map(([k, v]) => box('a' + k, name(k), String(v)))}
       {shots.length > 0 && <View style={st.shots}>{shots.map(([v, u]) => <Shot key={u} url={u} view={v} />)}</View>}
       {cost ? <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}><Txt kind="label" tone="body">{L('Cost', 'ค่าใช้จ่าย')}</Txt><Txt kind="label">{cost}</Txt></View> : null}
-      {pages.length > 0 && <View style={{ marginTop: 14 }}><Txt kind="label" tone="body">{L('Pages found', 'หน้าที่เจอ')}</Txt>{pages.map(([t, u], i) => <Press key={i} accessibilityRole="link" label={t} onPress={() => void Linking.openURL(u)} style={st.page}><Txt kind="label" numberOfLines={2}>{t}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{u.replace(/^https?:\/\/(?:www\.)?/, '')}</Txt></Press>)}</View>}
+      {pages.length > 0 && <View style={{ marginTop: 14 }}><Txt kind="label" tone="body">{L('Pages found', 'หน้าที่เจอ')}</Txt>{pages.map(([t, u], i) => <Press key={i} accessibilityRole="link" label={t} onPress={() => void Linking.openURL(u)} style={st.page}><Logo host={siteOf(u)} size={24} /><View style={{ flex: 1 }}><Txt kind="label" numberOfLines={2}>{t}</Txt><Txt kind="tiny" tone="muted" numberOfLines={1}>{u.replace(/^https?:\/\/(?:www\.)?/, '')}</Txt></View></Press>)}</View>}
       {s.k === 'chk' && s.st === 'ok' && !s.n ? <Txt kind="small" tone="muted">{L('Read the request next to the work and found no faults.', 'อ่านคำขอเทียบกับงานแล้ว ไม่พบจุดผิด')}</Txt>
         : d.r && (s.k === 'adv' || s.k === 'chk') ? <View style={{ marginTop: 12 }}><Txt kind="label" tone="body" style={{ marginBottom: 6 }}>{s.k === 'chk' ? L('What was found', 'จุดที่พบ') : L('The advice', 'คำแนะนำ')}</Txt><Markdown text={d.r} /></View>
         : d.r ? box('r', L('What came back', 'ผลที่ AI ได้กลับมา'), d.r, d.rn ? L(`Showing ${d.r.length.toLocaleString()} of ${d.rn.toLocaleString()} characters`, `แสดง ${d.r.length.toLocaleString()} จาก ${d.rn.toLocaleString()} ตัวอักษร`) : undefined)
@@ -140,5 +143,5 @@ function Shot({ url, view }: { url: string; view: string }) {
 const st = StyleSheet.create({ shots: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, minHeight: 44, paddingVertical: 8, paddingRight: 4, borderRadius: 14 }, mark: { width: 28, alignItems: 'center', alignSelf: 'stretch', paddingTop: 3 },
   dot: { width: 8, height: 8, borderRadius: 2, marginTop: 6 }, line: { position: 'absolute', top: 30, bottom: -12, width: 1 }, sum: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, paddingVertical: 7, alignSelf: 'flex-start', maxWidth: '100%', paddingRight: 10, paddingLeft: 5, borderRadius: 14 },
-  label: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 }, box: { borderRadius: 16, padding: 14 }, page: { minHeight: 48, paddingVertical: 8, justifyContent: 'center' },
+  label: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 }, box: { borderRadius: 16, padding: 14 }, page: { minHeight: 48, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

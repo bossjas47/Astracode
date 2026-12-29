@@ -183,7 +183,7 @@ export async function admin(req, env, path, url, me) {
   }
   if (path === '/api/admin/payments') { // ป้าย likely_ok = ถูกปฏิเสธแต่ผลตรวจบอกว่าสลิปจริง ยอดตรง ผู้รับถูก (เช่นบั๊กเทียบบัญชีผู้รับเดิม)
     const rows = (await DB.prepare(
-    'SELECT p.*,u.email,CASE WHEN p.kind=\'topup\' THEN \'เติม Wallet\' ELSE pl.name || CASE WHEN p.period=\'year\' THEN \' (รายปี)\' ELSE \'\' END END plan_name FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id ORDER BY p.status=\'pending\' DESC, COALESCE(p.review,0) DESC, p.id DESC LIMIT 200').all()).results, st = await getSettings(env, ['easyslip_receiver', 'promptpay_id', 'bank_account']);
+    'SELECT p.*,u.email,CASE WHEN p.kind=\'topup\' THEN \'เติมเครดิต\' ELSE pl.name || CASE WHEN p.period=\'year\' THEN \' (รายปี)\' ELSE \'\' END END plan_name FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id ORDER BY p.status=\'pending\' DESC, COALESCE(p.review,0) DESC, p.id DESC LIMIT 200').all()).results, st = await getSettings(env, ['easyslip_receiver', 'promptpay_id', 'bank_account']);
     const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); // แพ็กเหมา Token: plan_id = id แพ็ก
     for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || '#' + p.plan_id);
     return json(rows.map(p => p.status === 'rejected' && slipLooksOk(p, st) ? { ...p, likely_ok: 1 } : p));
@@ -238,7 +238,7 @@ export async function admin(req, env, path, url, me) {
       if (b.wallet) await walletAdd(env, p.user_id, p.amount, 'refund', ref);
     }
     const u = await DB.prepare('SELECT email FROM users WHERE id=?').bind(p.user_id).first();
-    await mail(env, u?.email, 'Kyber: คืนเงินแล้ว', mailBox('คืนเงินแล้ว', `รายการ #${p.id} ฿${p.amount} ถูกยกเลิก ${p.kind !== 'topup' && b.wallet ? 'คืนเป็นเครดิตเข้า Wallet แล้ว' : 'เราจะโอนเงินคืนเข้าบัญชีของคุณ'}`)).catch(() => {});
+    await mail(env, u?.email, 'Kyber: คืนเงินแล้ว', mailBox('คืนเงินแล้ว', `รายการ #${p.id} ฿${p.amount} ถูกยกเลิก ${p.kind !== 'topup' && b.wallet ? 'คืนเป็นเครดิตแล้ว' : 'เราจะโอนเงินคืนเข้าบัญชีของคุณ'}`)).catch(() => {});
     return json({ ok: true });
   }
   if (path === '/api/admin/margin') return json(await lossModels(env));
@@ -275,7 +275,7 @@ export async function admin(req, env, path, url, me) {
   if ((r = path.match(/^\/api\/admin\/users\/(\d+)\/gift-pack$/)) && M === 'POST') { // แจกแพ็กเหมา Token ฟรี (ชดเชย/โปร)
     try { const b = await req.json(), { giftPack } = await import('./packs.js'), cid = await giftPack(env, +r[1], b, me?.id); await audit(env, me, 'gift token pack', { user: +r[1], credit: cid, pack: +b.pack_id, tokens: +b.tokens, days: +b.days }); return json({ ok: true, id: cid }); } catch (e) { return err(e.message); }
   }
-  if ((r = path.match(/^\/api\/admin\/users\/(\d+)\/model-credits(?:\/(\d+))?$/))) { // เครดิตเฉพาะโมเดล (แยกจาก Wallet)
+  if ((r = path.match(/^\/api\/admin\/users\/(\d+)\/model-credits(?:\/(\d+))?$/))) { // ยอดเฉพาะโมเดล (แยกจาก Wallet)
     const C = await import('./credits.js'), uid = +r[1];
     if (M === 'GET') return json(await C.modelCredits(env, uid));
     if (M === 'POST' && !r[2]) { try { const b = await req.json(); const cid = await C.grantModelCredit(env, uid, b, me?.id); await audit(env, me, 'grant model credit', { user: uid, credit: cid, amount: +b.amount, models: b.models }); return json({ ok: true, id: cid }); } catch (e) { return err(e.message); } }
@@ -517,7 +517,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/export') { // CSV สำหรับทำบัญชี (เปิดใน Excel ภาษาไทยได้)
     const type = url.searchParams.get('type'), days = Math.min(3650, Math.max(1, +url.searchParams.get('days') || 31)), from = Date.now() - days * DAY;
     const q = {
-      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติม Wallet' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' WHEN 'refunded' THEN 'คืนเงิน' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'Wallet' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
+      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติมเครดิต' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' WHEN 'refunded' THEN 'คืนเงิน' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'เครดิต' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
         ['เลขที่', 'วันที่ส่ง', 'วันที่อนุมัติ', 'อีเมล', 'ชนิด', 'แพลน', 'รอบ', 'ยอด (บาท)', 'ส่วนลด', 'คูปอง', 'สถานะ', 'ช่องทาง', 'เลขอ้างอิงธนาคาร']],
       wallet: ['SELECT w.id,w.created_at,u.email,w.kind,w.amount,w.balance_after,w.ref FROM wallet_tx w JOIN users u ON u.id=w.user_id WHERE w.created_at>=? ORDER BY w.id',
         ['ลำดับ', 'วันที่', 'อีเมล', 'รายการ', 'จำนวน (บาท)', 'คงเหลือ', 'อ้างอิง']],
@@ -746,7 +746,7 @@ ${cheaper > 0 ? `ถูกกว่าซื้อ API ทางการปร�
 
 1. สมัครที่ [Kyber](${base}/login)
 2. เลือก **${m.name}** ที่ปุ่มเลือกโมเดล
-3. ถ้าโมเดลไม่อยู่ในแพลนของคุณ เติม Wallet ขั้นต่ำ ฿1 แล้วใช้ได้ทันที
+3. ถ้าโมเดลไม่อยู่ในแพลนของคุณ เติมเครดิตขั้นต่ำ ฿1 แล้วใช้ได้ทันที
 
 นักพัฒนาเรียกผ่าน API ได้ที่ [หน้า API](${base}/developers) ใช้ชื่อโมเดล \`${slug(m)}\`
 `;

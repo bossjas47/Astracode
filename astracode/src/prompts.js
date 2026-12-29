@@ -14,7 +14,7 @@ const HONEST = 'If you are unsure, say so; never invent numbers, quotes, sources
 const WEB_USE = 'When you use web search or pages: summarise in your own words, quote at most one short sentence per source, give the link and date of numbers that may change, and never reproduce song lyrics, full articles or paywalled text.';
 const WEB_USE_UNCEN = 'When you use web search or pages: summarise in your own words and give the link and date of numbers that may change.';
 // ข้อมูลบริการของเรา (ตรวจกับโค้ดแล้ว 22 ธ.ค. 2569 · เพิ่มฟีเจอร์ใหม่ = แก้ที่นี่ที่เดียว)
-export const ABOUT_KYBER = 'About Kyber, for questions about this service (if something is not listed here, say you are not sure and suggest contacting the admin through the Facebook link in the menu): Chat with many AI models, which can also search the web, run Python and make Excel, Word, PowerPoint and PDF files; Kyber Code and Harness, where the AI builds, runs and tests projects, and paid plans can publish them as a website; OpenDex at /dex, AI agents that watch things and do jobs for the user on a schedule; Kyber Cloud, where the AI works on a cloud computer until the job is done (Plus plan and up); the Kyber Desktop app for Windows and Linux (works with files on the computer, Roblox Studio, screen control, TikTok Auto beta) and an Android app, both at /download; monthly plans with a usage limit shown as a percentage; Wallet top-up to pay per use for any model; token packs at Plans → Token packs (one payment, valid 7 days, pay by PromptPay slip or Wallet); prices per model at /pricing; API for developers at /developers.';
+export const ABOUT_KYBER = 'About Kyber, for questions about this service (if something is not listed here, say you are not sure and suggest contacting the admin through the Facebook link in the menu): Chat with many AI models, which can also search the web, run Python and make Excel, Word, PowerPoint and PDF files; Kyber Code and Harness, where the AI builds, runs and tests projects, and paid plans can publish them as a website; OpenDex at /dex, AI agents that watch things and do jobs for the user on a schedule; Kyber Cloud, where the AI works on a cloud computer until the job is done (Plus plan and up); the Kyber Desktop app for Windows and Linux (works with files on the computer, Roblox Studio, screen control, TikTok Auto beta) and an Android app, both at /download; monthly plans with a usage limit shown as a percentage; credit, the baht balance in the account (formerly called Wallet): top up to pay per use for any model; token packs at Plans → Token packs (one payment, valid 7 days, pay by PromptPay slip or from credit); prices per model at /pricing; API for developers at /developers.';
 const ASK = `If you really need the user to choose or decide something, end your reply with ONE block (use it only then, otherwise just proceed):
 \`\`\`ask
 Question in one line?
@@ -23,6 +23,8 @@ Question in one line?
 \`\`\`
 Give 2-4 short options and add (Recommended) after the title of the one you would pick. The page shows them as buttons plus a box for a custom answer, so do not repeat the options in your text.`;
 
+// ยอดเงินในบัญชีเปลี่ยนชื่อจาก Wallet เป็นเครดิต (29 ธ.ค. 2569) · ข้อความที่ Uncen ได้รับคงคำเดิมทุกตัวอักษร จนกว่าเจ้าของจะอนุญาตให้แก้
+const ABOUT_UNCEN = ABOUT_KYBER.replace('credit, the baht balance in the account (formerly called Wallet): top up to pay per use for any model', 'Wallet top-up to pay per use for any model').replace('pay by PromptPay slip or from credit)', 'pay by PromptPay slip or Wallet)');
 // day = บรรทัดวันที่ (dayLine) · have = ชื่อเครื่องมือที่ส่งไปจริงในคำขอนี้ (toolsNow) จึงไม่มีทางสั่งให้ใช้ของที่ไม่มี · dex = งานเบื้องหลังที่ผู้ใช้ไม่ได้นั่งดู · display = รูปแบบพิเศษที่หน้าแชตวาดให้ · uncen = ตระกูล Uncen
 export function chatPrompt({ day, have = new Set(), dex = false, display = '', uncen = false }) {
   const can = n => have.has(n), search = can('web_search'), exact = ['check_sheet', 'compare_docs', 'thai_money', 'make_bill', 'make_schedule', 'pdf_kit', 'make_dashboard', 'check_refs', 'survey_stats', 'join_sheets', 'mail_merge', 'format_thesis'].filter(can);
@@ -65,7 +67,7 @@ When you use attached files that have page or sheet markers (--- หน้า N 
 ${web}${uncen ? '' : 'If a request is not clearly harmful but you are unsure, do not refuse or lecture: say what you will do and ask one short question that would reveal a real problem. People may work on their own accounts, websites, code and data.\n'}Formatting: use the least formatting that keeps the answer clear. Casual or simple questions get a few plain sentences; use headings, tables and lists only for content with several parts. When asked to change one part of something, give the changed part, not the whole thing again, unless asked.
 Use remembered facts only when they change the answer; never bring up sensitive personal topics the user did not raise; if asked about themselves, answer directly from what you remember.
 If you made a mistake, say so plainly and fix it, without repeated apologies. ${uncen ? 'Do' : 'Stay polite, and do'} not give in to pressure when you are right.
-${ABOUT_KYBER}
+${uncen ? ABOUT_UNCEN : ABOUT_KYBER}
 
 ${ASK}${display}`;
 }

@@ -15,7 +15,7 @@ export async function grantClaudeCredit(env, u, pl, p, now = Date.now()) {
   if (!r.meta?.changes) return 0;
   const usd = Math.round(CC.amount * CC.usdPerBaht);
   await sendPush(env, u.id, { title: '🎁 แถม Claude Eco เทียบเท่า $' + usd, body: `ใช้ Claude Opus / Sonnet / Fable (Eco) ได้ถึง ${new Date(now + CC.days * 864e5 + 7 * 3600e3).toISOString().slice(0, 10)} · ใช้เมื่อลิมิตเต็ม หรือตั้งให้ใช้ก่อนได้ที่หน้าบัญชี`, url: '/account' }).catch(() => {});
-  await mail(env, u.email, 'Kyber: แถม Claude Eco เทียบเท่า $' + usd, mailBox('แถม Claude Eco ให้แล้ว 🎁', `ใช้ Claude Opus / Sonnet / Fable (Eco) ได้เทียบเท่า $${usd} ตามราคา API ทางการ ภายใน ${CC.days} วัน<br>ค่าเริ่มต้นจะใช้ลิมิตแพลนก่อน แล้วใช้เครดิตนี้เมื่อลิมิตเต็ม · เปลี่ยนให้ใช้เครดิตก่อนได้ที่ <a href="${siteUrl(env)}/account">หน้าบัญชี</a> · ใช้กับ API ได้ด้วย`)).catch(() => {});
+  await mail(env, u.email, 'Kyber: แถม Claude Eco เทียบเท่า $' + usd, mailBox('แถม Claude Eco ให้แล้ว 🎁', `ใช้ Claude Opus / Sonnet / Fable (Eco) ได้เทียบเท่า $${usd} ตามราคา API ทางการ ภายใน ${CC.days} วัน<br>ค่าเริ่มต้นจะใช้ลิมิตแพลนก่อน แล้วใช้ยอดแถมนี้เมื่อลิมิตเต็ม · เปลี่ยนให้ใช้ยอดแถมก่อนได้ที่ <a href="${siteUrl(env)}/account">หน้าบัญชี</a> · ใช้กับ API ได้ด้วย`)).catch(() => {});
   return CC.amount;
 }
 // cron: เครดิตเหลือ ≥ ฿5 และจะหมดใน 5 วัน → เตือนครั้งเดียว
@@ -24,8 +24,8 @@ export async function remindClaudeCredits(env, now = Date.now()) {
   for (const r of rows) {
     if (!(await env.DB.prepare('UPDATE claude_credits SET reminded=? WHERE id=? AND reminded IS NULL').bind(now, r.id).run()).meta?.changes) continue;
     const usd = Math.round(r.rem * CC.usdPerBaht), day = new Date(r.expires_at + 7 * 3600e3).toISOString().slice(0, 10);
-    await sendPush(env, r.user_id, { title: `⏳ Claude Eco ที่แถมเหลือ ≈$${usd}`, body: `ใช้ได้ถึง ${day} · ตั้งให้ใช้เครดิตก่อนได้ที่หน้าบัญชี`, url: '/account' }).catch(() => {});
-    await mail(env, r.email, `Kyber: Claude Eco ที่แถมเหลือ ≈$${usd} ใช้ได้ถึง ${day}`, mailBox('เครดิต Claude ใกล้หมดอายุ', `เหลือเทียบเท่า $${usd} ใช้ได้ถึง ${day}<br>อยากใช้ให้คุ้ม: เปิด "ใช้เครดิตแถมก่อนลิมิต" ที่ <a href="${siteUrl(env)}/account">หน้าบัญชี</a>`)).catch(() => {});
+    await sendPush(env, r.user_id, { title: `⏳ Claude Eco ที่แถมเหลือ ≈$${usd}`, body: `ใช้ได้ถึง ${day} · ตั้งให้ใช้ยอดแถมก่อนได้ที่หน้าบัญชี`, url: '/account' }).catch(() => {});
+    await mail(env, r.email, `Kyber: Claude Eco ที่แถมเหลือ ≈$${usd} ใช้ได้ถึง ${day}`, mailBox('ยอดแถม Claude ใกล้หมดอายุ', `เหลือเทียบเท่า $${usd} ใช้ได้ถึง ${day}<br>อยากใช้ให้คุ้ม: เปิด "ใช้ยอดแถมก่อนลิมิต" ที่ <a href="${siteUrl(env)}/account">หน้าบัญชี</a>`)).catch(() => {});
   }
   return rows.length;
 }
@@ -86,7 +86,7 @@ export async function payModelCredit(env, uid, models, cost, now = Date.now()) {
     const price = Math.round(rest * overPrice(models[0]) * 10000) / 10000;
     const bal = (await env.DB.prepare('SELECT balance FROM users WHERE id=?').bind(uid).first())?.balance || 0, amt = Math.round(Math.min(bal, price) * 10000) / 10000;
     const r = amt > 0 ? await env.DB.prepare('UPDATE users SET balance=ROUND(balance-?1,4) WHERE id=?2 AND balance>=?1 RETURNING balance').bind(amt, uid).first() : null; // ตัดแบบ atomic ไม่ให้ติดลบ
-    if (r) { charge = amt; await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(uid, -charge, r.balance, 'api', `${models[0]?.name || 'โมเดล'} (เกินเครดิตแพ็ก)`, now).run(); }
+    if (r) { charge = amt; await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(uid, -charge, r.balance, 'api', `${models[0]?.name || 'โมเดล'} (เกินยอดแพ็ก)`, now).run(); }
   }
   return { taken, rest, charge };
 }
@@ -99,7 +99,7 @@ export async function modelCredits(env, uid, now = Date.now()) {
 export async function grantModelCredit(env, uid, { models, amount, days, note }, by) {
   const ids = [...new Set((Array.isArray(models) ? models : []).map(Number).filter(x => x > 0))].slice(0, 50);
   if (!ids.length) throw new Error('เลือกโมเดลอย่างน้อย 1 ตัว');
-  const amt = +amount; if (!(amt > 0 && amt <= 100000)) throw new Error('จำนวนเครดิตไม่ถูกต้อง');
+  const amt = +amount; if (!(amt > 0 && amt <= 100000)) throw new Error('จำนวนเงินไม่ถูกต้อง');
   const d = Math.min(3650, Math.max(1, Math.floor(+days || 30))), now = Date.now();
   const r = await env.DB.prepare('INSERT INTO model_credits (user_id,models,amount,expires_at,note,by_user,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(uid, ids.join(','), amt, now + d * 864e5, String(note || '').slice(0, 200) || null, by || null, now).first();
   return r.id;

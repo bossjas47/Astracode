@@ -16,7 +16,7 @@ const WHY: Record<string, () => string> = {
   strong: () => L('The model you chose is already this strong, so it is not used', 'โมเดลที่เลือกเก่งระดับที่ปรึกษาอยู่แล้ว รอบนี้จึงไม่ถาม'),
   uncen: () => L('Not available for Uncen models', 'ใช้กับโมเดล Uncen ไม่ได้'),
   kind: () => L('Not used when making pictures', 'โมเดลสร้างภาพใช้ที่ปรึกษาไม่ได้'),
-  plan: () => L('Your plan has no advisor model. Top up your Wallet to use one', 'แพลนนี้ไม่มีโมเดลที่ปรึกษา เติม Wallet แล้วใช้ได้'),
+  plan: () => L('Your plan has no advisor model. Top up credit to use one', 'แพลนนี้ไม่มีโมเดลที่ปรึกษา เติมเครดิตแล้วใช้ได้'),
   limit: () => L('Limit reached. The advisor rests until it resets', 'ลิมิตเต็ม ที่ปรึกษาพักจนกว่าลิมิตจะคืน'),
   none: () => L('No advisor model is available right now', 'ตอนนี้ไม่มีโมเดลที่ปรึกษาให้ใช้'),
 };
