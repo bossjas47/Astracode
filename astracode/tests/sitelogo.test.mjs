@@ -201,6 +201,19 @@ test('/logo/<โดเมน>: ของที่เก็บด้วยวิ�
   } finally { web.end(); }
 });
 
+test('/logo/<โดเมน>?png (แอปมือถือ): เว็บที่โลโก้หลักเป็น SVG ได้ไอคอนแบบจุดภาพของเว็บเดียวกัน เก็บแยกกันและไม่ปนกับที่หน้าเว็บใช้', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(32, 32, [20, 20, 160])), svg = [200, 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle r="4" cx="4" cy="4" fill="red"/></svg>'], page = '<link rel="icon" type="image/svg+xml" href="/v.svg"><link rel="icon" sizes="32x32" href="/small.png">';
+  const web = fakeWeb({ 'https://both.example.org/': page, 'https://both.example.org/v.svg': svg, 'https://both.example.org/small.png': () => new Response(icon), 'https://first.example.org/': page, 'https://first.example.org/v.svg': svg, 'https://first.example.org/small.png': () => new Response(icon), 'https://onlyvec.example.org/': page, 'https://onlyvec.example.org/v.svg': svg });
+  const type = async p => { const r = await t.call(p); return r.status === 200 ? r.headers.get('content-type') : r.status; };
+  try {
+    assert.equal(await type('/logo/both.example.org?only'), 'image/svg+xml'); assert.equal(await type('/logo/both.example.org?png'), 'image/png'); const n = web.hits.length;
+    assert.equal(await type('/logo/both.example.org?png'), 'image/png'); assert.equal(await type('/logo/both.example.org?only'), 'image/svg+xml', 'หน้าเว็บยังได้ตัวคมเหมือนเดิม'); assert.equal(web.hits.length, n, 'ครั้งต่อไปใช้ของที่เก็บไว้');
+    assert.equal(await type('/logo/first.example.org?png'), 'image/png', 'แอปเป็นคนแรกที่ถาม'); assert.equal(await type('/logo/first.example.org?only'), 'image/svg+xml'); assert.deepEqual([...S.m.keys()].filter(k => k.includes('first')).sort(), ['logo/first.example.org', 'logo/first.example.org@png']);
+    assert.equal(await type('/logo/onlyvec.example.org?png'), 204); const m = web.hits.length; assert.equal(await type('/logo/onlyvec.example.org?png'), 204); assert.equal(web.hits.length, m, 'จำไว้ว่าไม่มี'); assert.equal(await type('/logo/onlyvec.example.org?only'), 'image/svg+xml');
+    assert.equal(await type('/logo/sub.both.example.org?png'), 'image/png', 'เว็บย่อยใช้ของเว็บแม่'); S.m.delete('logo/both.example.org@png'); const k = web.hits.length; assert.equal(await type('/logo/both.example.org?png&kept'), 204); assert.equal(web.hits.length, k, 'ที่อยู่ที่ AI เขียน: ไม่เปิดเว็บ');
+  } finally { web.end(); }
+});
+
 test('/logo/<โดเมน>: หน่วยงานย่อยที่ไม่ตอบ ได้โลโก้ของเว็บแม่ที่เก็บไว้แล้ว โดยไม่เปิดเว็บเพิ่มเมื่อเป็นที่อยู่ที่ AI เขียน', async () => {
   const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])), web = fakeWeb({}), at = String(Date.now()), size = async p => (await (await t.call(p)).arrayBuffer()).byteLength;
   S.m.set('logo/uni.example.net', { b: icon, httpMetadata: { contentType: 'image/png' }, customMetadata: { at, v: '2' } }); S.m.set('logo/vector.example.net', { b: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), httpMetadata: { contentType: 'image/svg+xml' }, customMetadata: { at, v: '2' } });

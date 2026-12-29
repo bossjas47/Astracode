@@ -178,3 +178,38 @@ nhso.go.th	https://media.nhso.go.th/assets/portals/1/images/2026/logo.png
 treasury.go.th	https://assessprice.treasury.go.th (ไอคอนของเว็บ)
 dga.or.th	https://standard.dga.or.th/wp-content/uploads/2024/12/DGA-FAVICON-004.webp
 nationtv.tv	https://resource.nationtv.tv/images/logo.png
+esbuild.github.io	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+astro.build	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+vite.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+vuejs.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+yarnpkg.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+flask.palletsprojects.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+scrapy.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+github.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+berkeley.edu	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+owasp.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+playstation.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+ai-sdk.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+arktype.io	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+effect.website	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+element-plus.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+fakerjs.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+ylgbullion.co.th	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+htmx.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+cmu.ac.th	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+lit.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+leafletjs.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+nextra.site	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+moonrepo.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+oxc.rs	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+prometheus.io	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+rabbitmq.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+render.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+solidjs.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+mantine.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+sharp.pixelplumbing.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+starlight.astro.build	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+sphinx-doc.org	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+coder.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+openhands.dev	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
+raw.githubusercontent.com	ไอคอน SVG ของเว็บเอง แปลงเป็นภาพสำหรับแอปมือถือ
