@@ -656,8 +656,8 @@ const FAQ = [
 const faqHTML = () => FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('');
 const installHTML = () => `<div class="grid">
   <div class="tile"><div style="font:600 19px var(--display)">iPhone / iPad</div><div class="muted">เปิดใน Safari → กดปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) → "เพิ่มไปยังหน้าจอโฮม"</div></div>
-  <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">โหลดแอป Kyber (ไฟล์ .apk) แล้วเปิดไฟล์เพื่อติดตั้ง · มีแจ้งเตือน พิมพ์ด้วยเสียง และแชร์ไฟล์เข้า Kyber</div><a class="btn blue sm" href="/download/android" style="margin-top:8px">${ic('download', 'sm')} Download for Android</a>
-  ${installEvt ? '<button class="btn blue sm" id="install" style="margin-top:8px">Install now</button>' : ''}</div></div>`;
+  <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">โหลดแอป Kyber (ไฟล์ .apk) แล้วเปิดไฟล์เพื่อติดตั้ง · มีแจ้งเตือน พิมพ์ด้วยเสียง และแชร์ไฟล์เข้า Kyber</div><a class="btn blue sm" href="/download/android" style="margin-top:8px">${ic('download', 'sm')} ${L4('ดาวน์โหลดสำหรับ Android', 'Download for Android')}</a>
+  ${installEvt ? `<button class="btn blue sm" id="install" style="margin-top:8px">${L4('ติดตั้งเลย', 'Install now')}</button>` : ''}</div></div>`;
 function bindInstall() {
   const b = $('#install'); if (!b) return;
   b.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.remove(); };
@@ -1266,7 +1266,7 @@ async function terms() {
 }
 const footer = () => `<footer class="foot"><div><b>Kyber</b><span class="muted">AI ทุกตัวในมือถือเครื่องเดียว · สร้างโดย Hypatia</span></div>
   <div><a href="/#download">ดาวน์โหลดแอป (Android / Windows / Linux)</a><a href="/pricing">ราคาต่อ token</a><a href="/developers">API สำหรับนักพัฒนา</a><a href="/blog">บล็อก</a></div>
-  <div><a href="/status">สถานะระบบ</a><a href="/support">Contact us</a><a href="/security">ความปลอดภัยของข้อมูล</a><a href="/terms">เงื่อนไขและความเป็นส่วนตัว</a></div>
+  <div><a href="/status">สถานะระบบ</a><a href="/support">${L4('ติดต่อเรา', 'Contact us')}</a><a href="/security">ความปลอดภัยของข้อมูล</a><a href="/terms">เงื่อนไขและความเป็นส่วนตัว</a></div>
   <p class="muted">© ${new Date().getFullYear()} Hypatia · Kyber (เดิมคือ AstraCode) สร้างโดย Hypatia</p></footer>`;
 
 

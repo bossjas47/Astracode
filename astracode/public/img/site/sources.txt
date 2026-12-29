@@ -1,0 +1,152 @@
+โลโก้สำรองของเว็บที่ไม่ยอมให้เซิร์ฟเวอร์ของเราเข้า · เครื่องหมายเป็นของเจ้าของเว็บแต่ละราย ใช้เพื่อบอกว่าลิงก์ไปที่เว็บไหนเท่านั้น · เพิ่มหรือเปลี่ยนด้วย tools/sitelogo.mjs
+allianz.co.th	เว็บเอง https://www.allianz.co.th/content/dam/onemarketing/azay/azay-co-th/favicon/az-logo-eagle.png/_jcr_content/renditions/cq5dam.web.180.180.png
+bangkokbank.com	เว็บเอง https://www.bangkokbank.com/favicon.ico
+britishcouncil.or.th	เว็บเอง https://www.britishcouncil.or.th/profiles/solas2/themes/solas_ui/favicons/android-chrome-192x192.png
+cpd.go.th	เว็บเอง https://cpd.go.th/images/0template/logo_cpd_big.png
+dcce.go.th	เว็บเอง https://www.dcce.go.th/wp-content/uploads/2024/10/cropped-Logo-DCCE-180x180.png
+jib.co.th	เว็บเอง https://jib.co.th/favicon.ico
+kfc.co.th	เว็บเอง https://www.kfc.co.th/logo192.png
+mahidol.ac.th	เว็บเอง https://mahidol.ac.th/site-media/2018/05/cropped-logo-180x180.png
+majorcineplex.com	เว็บเอง https://www.majorcineplex.com/public/assets/front/images/favicon.ico
+ntplc.co.th	เว็บเอง https://www.ntplc.co.th/favicon.ico
+paolohospital.com	เว็บเอง https://www.paolohospital.com/img/favicon.ico
+phyathai.com	เว็บเอง https://www.phyathai.com/apple-touch-icon.png
+ru.ac.th	เว็บเอง https://www.ru.ac.th/favicon.ico
+samitivejhospitals.com	เว็บเอง https://www.samitivejhospitals.com/favicon.ico
+spu.ac.th	เว็บเอง https://b3411481.assetcdn.net/2.0/3411481/wp-content/uploads/2020/06/spu_logo-1-1.png
+src.co.th	เว็บเอง https://src.co.th/wp-content/uploads/2025/08/cropped-src-logo-150x150.png
+sru.ac.th	เว็บเอง https://sru.ac.th/favicon.ico
+thaiwatsadu.com	เว็บเอง https://thaiwatsadu.com/favicon.ico
+thumbsup.in.th	เว็บเอง https://www.thumbsup.in.th/wp-content/uploads/2019/05/cropped-thumbsup-favicon-180x180.png
+uniqlo.com	เว็บเอง https://uniqlo.com/favicon.ico
+up.ac.th	เว็บเอง https://up.ac.th/img/logo_up32x.ico
+utc.ac.th	เว็บเอง https://www.utc.ac.th/wp-content/uploads/2019/01/apple-icon-120x120.png
+watsons.co.th	เว็บเอง https://www.watsons.co.th/favicon.ico
+butc.ac.th	เว็บเอง https://www.butc.ac.th/assets/images/logo.png
+bkm.ac.th	เว็บเอง https://bkm.ac.th/uploads/202509/68c29a226b7c1.png
+scacollege.ac.th	เว็บเอง https://www.scacollege.ac.th/wp-content/themes/scacollege/images/favicon114.png
+adage.com	เว็บเอง https://adage.com/pf/resources/images/favicons/adage.ico
+ahrefs.com	เว็บเอง https://static.ahrefs.com/apple-touch-icon-120x120.png
+bankofamerica.com	เว็บเอง https://www.bankofamerica.com/homepage/spa-assets/images/assets-images-global-favicon-apple-touch-icon-CSX889b28c.png
+behance.net	เว็บเอง https://behance.net/apple-touch-icon.png
+benzinga.com	เว็บเอง https://benzinga.com/favicon.ico
+biorxiv.org	เว็บเอง https://www.biorxiv.org/sites/default/files/images/favicon.ico
+bleepingcomputer.com	เว็บเอง https://bleepingcomputer.com/apple-touch-icon.png
+businesswire.com	เว็บเอง https://businesswire.com/apple-touch-icon.png
+bybit.com	เว็บเอง https://www.bybit.com/favicon.ico
+courtlistener.com	เว็บเอง https://storage.courtlistener.com/static/png/apple-touch-icon.bd1491b64e6d.png
+defense.gov	เว็บเอง https://www.war.gov/Portals/1/favicon.ico
+documentcloud.org	เว็บเอง https://documentcloud.org/apple-touch-icon.png
+dri.edu	เว็บเอง https://www.dri.edu/wp-content/uploads/cropped-icon_favicon-1-180x180.png
+faa.gov	เว็บเอง https://www.faa.gov/themes/custom/faa/favicon.png
+fbi.gov	เว็บเอง https://fbi.gov/favicon.ico
+fcc.gov	เว็บเอง https://www.fcc.gov/themes/custom/fcc/favicon.ico
+fedex.com	เว็บเอง https://www.fedex.com/etc.clientlibs/designs/fedex-common/images/resources/fx-favicon.ico
+flightaware.com	เว็บเอง https://www.flightaware.com/apple-touch-icon.png
+fotor.com	เว็บเอง https://static.fotor.com/web/_next/static/images/favicon-d4b8dbe4630a2bc790117e61267bbb33.png
+freepik.com	เว็บเอง https://media.magnific.com/magnific-favicons/favicon-96x96.png
+globenewswire.com	เว็บเอง https://www.globenewswire.com/Content/logo/favicon.ico
+godaddy.com	เว็บเอง https://godaddy.com/favicon.ico
+goldmansachs.com	เว็บเอง https://cdn.gs.com/images/goldman-sachs/v2/gs-favicon-180.png
+haaretz.com	เว็บเอง https://www.haaretz.com/v2/hdc-bucket/static/favicon.ico
+hpe.com	เว็บเอง https://www.hpe.com/content/dam/hpe/favicons/apple-touch-icon.png
+imf.org	เว็บเอง https://imf.org/favicon.ico
+judge.me	เว็บเอง https://framerusercontent.com/images/u8LnenhR3qeY7enlkhKgmaatK40.jpg
+kbb.com	เว็บเอง https://kbb.com/favicon.ico
+lowes.com	เว็บเอง https://www.lowes.com/favicon.ico
+mapquest.com	เว็บเอง https://www.mapquest.com/apple-icon.png
+marketo.com	เว็บเอง https://business.adobe.com/favicon.ico
+marketwired.com	เว็บเอง https://www.globenewswire.com/Content/logo/favicon.ico
+mastercard.com	เว็บเอง https://www.mastercard.com/etc.clientlibs/marts/clientlibs/clientlib-site/resources/icons/mastercard-apple-touch-icon.png
+mckinsey.com	เว็บเอง https://mckinsey.com/favicon.ico
+mendeley.com	เว็บเอง https://static.mendeley.com/md-stitch/releases/live/apple-touch-icon-120x120.4600ede6.png
+metlife.com	เว็บเอง https://www.metlife.com/content/dam/globalMarketingPlatformAssets/images/social/nf/favicon.ico
+minecraft.net	เว็บเอง https://www.minecraft.net/etc.clientlibs/minecraftnet/clientlibs/clientlib-site/resources/apple-icon-120x120.png
+mitre.org	เว็บเอง https://www.mitre.org/themes/custom/mitre_tailwind/images/favicons/apple-touch-icon.png
+motogp.com	เว็บเอง https://static.dorna.com/assets/logos/mgp/brand/mgp-favicon-180x180.png
+nasdaq.com	เว็บเอง https://www.nasdaq.com/apple-touch-icon.png
+ncsu.edu	เว็บเอง https://cdn.ncsu.edu/brand-assets/favicons/apple-touch-icon.png
+nih.gov	เว็บเอง https://www.nih.gov/themes/custom/nihod5__subtheme/assets/favicon/favicon-192x192.png
+noaa.gov	เว็บเอง https://www.noaa.gov/themes/custom/noaa_guswds/favicon.ico
+npr.org	เว็บเอง https://media.npr.org/chrome/favicon/favicon-96x96.png
+nyu.edu	เว็บเอง https://www.nyu.edu/favicon.ico
+oracle.com	เว็บเอง https://oracle.com/apple-touch-icon.png
+ovh.net	เว็บเอง https://proof.ovh.net/apple-touch-icon.png
+panda.org	เว็บเอง https://cdnassets.panda.org/_skins/touch-icon-iphone-retina.png
+printfriendly.com	เว็บเอง https://www.printfriendly.com/icons/apple-touch-icon-120x120.png
+pwc.com	เว็บเอง https://www.pwc.com/content/pwc/script/network/apple-touch-icon.png
+python.org	เว็บเอง https://www.python.org/static/apple-touch-icon-114x114-precomposed.png
+sagepub.com	เว็บเอง https://sagepub.com/favicon.ico
+sciencedirect.com	เว็บเอง https://sciencedirect.com/favicon.ico
+shutterstock.com	เว็บเอง https://shutterstock.com/apple-touch-icon.png
+ssrn.com	เว็บเอง https://www.ssrn.com/ssrn/favicon.ico
+state.gov	เว็บเอง https://www.state.gov/wp-content/uploads/2022/04/cropped-dos_seal-180x180.png
+tableau.com	เว็บเอง https://www.tableau.com/apple-touch-icon.png
+treasury.gov	เว็บเอง https://home.treasury.gov/images/favicon.png
+usda.gov	เว็บเอง https://www.usda.gov/apple-touch-icon.png
+usnews.com	เว็บเอง https://www.usnews.com/static-atlas/assets/img/social-logo-world-report.png
+vecteezy.com	เว็บเอง https://www.vecteezy.com/apple-touch-icon.png
+washingtonpost.com	เว็บเอง https://www.washingtonpost.com/touch-icon-ipad.png
+webex.com	เว็บเอง https://www.webex.com/content/dam/wbx/global/images/webex-favicon.png
+weforum.org	เว็บเอง https://www.weforum.org/assets/favicon.ico
+withgoogle.com	เว็บเอง https://www.google.com/favicon.ico
+worldcat.org	เว็บเอง https://search.worldcat.org/favicons/apple-touch-icon.png
+wto.org	เว็บเอง https://www.wto.org/favicon.ico
+zeffy.com	เว็บเอง https://www.zeffy.com/_ploy_static/favicon-d23b8cffdebdea12c20a83edfbb0f0e848a8c851b099b5f0bc1795fad8687210.png
+moph.go.th	เว็บเอง https://anamai.moph.go.th/favicon.ico
+dopa.go.th	เว็บเอง https://www.bora.dopa.go.th/wp-content/uploads/2021/11/cropped-public_dopa-icon-1.ico
+npru.ac.th	เว็บเอง https://npru.ac.th/assets/img/iconnpru.png
+ssru.ac.th	เว็บเอง https://ssru.ac.th/img/favicon.ico
+sut.ac.th	เว็บเอง https://www.sut.ac.th/wp-content/uploads/2024/10/favicon_sut-300x300.png
+acm.org	Simple Icons (CC0)
+buymeacoffee.com	Simple Icons (CC0)
+dribbble.com	Simple Icons (CC0)
+isocpp.org	Simple Icons (CC0)
+fandom.com	Simple Icons (CC0)
+glassdoor.com	Simple Icons (CC0)
+gnu.org	Simple Icons (CC0)
+heroui.com	Simple Icons (CC0)
+ieee.org	Simple Icons (CC0)
+livejournal.com	Simple Icons (CC0)
+namecheap.com	Simple Icons (CC0)
+npmjs.com	Simple Icons (CC0)
+pexels.com	Simple Icons (CC0)
+pixabay.com	Simple Icons (CC0)
+posthog.com	Simple Icons (CC0)
+starbucks.co.th	Simple Icons (CC0)
+v0.app	Simple Icons (CC0)
+viber.com	Simple Icons (CC0)
+vultr.com	Simple Icons (CC0)
+cppreference.com	Simple Icons (CC0)
+wikia.com	Simple Icons (CC0)
+uob.co.th	Wikimedia UOB Logo (2022).svg
+cimbthai.com	Wikimedia CIMB Group Logo.svg
+aia.co.th	Wikimedia AIA wordmark logo.svg
+metro.bemplc.co.th	Wikimedia Logo-bem.svg
+kidzania.co.th	Wikimedia KidZania logo.svg
+nissan.co.th	Wikimedia Nissan 2020 logo.svg
+scikit-learn.org	Wikimedia Scikit learn logo small.svg
+psu.ac.th	Wikimedia Prince of Songkla University Emblem.svg
+immigration.go.th	Wikimedia Immigration Buraeu logo.png
+studentloan.or.th	Wikimedia Student Loan logo.svg
+zoothailand.or.th	Wikimedia Logo of the Zoological Park Organization of Thailand.svg
+ghbank.co.th	Wikimedia Logo of GH Bank.svg
+thailife.com	Wikimedia Thai Life Insurance Logo.svg
+swu.ac.th	Wikimedia Logo of Srinakharinwirot University.svg
+krungthai.com	Wikimedia ธนาคารกรุงไทย.png
+bigc.co.th	Wikimedia BigCLogo2022.svg
+sec.or.th	Wikimedia SEC Thailand Logo.svg
+homepro.co.th	Wikimedia HomePro Logo.svg
+chulalongkornhospital.go.th	Wikimedia King Chulalongkorn Memorial Hospital Logo.svg
+muangthai.co.th	Wikimedia เมืองไทยประกันชีวิต-01.svg
+railway.co.th	Wikimedia State Railway of Thailand Seal with name.svg
+nokair.com	Wikimedia Nok Air Logo.svg
+transport.co.th	Wikimedia Logo of The Transport Company Limited.svg
+stou.ac.th	Wikimedia Sukhothai Thammathirat Open University Emblem.svg
+dlt.go.th	Wikimedia Emblem of the Department of Land Transport of Thailand.svg
+mwa.co.th	Wikimedia ตราสัญลักษณ์การประปานครหลวง.svg
+kmitl.ac.th	Wikimedia KMITL Sublogo.svg
+glo.or.th	Wikimedia Logo of the Government Lottery Office.svg
+sso.go.th	Wikimedia Logo of the Social Security Office.svg
+iso.org	Wikimedia ISO Logo (Red square).svg
+ohchr.org	Wikimedia OHCHR logo.svg
