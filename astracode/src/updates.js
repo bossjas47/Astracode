@@ -3,12 +3,41 @@
 //   หน้าต่างบนเว็บและแอปคอม (app.js: updateNote → updates-ui.js) · แผ่นในแอปมือถือ (app/src/ui/Updates.tsx) · กระดิ่ง · หน้า /blog?c=1
 // วิธีเขียน: เฉพาะสิ่งที่ลูกค้าเห็นหรือใช้ได้แล้ว ภาษากึ่งทางการ ไม่เกิน 6 ข้อ · ไม่มีชื่อผู้ให้บริการ ต้นทุน หรือตัวเลขการใช้งานของลูกค้า
 // ปล่อยหลายรอบในวันเดียว = เติมข้อในเวอร์ชันของวันนั้น ไม่ขึ้นเลขใหม่ (คนที่ปิดไปแล้วไม่โดนซ้ำ) · at = เวลาที่ขึ้นเว็บจริงโดยประมาณ ห้ามเป็นอนาคต
+//   ข้อยกเว้น: รอบที่สองของวันมีเรื่องที่ทุกคนต้องเห็น (เช่น เปลี่ยนชื่อ) = เลขใหม่ ตั้ง at เป็นต้นวันถัดไป ระบบไม่ประกาศก่อนเวลานั้น ลูกค้าจึงเจอหน้าต่างไม่เกินวันละครั้ง
 // หน้าต่างประกาศ (public/updates-ui.js): ภาพด้านบน = art (ชื่อการ์ดใน TILE สามแถว) · h = หัวข้อที่อ่านต่อจาก "Kyber 1.1" · s = หนึ่งบรรทัด · hi = จุดเด่นพอดี 3 ข้อ (สั้นพอให้จบในบรรทัดเดียวบนมือถือ) · go = งานที่กดแล้วลองได้ทันที
 //   go: say = ข้อความที่ไปรอในช่องพิมพ์ของแชต (file = ต้องแนบไฟล์ก่อนส่ง, tool = เครื่องมือที่ข้อความนี้ต้องปลุกได้ เทสต์ตรวจให้) หรือ href = เปิดหน้านั้น
 //   แก้ art แล้วรัน node tools/updateart.mjs เพื่อถ่ายภาพเดียวกันให้แอปมือถือ (public/img/up/)
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.3', at: Date.parse('2026-12-30T00:05:00+07:00'),
+    t: { th: 'โลโก้เว็บในผลค้นหา กดเลขอ้างอิงเปิดหน้าต้นทางได้ และ Wallet เปลี่ยนชื่อเป็นเครดิต', en: 'Website logos in search results, citations that open the source, and Wallet is now called credit' },
+    h: { th: 'เห็นว่าคำตอบมาจากเว็บไหน', en: 'shows where answers come from' },
+    s: { th: 'ดูได้ทันทีว่า AI อ่านเว็บไหน และข้อมูลแต่ละข้อมาจากหน้าใด', en: 'See at a glance which sites the AI read and which page each fact came from.' },
+    art: [['ask', 'marks', 'cite', 'page'], ['found', 'credit', 'cite', 'page'], ['marks', 'page', 'found', 'ask']],
+    hi: [
+      { i: 'globe', th: 'เห็นโลโก้ของเว็บที่ AI ค้นและอ่าน', en: 'Logos of the sites the AI reads' },
+      { i: 'book', th: 'กดเลขอ้างอิงแล้วเปิดหน้าต้นทาง', en: 'Tap a number to open its source' },
+      { i: 'wallet', th: 'Wallet ชื่อใหม่คือเครดิต ยอดเท่าเดิม', en: 'Wallet is now credit, same balance' },
+    ],
+    go: [
+      { t: { th: 'พิมพ์สั่งได้เลย', en: 'Just ask' }, l: [
+        { i: 'news', th: 'สรุปข่าววันนี้พร้อมแหล่งที่มา', en: 'Today\u2019s news with sources', tool: 'web_search', say: { th: 'ค้นเว็บแล้วสรุปข่าวเด่นในไทยวันนี้ 5 เรื่อง พร้อมอ้างอิงแต่ละเรื่อง', en: 'Search the web and sum up today\u2019s five main stories in Thailand, with a source for each.' } },
+        { i: 'compare', th: 'เทียบตัวเลือกจากหลายเว็บ', en: 'Compare options across sites', tool: 'web_search', say: { th: 'ค้นเว็บแล้วเทียบหูฟังไร้สายไม่เกิน 3,000 บาทที่คนแนะนำมากในปีนี้ ทำเป็นตารางพร้อมอ้างอิง', en: 'Search the web and compare wireless earphones under 3,000 baht that people recommend this year, in a table with sources.' } },
+        { i: 'image', th: 'ทำหน้าเว็บที่ใส่โลโก้จริง', en: 'Build a page with real logos', tool: 'web_search', say: { th: 'ค้นเว็บแล้วทำหน้าเว็บเทียบ React, Vue และ Svelte ใส่โลโก้ของแต่ละตัว พร้อมอ้างอิง', en: 'Search the web and build a page that compares React, Vue and Svelte, with the logo of each and sources.' } },
+      ] },
+      { t: { th: 'เครดิตของคุณ', en: 'Your credit' }, l: [
+        { i: 'user', th: 'ดูเครดิตและประวัติ', en: 'See your credit and its history', href: '/account' },
+        { i: 'wallet', th: 'เติมเครดิต', en: 'Top up credit', href: '/plans?topup=1' },
+      ] },
+    ],
+    d: [
+      { th: 'ค้นเว็บแล้วเห็นโลโก้ของแต่ละเว็บ ทั้งในขั้นตอนที่ AI ทำและในรายการแหล่งที่มา ใช้ได้ใน Chat, Code, OpenDex, Deep research และแอป Android รุ่นทดลอง', en: 'Web results show each site\u2019s logo, in the steps the AI takes and in the list of sources. In Chat, Code, OpenDex, Deep research and the Android beta.' },
+      { th: 'เลขอ้างอิงในคำตอบมีโลโก้ของเว็บกำกับ กดแล้วเปิดหน้าที่ใช้ตอบข้อนั้น', en: 'The numbers in an answer carry the site\u2019s logo. Tap one to open the page it came from.' },
+      { th: 'ให้ AI ค้นเว็บแล้วทำหน้าเว็บหรือสไลด์ต่อ AI ใส่โลโก้ของเว็บที่พูดถึงให้ได้', en: 'When you ask the AI to look something up and build a page or slides from it, it can put in the logos of the sites it talks about.' },
+      { th: 'Wallet เปลี่ยนชื่อเป็นเครดิต ยอดเงิน ราคา และวิธีใช้เหมือนเดิม และยังแสดงเป็นบาท', en: 'Wallet is now called credit. Your balance, the prices and how it works stay the same, and it is still shown in baht.' },
+      { th: 'ยอดที่ใช้ได้กับโมเดลเดียวเรียกว่ายอดเฉพาะโมเดล และยอดที่ได้เพิ่มเรียกว่ายอดแถม จึงแยกจากเครดิตได้ชัดเจน', en: 'A balance for one model and a bonus now have their own names, so neither is mixed up with your credit.' },
+    ] },
   { v: '1.2', at: Date.parse('2026-12-29T00:30:00+07:00'),
     t: { th: 'AI ตัวที่สองตรวจงานก่อนส่ง เห็นสถานะทุกงานในที่เดียว และ Dex หลายตัวทำงานพร้อมกันบนคอมของคุณ', en: 'A second AI checks the work, one list for every job, and several Dex at once on your computer' },
     h: { th: 'ตรวจงานให้ก่อนส่งถึงคุณ', en: 'checks the work before you get it' },

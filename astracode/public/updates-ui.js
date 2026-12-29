@@ -15,6 +15,8 @@ const UPDW = (() => {
   const row = (k, t, v = '') => `<li class="${k}" style="--i:0">${t}${v ? `<i>${v}</i>` : ''}</li>`, rows = l => `<ul>${l.map((r, i) => row(...r).replace('--i:0', '--i:' + i)).join('')}</ul>`;
   const ok = V1.icon('check', 15), back = V1.icon('undo', 15);
   const bar = w => `<s style="width:${w}px"></s>`;
+  // โลโก้ของเว็บสมมติ: จุดไฟเก้าจุดในกรอบสี (ไม่ใช้โลโก้จริงของใคร)
+  const MK = ['.1.111.1.', '11.1.111.', '1.1.1.1.1', '1111..111', '..1.1.1..', '1.11111.1', '.1.1.1.1.', '11.11...1', '1..11.111'], mk = (n, s = 6) => `<span class="mk m${n % 6}">${dots(MK[n].match(/.{3}/g), s)}</span>`;
   const TILE = {
     dash: () => `<b>${L('ยอดขาย สาขาสยาม', 'Sales, Siam branch')}</b><strong>฿128,400</strong>${bars([3, 5, 4, 6, 8, 7], 4)}`,
     word: () => `<b>${L('สัญญาเช่า.docx', 'Lease.docx')}</b><p>${L('แจ้งล่วงหน้า <del>30</del> <ins>60 วัน</ins> ก่อนย้ายออก', 'Give <del>30</del> <ins>60 days</ins> notice before leaving')}</p><p>${L('<del>ค่ามัดจำ</del> <ins>เงินประกัน</ins> 2 เดือน', '<del>Advance</del> <ins>Deposit</ins> of 2 months')}</p><span class="yes">${ok}${L('รับการแก้ไข', 'Accept')}</span>`,
@@ -40,6 +42,12 @@ const UPDW = (() => {
     desk: () => `<b>${L('บนคอมของคุณ', 'On your computer')}</b>${rows([['', 'Coder', bar(44)], ['', 'Designer', bar(30)], ['', 'Tester', bar(54)]])}<small>${L('คนละสำเนาโฟลเดอร์', 'Each in its own copy')}</small>`,
     three: () => `<div>${dots(digits('3'), 17, 'big')}<b>${L('งานพร้อมกัน<br>บนคอมเครื่องเดียว', 'jobs at once<br>on one computer')}</b></div>`,
     sw: () => `<div><b>/check</b><s></s></div><small>${L('ตรวจงานก่อนส่ง เปิดอยู่', 'Check before finishing is on')}</small>`,
+    ask: () => `<p>${L('เสาร์นี้ฝนตกไหม', 'Will it rain on Saturday?')}</p><div>${mk(0)}${mk(1)}${mk(2)}</div><small>${L('ค้นเว็บ · อ่าน 3 หน้า', 'Searched · read 3 pages')}</small>`,
+    found: () => `<b>${L('แหล่งที่มา 4 เว็บ', '4 sources')}</b>${rows([['', mk(1) + L('พยากรณ์อากาศ', 'Weather Now')], ['', mk(0) + L('ข่าวเช้า', 'Morning News')], ['', mk(3) + L('คู่มือรถไฟฟ้า', 'Rail Guide')], ['', mk(4) + L('ร้านหนังสือ', 'Book Shop')]])}`,
+    cite: () => `<p>${L('วันเสาร์ฝนตกร้อยละ 60 ของพื้นที่', 'Rain over 60% of the area on Saturday')} <span class="cx">${mk(1, 5)}2</span></p><small>${L('กดแล้วเปิดหน้าต้นทาง', 'Tap to open the source')}</small>`,
+    marks: () => `<div>${MK.map((_, i) => mk(i, 11)).join('')}</div>`,
+    page: () => `<b>${L('หน้าที่ AI ทำ', 'Page made by AI')}</b><div>${[2, 4].map(n => `<span>${mk(n, 8)}${bar(48)}${bar(34)}</span>`).join('')}</div><small>${L('ใส่โลโก้ของแต่ละเว็บให้', 'With the logo of each site')}</small>`,
+    credit: () => `<b>${L('เครดิต', 'Credit')}</b><strong>฿120</strong><small>${L('เดิมชื่อ Wallet ยอดเท่าเดิม', 'Was Wallet, same balance')}</small>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
