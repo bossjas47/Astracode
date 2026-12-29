@@ -1155,10 +1155,22 @@ async function pdfLib() {
   } catch { o.workerSrc = LIBS.pdfWorker[0]; }
   return pdfjsLib;
 }
-// ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง
+// ดาวน์โหลด Word .docx จริงจาก Markdown: หัวข้อ, ย่อหน้า, รายการ, ตาราง, ตัวหนา/เอียง, ลิงก์, รูปและโลโก้
+const DOC_PIC = /!\[([^\]\n]*)\]\(\s*<?((?:https?:\/\/|\/api\/|data:image\/)[^)\s>]+)>?[^)]*\)/, DOC_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/;
 async function mdDocx(src, name) {
   await lib('docx'); const D = window.docx, kids = [], lines = String(src).replace(/\r/g, '').split('\n');
-  const runs = (t, o = {}) => String(t).split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(p => p.startsWith('**') ? new D.TextRun({ text: p.slice(2, -2), bold: true, ...o }) : p.startsWith('`') ? new D.TextRun({ text: p.slice(1, -1), font: 'Consolas', ...o }) : p.length > 2 && p[0] === '*' ? new D.TextRun({ text: p.slice(1, -1), italics: true, ...o }) : new D.TextRun({ text: p, ...o }));
+  // รูปโหลดมาก่อนทั้งหมด · เปิดไม่ได้ = เหลือแค่คำบรรยาย ไม่ทิ้งโค้ด Markdown ไว้ในไฟล์
+  const pics = new Map(), urls = [...new Set([...String(src).matchAll(new RegExp(DOC_PIC, 'g'))].map(m => m[2]))].slice(0, 40);
+  if (urls.length) { await loadOnce('/slides.js').catch(() => {}); await Promise.all(urls.map(async u => { const p = await window.SLD?.picture(u); if (p) pics.set(u, p); })); }
+  const alone = t => new RegExp(`^(?:\\s*${DOC_PIC.source})+\\s*$`).test(t), plain = t => t.replace(new RegExp(DOC_PIC, 'g'), '$1').replace(new RegExp(DOC_LINK, 'g'), '$1');
+  const image = ([, alt, url], solo, cell, o) => { // โลโก้: เดี่ยว ๆ 1 นิ้ว ในตาราง 36 px ในประโยคสูงพอดีบรรทัด · รูปใหญ่: เต็มความกว้างหน้า ในตารางย่อพอดีช่อง
+    const p = pics.get(url); if (!p) return new D.TextRun({ text: alt, ...o }); const logo = Math.max(p.w, p.h) <= 160, [W, H] = cell ? logo ? [110, 36] : [150, 150] : !logo ? [600, 760] : solo ? [96, 96] : [110, 22], f = Math.min(1, W / p.w, H / p.h);
+    return new D.ImageRun({ data: Uint8Array.from(atob(p.src.split(',')[1]), c => c.charCodeAt(0)), transformation: { width: Math.round(p.w * f), height: Math.round(p.h * f) }, altText: { name: alt || 'image', title: alt, description: alt } });
+  };
+  const runs = (t, o = {}, cell = false) => { const solo = alone(t); return String(t).split(/(!\[[^\]\n]*\]\([^)\n]+\)|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(p => {
+    const pic = p[0] === '!' && DOC_PIC.exec(p), a = p[0] === '[' && DOC_LINK.exec(p); if (pic) return image(pic, solo, cell, o); if (a) return new D.ExternalHyperlink({ link: a[2], children: [new D.TextRun({ text: a[1].replace(/\*\*/g, ''), color: '1D4ED8', underline: {}, ...o })] });
+    return p.startsWith('**') ? new D.TextRun({ text: plain(p.slice(2, -2)), bold: true, ...o }) : p.startsWith('`') ? new D.TextRun({ text: p.slice(1, -1), font: 'Consolas', ...o }) : p.length > 2 && p[0] === '*' ? new D.TextRun({ text: plain(p.slice(1, -1)), italics: true, ...o }) : new D.TextRun({ text: p, ...o });
+  }); };
   const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
   // บทในเล่มรายงานหรือวิทยานิพนธ์: ใช้ TH Sarabun New 16 หัวข้อสีดำ ตามที่เล่มไทยใช้กัน · ชื่อตารางกับหัวข้อต้องอยู่หน้าเดียวกับสิ่งที่ตามมา
   const book = /^\s*#\s+บทที่\s*\d/.test(src), beforeTable = i => { while (++i < lines.length && !lines[i].trim()); return /^\s*\|.*\|\s*$/.test(lines[i] || ''); };
@@ -1166,13 +1178,13 @@ async function mdDocx(src, name) {
     const l = lines[i], h = /^(#{1,4})\s+(.*)$/.exec(l);
     if (h) { kids.push(new D.Paragraph({ heading: [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4][h[1].length - 1], keepNext: true, children: runs(h[2]) })); continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { const rows = []; let side = []; while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(cells(lines[i])); else side = cells(lines[i]).map(c => (/^:-+:$/.test(c) ? D.AlignmentType.CENTER : /-:$/.test(c) ? D.AlignmentType.RIGHT : undefined)); i++; } i--;
-      const w = Math.max(...rows.map(r => r.length)), long = Array.from({ length: w }, (_, c) => Math.max(...rows.map(r => Math.min(34, Math.max(6, (r[c] || '').replace(/[*`\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length + 1))))), all = long.reduce((x, y) => x + y, 0), b = { style: D.BorderStyle.SINGLE, size: 4, color: '999999' };
-      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, columnWidths: long.map(n => Math.round(9026 * n / all)), rows: rows.map((r, k) => new D.TableRow({ tableHeader: k === 0, cantSplit: true, children: Array.from({ length: w }, (_, c) => new D.TableCell({ width: { size: Math.round(9026 * long[c] / all), type: D.WidthType.DXA }, borders: { top: b, bottom: b, left: b, right: b }, shading: k === 0 ? { fill: 'E8EEF7' } : undefined, children: [new D.Paragraph({ alignment: side[c], children: runs(r[c] ?? '', k === 0 ? { bold: true } : {}) })] })) })) }));
+      const w = Math.max(...rows.map(r => r.length)), long = Array.from({ length: w }, (_, c) => Math.max(...rows.map(r => Math.min(34, Math.max(6, plain(r[c] || '').replace(/[*`\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length + 1))))), all = long.reduce((x, y) => x + y, 0), b = { style: D.BorderStyle.SINGLE, size: 4, color: '999999' }, art = rows.some(r => r.some(x => DOC_PIC.test(x)));
+      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, columnWidths: long.map(n => Math.round(9026 * n / all)), rows: rows.map((r, k) => new D.TableRow({ tableHeader: k === 0, cantSplit: true, children: Array.from({ length: w }, (_, c) => new D.TableCell({ verticalAlign: art ? D.VerticalAlign.CENTER : undefined, width: { size: Math.round(9026 * long[c] / all), type: D.WidthType.DXA }, borders: { top: b, bottom: b, left: b, right: b }, shading: k === 0 ? { fill: 'E8EEF7' } : undefined, children: [new D.Paragraph({ alignment: side[c], children: runs(r[c] ?? '', k === 0 ? { bold: true } : {}, true) })] })) })) }));
       kids.push(new D.Paragraph('')); continue; }
     const li = /^(\s*)[-*•]\s+(.*)$/.exec(l); if (li) { kids.push(new D.Paragraph({ bullet: { level: Math.min(3, li[1].length >> 1) }, children: runs(li[2]) })); continue; }
     const nl = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(l); if (nl) { kids.push(new D.Paragraph({ indent: { left: 360 }, children: runs(nl[2] + '. ' + nl[3]) })); continue; }
     if (/^---+$/.test(l.trim())) { kids.push(new D.Paragraph({ border: { bottom: { style: D.BorderStyle.SINGLE, size: 6, color: 'BBBBBB' } } })); continue; }
-    if (l.trim()) kids.push(new D.Paragraph({ spacing: { after: 120 }, keepNext: beforeTable(i), children: runs(l.replace(/^>\s?/, '')) }));
+    if (l.trim()) kids.push(new D.Paragraph({ spacing: { after: 120 }, keepNext: beforeTable(i), alignment: alone(l) ? D.AlignmentType.CENTER : undefined, children: runs(l.replace(/^>\s?/, '')) }));
   }
   const doc = new D.Document({ styles: { default: { document: { run: book ? { font: 'TH Sarabun New', size: 32 } : { font: 'Tahoma', size: 22 } }, ...(book && Object.fromEntries([40, 36, 32, 32].map((size, n) => ['heading' + (n + 1), { run: { font: 'TH Sarabun New', size, bold: true, color: '000000' }, paragraph: { spacing: { before: n ? 240 : 0, after: 120 }, ...(!n && { alignment: D.AlignmentType.CENTER }) } }]))) } }, sections: [{ children: kids }] });
   const a = document.createElement('a'); a.href = URL.createObjectURL(await D.Packer.toBlob(doc)); a.download = name.replace(/\.(docx?|md|pdf)$/i, '') + '.docx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

@@ -173,9 +173,11 @@ export async function findLogo(host, until = Date.now() + 12000) {
 }
 
 // ---------- ส่งให้หน้าเว็บ ----------
-const busy = new Map(), HEAD = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+const HEAD = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
 const none = (sec, status = 204) => new Response(null, { status, headers: { ...HEAD, 'cache-control': `public, max-age=${sec}` } }), good = (b, type, sec = 604800) => new Response(b, { headers: { ...HEAD, 'content-type': type, 'cache-control': `public, max-age=${sec}, stale-while-revalidate=${sec * 4}` } });
-const fresh = (env, host) => { if (!busy.has(host)) busy.set(host, findLogo(host).catch(() => null).then(async r => { await env.SLIPS?.put(`logo/${host}`, r?.b || new Uint8Array(), { httpMetadata: { contentType: r?.type || 'text/plain' }, customMetadata: { at: String(Date.now()), ...(r ? { src: r.src } : { none: '1' }) } }).catch(() => {}); return r; }).finally(() => busy.delete(host))); return busy.get(host); };
+// แต่ละคำขอไปเอาเอง ห้ามให้หลายคำขอรอ promise ตัวเดียวกัน: ลูกค้าเปลี่ยนหน้ากลางทางแล้วงานของคำขอนั้นถูกยกเลิก คนที่รออยู่ด้วยจะค้างไม่มีวันจบ · waitUntil = คนขอไปแล้วก็ยังเก็บให้เสร็จ
+const fresh = (env, ctx, host) => { const job = findLogo(host).catch(() => null).then(async r => { await env.SLIPS?.put(`logo/${host}`, r?.b || new Uint8Array(), { httpMetadata: { contentType: r?.type || 'text/plain' }, customMetadata: { at: String(Date.now()), ...(r ? { src: r.src } : { none: '1' }) } }).catch(() => {}); return r; }); ctx?.waitUntil?.(job); return job; };
+const again = new Map(), due = host => { const now = Date.now(); if (now - (again.get(host) || 0) < 60e3) return false; if (again.size > 500) again.clear(); again.set(host, now); return true; }; // ของเก่าครบกำหนด: ไปเอาใหม่คนเดียวพอ
 /** แผ่นตัวอักษรแรกของชื่อเว็บ */
 const letterOf = h => { const p = h.split('.'), c = (p.length > 2 && /^(?:docs?|m|en|th|blog|help|support|developers?|api|app|shop|news)$/.test(p[0]) ? p[1] : p[0])[0]; return /[a-z0-9]/.test(c) ? c.toUpperCase() : '#'; };
 const letter = h => good(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e9e9e4"/><text x="32" y="43.5" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="33" font-weight="600" fill="#5d5e59">${letterOf(h)}</text></svg>`, 'image/svg+xml', 86400);
@@ -184,7 +186,7 @@ export async function serveLogo(req, env, ctx, path) {
   const host = cleanHost(path.slice(6)), q = new URL(req.url).searchParams, flat = q.has('png'), no = sec => (flat || q.has('only') || !host ? none(sec) : letter(host)), fit = (b, type) => flat && type === 'image/svg+xml' ? none(86400) : good(b, type); if (!host) return none(86400);
   if (OWN.test(host)) return good((await env.ASSETS.fetch(new Request(new URL('/icon-192.png', req.url)))).body, 'image/png');
   const o = await env.SLIPS?.get(`logo/${host}`).catch(() => null);
-  if (o) { const bad = !!o.customMetadata?.none, age = Date.now() - (+o.customMetadata?.at || 0); if (age > (bad ? KEEP_NONE : KEEP)) ctx?.waitUntil?.(fresh(env, host)); return bad ? no(86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png'); }
+  if (o) { const bad = !!o.customMetadata?.none, age = Date.now() - (+o.customMetadata?.at || 0); if (age > (bad ? KEEP_NONE : KEEP) && due(host)) fresh(env, ctx, host); return bad ? no(86400) : fit(o.body, o.httpMetadata?.contentType || 'image/png'); }
   if (await limited(env, 'logo:' + ip(req, env), 300, 3600e3).catch(() => false)) return no(600); // เว็บที่ยังไม่เคยเก็บ: กันคนใช้เซิร์ฟเวอร์เราไล่ยิงเว็บอื่น
-  const r = await fresh(env, host); return r ? fit(r.b, r.type) : no(3600);
+  const r = await fresh(env, ctx, host); return r ? fit(r.b, r.type) : no(3600);
 }

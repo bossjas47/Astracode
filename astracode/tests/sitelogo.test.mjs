@@ -75,9 +75,20 @@ test('/logo/<โดเมน>: ไปเอามาครั้งเดีย�
   try {
     const [a, b] = await Promise.all([t.call('/logo/news.example.org?only'), t.call('/logo/www.NEWS.example.org?only')]); assert.equal(a.status, 200); assert.equal(b.status, 200); assert.equal(a.headers.get('content-type'), 'image/png');
     assert.match(a.headers.get('content-security-policy'), /default-src 'none'.*sandbox/); assert.equal(a.headers.get('x-content-type-options'), 'nosniff'); assert.match(a.headers.get('cache-control'), /max-age=604800/); assert.equal((await L.readPng(new Uint8Array(await a.arrayBuffer()))).w, 128);
-    assert.equal(web.hits.filter(h => h.url.endsWith('/t.png')).length, 1, 'ขอพร้อมกันสองคน ไปเอามาครั้งเดียว'); assert.match(web.hits[0].ua, /bot/i, 'บอกตัวตนเป็นบอตตรง ๆ');
+    assert.ok(web.hits.filter(h => h.url.endsWith('/t.png')).length <= 2, 'ขอพร้อมกันสองคน ต่างคนต่างไปเอา'); assert.equal(t.ctx.pending.length, 2, 'คนขอเปลี่ยนหน้าไปแล้วก็ยังเก็บให้เสร็จ'); assert.match(web.hits[0].ua, /bot/i, 'บอกตัวตนเป็นบอตตรง ๆ');
     const n = web.hits.length; assert.equal((await t.call('/logo/news.example.org')).status, 200); assert.equal(web.hits.length, n, 'ครั้งต่อไปใช้ของที่เก็บไว้');
     S.m.get('logo/news.example.org').customMetadata.at = String(Date.now() - 40 * 864e5); t.ctx.pending.length = 0; assert.equal((await t.call('/logo/news.example.org')).status, 200); await Promise.all(t.ctx.pending); assert.ok(web.hits.length > n, 'ครบเดือนแล้วไปเอาใหม่ข้างหลัง'); assert.ok(Date.now() - S.m.get('logo/news.example.org').customMetadata.at < 60e3);
+  } finally { web.end(); }
+});
+
+test('/logo/<โดเมน>: คนแรกเปลี่ยนหน้าไปกลางทาง คนถัดไปต้องไม่ค้างตาม', async () => {
+  const S = bucket(), t = await makeEnv({ SLIPS: S }), icon = await L.writePng(solid(64, 64, [9, 9, 120])); let n = 0;
+  const web = fakeWeb({ 'https://left.example.org/': () => (n++ ? new Response('<link rel="icon" sizes="64x64" href="/i.png">') : new Promise(() => {})), 'https://left.example.org/i.png': () => new Response(icon) });
+  try {
+    t.call('/logo/left.example.org?only'); for (let i = 0; i < 100 && !n; i++) await new Promise(r => setTimeout(r, 10)); assert.equal(n, 1);
+    const r = await Promise.race([t.call('/logo/left.example.org?only'), new Promise(r => setTimeout(() => r(null), 3000))]); assert.equal(r?.status, 200, 'งานของคนแรกไม่มีวันจบ คนที่สองต้องได้โลโก้');
+    // ครบกำหนดแล้วมีคนขอพร้อมกันหลายคน: ทุกคนได้ของเดิมทันที และไปเอาใหม่แค่ครั้งเดียว
+    S.m.get('logo/left.example.org').customMetadata.at = '1'; const was = n; const all = await Promise.all([1, 2, 3].map(() => t.call('/logo/left.example.org?only'))); assert.deepEqual(all.map(x => x.status), [200, 200, 200]); await Promise.all(t.ctx.pending.slice(2)); assert.equal(n, was + 1);
   } finally { web.end(); }
 });
 
