@@ -1455,7 +1455,7 @@ function drawThumbs() {
 }
 // ไฟล์ที่ AI เขียน (```lang file=path) → ปุ่มดาวน์โหลด .zip
 // ถ้าก่อนหน้านี้แนบ zip โปรเจกต์มา: เอาไฟล์ข้อความทั้งหมดจาก zip นั้นเป็นฐาน แล้วทับด้วยไฟล์ที่ AI แก้ = ได้โปรเจกต์ครบทั้งก้อน
-const fileBlocks = s => [...String(s || '').matchAll(/```[^\n]*?\bfile=(\S+)[^\n]*\n([\s\S]*?)```/g)].map(x => ({ path: x[1].replace(/^\/+|\.\.\//g, ''), text: x[2] }));
+const fileBlocks = s => [...String(s || '').matchAll(/```([^\n]*?\bfile=\S[^\n]*)\n([\s\S]*?)```/g)].map(x => ({ path: blockFile(x[1]).replace(/^\/+|\.\.\//g, ''), text: x[2] })).filter(x => x.path);
 function baseZip(i) { // zip ล่าสุดก่อนคำตอบ i: { name, files: Map(path → text) } · zip ที่ Python ทำใช้เป็นฐานเฉพาะเมื่อมีไฟล์ที่คำตอบนี้แก้ (อาจเป็น zip รายงานที่ไม่เกี่ยวกับโปรเจกต์)
   const want = fileBlocks(chat.msgs[i].content).map(f => f.path), has = body => /\n…และอีก \d+ ไฟล์/.test(body) || body.split('\n').some(p => p && want.some(w => p === w || p.endsWith('/' + w) || w.endsWith('/' + p)));
   for (let k = i - 1; k >= 0; k--) {
@@ -2640,7 +2640,7 @@ function artShare() {
     d.querySelector('#ashw').onclick = () => { close(); sitePublish({ src: 'artifact', src_id: a.id, title: a.title }); };
   });
 }
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-art]'); if (b) openArtifact(+b.dataset.art); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-art]:not(.v-art)'); if (b) openArtifact(+b.dataset.art); }); // .v-art = การ์ดในคลัง (v1pages.js) เปิดเองอยู่แล้ว
 // ---------- ไฟล์ในบัญชี (แบบ Kyber Harness): Excel/Word ที่ AI สร้างหรือแก้ เปิดข้างแชตและอัปเดตสดทุกครั้งที่ AI แก้ [[uf:id|ver|ชื่อ]] ----------
 ICONS.sheet ||= '';
 const UF_RE = /\[\[uf:(\d+)\|(\d+)\|([^\]\n]{0,120})\]\]/g;

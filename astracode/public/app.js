@@ -159,6 +159,8 @@ function tidyEnd(s) {
   if (m) t = t.slice(0, m.index + m[1].length) + (m[2] ? t.substr(m.index + m[1].length, 2 + m[2].length) + '**' : '');
   return s.slice(0, k) + t;
 }
+/** ชื่อไฟล์บนบรรทัดเปิดกล่องโค้ด (```csv file=data.csv) · AI บางตัวใส่เครื่องหมายคำพูด หรือชื่อมีเว้นวรรค ("ยอดขาย ธันวาคม.csv") ก็ได้ชื่อเต็ม ไม่มีชื่อ = '' */
+const blockFile = info => { const t = /\bfile=(.+)/.exec(info)?.[1] || ''; return /^(["'])(.+?)\1/.exec(t)?.[2].trim() ?? (/^\S+\.\w{1,8}(?=\s|$)/.exec(t) || /^[^\s"'=][^"'=]*?\.[a-z]\w{0,7}(?=\s|$)/i.exec(t) || /^[^\s"'}]*/.exec(t))[0]; };
 function md(s) {
   s = String(s).replace(/\u2063/g, '').replace(/^[ \t]*[\u200b-\u200d\u2060-\u2064\ufeff][ \t\u200b-\u200d\u2060-\u2064\ufeff]*$/gm, '') // ตัวคั่นและอักขระที่มองไม่เห็น: บรรทัดที่มีแค่นี้เคยกลายเป็นย่อหน้าเปล่า = ช่องว่างใหญ่ใต้ "คิดไป N วินาที"
    .replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
@@ -166,14 +168,14 @@ function md(s) {
   return parts.map((part, i) => {
     if (!(i % 2)) return blocks(part);
     const nl = part.indexOf('\n'), info = nl >= 0 ? part.slice(0, nl).trim() : '', lang = info.split(/\s/)[0];
-    const file = info.match(/\bfile=(\S+)/)?.[1]; // AI ทำเป็นไฟล์ให้ดาวน์โหลด: ```csv file=data.csv
+    const file = blockFile(info); // AI ทำเป็นไฟล์ให้ดาวน์โหลด
     const raw = nl >= 0 ? part.slice(nl + 1) : part;
     if (/^follow-?ups?$/i.test(lang) && !file) return ''; // ปุ่มถามต่อ: หน้าแชตทำปุ่มเอง
     if (lang && !file && !raw.trim() && i < parts.length - 1) return ''; // บล็อกที่ปิดแล้วแต่ไม่มีโค้ด (โมเดลเปิดบล็อก artifact แล้วเปลี่ยนไปเรียกเครื่องมือ): ไม่วาดกล่องเปล่า
     if (/^chart$/i.test(lang) && !file) { const h = chartHTML(raw); if (h) return h; if (i === parts.length - 1 && !(parts.length % 2)) return `<div class="chart ch-wait muted">${ic('pie', 'sm')} กำลังวาดกราฟ…</div>`; }
     if (/^mermaid$/i.test(lang) && !file) return `<div class="mermaid-box"><div class="mermaid">${esc(raw.trim())}</div></div>`;
     const body = /^(json|csv|txt|text|md|markdown)$/i.test(lang) || file ? esc(raw) : hlCode(raw, lang);
-    return `<div class="code ${file ? 'file' : ''}"><div class="code-h">${file ? `<span class="fname">${ic('filetext')} ${esc(file)}</span>` : `<span>${esc(lang || 'code')}</span>`}${/^(html|svg|xml)$/i.test(lang) ? `<button class="run-code">${ic('play')} Preview</button>` : ''}${/^html$/i.test(lang) && typeof me !== 'undefined' && me?.plan && !me.plan.artifacts && document.body.dataset.page === 'chat' ? `<button class="art-up" title="${L4('ตั้งแต่แพลน Lite ขึ้นไป: เก็บหน้านี้ไว้ในบัญชี แชร์ลิงก์ และเผยแพร่เป็นเว็บได้', 'From the Lite plan up: keep this page in your account, share its link and publish it as a website')}">${ic('rocket')} <span class="ch-wide">Publish (Lite)</span><span class="ch-slim" aria-hidden="true">Lite</span></button>` : ''}${/^(python|py)$/i.test(lang) && !file && pageName() === 'chat' ? `<button class="run-py">${ic('play')} Run</button>` : ''}<button class="cp-code">Copy</button><button class="dl-code ${file ? 'main' : ''}" data-name="${esc(file || info.match(/\bpath=(\S+)/)?.[1]?.split('/').pop() || '')}" data-lang="${esc(lang)}" aria-label="${L4('ดาวน์โหลด', 'Download')}">${ic('download')}${file ? ' <span class="ch-wide">Download</span>' : ''}</button></div><pre tabindex="0"><code>${body}</code></pre></div>`;
+    return `<div class="code ${file ? 'file' : ''}"><div class="code-h">${file ? `<span class="fname">${ic('filetext')} ${esc(file)}</span>` : `<span>${esc(lang || 'code')}</span>`}${/^(html|svg|xml)$/i.test(lang) ? `<button class="run-code">${ic('play')} Preview</button>` : ''}${/^html$/i.test(lang) && typeof me !== 'undefined' && me?.plan && !me.plan.artifacts && document.body.dataset.page === 'chat' ? `<button class="art-up" title="${L4('ตั้งแต่แพลน Lite ขึ้นไป: เก็บหน้านี้ไว้ในบัญชี แชร์ลิงก์ และเผยแพร่เป็นเว็บได้', 'From the Lite plan up: keep this page in your account, share its link and publish it as a website')}">${ic('rocket')} <span class="ch-wide">Publish (Lite)</span><span class="ch-slim" aria-hidden="true">Lite</span></button>` : ''}${/^(python|py)$/i.test(lang) && !file && pageName() === 'chat' ? `<button class="run-py">${ic('play')} Run</button>` : ''}<button class="cp-code">Copy</button><button class="dl-code ${file ? 'main' : ''}" data-name="${esc(file || info.match(/\bpath=(\S+)/)?.[1]?.split('/').pop() || '')}" data-code="${esc(lang)}" aria-label="${L4('ดาวน์โหลด', 'Download')}">${ic('download')}${file ? ' <span class="ch-wide">Download</span>' : ''}</button></div><pre tabindex="0"><code>${body}</code></pre></div>`;
   }).join('');
 }
 // ---------- กล่องเน้น (> [!TIP]) และกราฟจากบล็อก ```chart ----------
@@ -456,7 +458,7 @@ const langSeg = () => `<div class="seg langseg" role="group" aria-label="Languag
 // แทน onclick=/onsubmit= ใน HTML (CSP ห้ามสคริปต์ inline): data-reload = โหลดหน้าใหม่ · data-select = เลือกข้อความในช่อง · data-nosubmit = ฟอร์มไม่ส่งเอง
 document.addEventListener('click', e => { if (e.target.closest?.('[data-reload]')) location.reload(); else if (e.target.matches?.('input[data-select],textarea[data-select]')) e.target.select(); });
 document.addEventListener('submit', e => { if (e.target.matches?.('form[data-nosubmit]')) e.preventDefault(); }, true);
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-lang]'); if (!b || b.dataset.lang === (window.LANG || 'th')) return; try { localStorage.setItem('lang', b.dataset.lang); } catch { /* ไม่มีที่เก็บ */ } location.reload(); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-lang="th"], [data-lang="en"]'); if (!b || b.dataset.lang === (window.LANG || 'th')) return; try { localStorage.setItem('lang', b.dataset.lang); } catch { /* ไม่มีที่เก็บ */ } location.reload(); });
 // ทางลัดในแถบข้าง (UI 2.5): ของที่ลูกค้าหาไม่เจอเดิมซ่อนอยู่ในตั้งค่า ยกขึ้นมาไว้แถวเดียวกัน · onChat = หน้าแชตเปิดแผ่นในหน้าเดียว
 const sideQuick = (onChat = false) => {
   const it = (tag, attrs, icon, t, sub = '') => `<${tag} class="qn" ${attrs}>${icon[0] === '<' ? icon : ic(icon, 'sm')}<span>${t}</span>${sub ? `<small${tag === 'button' && attrs.includes('spc') ? ' id="spcN"' : ''}>${sub}</small>` : ''}</${tag}>`;
@@ -1276,7 +1278,7 @@ const EXT = { javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', python: 'p
 const MIME = { csv: 'text/csv', html: 'text/html', json: 'application/json', md: 'text/markdown', svg: 'image/svg+xml', doc: 'application/msword', js: 'text/javascript' };
 async function downloadCode(b) {
   const text = b.closest('.code').querySelector('code').textContent;
-  const name = (b.dataset.name || `code.${EXT[b.dataset.lang?.toLowerCase()] || 'txt'}`).replace(/[\\/:*?"<>|]+/g, '_'), ext = name.split('.').pop().toLowerCase();
+  const name = (b.dataset.name || `code.${EXT[b.dataset.code?.toLowerCase()] || 'txt'}`).replace(/[\\/:*?"<>|]+/g, '_'), ext = name.split('.').pop().toLowerCase();
   if (ext === 'xlsx') { await lib('xlsx'); return XLSX.writeFile(XLSX.read(text, { type: 'string' }), name); }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ext === 'csv' ? '﻿' + text : text], { type: (MIME[ext] || 'text/plain') + ';charset=utf-8' })); // BOM: Excel อ่าน CSV ภาษาไทยได้
