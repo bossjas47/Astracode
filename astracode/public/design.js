@@ -283,7 +283,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
     if (V === H) setMode('');
     try {
       look('phone'); await V.open({ ...PHONE }); await nap(500); if (off()) return null;
-      const a = V.lost ? null : await q1({ op: 'measure' }, 30000); if (off()) return null; add(a?.issues, 'phone'); r.floor = a?.floor || []; if (shots && !V.lost) { const s = await V.shot({ ratio: 1, tall: 3900 }); if (s.img) r.pics.push(await columns(s.img, 393, 975)); r.text = s.text; } if (off()) return null;
+      const a = V.lost ? null : await q1({ op: 'measure' }, 30000); if (off()) return null; add(a?.issues, 'phone'); r.floor = a?.floor || []; if (H.code) for (const k of ['zoom', 'track', 'lead', 'ring']) { const l = r.floor.filter(x => x.k === k); if (l.length) add([{ t: k, v: l.slice(0, 4).map(x => x.sel).join(', '), times: l.reduce((n, x) => n + x.n, 0) }], 'phone'); } /* แชตปรับเองด้วย KDK.floor · หน้า Code บอก AI ให้แก้ในไฟล์ CSS ของโปรเจกต์ */ if (shots && !V.lost) { const s = await V.shot({ ratio: 1, tall: 3900 }); if (s.img) r.pics.push(await columns(s.img, 393, 975)); r.text = s.text; } if (off()) return null;
       if (tap && !V.lost) { look('tap'); const t = await q1({ op: 'try' }, 15000); if (off()) return null; add(t?.issues, 'phone'); r.n = t?.n || 0; } logs(); if (V.lost) { r.done = true; return r; } // หน้าพาตัวเองไปหน้าที่ไม่มี หรือโหลดใหม่ไม่หยุด: บอก AI เรื่องนี้เลย ไม่วัดหน้าแทนของเรา
       look('wide'); await V.open({ ...DESK }); await nap(500); if (off()) return null;
       const b = await q1({ op: 'measure' }, 30000); if (off()) return null; add(b?.issues, 'wide'); if (shots) { const s = await V.shot({ ratio: .8, tall: 1900 }); if (s.img) { r.pics.push(s.img); r.top = s.img; } } logs();
