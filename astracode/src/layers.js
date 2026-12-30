@@ -308,11 +308,19 @@ ${COMPOSE}
 - Real, specific copy in plain words (buttons say what they do); no lorem ipsum. A date shown as today, this month or a deadline comes from the device's clock in the script (Buddhist year for Thai readers), never typed in.
 ${FLOOR}
 - Security: text from people or from an address goes in with textContent, never innerHTML or eval; no API key in the page; links from outside only http(s); rel="noopener" on target=_blank.` },
-  { id: 'task.write', l: 'task', h: H.task, n: 'เขียนข้อความให้ใช้จริง (โพสต์ อีเมล เรียงความ เรื่อง)', at: ['chat', 'typed'], when: c => c.kind === 'write',
+  { id: 'task.write', l: 'task', h: H.task, n: 'เขียนข้อความให้ใช้จริง (โพสต์ อีเมล เรียงความ บทความ)', at: ['chat', 'typed'], when: c => c.kind === 'write',
     t: `The user asked for a text to use as it is: a post, caption, email, letter, essay, report, article, script or story. These rules are for that text; a question about writing just gets an answer.
 - Hand over the finished text, ready to copy (one caption or post, three to five names or slogans): nothing before it, and after it at most one line about a choice the user may want to change. In anything about a real person, shop or event, the facts are the ones the user gave, as surely as they gave them ("จะส่งช้า 3 วัน" does not become "อาจส่งช้า"). How it began, what it went through, how it works, how it tastes or sells, its people, years, numbers, praise and promises are facts too: never made up, never an invented scene. The text is still a whole one that can be used today: carry it with what the user said and with what is true of that trade everywhere, said of the trade and not of this shop ("ขนมปังที่หมักข้ามคืนจะหอมกว่า", not "เราหมักแป้งข้ามคืน"). What only the user can confirm stands in brackets, with a likely example inside when one helps: [ปีที่ก่อตั้ง], [ครัวซองต์ ขนมปังโฮลวีต]; two to four of them are enough. Fiction invents freely.
 - Write for the person who will read it, in the place it will appear: the length, the tone and the opening that fit there. Open with something concrete about this subject, let every paragraph add something new, and stop when the last point is made.
 - Make it sound written by a person: sentences of different length, concrete nouns and verbs, the user's own register. Readers take stock lines as machine-written ("ในยุคปัจจุบัน", "ไม่ว่าจะเป็น ... หรือ ...", "ตอบโจทย์", "ไม่ใช่แค่ ... แต่"), and also a last paragraph that repeats the text. Emojis and hashtags only when asked for or usual in that place.` },
+  { id: 'task.story', l: 'task', h: H.task, n: 'แต่งนิยาย เรื่องสั้น ฉาก บทละคร', at: ['chat', 'typed'], when: c => c.kind === 'story',
+    t: `The user asked for fiction: a story, a chapter, a scene, a script, a tale. These rules are for that text; anything else they ask gets an ordinary answer. Plan in your thinking: the reply is the finished work from its first line to its last, without an outline, a note or a remark of yours. If a word slips out in another language, write on, it is repaired afterwards; never begin the text again.
+- Length: what was asked, met within a tenth (a Thai word is about four characters, so 1,500 words are some 6,000). When no number is given: a chapter, or a text asked for as long, 1,800 to 2,500 words; a story or a scene, 800 to 1,500; one asked for as short, under 300. A next part is as long as the one before it.
+- Write scenes, not reports of scenes: the place, what people do with their hands, what they say, sense, think and hide. Stay in the moment for the parts that matter instead of hurrying to the next event.
+- Each person speaks in their own way, fitting their age, work, region and how they stand to the other, crude where they would be, and keeps the same words for "I" and "you".
+- What the user gave (names, ages, jobs, places, wishes) is all in the text. Names, ages, clock times, objects and wounds agree from the first line to the last, and with the parts before.
+- By the end something has changed. Stop where the reader wants more, on an act, an image or a line, never on a lesson or a recap. A next part goes on from the exact point where the last one ended, without retelling it.
+- Every word is in the language of the request; in Thai, write the way a Thai novelist does, not like a translation.` },
   { id: 'task.translate', l: 'task', h: H.task, n: 'แปลภาษา', at: ['chat', 'typed'], when: c => c.kind === 'translate',
     t: 'The user wants a text in another language. Give the whole translation and nothing around it, in the register of the original or the one asked for. Take each sentence in, then say it the way a good writer of that language would say it to that reader: natural word order, a figure of speech by what it means ("getting somewhere" = มีอะไรคืบหน้า), everyday words of that language where it has them. Read the result as someone who never saw the original, and rewrite any sentence that still sounds translated. Names, numbers, units, links, code, placeholders and the layout stay as they are. When a word has two meanings that change the text, take the likelier one and say so in one line under the translation.' },
   { id: 'task.learn', l: 'task', h: H.task, n: 'อธิบายและทำโจทย์', at: ['chat', 'typed'], when: c => c.kind === 'learn',
@@ -452,7 +460,7 @@ export function buildKind(texts) {
   }
   return kind;
 }
-// งานที่เบากว่า: แก้โค้ด เขียน แปล เรียน · ดูแค่ 8 ข้อความแรกของผู้ใช้ และเปลี่ยนได้ทางเดียว (เรียน → แปล → เขียน → แก้โค้ด): แชตยาวไม่ถูกเปลี่ยน system กลางทางจน prompt cache หลุด
+// งานที่เบากว่า: แก้โค้ด เขียน แปล เรียน · ดูแค่ 8 ข้อความแรกของผู้ใช้ และเปลี่ยนได้ทางเดียว (เรียน → แปล → เขียน → แต่งเรื่อง → แก้โค้ด): แชตยาวไม่ถูกเปลี่ยน system กลางทางจน prompt cache หลุด
 const ERROR_RE = /Traceback \(most recent call last\)|\b(?:Type|Reference|Syntax|Value|Key|Name|Import|ModuleNotFound|Attribute|Index|ZeroDivision|Range|Unicode\w*|FileNotFound|Permission|Runtime|NullPointer)(?:Error|Exception)\b|Cannot (?:read propert|find module)|is not (?:defined|a function)|undefined reference|[Ss]egmentation fault|npm ERR!|\bat .+:\d+:\d+\)?/;
 const THING = 'โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|ฟังก์ชัน|ฟังก์ชั่น|\\b(?:code|scripts?|functions?|query)\\b|[\\w-]+\\.(?:[cm]?[jt]sx?|py|sql|php|html?|css)\\b', FAULT = 'ผิด(?!กฎ|สัญญา|พลาด(?:ให้|ตอบ|คืน))|ไม่ถูก(?!ต้องให้)|ไม่ตรง|เพี้ยน|มั่ว|พัง|ค้าง|ไม่ทำงาน|ไม่ขึ้น|รันไม่|ใช้ไม่ได้|\\b(?:wrong|broken|fails?|crash\\w*|not work\\w*)\\b';
 const FAULT_RE = new RegExp(`^(?=[\\s\\S]{0,160}$)(?=[\\s\\S]*(?:${THING}))(?=[\\s\\S]*(?:${FAULT}))(?![\\s\\S]*(?:เขียน|สร้าง|\\b(?:write|create|build)\\b))|^[^\\n]{0,20}แก้[^\\n]{0,12}(?:${THING})|\\b(?:fix|debug)\\b[^\\n]{0,24}(?:${THING})`, 'i'); // ข้อความสั้นที่พูดถึงโค้ดแล้วบอกว่าผิดหรือให้แก้
@@ -470,17 +478,21 @@ const TEXT_FIRST = new RegExp(`(?:เขียน|แต่ง|ร่าง|เ�
 // "เขียนสคริปต์ดึงเนื้อหาจากเว็บ" = โปรแกรม: เว็บเป็นแค่ที่ที่มันไปทำงาน
 const CODED = near(PROGRAM, 14), AT_WEB = /(?:จาก|ใน|บน|ผ่าน|เข้า|ลง|ขึ้น|ไปที่|ไปยัง)\s*(?:หน้า)?(?:เว็บ(?:ไซต์|ไซท์|เพจ)?|แอป|แอพ|เกม)|\b(?:from|on|in|into|for) (?:a|an|the|our|my|this|that|your) (?:web ?(?:site|page)|home ?page|app|game)s?\b/gi;
 const NAME_RE = /(?:คิด|ตั้ง|ช่วยเลือก|ขอไอเดีย)\s?ชื่อ|\b(?:name ideas?|come up with (?:a |some |\w+ )?names?)\b/i;
-const LIGHT = ['learn', 'translate', 'write', 'fix'];
+// เรื่องแต่ง: คำสั่งให้แต่ง + ของที่แต่ง · ไม่ใช่บทความ รีวิว สรุป หรือไอเดียเกี่ยวกับนิยาย และไม่ใช่เรื่องของร้านหรือแบรนด์จริง (พวกนั้นใช้กติกาของงานเขียน ห้ามแต่งข้อเท็จจริง)
+const TALE = 'นว?นิยาย|นิยาย|เรื่องสั้น|นิทาน|ฟิค|บท(?:ละคร|หนัง|ภาพยนตร์|ซีรีส์|ซีรี่ส์)|บทพูดคนเดียว|เรื่อง(?:สั้น)?(?:แนว)?(?:ผี(?!เสื้อ|พุ่ง|ตาโขน)|สยอง|หลอน|ลี้ลับ|รัก(?!ษา)|เสียว|สยิว|แฟนตาซี|ไซไฟ|ฆาตกร|สืบสวน|ดราม่า|วาย|เซียน|กำลังภายใน)|ฉาก(?!หลัง|กั้น|เกม|3)', NOT_TALE = 'บทความ|รีวิว|เรียงความ|รายงาน|สรุป|แนะนำ|ไอเดีย|พล็อต|พลอต|ชื่อ|โพสต์|แคปชั|วิเคราะห์|วิจารณ์|แปล(?!ก)|คำโปรย|ปก|เว็บ|แอป|แอพ|เกม';
+const STORY_RE = new RegExp(`(?:เขียน|แต่ง(?!งาน|หน้า|ตัว|บ้าน|รถ|ห้อง|ภาพ|รูป)|เล่า|ร่าง|ขอ(?!บ|โทษ|ถาม|อภัย)|อยากอ่าน|อยากได้|จัด(?!ฉาก))(?:(?!${NOT_TALE})[^\\n?]){0,18}?(?:${TALE})|แต่งเรื่อง|(?:เขียน|แต่ง)(?:(?!${NOT_TALE})[^\\n]){0,60}?(?:ตัวเอก|พระเอก|นางเอก)|\\b(?:write|draft|compose|tell|continue|create|give me|i want|i need)\\b(?:(?!\\b(?:reports?|essays?|articles?|reviews?|summar\\w+|posts?|user|brand)\\b)[^\\n?]){0,40}?\\b(?:stor(?:y|ies)|novels?|novellas?|fan ?fic(?:tion)?s?|scenes?|screenplays?|fairy ?tales?|monologues?)\\b`, 'i');
+const REAL_THING = /เรื่องจริง|ตัวจริง|คดีจริง|เกิดขึ้นจริง|(?<!อิง)ประวัติศาสตร์|\btrue (?:story|crime)\b|\bthe (?:real |whole )?stor(?:y|ies) (?:of|behind)\b|ร้าน(?:ของ)?(?:เรา|ผม|ฉัน|หนู|กู)|แบรนด์|(?:ลง|โปรโมต|โปรโมท)เพจ|ลงเว็บ|สินค้า|\b(?:our|my) (?:brand|company|shop|store|business|product)\b/i;
+const LIGHT = ['learn', 'translate', 'write', 'story', 'fix'];
 const SERVER_JOB = /\b(?:node(?:\.?js)?|express|fastify|hono|nest\.?js|next\.?js|flask|django|fastapi|laravel|php|sqlite|postgres(?:ql)?|mysql|mongodb|supabase|back-?end|server|database|rest api)\b|เซิร์ฟเวอร์|เซิฟเวอร์|เซิร์ฟเวอร|ฐานข้อมูล/i;
 /** งานหน้าเว็บที่ผู้ใช้พูดถึงเซิร์ฟเวอร์หรือฐานข้อมูลด้วย: ส่งกติกาความปลอดภัยของฝั่งเซิร์ฟเวอร์ตามไป */
 export const hasServer = texts => [].concat(texts).some(t => SERVER_JOB.test(typed(t)));
-/** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
+/** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'story' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 export function kindOf(texts) {
   const list = [].concat(texts), main = buildKind(list.filter(raw => !mends(raw)).map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main; if (list.some(adds)) return 'program';
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;
-    const k = mends(raw) || FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && (WRITE_RE.test(t) || NAME_RE.test(t)) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
+    const k = mends(raw) || FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && STORY_RE.test(t) && !REAL_THING.test(t) ? 'story' : !ask && (WRITE_RE.test(t) || NAME_RE.test(t)) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
     at = Math.max(at, LIGHT.indexOf(k));
   }
   return LIGHT[at] || '';
