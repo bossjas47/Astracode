@@ -133,6 +133,8 @@ export function scan(files) {
 }
 
 /** เครื่องมือของ AI · a = { path } · ctx.files = Map ไฟล์ของโปรเจกต์ */
+/** เรื่องหนักในโค้ดที่ AI เพิ่งเขียน เป็นบรรทัดสั้น ๆ ให้ AI อ่านแล้วแก้ก่อนส่งงาน (ใช้กฎล้วน ไม่เรียกโมเดล) · only = Set ของไฟล์ที่เพิ่งแก้ */
+export const serious = (files, only = null, max = 4) => scan(files).filter(x => x.sev === HI && (!only || only.has(x.file))).slice(0, max).map(x => `${x.file} line ${x.line}: ${x.t} (${x.why}). ${x.fix}`.replace(/\s+/g, ' ').slice(0, 420));
 export async function checkSecurity(a, ctx) {
   const files = ctx.files?.size ? [...ctx.files] : null; if (!files) return { ok: false, result: 'Error: there are no project files here to check. Put the code in files first, or paste the file content.', label: 'no files', q: a.path || '' };
   const want = String(a.path || '').replace(/^\.?\//, '').trim(), part = want ? files.filter(([p]) => p === want || p.startsWith(want.replace(/\/?$/, '/')) || p.endsWith('/' + want)) : files;

@@ -12,8 +12,9 @@ import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
 import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
-import { codeWarning, htmlWarning } from './edits.js';
-import { programOf, selfTest } from './selftest.js';
+import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
+import { allCode, askMend, programOf, putBack, selfTest, useFix } from './selftest.js';
+import { serious } from './seccheck.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { openErrors } from './siteerrs.js';
@@ -1406,6 +1407,7 @@ export async function runChat(env, J, send, st) {
   // ข้อความระบบประกอบจากตารางชั้น (layers.js) ตามที่ที่ทำงานอยู่กับเครื่องมือที่ส่งไปจริง · สาย Uncen ยังใช้ข้อความเดิมใน prompts.js จนกว่าจะเปิด settings.uncen_layers
   const isU = isUncenAny(m), layered = !isU || P.uncen;
   const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
+  st.emoji = wantsEmoji(asked);
   const spot = native => { // ที่ที่กำลังทำงาน และทุกอย่างที่ชิ้นข้อความใช้ตัดสิน
     const own = native && (!!pid || !J.local), have = new Set(own ? toolsNow().map(t => t.function.name) : []), place = studio?.write ? (studio.write === 'talk' ? 'talk' : 'write') : pid ? (own ? 'code' : 'codetyped') : dexRun ? 'dex' : own ? 'chat' : 'typed';
     return [place, { uncen: isU, m, day: dayLine(Date.now()), have, edits: P.edits, own: pid ? m.code_prompt : m.sys_prompt, kind: pid || dexRun ? '' : kindOf(asked), three: !!pid && THREE_RE.test(asked.map(t => t.slice(0, 3000)).join('\n')), pics: !!pid && !!imgPrompt, picBlock: !!imgPrompt && !have.has('generate_image') && (dexRun ? !!studio?.tools.includes('generate_image') : true), linked: !own && (!!J.local || mcpSrvs.tools.length > 0) }];
@@ -1612,7 +1614,14 @@ export async function runChat(env, J, send, st) {
     return checkNote(probs, open, touched.size > 0);
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
-  let chatChecked = 0, madeOver = null; // madeOver = คำตอบรอบนี้หลังแก้จุดที่ทดสอบไม่ผ่าน
+  let chatChecked = 0, hid = 0, selfRan = false, madeOver = null; // madeOver = คำตอบรอบนี้หลังแก้โดยไม่ขึ้นจอ · hid = จำนวนครั้งที่แก้แบบนั้น
+  /** เปลี่ยนข้อความของรอบนี้ทั้งบนจอและที่จะบันทึก */
+  const remake = async (a, b) => { const at = out.lastIndexOf(a); if (at < 0 || a === b) return false; await swap(out.slice(0, at) + b + out.slice(at + a.length)); lastPart = lastPart.replace(a, () => b); madeOver = b; return true; };
+  /** แก้จุดผิดในโค้ดของคำตอบเดิมโดยไม่ขึ้นจอ: โมเดลส่งเฉพาะจุดที่เปลี่ยน → ข้อความใหม่ · part เดิม = โมเดลยืนยันว่าถูกแล้ว · '' = ใส่กลับไม่ได้ (ให้แก้ในคำตอบแบบขึ้นจอ) */
+  const quiet = async (part, why) => {
+    const P = allCode(part); if (!P || hid >= 4 || !out.includes(part) || late()) return ''; hid++; const S = await begin('mend'), a = await askOn([{ role: 'assistant', content: part }, { role: 'user', content: askMend(P, why) }]);
+    const x = a && useFix(P, '', a), next = x?.n ? putBack(part, P, x.P) : '', same = !next && /^\s*✓/.test(a || ''); await steps.end(S, !!next || same); if (st.gone) return ''; if (same) return part; return next && await remake(part, next) ? next : '';
+  };
   const matchNow = async (files, first) => { // เทียบหน้าที่ทำกับรูปของผู้ใช้ ขึ้นเป็นขั้นในหน้าเว็บ · ไม่เรียกโมเดล
     await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
     const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files, pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
@@ -1650,34 +1659,32 @@ export async function runChat(env, J, send, st) {
   };
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || late() || chatChecked >= 2 || !part) return '';
-    const blocks = [...part.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']);
-    const html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1);
+    let blocks, html; const read = t => { part = t; blocks = [...t.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']); html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1); }; read(part);
+    const fix = async (kind, why, tell) => { await event(env, 'chatcheck', model.id, kind).catch(() => {}); const t = await quiet(part, why); if (t) { read(t); return ''; } if (st.gone) return ''; chatChecked++; return `[Automatic check] ${why} ${tell}`; };
     // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
     const broken = (html && htmlWarning(html)) || blocks.map(b => b[3] && !/\.html?$/i.test(b[3]) && codeWarning(b[3], b[2])).map((w, i) => w && `${blocks[i][3]}: ${w}`).find(Boolean);
-    if (broken) {
-      chatChecked++; await event(env, 'chatcheck', model.id, 'syntax').catch(() => {});
-      return `[Automatic check] The code in your answer has a syntax error, so it will not run: ${broken}. Fix it now: one short line saying what was wrong, then the COMPLETE corrected file in one code block with the same opening line (no placeholders). This is an automatic scan: if the code is right as it is, say so in one line and do not repeat it.`;
-    }
+    if (broken) { const n = await fix('syntax', `The code in your answer has a syntax error, so it will not run: ${broken}.`, 'Fix it now: one short line saying what was wrong, then the COMPLETE corrected file in one code block with the same opening line (no placeholders). This is an automatic scan: if the code is right as it is, say so in one line and do not repeat it.'); if (n || st.gone) return n; }
     if (html) { // ลิงก์ CDN ที่ไม่มีจริง: หน้าเปิดได้แต่ไลบรารีไม่มา
       const dead = await deadLinks(html).catch(() => []);
-      if (dead.length) { chatChecked++; await event(env, 'chatcheck', model.id, 'cdn').catch(() => {}); return `[Automatic check] These links in your HTML answer 404, there is no such file or version: ${dead.join(' , ')}\nFix them now (correct version and path, or another CDN): one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`; }
+      if (dead.length) { const n = await fix('cdn', `These links in your HTML answer 404, there is no such file or version: ${dead.join(' , ')} (use the correct version and path, or another CDN).`, 'Fix them now: one short line saying what was wrong, then the COMPLETE corrected file in one ```html block (no placeholders).'); if (n || st.gone) return n; }
+      const emo = !st.emoji && emojiIn(html), sec = serious([['index.html', html]]); if ((emo || sec.length) && hid < 3) { await event(env, 'chatcheck', model.id, emo ? 'emoji' : 'sec').catch(() => {}); const t = await quiet(part, [emo && NO_EMOJI(emo), sec.length && `A security scan of the page found:\n${sec.map(x => '- ' + x).join('\n')}`].filter(Boolean).join('\n')); if (t) read(t); if (st.gone) return ''; } // เรื่องที่ไม่ทำให้หน้าพัง: แก้ได้ในที่เดิมเท่านั้น ไม่ให้พิมพ์ทั้งหน้าซ้ำ
     }
     if (html && html.split('\n').length >= 10) {
       await send({ round: round + 2, of: round + 3, doing: 'เปิดโค้ดในเบราว์เซอร์ตรวจ error' }); const S = await begin('test', 'HTML');
       const errs = await import('./agent.js').then(m => m.pageErrors(env, new Map([['index.html', html]]))).catch(() => null); await steps.end(S, !errs?.length, { n: errs?.length || 0, r: errs?.join('\n') });
-      if (!errs?.length) return advCode(html);
-      chatChecked++; await event(env, 'chatcheck', model.id, 'html:' + errs.length).catch(() => {});
-      return `[Automatic check] I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`;
+      if (errs?.length) { const n = await fix('html:' + errs.length, `I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}`, '\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one ```html block (no placeholders).'); if (n || st.gone) return n; }
+      return advCode(html);
     }
-    const said = asked.join('\n'), prog = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !chatChecked && programOf(part, said); let tried = null;
+    const said = asked.join('\n'), prog = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !selfRan && programOf(part, said); let tried = null;
     if (prog && (prog.sure || /^(?:program|fix)$/.test(kindOf(asked))) && !await limited(env, 'selftest:' + u.id, 150, 864e5)) { // ลองรันโปรแกรมที่เพิ่งเขียนกับชุดทดสอบของ AI เอง (selftest.js)
-      await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
-      tried = await selfTest(part, prog, { ask: askOn, run: (files, main) => boxPy(env, u.id, files, main), stop: () => st.gone || late() }).catch(e => { console.log('self test', e.message); return null; });
+      selfRan = true; await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
+      tried = await selfTest(part, prog, { ask: askOn, run: (files, main) => boxPy(env, u.id, files, main), scan: f => serious(f, new Set(prog.own)), stop: () => st.gone || late() }).catch(e => { console.log('self test', e.message); return null; });
       await steps.end(S, !!tried && !tried.left, tried ? { n: tried.left, of: tried.ok + tried.left, fixed: tried.fixed, r: tried.log } : {}); await event(env, 'chatcheck', model.id, tried ? `try ok:${tried.ok} left:${tried.left} fixed:${tried.fixed}` : 'try none').catch(() => {});
-      if (tried?.fixed) { const at = out.lastIndexOf(part); if (at >= 0 && tried.part !== part) { await swap(out.slice(0, at) + tried.part + out.slice(at + part.length)); lastPart = lastPart.replace(part, () => tried.part); madeOver = tried.part; } }
+      if (tried?.fixed && await remake(part, tried.part)) read(tried.part);
       if (tried) chatChecked = 2; if (st.gone) return '';
     }
-    const code = (madeOver ? [...madeOver.matchAll(/```([\w+-]*)[^\n]*\n([\s\S]*?)```/g)].map(b => [0, b[1], b[2]]) : blocks).filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
+    if (!tried && hid < 3) { const own = allCode(part), sec = own ? serious(own.files) : []; if (sec.length) { await event(env, 'chatcheck', model.id, 'sec').catch(() => {}); const t = await quiet(part, `A security scan of the code in your answer found:\n${sec.map(x => '- ' + x).join('\n')}`); if (t) read(t); if (st.gone) return ''; } }
+    const code = blocks.filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
     const a = await advCode(code); if (a || chatChecked || code.split('\n').length < 80 || adv?.m && advN || chk?.m) return a; // ที่ปรึกษาตรวจให้แล้ว ไม่ต้องให้โมเดลอ่านทวนเองอีก
     chatChecked = 2; await event(env, 'chatcheck', model.id, 'review').catch(() => {});
     await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' }); await steps.end(await begin('check'));
@@ -2396,7 +2403,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     return { result: `File ready: ${fname}. The user can download it from the button under your answer.`, emit: dlMarker(fname, content), ok: true, label: 'สร้างไฟล์ ' + fname };
   }
   if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') return fileTool(env, u, cid, name, a);
-  if (name === 'artifact') return artPaid(st.plan) ? artifactTool(env, u, cid, a) : fail('artifacts need the Lite plan or higher', 'Artifact');
+  if (name === 'artifact') return artPaid(st.plan) ? artifactTool(env, u, cid, a, { look: true, emoji: st.emoji }) : fail('artifacts need the Lite plan or higher', 'Artifact');
   if (name === 'run_python') {
     const code = String(a.code || ''); if (!code.trim()) return fail('code is empty', 'รัน Python');
     if (st.pyStop) return fail('one run_python per answer', 'รัน Python');

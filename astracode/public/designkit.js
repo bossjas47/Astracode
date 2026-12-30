@@ -208,6 +208,18 @@ window.KDK = (() => {
     const h = files.get(page) ?? '', refs = [...h.matchAll(/<link\b[^>]*\bhref=["']([^"']+\.css)[^>]*>/gi)].map(m => m[1].replace(/^\.?\//, '').split('?')[0]).filter(x => files.has(x)); if (refs.length) return { path: refs.at(-1), content: files.get(refs.at(-1)).replace(/\n*$/, '\n') + css.replace(/^\n+|\n*$/g, '') + '\n' };
     const T = tags(h), t = T.filter(x => x.n === 'style').at(-1), hd = T.find(x => x.n === 'head'), body = `\n${css.trim()}\n`; return { path: page, content: t ? h.slice(0, t.c).replace(/\n*$/, '') + body + h.slice(t.c) : hd ? h.slice(0, hd.c) + `<style>${body}</style>\n` + h.slice(hd.c) : `<style>${body}</style>\n` + h };
   }
+  /** อิโมจิในโค้ดของหน้า (ข้อความ แอตทริบิวต์ CSS content ข้อความในสคริปต์) ยกเว้นคอมเมนต์ · หน้าเว็บของลูกค้าใช้ไอคอนเท่านั้น · คืน { v: ตัวที่เจอ, times, k: บรรทัดแรก } หรือ null */
+  const EMO = /(?:\p{Extended_Pictographic}\uFE0F|\p{Emoji_Presentation})(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+  function emoji(text) {
+    const s = String(text || '').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/&#(?:x([\da-f]{4,6})|(\d{4,7}));/gi, (m, h, d) => { const n = h ? parseInt(h, 16) : +d; return n > 0x2000 && n < 0x110000 ? String.fromCodePoint(n) : m; }), all = [...s.matchAll(EMO)]; if (!all.length) return null;
+    return { v: [...new Set(all.map(m => m[0]))].slice(0, 8).join(' '), times: all.length, line: s.slice(0, all[0].index).split('\n').length };
+  }
+  /** ขนาดที่แตะได้และตัวหนังสือไทยที่อ่านได้: ต่อ CSS สั้น ๆ ท้ายหน้าจากที่ measure วัดมา (look.floor) · only = เฉพาะบางเรื่อง · คืน { html, n } หรือ null */
+  function floor(html, list, only) {
+    const all = new Map(), phone = new Map(); let n = 0; for (const x of list || []) { if (only && !only.includes(x.k)) continue; const css = Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; '), M = /^(?:tap|zoom)$/.test(x.k) ? phone : all; M.set(css, [...M.get(css) || [], x.sel]); n += x.n || 1; } if (!n) return null;
+    const rows = (M, pad) => [...M].map(([css, s]) => `${pad}${[...new Set(s)].join(', ')} { ${css}; }`).join('\n'), css = [all.size && rows(all, ''), phone.size && `@media (max-width: 720px) {\n${rows(phone, '  ')}\n}`].filter(Boolean).join('\n'), at = html.lastIndexOf('/* /kyber:floor */');
+    const out = at >= 0 ? html.slice(0, at) + css + '\n' + html.slice(at) : addCss(new Map([['x.html', html]]), 'x.html', `/* kyber:floor */\n${css}\n/* /kyber:floor */`).content; return { html: out, n };
+  }
   /** files = Map path → เนื้อหาก่อนเริ่มปรับ · look = สิ่งที่หน้าตัวอย่างวัดได้ · st = ค่าที่ผู้ใช้เลือก · คืนเฉพาะไฟล์ที่เปลี่ยน */
   function restyle(files, look, st, page) {
     const list = [...files].filter(([p, s]) => typeof s === 'string' && /\.(?:css|html?)$/i.test(p)), all = list.flatMap(([p, s]) => cssOf(p, s)), use = usage(all), out = new Map();
@@ -369,6 +381,36 @@ window.KDK = (() => {
     };
     /** อะไรอยู่ตรงจุดนี้ เรียงจากบนลงล่าง · ข้อความที่ปล่อยให้แตะทะลุ (pointer-events: none เช่นป้ายบนฉาก 3 มิติ) เบราว์เซอร์ไม่นับให้ ถ้าไม่เปิดชั่วคราวจะดูเหมือนถูกบังทั้งที่มองเห็น */
     const through = (e, x, y) => { const s = e.style, P = 'pointer-events', none = s && getComputedStyle(e).pointerEvents === 'none', bare = !e.hasAttribute('style'), v = none && s.getPropertyValue(P), i = none && s.getPropertyPriority(P); if (none) s.setProperty(P, 'auto', 'important'); const l = doc.elementsFromPoint(x, y).filter(k => !mine(k)); if (none) { if (v) s.setProperty(P, v, i); else s.removeProperty(P); if (bare && !e.getAttribute('style')) e.removeAttribute('style'); /* ต้องอ่านค่าก่อนลบ ไม่อย่างนั้น Chrome เหลือ style="" ไว้ */ } return l; };
+    /** เรื่องขนาดที่แก้ได้โดยไม่ต้องคิด: ปุ่มเล็กกว่า 44 px · ช่องกรอกเล็กกว่า 16 px (iPhone ซูมเอง) · ตัวหนังสือเล็กกว่า 13 px · ช่องไฟและบรรทัดของภาษาไทย · เส้นโฟกัสที่ถูกเอาออก
+        คืน [{ k, sel, css, n }] sel = selector ในหน้านั้นที่ตั้งค่านี้ไว้ (ต่อท้ายแล้วชนะของเดิม) ให้ KDK.floor ต่อท้ายหน้า */
+    const floorOf = () => {
+      const R = [], out = new Map(), TH = /[\u0E00-\u0E7F]{2}/, walk = l => { for (const r of l) { if (r.selectorText) R.push(r); else if (r.cssRules && (!r.media || matchMedia(r.media.mediaText).matches)) walk(r.cssRules); } }; for (const x of doc.styleSheets) try { if (!mine(x.ownerNode)) walk(x.cssRules); } catch { /* ไฟล์จากเว็บอื่นอ่านไม่ได้ */ }
+      const parts = t => { const o = []; let d = 0, a = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; else if (c === ',' && !d) { o.push(t.slice(a, i).trim()); a = i + 1; } } return [...o, t.slice(a).trim()]; };
+      const rank = t => (t.match(/#[\w-]+/g) || []).length * 1e4 + (t.match(/\.[\w-]+|\[[^\]]*\]|:(?!where|is|not|has)[a-z-]+/g) || []).length * 100 + (t.match(/(?:^|[\s>+~(])[a-z][\w-]*/gi) || []).length;
+      const ruleOf = (e, props) => { let best = null; for (const r of R) { if (props && !props.some(p => r.style.getPropertyValue(p))) continue; for (const t of parts(r.selectorText)) { if (/::|:(?:hover|focus|active|visited|checked|disabled)|&/.test(t)) continue; let on = false; try { on = e.matches(t); } catch { /* selector ที่เบราว์เซอร์นี้ไม่รู้จัก */ } const v = on ? rank(t) : -1; if (on && (!best || v >= best.v)) best = { t, v }; } } return best?.t || ''; };
+      const nick1 = e => { const c = [...e.classList].find(k => !/^(?:is-|has-|js-)|^(?:active|open|on|show|selected|current|visible|in|reveal\w*)$/.test(k)); return c ? '.' + CSS.escape(c) : e.id ? '#' + CSS.escape(e.id) : ''; };
+      const nick = e => { const c = nick1(e); if (c) return e.localName + c; for (let q = e.parentElement; q && q !== doc.body; q = q.parentElement) { const k = nick1(q) || (/^(?:nav|header|footer|main|form|aside|section|ul|ol)$/.test(q.localName) ? q.localName : ''); if (k) return k + ' ' + e.localName; } return e.localName; };
+      const own1 = (e, props) => { for (let q = e; q && q !== doc.documentElement; q = q.parentElement) { const t = ruleOf(q, props); if (t) return t; } return nick(e); };
+      const add = (k, sel, css) => { const id = k + '\n' + sel + '\n' + JSON.stringify(css), o = out.get(id); if (o) o.n++; else out.set(id, { k, sel, css, n: 1 }); };
+      for (const e of doc.querySelectorAll('button,select,textarea,summary,a[href],[role=button],[role=tab],input:not([type=hidden])')) {
+        if (mine(e) || !vis(e) || e.closest('svg,[aria-hidden=true]') || /^(?:range|color|file|image)$/.test(e.type)) continue; const pick = /^(?:checkbox|radio)$/.test(e.type), field = /^(?:INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !pick && !/^(?:button|submit|reset)$/.test(e.type), s0 = getComputedStyle(e);
+        if (field && parseFloat(s0.fontSize) < 15.9) add('zoom', own1(e, ['font-size']).replace(/^(?:body|html|\*|:root)$/, 'input, select, textarea'), { 'font-size': '16px' });
+        const b = pick ? e.closest('label') || (e.id && doc.querySelector(`label[for="${CSS.escape(e.id)}"]`)) : e; if (!b || !vis(b)) continue; const s = getComputedStyle(b), r = b.getBoundingClientRect(), link = b.localName === 'a';
+        if (link && /^inline$/.test(s.display) && own(b.parentElement)) continue; // ลิงก์กลางประโยค
+        const h = r.height < 43.5, w = r.width < 43.5 && !pick; if (!h && !w) continue; const css = { ...(h && { 'min-height': '44px' }), ...(w && { 'min-width': '44px' }) }, box = /^(?:button|input|select|textarea)$/.test(b.localName);
+        if (b.localName === 'summary') { const k = Math.ceil((44 - r.height) / 2), c = getComputedStyle(b); delete css['min-height']; css['padding-top'] = Math.round(parseFloat(c.paddingTop) + k) + 'px'; css['padding-bottom'] = Math.round(parseFloat(c.paddingBottom) + k) + 'px'; }
+        else if (!box && /^(?:inline|inline-block|block|list-item)$/.test(s.display)) { css.display = /^(?:block|list-item)$/.test(s.display) ? 'flex' : 'inline-flex'; css['align-items'] = 'center'; if (w || s.textAlign === 'center') css['justify-content'] = 'center'; } else if (/flex/.test(s.display) && s.alignItems === 'normal' && !/column/.test(s.flexDirection)) css['align-items'] = 'center';
+        let t = ruleOf(b, null); if (!t || /^(?:\*|a|li|label|span|div|p)(?::[\w-]+(?:\([^)]*\))?)*$/.test(t)) t = nick(b); if (/^(?:input|\w+ input)$/.test(t)) t += ':not([type=checkbox]):not([type=radio])'; add('tap', t, css);
+      }
+      const w = doc.createTreeWalker(doc.body, 4), done = new Set(); for (let n; (n = w.nextNode());) {
+        const e = n.parentElement, t = n.data.trim(); if (t.length < 2 || done.has(e) || mine(e) || e.closest('svg,script,style,noscript,template,option,title,pre,code,sup,sub') || !vis(e)) continue; done.add(e); const s = getComputedStyle(e), px = parseFloat(s.fontSize), ls = parseFloat(s.letterSpacing) || 0;
+        if (px < 12.9 && px > 5) add('small', own1(e, ['font-size']), { 'font-size': '13px' }); if (!TH.test(t)) continue;
+        if (Math.abs(ls) > .05) add('track', own1(e, ['letter-spacing']), { 'letter-spacing': '0' });
+        const g = doc.createRange(); g.selectNodeContents(n); const rows = new Set([...g.getClientRects()].map(k => Math.round(k.top))).size, lh = (parseFloat(s.lineHeight) || px * 1.4) / px, big = px >= 20 || /^H[1-4]$/.test(e.tagName); if ((big || rows > 1) && lh < (big ? 1.29 : 1.49) && !e.closest('button')) add('lead', own1(e, ['line-height']), { 'line-height': big ? '1.35' : '1.6' });
+      }
+      const cut = R.find(r => /none|^0/.test(r.style.outlineStyle || r.style.outlineWidth || '') && !/:not\(:focus-visible\)/.test(r.selectorText)), kept = R.some(r => /:focus/.test(r.selectorText) && ((r.style.outlineStyle && r.style.outlineStyle !== 'none') || r.style.boxShadow || r.style.borderColor || r.style.background || r.style.backgroundColor)); if (cut && !kept) add('ring', 'a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible', { outline: '2px solid currentColor', 'outline-offset': '2px' });
+      return [...out.values()].slice(0, 80);
+    };
     const measure = async o => {
       const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
       const tall = Math.min(de.scrollHeight, H * 9);
@@ -392,11 +434,12 @@ window.KDK = (() => {
         if (e.tagName === 'IMG' && e.complete && !e.naturalWidth && e.getAttribute('src') && vis(e)) hit('image', e, { v: String(e.getAttribute('src')).slice(0, 80) });
         const t = own(e); if (t && e.getClientRects().length) { if (/\b(?:undefined|NaN|\[object Object\])\b|\[object Object\]/.test(t)) hit('junk', e, { v: t.slice(0, 60) }); if (/lorem ipsum/i.test(t)) hit('lorem', e); if (fade(e) < .06 && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().height > 1 && !e.closest('[aria-hidden=true],[hidden],dialog,[role=dialog]') && getComputedStyle(e).position !== 'absolute' && !lineage(e).some(k => /^(?:fixed|absolute)$/.test(getComputedStyle(k).position))) hit('hidden', e); }
         if (t && e.scrollWidth > e.clientWidth + 3 && e.clientWidth > 0 && /hidden|clip/.test(getComputedStyle(e).overflowX) && getComputedStyle(e).textOverflow !== 'ellipsis' && getComputedStyle(e).whiteSpace !== 'normal') hit('cut', e);
-        if (W < 600 && /^(?:BUTTON|SELECT|INPUT)$|^A$/.test(e.tagName) && e.type !== 'hidden' && vis(e)) { const r = e.getBoundingClientRect(), s = getComputedStyle(e); if (s.display !== 'inline' && Math.min(r.width, r.height) < 36 && !/^(?:checkbox|radio|range)$/.test(e.type)) hit('tap', e, { v: Math.round(r.width) + '×' + Math.round(r.height) }); }
+        if (W < 600 && /^(?:BUTTON|SELECT|INPUT)$|^A$/.test(e.tagName) && e.type !== 'hidden' && vis(e)) { const r = e.getBoundingClientRect(), s = getComputedStyle(e); if (s.display !== 'inline' && Math.min(r.width, r.height) < 43.5 && !/^(?:checkbox|radio|range)$/.test(e.type)) hit('tap', e, { v: Math.round(r.width) + '×' + Math.round(r.height) }); }
       }
       const links = [...doc.querySelectorAll('a[href]')].filter(vis).map(a => [a, a.getAttribute('href')]); for (const [a, h] of links) if (/^#./.test(h) && !doc.getElementById(decodeURIComponent(h.slice(1))) && !doc.getElementsByName(decodeURIComponent(h.slice(1))).length) hit('anchor', a, { v: h.slice(0, 60) });
       const files = [...new Set(links.map(x => x[1]).filter(h => !/^(?:[a-z]+:|\/\/|#|\?)/i.test(h)))].slice(0, 30); scrollTo({ top: o.keep ? Y : 0, behavior: 'instant' });
-      return { w: W, h: H, tall: de.scrollHeight, issues: list(), files, canvas: !!doc.querySelector('canvas'), texts: seen.size };
+      let floor = []; if (W < 600) try { floor = floorOf(); } catch { /* วัดไม่ได้: ไม่ต้องปรับ */ }
+      return { w: W, h: H, tall: de.scrollHeight, issues: list(), floor, files, canvas: !!doc.querySelector('canvas'), texts: seen.size };
     };
     // ลองกดทุกปุ่มที่เห็นแบบคนใช้: ปุ่มที่กดแล้วไม่มีอะไรเกิดขึ้น ฟอร์มที่ส่งแล้วหน้าโหลดใหม่ ข้อผิดพลาดหลังกด
     const tryAll = async hit => {
@@ -456,5 +499,5 @@ window.KDK = (() => {
     return html.reduce((a, p) => score(p) > score(a) ? p : a, cur);
   }
   const script = () => `<script>(${kdIn})()<\/script>`;
-  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
+  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, floor, emoji, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
 })();

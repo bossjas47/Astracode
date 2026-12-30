@@ -133,3 +133,22 @@ function scanPairs(text, { css = false, jsx = false, ts = false, line = 1 }) {
   }
   const t = stack.at(-1); return t ? `'${t.c}' ที่บรรทัด ${t.line} ไม่ถูกปิด` : '';
 }
+// ---------- หน้าเว็บที่ทำให้ลูกค้า ----------
+const EMO = /(?:\p{Extended_Pictographic}\uFE0F|\p{Emoji_Presentation})(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+/** อิโมจิในโค้ดของหน้า ไม่นับคอมเมนต์ (คู่กับ KDK.emoji ใน public/designkit.js) → { v, times, line } หรือ null */
+export function emojiIn(text) {
+  const s = String(text || '').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/&#(?:x([\da-f]{4,6})|(\d{4,7}));/gi, (m, h, d) => { const n = h ? parseInt(h, 16) : +d; return n > 0x2000 && n < 0x110000 ? String.fromCodePoint(n) : m; }), all = [...s.matchAll(EMO)]; if (!all.length) return null;
+  return { v: [...new Set(all.map(m => m[0]))].slice(0, 8).join(' '), times: all.length, line: s.slice(0, all[0].index).split('\n').length };
+}
+/** ผู้ใช้พูดถึงหรือพิมพ์อิโมจิมาเอง = ใช้อิโมจิได้ */
+export const wantsEmoji = texts => texts.some(t => /อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i.test(String(t || '')) || emojiIn(t));
+export const NO_EMOJI = e => `The page uses emoji (${e.v}, ${e.times} in all, from line ${e.line}). Pages made here use drawn icons only: replace every one with a small inline SVG icon from one set, with the same stroke width and currentColor, also in scripts and CSS content.`;
+/** ของพื้นฐานหลังหน้าที่โมเดลลืมบ่อย เติมให้เองโดยไม่เรียก AI: ภาษาของหน้า charset viewport (เอาการล็อกซูมออก เว้นหน้าเกมที่มี canvas) และชื่อหน้า · ชิ้นส่วนที่ไม่มี <html> กับ <head> ไม่แตะ */
+export function finishPage(html, title = '') {
+  if (!/<html[\s>]/i.test(html) || !/<head[\s>]/i.test(html)) return html; let h = html; const inHead = t => { h = h.replace(/<head[^>]*>/i, m => m + '\n' + t); };
+  if (!/<html\b[^>]*\blang\s*=/i.test(h)) { const t = h.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), th = (t.match(/[\u0E00-\u0E7F]/g) || []).length, en = (t.match(/[A-Za-z]/g) || []).length, l = th > 7 && th > en * .3 ? 'th' : en > 40 && en > (t.match(/[^\x00-\x7F]/g) || []).length * 3 ? 'en' : ''; if (l) h = h.replace(/<html\b/i, `<html lang="${l}"`); }
+  if (!/<title[\s>]/i.test(h) && title) inHead(`<title>${title.replace(/[<>&]/g, '')}</title>`);
+  const vp = /<meta\b[^>]*\bname\s*=\s*["']?viewport["']?[^>]*>/i.exec(h); if (!vp) inHead('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  else if (!/<canvas[\s>]/i.test(h)) { const now = vp[0].replace(/[,;]?\s*(?:user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*[\d.]+|minimum-scale\s*=\s*[\d.]+)/gi, '').replace(/(content\s*=\s*["'])[,;\s]+/i, '$1'); if (now !== vp[0]) h = h.replace(vp[0], () => now); }
+  if (!/<meta\b[^>]*\bcharset\b/i.test(h)) inHead('<meta charset="utf-8">'); return h;
+}

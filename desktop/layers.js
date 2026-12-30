@@ -35,7 +35,10 @@ const FAMILY = [['claude', /claude|opus|sonnet|haiku|fable/i], ['gemini', /gemin
 const familyOf = m => { const n = `${m?.name || ''} ${m?.api_model || ''}`; return m?.provider === 'anthropic' ? 'claude' : FAMILY.find(([, re]) => re.test(n))?.[0] || (m?.provider === 'responses' ? 'gpt' : ''); };
 
 // หน้าเว็บ: เกณฑ์ที่วัดได้ ตรงกับที่ตัวตรวจหน้า (public/designkit.js measure) วัดจริงหลังส่ง · ใช้ทั้งแชตและหน้า Code
-const FLOOR = `- Everything on the page works: a menu opens, a filter filters, totals are computed from the data in the code. A form checks itself on submit, puts the message next to the field in words that say what to type, and shows what happened after success. A list has a state for "nothing here".
+/** หน้าเว็บที่ทำให้ลูกค้า: ไอคอนเท่านั้น ไม่ใช้อิโมจิ (คำสั่งเจ้าของ 30 ธ.ค. 2569) · หน้าที่ทำเสร็จตรวจซ้ำด้วย KDK.emoji (public/designkit.js) */
+const ICONS = `- Icons, never emoji: every sign on the page (button, menu, list, card, heading, badge, empty state, toast, rating, favicon) is a drawn icon, inline SVG from one set with one stroke width in currentColor. No emoji anywhere, also not in text that scripts put on the page or in CSS content, and no character such as ☰ ✕ ★ ✓ → standing in for an icon. Emoji are used only when the user asks for them.`;
+const FLOOR = `${ICONS}
+- Everything on the page works: a menu opens, a filter filters, totals are computed from the data in the code. A form checks itself on submit, puts the message next to the field in words that say what to type, and shows what happened after success. A list has a state for "nothing here".
 - The phone comes first; the page is measured at 390px after you send it: nothing wider than the screen; every button, link and field at least 44px high (a link inside a sentence excepted) with 8px between neighbours; text 16px, the smallest 13px; fields 16px or larger, since an iPhone zooms in on smaller ones; contrast 4.5:1, also on buttons, placeholders and text over a picture or gradient; hover, disabled and :focus-visible states you can see; prefers-reduced-motion respected.
 - Thai needs room for vowels and tone marks: line-height 1.65 in text and at least 1.35 in headings, letter-spacing 0, a Thai-capable font on fields and buttons too (font: inherit). On a computer a line of text stays under about 70 characters.
 - Behind the page: lang of the page's own language, a viewport without a zoom lock, one h1, labels tied to their fields with the right type, inputmode and autocomplete, an aria-label on a button that shows only an icon, messages in role="alert" or aria-live.`;
@@ -164,7 +167,7 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
   { id: 'place.code.done', l: 'place', h: H.done, n: 'Code: ก่อนจบงาน', at: CODES,
     t: `Check your work against every part of the request: every import resolves to a real file or package (paths are case-sensitive), every function and variable is defined and used, renamed names are changed everywhere, brackets and quotes are balanced, JSON is valid, and behaviour you did not mean to change still works. Fix problems in the same answer. In the last line, say in one short sentence what you checked and what is untested; never claim code works when you did not check it.` },
   { id: 'place.code.craft', l: 'place', h: H.craft, n: 'มาตรฐานงานที่สร้าง', d: 'หน้าตา ความปลอดภัย คุณภาพโค้ด', at: CODES,
-    t: `- UI: design for the real content and audience. No generic purple/blue gradient hero, emoji as icons, lorem ipsum, fake stats, fake testimonials or stock filler. One clear type scale, consistent 4/8px spacing, 1-2 accent colours, icons as small inline SVG with one stroke width; loading, empty and error states.
+    t: `- UI: design for the real content and audience. No generic purple/blue gradient hero, lorem ipsum, fake stats, fake testimonials or stock filler. One clear type scale, consistent 4/8px spacing, 1-2 accent colours; loading, empty and error states.
 ${FLOOR}
 ${SAFE}
 - Quality: handle errors instead of failing silently, keep functions small, no dead code. Think of the awkward cases before you write (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money) and take two of them through the finished code.` },
@@ -190,7 +193,7 @@ ${SAFE}
 - Visual and creative work (a new page, game, animation): quality comes first; aim for a polished, finished piece in one go.
 - A question about what to do gets a short recommendation with the main trade-off, before anything is changed.` },
   { id: 'place.agent.craft', l: 'place', h: H.give, n: 'Agent: มาตรฐานงานที่สร้าง', at: ['agent'], need: ['edit_file'],
-    t: `- UI: fits the real content (no lorem ipsum, invented numbers or emoji icons), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
+    t: `- UI: icons are inline SVG from one set, never emoji, unless the user asks for emoji. Fits the real content (no lorem ipsum or invented numbers), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
 - Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and run the ones that apply.
 ${SAFE}` },
   { id: 'place.agent.care', l: 'place', h: H.give, n: 'Agent: เรื่องที่ต้องระวัง', at: ['agent'], need: ['bash'],
@@ -289,7 +292,7 @@ Illustrations and animations:
 - Whole scene visible at 1280x720 and on a 390px phone (viewBox / aspect-ratio, nothing cropped). Reuse SVG <symbol>/<use> and CSS classes to keep the file compact.
 Pages and UI:
 - Open with the most characteristic thing of the subject (headline, image, animation or live demo), not the default big-number-plus-gradient hero. One memorable element; keep the rest quiet.
-- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section, emoji or symbols such as ☰ ✕ → as icons (draw small inline SVG icons with one stroke width).
+- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section.
 - Real, specific copy in plain words (buttons say what they do); no lorem ipsum. A number, review, award or customer the user did not give is left out, or is plainly sample data in a tool that needs data to show.
 ${FLOOR}
 - Security: text from people or from an address goes in with textContent, never innerHTML or eval; no API key in the page; links from outside only http(s); rel="noopener" on target=_blank.` },
@@ -465,4 +468,4 @@ const joined = parts => parts.map((p, i) => (i ? (p.h && p.h === parts[i - 1].h 
 const systemText = (place, c) => joined(compose(place, c));
 /** โหมดที่เปิดอยู่ตอนนี้ ต่อท้ายหลังส่วนของลูกค้า · ไม่มี = '' */
 const lateText = (place, c) => { const s = joined(compose(place, c, true)); return s && '\n\n' + s; };
-module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, PIECES, buildKind, kindOf, pieceOf, baseText, compose, joined, systemText, lateText };
+module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, PIECES, buildKind, kindOf, pieceOf, baseText, compose, joined, systemText, lateText };

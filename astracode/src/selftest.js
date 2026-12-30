@@ -23,6 +23,23 @@ export function programOf(part, said = '') {
   const main = [...own.values()].reduce((a, x) => (files.get(x).length > files.get(a).length ? x : a)); return { files, main, js, own: [...own.values()], sure: named.length > 0 && n >= 25 };
 }
 
+const EXT = { html: 'index.html', htm: 'index.html', css: 'style.css', js: 'script.js', javascript: 'script.js', python: 'program.py', py: 'program.py', sql: 'schema.sql', json: 'data.json', ts: 'program.ts', typescript: 'program.ts' };
+/** โค้ดทุกบล็อกในคำตอบ (ภาษาไหนก็ได้) สำหรับแก้จุดผิดในที่เดิม · บล็อกที่ไม่มีชื่อได้ชื่อตามภาษา */
+export function allCode(part) {
+  const files = new Map(), own = []; let k = 1; for (const b of blocks(part)) { if (isEditBody(b.code) || !b.code.trim() || (!b.name && linesOf(b.code) < 3)) continue; let n = b.name || EXT[b.lang.toLowerCase()] || `code.${b.lang.toLowerCase() || 'txt'}`; while (files.has(n)) n = n.replace(/(?:-\d+)?(\.\w+)$/, `-${++k}$1`); files.set(n, b.code); own.push(n); }
+  if (!own.length) return null; const main = own.reduce((a, x) => (files.get(x).length > files.get(a).length ? x : a)); return { files, own, main, js: false, any: true };
+}
+/** ให้แก้จุดที่ตรวจเจอในโค้ดของคำตอบ โดยส่งเฉพาะจุดที่เปลี่ยน (ลูกค้าเห็นแค่โค้ดที่ถูกแล้ว) */
+export const askMend = (P, why) => `[Automatic check] ${why}
+Correct it now, in every place that has the same fault. Your corrections are put into your answer, and the user sees only the corrected code, never this message. Reply with only the changed places, one block per file (${P.own.join(', ')}), one SEARCH/REPLACE pair per change; SEARCH copies the lines exactly as they are in your answer:
+\`\`\` file=${P.main}
+<<<<<<< SEARCH
+old lines
+=======
+new lines
+>>>>>>> REPLACE
+\`\`\`
+A file that changes almost completely is sent whole in one block with the same file=. This is an automatic check and it can be mistaken: if the code is right as it is, reply with exactly ✓`;
 export const testName = js => (js ? 'selftest.mjs' : 'selftest.py');
 /** ข้อความที่ให้โมเดลเขียนชุดทดสอบ */
 export function askTest(P) {
@@ -35,12 +52,12 @@ export function askTest(P) {
 Reply with only the script in one \`\`\`${P.js ? 'js' : 'python'} block and no other words. The user does not see it.`;
 }
 /** ผลรัน + ให้ตัดสินว่าโปรแกรมหรือชุดทดสอบผิด */
-export function askFix(P, v) {
+export function askFix(P, v, sec = []) {
   const l = P.js ? 'js' : 'python';
   return `[Automatic check] I ran your script. ${v.crash && !v.ok && !v.fails.length ? 'It stopped before any check finished.' : `${v.ok} passed, ${v.fails.length} failed${v.crash ? ', and it stopped with an error' : ''}.`}
 <output>
 ${v.show}
-</output>
+</output>${sec.length ? `\nA security scan of the program also found:\n${sec.map(x => '- ' + x).join('\n')}\nThe scan reads the code by rules and can be mistaken: correct what is real, leave the rest.` : ''}
 For each point, go back to the user's request and decide which side is wrong.
 - The program is wrong: correct the cause for every input of that kind, not only for this example. One block per file, with one SEARCH/REPLACE pair per change; SEARCH copies the lines exactly as they are now:
 \`\`\`${l} file=${P.main}
@@ -82,19 +99,19 @@ export function useFix(P, test, text) {
 }
 /** ใส่โค้ดฉบับล่าสุดแทนบล็อกเดิมในคำตอบ */
 export function putBack(part, P0, P) {
-  let out = part; const code = blocks(part).filter(b => (P0.js ? JSL : PYL).test(b.lang)); // ไล่จากท้าย ตำแหน่งของบล็อกก่อนหน้าไม่ขยับ
+  let out = part; const code = blocks(part).filter(b => P0.any || (P0.js ? JSL : PYL).test(b.lang)); // ไล่จากท้าย ตำแหน่งของบล็อกก่อนหน้าไม่ขยับ
   for (const name of P0.own) { const was = P0.files.get(name), now = P.files.get(name); if (was === now) continue; const b = code.find(x => x.code === was); if (b) { const i = out.indexOf(b.all); if (i >= 0) out = out.slice(0, i) + b.all.slice(0, b.all.indexOf('\n') + 1) + now + '\n```' + out.slice(i + b.all.length); } }
   return out;
 }
 /** ทั้งขั้น: ask(ข้อความต่อท้ายบทสนทนา) → คำตอบของโมเดล · run(ไฟล์, ไฟล์หลัก) → { out, code } · คืน { part, ok, left, fixed, log } หรือ null = ไม่ได้ทดสอบ */
-export async function selfTest(part, P0, { ask, run, stop = () => false }) {
+export async function selfTest(part, P0, { ask, run, scan = () => [], stop = () => false }) {
   const more = [{ role: 'assistant', content: part }, { role: 'user', content: askTest(P0) }], a = await ask(more); if (!a || stop()) return null;
   const made = blocks(a).filter(b => (P0.js ? JSL : PYL).test(b.lang) || !b.lang), first = made.length ? made.reduce((x, b) => (b.code.length > x.code.length ? b : x)).code : ''; if (linesOf(first) < 3) return null; more.push({ role: 'assistant', content: a });
-  const go = async (P, test) => { const x = boxFiles(P, test), r = await run(x.files, x.main); return r && readRun(r); }; let P = P0, test = first, v = await go(P, test); if (!v) return null; let fixed = 0, calm = false; const log = [v.show];
-  for (let k = 0; k < FIXES && (v.fails.length || v.crash) && !stop(); k++) {
-    more.push({ role: 'user', content: askFix(P, v) }); const b = await ask(more); if (!b) break; more.push({ role: 'assistant', content: b }); const x = useFix(P, test, b); if (!x) { calm = /✓/.test(b); break; }
+  const go = async (P, test) => { const x = boxFiles(P, test), r = await run(x.files, x.main); return r && readRun(r); }; let P = P0, test = first, v = await go(P, test); if (!v) return null; let fixed = 0, calm = false, sec = scan(P0.files); const log = [v.show], told = new Set();
+  for (let k = 0; k < FIXES && (v.fails.length || v.crash || sec.length) && !stop(); k++) {
+    more.push({ role: 'user', content: askFix(P, v, sec) }); for (const x of sec) told.add(x.replace(/ line \d+/, '')); const b = await ask(more); if (!b) break; more.push({ role: 'assistant', content: b }); const x = useFix(P, test, b); if (!x) { calm = /✓/.test(b); break; }
     const w = await go(x.P, x.test); if (!w) break; if (w.crash === 'none' && v.ok || (x.n && x.test === test && w.fails.length > v.fails.length)) break; // แก้แล้วแย่ลง: ใช้ฉบับเดิม
-    P = x.P; test = x.test; v = w; fixed += x.n; log.push(w.show);
+    P = x.P; test = x.test; v = w; fixed += x.n; log.push(w.show); sec = scan(P.files).filter(s => !told.has(s.replace(/ line \d+/, ''))); // บอกเรื่องเดิมครั้งเดียว
   }
   return { part: putBack(part, P0, P), ok: v.ok, left: calm ? 0 : v.fails.length + (v.crash ? 1 : 0), fixed, log: log.at(-1), test };
 }

@@ -2,6 +2,7 @@ import { json, limited, schemaOnce } from './core.js';
 import { OWN_URL } from './mytools.js';
 import { digest, fail } from './dexassets.js';
 import { DESIGN_SKILL_CHAT, CODING_SKILL_WEB, THREE_SKILL_WEB } from './skills.js';
+import { ICONS } from './layers.js';
 import { TEMPLATES, expandTemplate, publicTarget, validateCheck } from './dextpl.js';
 
 export function ensureLibrary(env) { return schemaOnce(env, 'dexlibrary', migrate.toString(), () => migrate(env.DB)); }
@@ -10,7 +11,7 @@ async function migrate(db) {
   catch (e) { if (!(await db.prepare('PRAGMA table_info(skills)').all()).results.some(c => c.name === 'dex_trigger')) throw e; }
   await db.prepare('CREATE TABLE IF NOT EXISTS dex_bundles(user_id INTEGER,slug TEXT,title TEXT,manifest_json TEXT,rev INTEGER, UNIQUE(user_id,slug))').run();
 }
-const builtin = { coding: CODING_SKILL_WEB, three: THREE_SKILL_WEB, design: DESIGN_SKILL_CHAT };
+const builtin = { coding: CODING_SKILL_WEB, three: THREE_SKILL_WEB, design: DESIGN_SKILL_CHAT.replace('\n- Quality floor:', '\n' + ICONS + '\n- Quality floor:') };
 const hash = value => digest(new TextEncoder().encode(JSON.stringify(value)));
 const rows = async (db, sql, ...args) => (await db.prepare(sql).bind(...args).all()).results;
 const table = (db, name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();

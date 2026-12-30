@@ -48,3 +48,25 @@ test('chat: a "fix" that makes more cases fail is thrown away', async () => {
   const worse = '```python file=promo.py\n<<<<<<< SEARCH\n    out = []\n=======\n    out = [0]\n>>>>>>> REPLACE\n```', bad = PY('return round(total * (1 - percent / 100), 2) if total != 100 else 91'), r = await chat([ANS(bad), T1, worse]);
   assert.equal(r.out, ANS(bad)); assert.equal(r.seen.length, 2);
 });
+
+// ---------- แก้โค้ดในคำตอบเดิมโดยไม่ขึ้นจอ + หน้าเว็บใช้ไอคอน ไม่ใช้อิโมจิ ----------
+const PAGE = (b, js = '') => `<!doctype html>\n<html lang="th">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>ร้านซัก</title>\n</head>\n<body>\n<h1>ร้านซัก</h1>\n${b}\n<script>${js}</script>\n</body>\n</html>`;
+test('chat: a page with a broken script is corrected inside the answer; the user sees one version of the code', async () => {
+  const bad = PAGE('<button id="b">จอง</button>', "\nb.onclick = () => { alert('จองแล้ว')\n"), good = bad.replace("alert('จองแล้ว')\n", "alert('จองแล้ว') }\n"), fix = "``` file=index.html\n<<<<<<< SEARCH\nb.onclick = () => { alert('จองแล้ว')\n=======\nb.onclick = () => { alert('จองแล้ว') }\n>>>>>>> REPLACE\n```";
+  const r = await chat(['นี่ครับ\n```html\n' + bad + '\n```\nเปิดได้เลย', fix], { text: 'ทำหน้าเว็บร้านซัก', price: 0 }); assert.equal(r.asks.length, 2); assert.equal(r.out, 'นี่ครับ\n```html\n' + good + '\n```\nเปิดได้เลย'); assert.equal(r.saved, r.out); assert.match(JSON.stringify(r.asks[1]), /syntax error/);
+});
+test('chat: a correction that cannot be put back falls to the old way, shown in the answer', async () => {
+  const bad = PAGE('<p>x</p>', '\nfoo(\n'), r = await chat(['```html\n' + bad + '\n```', 'ไม่แน่ใจ', 'แก้แล้ว\n```html\n' + PAGE('<p>x</p>') + '\n```'], { text: 'ทำหน้าเว็บร้านซัก', price: 0 }); assert.equal(r.asks.length, 3); assert.match(JSON.stringify(r.asks[2]), /COMPLETE corrected file/); assert.match(r.out, /แก้แล้ว/);
+});
+test('chat: emoji used as icons become drawn icons, unless the user asked for emoji', async () => {
+  const page = PAGE('<p>🧺 ซัก 40 บาท</p>'), icon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/></svg>', fix = '``` file=index.html\n<<<<<<< SEARCH\n<p>🧺 ซัก 40 บาท</p>\n=======\n<p>' + icon + ' ซัก 40 บาท</p>\n>>>>>>> REPLACE\n```';
+  const r = await chat(['```html\n' + page + '\n```', fix], { text: 'ทำหน้าเว็บร้านซัก', price: 0 }); assert.equal(r.asks.length, 2); assert.ok(r.out.includes(icon) && !r.out.includes('🧺')); const k = await chat(['```html\n' + page + '\n```'], { text: 'ทำหน้าเว็บร้านซัก ใส่อิโมจิน่ารัก ๆ ด้วย', price: 0 }); assert.equal(k.asks.length, 1); assert.ok(k.out.includes('🧺'));
+});
+test('the artifact tool: emoji and unsafe code are named at once, what was there before is left alone, the head is completed', async () => {
+  const { artifactTool } = await import('../src/artifacts.js'), { finishPage, emojiIn } = await import('../src/edits.js'), t = await makeEnv(), u = await t.user(), U = { id: u.id };
+  const a = await artifactTool(t.env, U, null, { title: 'ร้าน', html: PAGE('<p>🧺 ซัก</p>').replace('<html lang="th">', '<html>').replace('content="width=device-width"', 'content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no"') }, { look: true }); assert.match(a.result, /uses emoji \(🧺, 1 in all, from line 10\)/);
+  const html = t.DB.raw.prepare('SELECT html FROM artifact_versions WHERE artifact_id=?').get(a.id).html; assert.match(html, /<html lang="th">/); assert.match(html, /content="width=device-width, initial-scale=1"/);
+  const b = await artifactTool(t.env, U, null, { id: a.id, edits: [{ old_string: '<h1>ร้านซัก</h1>', new_string: '<h1>ร้านซักผ้า</h1>' }] }, { look: true }); assert.doesNotMatch(b.result, /emoji/, 'the page already had it'); assert.doesNotMatch((await artifactTool(t.env, U, null, { title: 'x', html: PAGE('<p>🧺</p>') }, { look: true, emoji: true })).result, /emoji/);
+  const c = await artifactTool(t.env, U, null, { title: 'x', html: PAGE('<div id="o"></div>', 'const p = new URLSearchParams(location.search); o.innerHTML = p.get("name");') }, { look: true }); assert.match(c.result, /Security: index\.html line/);
+  assert.equal(finishPage('<div>x</div>', 'a'), '<div>x</div>'); assert.match(finishPage('<!doctype html><html><head></head><body>สวัสดีครับ ยินดีต้อนรับสู่ร้านของเรา</body></html>', 'ร้าน'), /<html lang="th"><head>\n<meta charset="utf-8">\n<meta name="viewport"[^>]*>\n<title>ร้าน<\/title>/); assert.equal(emojiIn('<p>✓ ☰ ★ → © 1️⃣</p>'), null);
+});
