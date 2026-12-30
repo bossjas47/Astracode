@@ -395,11 +395,11 @@ Work in as few rounds as you can: READ everything you need in one reply, then wr
 // ---------- งานแบบไหน (ชั้นชนิดงาน) ----------
 // เปิดเฉพาะเมื่อผู้ใช้ "สั่งให้สร้าง" จริง (คำสั่งสร้าง อยู่ใกล้ของที่จะสร้าง) เดิมเปิดเพราะเจอคำอย่าง "ออกแบบ" "เกม" "ui" ที่ไหนก็ได้ รวมถึงในไฟล์แนบ: 95% ของครั้งที่เปิดไม่ใช่งานภาพ
 // ดูทุกข้อความของผู้ใช้ในหน้าต่างประวัติ ไม่ใช่แค่ข้อความล่าสุด: ขอทำเว็บแล้วพิมพ์ "แก้สีปุ่ม" ยังได้กติกาเดิม และ system ไม่เปลี่ยนไปมาจน prompt cache หลุด
-const MAKE = '(?:สร้าง|เขียน|ออกแบบ|พัฒนา|จัดทำ|อยากได้|อยากให้(?:มี|ทำ)|ขอ(?!บ|ง|โทษ|ถาม|อภัย)|ทำ(?!ไม|ไง|ยังไง|อย่างไร|งาน|ความ|ให้(?!หน่อย|ที|เป็น)))|\\b(?:write|build|create|make|design|develop|code|generate|draw|animate|give me|i (?:want|need))\\b';
+const MAKE = '(?:สร้าง|เขียน|ออกแบบ|พัฒนา|จัดทำ|อยากได้|อยากมี|อยากให้(?:มี|ทำ)|ขอ(?!บ|ง|โทษ|ถาม|อภัย)|ทำ(?!ไม|ไง|ยังไง|อย่างไร|งาน|ความ|ให้(?!หน่อย|ที|เป็น)))|\\b(?:write|build|create|make|design|develop|code|generate|draw|animate|give me|i (?:want|need))\\b';
 const VISUAL = '(?:หน้าเว็บ|เว็บ(?!บอร์ด|\\s*นี้)|แลนดิ้ง|เซลเพจ|พอร์ต(?:โฟลิโอ)|เกม(?!ส์?ไหน)|แอป|แอพ|แอนิเม|อนิเม(?:ชั|ชัน)|ภาพเคลื่อนไหว|แดชบอร์ด|อินโฟกราฟิก)|\\b(?:html|web ?(?:site|page|app)s?|landing(?: page)?|sales page|portfolio|home ?page|(?:video |mini )?games?|animations?|animated|dashboards?|infographics?|svg|canvas|three\\.?js|webgl|3d|mini app|calculator|ui|user interface)\\b';
-const PROGRAM = '(?:โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|สคริป|ฟังก์ชัน|ฟังก์ชั่น|บอท|คลาส(?!เรียน|สอน|ออนไลน์))|\\b(?:code|programs?|scripts?|functions?|bots?|apps?|cli|crawlers?|scrapers?|extensions?|components?|class|(?:rest )?api|javascript|typescript|python|java|c\\+\\+|c#|rust|golang|php|sql|lua|vba|regex|cron(?:tab| job)?|triggers?|middleware|endpoints?|webhooks?|unit tests?|dockerfile|stored procedure)\\b';
+const PROGRAM = '(?:โค้ด|โค๊ด|คิวรี|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|สคริป|ฟังก์ชัน|ฟังก์ชั่น|บอท|คลาส(?!เรียน|สอน|ออนไลน์))|\\b(?:code|programs?|scripts?|functions?|bots?|apps?|cli|crawlers?|scrapers?|extensions?|components?|class|(?:rest )?api|javascript|typescript|python|java|c\\+\\+|c#|rust|golang|php|sql|lua|vba|regex|cron(?:tab| job)?|triggers?|middleware|endpoints?|webhooks?|unit tests?|dockerfile|stored procedure)\\b';
 // "ทำหน้าจองคิว" "ระบบ POS" "ทำควิซ" = ของที่เปิดใช้บนจอ แม้ไม่มีคำว่าเว็บ · ต้องอยู่ติดคำสั่งสร้าง ("ทำหน้าที่อะไร" "ทำหน้าใส" ไม่เข้า)
-const SCREEN = 'หน้า(?:\\s|ต่าง)?(?:เว็บ|แอป|จอ(?!ง\\s*ผม)|ล็?อ[กค]อิน|เข้าสู่ระบบ|สมัคร|ลงทะเบียน|โปรไฟล์|โพรไฟล์|ดู|แสดง|ขาย|สินค้า|ร้าน|เมนู|ราคา|รายการ|รายละเอียด|สรุปยอด|ตะกร้า|ชำระ|จ่ายเงิน|สั่งซื้อ|ติดต่อ|แอดมิน|หลังบ้าน|ค้นหา|กรอก|ฟอร์ม|นับถอยหลัง|แนะนำ|รีวิว|แกลเลอรี|เช็[คก]|ติดตาม|จัดการ|ตั้งค่า|แดชบอร์ด|ปฏิทิน|ตาราง)|(?:แบบ)?ฟอร์ม[^\\n?]{0,20}ออนไลน์|ระบบ\\s?(?:จอง|คิว|นัด|สมาชิก|สต็?[อ๊]?[กค]|POS|ขาย(?!ฝาก)|ร้าน|หลังบ้าน|สั่ง(?:อาหาร|ของ|ซื้อ)|เช็[คก]ชื่อ|ลงเวลา|ลาออนไลน์|ลางาน|แจ้งซ่อม|แต้ม|สะสมแต้ม|บันทึก|จัดการ)|เครื่องคิดเลข|เครื่องคำนวณ|วงล้อ|ตัวจับเวลา|นาฬิกาจับเวลา|ควิซ|(?:login|log-?in|sign-?up|sign-?in|register|pricing|checkout|profile|booking|contact|admin|settings|landing|product|about|status) (?:page|screen|form)|(?:web|mobile|todo|to-do|chat|notes?|tracker|booking|quiz|timer) apps?\\b';
+const SCREEN = 'หน้า(?:\\s|ต่าง)?(?:เว็บ|แอป|จอ(?!ง\\s*ผม)|ล็?อ[กค]อิน|เข้าสู่ระบบ|สมัคร|ลงทะเบียน|โปรไฟล์|โพรไฟล์|ดู|แสดง|ขาย|สินค้า|ร้าน|เมนู|ราคา|รายการ|รายละเอียด|สรุป(?:ยอด|ออ[เร]|คำสั่ง|รายการ|ผล(?!ไม้)|ข้อมูล)|ตะกร้า|ชำระ|จ่ายเงิน|สั่งซื้อ|ติดต่อ|แอดมิน|หลังบ้าน|ค้นหา|กรอก|ฟอร์ม|นับถอยหลัง|แนะนำ|รีวิว|แกลเลอรี|เช็[คก]|ติดตาม|จัดการ|ตั้งค่า|แดชบอร์ด|ปฏิทิน|ตาราง|404|log ?-?in|sign ?-?(?:in|up)|register|check ?out|profile|home|about|contact|admin)|(?:แบบ)?ฟอร์ม[^\\n?]{0,20}ออนไลน์|ระบบ\\s?(?:จอง|คิว|นัด|สมาชิก|สต็?[อ๊]?[กค]|POS|ขาย(?!ฝาก)|ร้าน|หลังบ้าน|สั่ง(?:อาหาร|ของ|ซื้อ)|เช็[คก]ชื่อ|ลงเวลา|ลาออนไลน์|ลางาน|แจ้งซ่อม|แต้ม|สะสมแต้ม|บันทึก|จัดการ)|เครื่องคิดเลข|เครื่องคำนวณ|วงล้อ|ตัวจับเวลา|นาฬิกาจับเวลา|ควิซ|(?:login|log-?in|sign-?up|sign-?in|register|pricing|checkout|profile|booking|contact|admin|settings|landing|product|about|status|home|menu|timer|countdown|gallery|search|order|event|error|404|coming soon) (?:page|screen|form)|(?:web|mobile|todo|to-do|chat|notes?|tracker|booking|quiz|timer) apps?\\b';
 const near = (what, gap) => new RegExp(`(?:${MAKE})[^\\n?]{0,${gap}}?(?:${what})`, 'i');
 const VISUAL_RE = near(VISUAL, 40), SCREEN_RE = near(SCREEN, 12), PROGRAM_RE = near(PROGRAM, 40), WHOLE_RE = /^\s*(?:<!doctype|<html)/i;
 const ASKING = /ยังไง|อย่างไร|ทำไง|คืออะไร|หมายถึง|หมายความว่า|เท่าไหร่|เท่าไร|กี่บาท|ทำไม|แปลว่า|สรุป|แปล(?:เป็น|ประโยค|ข้อความ)|\bhow (?:do|does|did|can|could|should|to|much|many|long)\b|\bwhat(?:'s| is| are| does)\b|\bwhy\b|\bsummar(?:y|ise|ize)\b|\btranslate\b|\bexplain\b/i;
@@ -409,12 +409,24 @@ const typed = t => { const s = String(t || '').replace(/\n*\[\[file:[\s\S]*?(?:\
 // ชื่อไฟล์โค้ด หัวฟังก์ชัน หรือเครื่องมือของนักพัฒนา = งานโค้ดแน่ ("เขียน users.js" "ระบบกระเป๋าเงินของแอปด้วย Node.js") เว้นแต่สั่งหน้าเว็บตรง ๆ
 const LIB = /\b(?:node|next|vue|nuxt|three|chart|react|angular|express|nest|d3|p5|alpine|socket|discord|anime|phaser|pixi|matter|moment|electron|ember|babylon|tone|solid|astro|svelte)\.js\b/gi, CODE_FILE = /(?:^|[^\w./-])[\w-]+\.(?:[cm]?[jt]sx?|py|sql|php|rb|go|rs|java|kt|cs?|cpp|sh|bat|ps1|lua|swift|dart|vue|svelte)(?!\.?\w)/i, SIGN = /\b(?:export (?:default |async )*(?:function|class|const)|async function|def|function|class)\s+\w+\s*[({:=]|\bCREATE (?:TABLE|TRIGGER|VIEW|INDEX)\b/, STACK = /\b(?:node(?:\.?js)?|express|nest\.?js|fastapi|flask|django|laravel|sqlite|postgres(?:ql)?|mysql|mongodb|docker(?:file)?|powershell|bash|apps? script|vba)\b/i;
 const BUILD = new RegExp(`(?:${MAKE})|เพิ่ม|ปรับ|เปลี่ยน|\\b(?:add|refactor|implement|port)\\b`, 'i'), PAGE = /หน้าเว็บ|เว็บไซ[ตท]์|แลนดิ้ง|เซลเพจ|แดชบอร์ด|\.html?\b|\b(?:html|website|web ?page|landing|frontend|dashboard)\b/i, WRONG = /แก้|ผิด|ไม่ถูก|ไม่ตรง|เพี้ยน|พัง|ค้าง|ไม่ทำงาน|\b(?:fix|debug|wrong|broken|bug)\b/i;
-const inCode = t => { const s = t.replace(LIB, m => m.slice(0, -3)); return BUILD.test(s) && !PAGE.test(s) && (CODE_FILE.test(s) || SIGN.test(s) || (STACK.test(s) && !/เว็บ|เกม|\bgame\b/i.test(s))) && !new RegExp(`^.{0,60}(?:${WRONG.source})`, 'is').test(s); };
+const LANG = /(?:ด้วย|โดยใช้|เป็น)\s*(?:ภาษา\s*)?(?:python|java|php|c#|c\+\+|go(?:lang)?|rust|ruby|kotlin|swift)(?![\w-])|\b(?:in|with|using) (?:python|java|php|c#|c\+\+|golang|rust|ruby|kotlin|swift)(?![\w-])/i;
+// บอกแค่ของที่อยากได้กับส่วนประกอบ ไม่มีคำว่าทำ: "เว็บขายต้นไม้ มีรูป ราคา ปุ่มทักไลน์"
+const BARE = /^\s*(?:หน้าเว็บ|เว็บ(?!บอร์ด|ไหน|\s*นี้|อะไร)|แอป(?!ไหน|\s*นี้|อะไร)|เกม(?!ไหน|\s*นี้|อะไร)|แดชบอร์ด|(?:a |an )?(?:landing page|web ?site|web ?page|web app|dashboard)\b)(?![^\n]*(?:ไหม|มั้ย|หรือเปล่า|รึเปล่า|อะไร|ไหน|หาย|เสีย|พัง|ค้าง|ไม่(?:ได้|ขึ้น)|\?))[^\n]{0,60}?(?:มี|\bwith\b)[^\n]{0,24}?(?:รูป|ภาพ|ปุ่ม|เมนู|ฟอร์ม|ตะกร้า|หน้า|ตาราง|กราฟ|แผนที่|ราคา|ระบบ|\b(?:buttons?|forms?|menu|photos?|gallery|map|prices?)\b)/i;
+const inCode = t => { const s = t.replace(LIB, m => m.slice(0, -3)); return BUILD.test(s) && !PAGE.test(s) && (CODE_FILE.test(s) || SIGN.test(s) || (STACK.test(s) && !/เว็บ|เกม|\bgame\b/i.test(s)) || (LANG.test(s) && !/เว็บ|เกม|หน้า(?!ที่)|\b(?:games?|pages?|sites?)\b/i.test(s))) && !new RegExp(`^.{0,60}(?:${WRONG.source})`, 'is').test(s); };
+// คำถามหรือคำว่าสรุปที่อยู่หลังของที่สั่งทำ เป็นงานของสิ่งนั้น ไม่ได้ถามเรา: "ทำแดชบอร์ดสรุปยอดขาย" "เขียนโปรแกรมคำนวณว่าต้องจ่ายเท่าไหร่" "a script that works out how much each owes"
+// ถามถึงการทำเอง ("ทำเว็บราคาเท่าไหร่" "เขียนโปรแกรมภาษาอะไรดี") หรือสรุปมาก่อน ("สรุปวิธีทำเว็บ" "ทำสรุปหน้าเว็บนี้") = ยังเป็นคำถาม
+const JOB = /สรุป|แปล(?:เป็น|ประโยค|ข้อความ)|\bsummar(?:y|ise|ize)\b|\btranslate\b|\bexplain\b/gi, AMOUNT = /เท่าไหร่|เท่าไร|กี่บาท|\bhow (?:to|much|many|long)\b|\bwhat(?:'s| is| are)\b/gi, LINK = /ว่า|คำนวณ|คิด(?:ค่า|เงิน|ราคา)|บอก|แสดง|โชว์|นับ|\b(?:that|which|to|and)\b/i;
+const ABOUT = /^\s*(?:ภาษา(?:อะไร|ไหน)|(?:ต้อง|ควร|ใช้|ราคา|ค่า)[^\n]{0,16}?(?:อะไร|ไหน|เท่า|กี่|ยังไง|อย่างไร|ไหม))/;
+function asks(t) {
+  const end = Math.min(...[VISUAL_RE, SCREEN_RE, PROGRAM_RE].map(re => { const m = re.exec(t); return m ? m.index + m[0].length : Infinity; })); if (end === Infinity) return ASKING.test(t) && !ORDER.test(t);
+  const tail = t.slice(end); if (ABOUT.test(tail)) return true; if (ORDER.test(t)) return false;
+  return ASKING.test(t.slice(0, end) + ' ' + tail.replace(JOB, ' ').replace(AMOUNT, (w, i) => LINK.test(tail.slice(0, i)) ? ' ' : w));
+}
 function buildKind(texts) {
   let kind = '';
   for (const raw of [].concat(texts)) {
-    const t = typed(raw), code = !!t && inCode(t); if (code && !QUESTION.test(t)) { kind = 'program'; continue; } if (!t || (ASKING.test(t) && !ORDER.test(t))) continue;
-    if (code) { kind = 'program'; continue; } if (VISUAL_RE.test(t) || SCREEN_RE.test(t)) return 'visual'; if (PROGRAM_RE.test(t) && !FAULT_RE.test(t)) kind = 'program';
+    const t = typed(raw), code = !!t && inCode(t); if (code && !QUESTION.test(t)) { kind = 'program'; continue; } if (!t || asks(t)) continue;
+    if (code) { kind = 'program'; continue; } if (VISUAL_RE.test(t) || SCREEN_RE.test(t) || BARE.test(t)) return 'visual'; if (PROGRAM_RE.test(t) && !FAULT_RE.test(t)) kind = 'program';
   }
   return kind;
 }
@@ -435,6 +447,7 @@ const QUESTION = /ยังไง|อย่างไร|ทำไง|คือ�
 const TEXT_FIRST = new RegExp(`(?:เขียน|แต่ง|ร่าง|เรียบเรียง|\\b(?:write|draft|compose)\\b)(?:(?!${VISUAL}|${PROGRAM})[^\\n?]){0,14}?(?:${TEXTS_W}|\\b(?:${TEXTS_EN})\\b)`, 'i'), IN_CODE = /\b(?:html|css|code)\b|โค้ด|โค๊ด/i;
 // "เขียนสคริปต์ดึงเนื้อหาจากเว็บ" = โปรแกรม: เว็บเป็นแค่ที่ที่มันไปทำงาน
 const CODED = near(PROGRAM, 14), AT_WEB = /(?:จาก|ใน|บน|ผ่าน|เข้า|ลง|ขึ้น|ไปที่|ไปยัง)\s*(?:หน้า)?(?:เว็บ(?:ไซต์|ไซท์|เพจ)?|แอป|แอพ|เกม)|\b(?:from|on|in|into|for) (?:a|an|the|our|my|this|that|your) (?:web ?(?:site|page)|home ?page|app|game)s?\b/gi;
+const NAME_RE = /(?:คิด|ตั้ง|ช่วยเลือก|ขอไอเดีย)\s?ชื่อ|\b(?:name ideas?|come up with (?:a |some |\w+ )?names?)\b/i;
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 function kindOf(texts) {
@@ -442,11 +455,34 @@ function kindOf(texts) {
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;
-    const k = FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && WRITE_RE.test(t) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
+    const k = FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && (WRITE_RE.test(t) || NAME_RE.test(t)) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
     at = Math.max(at, LIGHT.indexOf(k));
   }
   return LIGHT[at] || '';
 }
+
+// ---------- งานที่โมเดลเริ่มลงมือทำ ----------
+// ตัวจับคำพลาดคำขอที่ไม่เรียกของว่าเว็บหรือโปรแกรม ("ขอแฟลชการ์ดศัพท์ญี่ปุ่น กดพลิกได้"): พอโมเดลเริ่มเขียนหน้าเว็บหรือโปรแกรมจริง แชตเริ่มรอบนั้นใหม่พร้อมกติกาของงาน (src/ai.js: grown)
+const PAGE_LANG = /^(?:html?|svelte|vue|jsx|tsx)$/i, CODE_LANG = /^(?:python|py|js|javascript|mjs|ts|typescript|java|c|cpp|c\+\+|cs|csharp|c#|go|golang|rust|rs|php|ruby|rb|sql|bash|sh|shell|powershell|ps1|kotlin|kt|swift|lua|vba?|r|dart|gs)$/i;
+/** part = ข้อความของรอบนี้ · calls = เครื่องมือที่กำลังเรียก [{ name, args }] → 'visual' | 'program' | '' */
+function workKind(part, calls = []) {
+  for (const c of calls) if (c.name === 'artifact' || (c.name === 'create_file' && /"(?:file)?name"\s*:\s*"[^"]*\.html?"/i.test(String(c.args).slice(0, 400)))) return 'visual';
+  if (part.split('```').length % 2) return ''; // ไม่ได้อยู่ในบล็อกโค้ดที่เปิดค้าง
+  const box = part.slice(part.lastIndexOf('```') + 3), nl = box.indexOf('\n'); if (nl < 0) return '';
+  const head = box.slice(0, nl), lang = head.match(/^\s*([\w+#.-]*)/)[1], file = /\bfile=\S*?\.(\w+)/i.exec(head)?.[1] || '', lines = box.split('\n').length - 2;
+  if (PAGE_LANG.test(lang) || PAGE_LANG.test(file)) return file || lines >= 6 || /<!doctype|<style|<body/i.test(box) ? 'visual' : '';
+  return CODE_LANG.test(lang) && (CODE_LANG.test(file) || lines >= 14) ? 'program' : '';
+}
+// โมเดลคิดออกมาว่าจะทำหน้าเว็บ (คำว่า artifact เป็นชื่อเครื่องมือของเรา): รู้ตั้งแต่ตอนคิด ไม่ต้องรอจนเริ่มเขียน
+const PLANS = /\b(?:make|making|create|creating|build|building|write|writing|use|using|call|calling|produce|producing|deliver\w*|with)\b[^.\n]{0,40}\bartifact\b/gi, UNPLAN = /\b(?:no need|need(?:n't| not)|don't|do not|not|without|instead of|rather than|avoid|never|whether|should i|could)\b[^.\n]{0,40}$/i;
+const planKind = th => [...th.slice(0, 6000).matchAll(PLANS)].some(m => !UNPLAN.test(th.slice(Math.max(0, m.index - 60), m.index))) ? 'visual' : '';
+/** งานที่เคยทำแล้วในแชตนี้: มีหน้าเว็บที่ AI ทำไว้ = งานหน้าเว็บ · มีไฟล์โปรแกรม = งานโปรแกรม */
+function madeKind(hist) {
+  const said = hist.filter(x => x.role === 'assistant').map(x => String(x.content || '')).join('\n');
+  return /\[artifact id=\d+ v\d+|```html?[^\n]*\bfile=/i.test(said) ? 'visual' : /```\w+[^\n]*\bfile=\S+\.(?:py|[cm]?[jt]s|sql|php|rb|go|rs|java|cs|cpp|c|sh|ps1|kt|swift|lua)\b/i.test(said) ? 'program' : '';
+}
+/** ชนิดงานที่ใช้จริง: คำขอของผู้ใช้ก่อน แล้วจึงงานที่โมเดลลงมือทำ (หน้าเว็บชนะเสมอ · โปรแกรมไม่ทับงานหน้าเว็บ แก้โค้ด หรือการสอน) */
+const jobKind = (asked, grown) => grown === 'visual' || (grown === 'program' && !['visual', 'program', 'fix', 'learn'].includes(asked)) ? grown : asked;
 
 const BY = new Map(PIECES.map(p => [p.id, p]));
 const pieceOf = id => BY.get(id);
@@ -476,4 +512,4 @@ const joined = parts => parts.map((p, i) => (i ? (p.h && p.h === parts[i - 1].h 
 const systemText = (place, c) => joined(compose(place, c));
 /** โหมดที่เปิดอยู่ตอนนี้ ต่อท้ายหลังส่วนของลูกค้า · ไม่มี = '' */
 const lateText = (place, c) => { const s = joined(compose(place, c, true)); return s && '\n\n' + s; };
-module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, COMPOSE, PIECES, buildKind, kindOf, pieceOf, baseText, compose, joined, systemText, lateText };
+module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, COMPOSE, PIECES, buildKind, kindOf, workKind, planKind, madeKind, jobKind, pieceOf, baseText, compose, joined, systemText, lateText };

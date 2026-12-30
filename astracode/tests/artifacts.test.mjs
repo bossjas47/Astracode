@@ -145,7 +145,7 @@ test('artifact: the AI can read the current HTML and change only parts of it (no
     if (n === 5) return toolSSE(res, 'artifact', { id: 1, edits: [{ old_string: 'not there', new_string: 'x' }] });
     return fm.sse(res, 'เสร็จ');
   });
-  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำ wiki', model_id: m.id } }));
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำเว็บ wiki', model_id: m.id } }));
   const cid = ev.find(e => e.chat_id).chat_id; t.DB.raw.exec('DELETE FROM rate');
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'แก้ HP เป็น 45', model_id: m.id, chat_id: cid } }));
   const toolOut = i => JSON.stringify(fm.hits[i].body.messages.filter(x => x.role === 'tool').at(-1)?.content || '');
@@ -197,6 +197,25 @@ test('a web page made with create_file opens in the chat as an Artifact; a page 
   await ask(t, m, u, 'ทำหน้าเว็บร้านซักผ้า ใส่อิโมจิน่ารัก ๆ'); assert.match(last, /Artifact 2 saved/); assert.doesNotMatch(last, /emoji/i, 'the user asked for emoji');
   html = page('<link rel="stylesheet" href="style.css">'); assert.match(await ask(t, m, u, 'ทำหน้าเว็บร้านซักผ้า'), /\[\[dl:/); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 2);
   html = page(''); const f = await setup(0, plan); assert.match(await ask(f.t, f.m, f.u, 'ทำหน้าเว็บร้านซักผ้า'), /\[\[dl:/); assert.equal(f.t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 0);
+});
+
+test('a page or program the word list did not recognise: the answer starts again with the rules of that work, once, and the customer sees only the second one', async () => {
+  const PAGE = '<!doctype html><html lang="th"><head><title>แฟลชการ์ด</title></head><body><h1>แฟลชการ์ด</h1></body></html>', sysOf = h => h.body.messages.filter(x => x.role === 'system').map(x => typeof x.content === 'string' ? x.content : x.content.map(p => p.text).join('')).join('\n'), seen = ev => { let s = ''; for (const e of ev) { if (e.cut) s = s.slice(0, -e.cut); if (e.t) s += e.t; } return s.replace(/\u2063/g, ''); };
+  let how = 'tool'; const { t, m, u, fm } = await setup(299, (fm, res, body) => {
+    const made = body.messages.at(-1).role === 'tool', first = !fm.hits.some(h => h.body !== body && h.turn === fm.turn); fm.hits.at(-1).turn = fm.turn; if (made) return fm.sse(res, 'เสร็จแล้วครับ');
+    if (how === 'program') { res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const s of [first ? 'ฉบับแรก' : 'ฉบับที่มีกติกา', '\n\n```python fi', 'le=merge.py\n', 'import csv\n', 'print(1)\n', '```\n']) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: s } }] }) + '\n\n'); res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) + '\n\n'); res.write('data: [DONE]\n\n'); return res.end(); }
+    if (how === 'short') return fm.sse(res, 'แบบนี้ครับ\n\n```python\nprint(1)\n```\n');
+    if (first) { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ฉบับแรก กำลังทำให้ครับ\n' } }] }) + '\n\n'); res.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'artifact', arguments: '{"title":"x"' } }] } }] }) + '\n\n'); res.write('data: [DONE]\n\n'); return res.end(); }
+    toolSSE(res, 'artifact', { title: 'แฟลชการ์ด', html: PAGE });
+  });
+  const ask = async (text, chat_id) => { fm.turn = (fm.turn || 0) + 1; t.DB.raw.exec('DELETE FROM rate'); return readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id } })); }, VIS = /HTML page|web page, game/i;
+  const rules = (await import('../src/layers.js')).PIECES, has = (h, id) => sysOf(h).includes(rules.find(p => p.id === id).t.slice(0, 60));
+  const want = 'ขอแฟลชการ์ดศัพท์ญี่ปุ่น กดพลิกแล้วเจอคำอ่าน'; assert.equal((await import('../src/layers.js')).kindOf([want]), '', 'the word list does not know this one');
+  const ev = await ask(want), cid = ev.find(e => e.chat_id).chat_id; assert.equal(fm.hits.length, 3); assert.ok(!has(fm.hits[0], 'task.visual')); assert.ok(has(fm.hits[1], 'task.visual')); assert.ok(has(fm.hits[2], 'task.visual')); assert.equal(fm.hits[1].body.messages.filter(x => x.role !== 'system').length, fm.hits[0].body.messages.filter(x => x.role !== 'system').length, 'nothing of the first try is sent on');
+  assert.doesNotMatch(seen(ev), /ฉบับแรก/); assert.match(seen(ev), /\[\[art:1\|1\|แฟลชการ์ด\]\][\s\S]*เสร็จแล้วครับ/); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 1); assert.match(t.DB.raw.prepare("SELECT detail FROM events WHERE kind='rulesin'").get().detail, /^visual · tool/); assert.equal(ev.filter(e => e.step?.st === 'run' && e.step.k === 'page').length, 1, 'one step for one page');
+  how = 'short'; let at = fm.hits.length; await ask('เปลี่ยนสีให้หน่อย', cid); assert.equal(fm.hits.length - at, 1); assert.ok(has(fm.hits[at], 'task.visual'), 'the chat has a page now: the rules are there from the start');
+  how = 'program'; at = fm.hits.length; const ev2 = await ask('ครูมีไฟล์คะแนนแยกห้อง ช่วยรวมเป็นไฟล์เดียวที'); assert.equal(fm.hits.length - at >= 2, true); assert.ok(!has(fm.hits[at], 'task.program')); assert.ok(has(fm.hits[at + 1], 'task.program')); assert.doesNotMatch(seen(ev2), /ฉบับแรก/); assert.match(seen(ev2), /^ฉบับที่มีกติกา/);
+  how = 'short'; at = fm.hits.length; await ask('ครูอยากรู้วิธีพิมพ์เลขหนึ่ง'); assert.equal(fm.hits.length - at, 1, 'a short example is no program'); fm.close();
 });
 
 test('a model that says it cannot change the page it made, without trying, is told once to do it, and the customer never sees that answer', async () => {
