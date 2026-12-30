@@ -1065,7 +1065,7 @@ const FLOWS = [
     const pick = await page.evaluate(() => ({ m: !!document.querySelector('#nmdl:not([hidden])'), plus: !!document.querySelector('#nplus') }));
     await page.click('#nPick'); await page.waitForTimeout(300); await page.click('.v-open [data-mk="sonnet"]'); await page.waitForTimeout(300); const eff = await page.locator('.v-open .v-effort .dial').isVisible(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     await page.click('#nplus'); await page.waitForTimeout(200); const tools = await page.locator('.sheet .opt').count(); await page.click('.sheet .x');
-    await page.fill('#nt', 'ทำเว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ'); await page.click('#ngo'); await page.waitForTimeout(1500);
+    await page.fill('#nt', 'ทำเว็บร้านกาแฟ มีเมนูและปุ่มสั่งซื้อ'); await page.click('#ngo'); for (let i = 0; i < 40 && !calls.some(c => c.p === '/api/chat'); i++) await page.waitForTimeout(200); await page.waitForTimeout(300); // รอคำขอจริง เครื่องที่งานแน่นใช้เกิน 1.5 วินาที
     const make = calls.find(c => c.m === 'POST' && c.p === '/api/projects'), send = calls.find(c => c.p === '/api/chat');
     const st = await page.evaluate(() => ({ same: window.__same, url: location.pathname + location.search, ide: !!document.querySelector('.ide') }));
     await page.evaluate(() => document.querySelector('.dr-back').click()); await page.waitForTimeout(400);
