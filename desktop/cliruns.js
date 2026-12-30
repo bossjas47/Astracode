@@ -134,9 +134,10 @@ const lastSaid = r => r.agent.messages.slice(r.n0).filter(m => m.role === 'assis
 const clean = s => String(s || '').replace(/\x1b\[[0-9;]*m/g, '').split('\n').map(l => l.trim()).filter(l => l && !/^(?:WARNING|- To |at )/.test(l)).slice(-6).join('\n').slice(0, 1200);
 const ms = t => { if (t == null || t === '') return null; const n = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(t); return Number.isFinite(n) ? n : null; };
 const span = t => { const s = String(t || ''); return !s ? null : /five_hour|session|5h/i.test(s) ? '5h' : /seven_day|week/i.test(s) ? 'week' : /month/i.test(s) ? 'month' : /day/i.test(s) ? 'day' : null; };
-/** เวลาที่บอกเป็นข้อความ: "try again at 2:35 PM" (เวลาเครื่อง) · "in 3h 20m" · "in 45 minutes" · อ่านไม่ออก = null */
+/** เวลาที่บอกเป็นข้อความ: "try again at 2:35 PM" (เวลาเครื่อง) · "in 3h 20m" · "in 45 minutes" · "retryAfterMs":3889000 (OpenCode) · "retryDelay":"37s" (Google) · อ่านไม่ออก = null */
 function clock(text, now = Date.now()) {
-  const s = String(text || ''), rel = /\b(?:in|after)\s+((?:\d+\s*(?:d(?:ays?)?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)\b[\s,and]*)+)/i.exec(s); if (rel) { let t = 0; for (const [, n, u] of rel[1].matchAll(/(\d+)\s*([dhms])/gi)) t += n * { d: 864e5, h: 36e5, m: 6e4, s: 1e3 }[u.toLowerCase()]; if (t) return now + t; }
+  const s = String(text || ''), num = /\bretry[-_]?(?:after|delay|in)[-_]?(ms|millis\w*|s|secs?|seconds)?"?\s*[:=]\s*"?(\d+(?:\.\d+)?)\s*(ms|s)?\b/i.exec(s); if (+num?.[2] > 0) return Math.round(now + num[2] * (/^m/i.test(num[1] || num[3] || '') ? 1 : 1e3));
+  const rel = /\b(?:in|after)\s+((?:\d+\s*(?:d(?:ays?)?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)\b[\s,and]*)+)/i.exec(s); if (rel) { let t = 0; for (const [, n, u] of rel[1].matchAll(/(\d+)\s*([dhms])/gi)) t += n * { d: 864e5, h: 36e5, m: 6e4, s: 1e3 }[u.toLowerCase()]; if (t) return now + t; }
   const at = /\b(?:at|resets?)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(s) || /\b(?:at|resets?)\s+(\d{1,2}):(\d{2})\b()/i.exec(s); if (!at) return null; const d = new Date(now); d.setHours(+at[1] % (at[3] ? 12 : 24) + (/pm/i.test(at[3] || '') ? 12 : 0), +(at[2] || 0), 0, 0); if (d <= now) d.setDate(d.getDate() + 1); return +d;
 }
 module.exports = { createCliRuns, risky, clock, inside, FULL, SIGNIN };
