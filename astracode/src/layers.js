@@ -406,7 +406,7 @@ export function compose(place, c = {}, late = false) {
   const vars = { day: c.day || '', own: x.own, exact: EXACT.filter(has).join(', '), eg: has('artifact') ? 'python file=report.py' : 'html file=index.html', deliver: has('artifact') ? 'with the artifact tool' : 'in one ```html file=<name>.html block', ...c.vars };
   for (const p of PIECES) {
     if (!!p.late !== late || !p.at.includes(place) || (p.need && !p.need.some(has)) || (p.when && !p.when(x, has))) continue;
-    const e = p.lock ? null : c.edits?.[p.id + (c.uncen ? '@uncen' : '')], t = e ? (e.off ? null : e.text) : baseText(p, c.uncen);
+    const e = p.lock ? null : c.edits?.[p.id + (c.uncen && p.u !== undefined ? '@uncen' : '')], t = e ? (e.off ? null : e.text) : baseText(p, c.uncen);
     if (!t?.trim()) continue;
     const head = p.h && !heads.has(p.h) ? (heads.add(p.h), `# ${p.h}\n`) : '';
     out.push({ id: p.id, l: p.l, h: p.h || '', text: head + fill(t, vars) });

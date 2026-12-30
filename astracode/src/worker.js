@@ -648,7 +648,7 @@ async function searchTerms(env, u, q) {
 export const STAFF = ['admin', 'support', 'viewer'];
 export function staffMay(role, M, path) {
   if (role === 'admin') return true;
-  if (!STAFF.includes(role) || /^\/api\/admin\/(export|backups|audit)/.test(path)) return false;
+  if (!STAFF.includes(role) || /^\/api\/admin\/(export|backups|audit|prompts)/.test(path)) return false;
   if (M === 'GET') return role === 'viewer' || /^\/api\/admin\/(stats|payments|slip|tickets|users|quality|reports|fraud|churn|first-week|try)/.test(path);
   return role === 'support' && (/^\/api\/admin\/payments\/\d+\/(approve|reject)$/.test(path) || /^\/api\/admin\/tickets\/\d+$/.test(path) || /^\/api\/admin\/reports\/\d+$/.test(path));
 }

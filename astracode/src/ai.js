@@ -796,12 +796,14 @@ const topEffort = m => /\bxhigh\b/i.test(m.effort_levels || '') ? 'xhigh' : 'hig
 const asked = async text => { const [L, S] = await Promise.all([import('./searchlive.js'), import('./searchsite.js')]); return L.liveAsked(text) || S.asksSite(text, L.making); };
 export const autoSearch = async (env, text) => typeof text === 'string' && (FRESH.test(text) || !!env.SEARCHIDX && await asked(text)) && (await getSetting(env, 'search_auto')) !== '0'; // ราคาทอง หวย ฝุ่น ฯลฯ ที่ไม่มีคำว่า "วันนี้" ก็นับ · พิมพ์ชื่อเว็บมาก็นับ
 // บอกโมเดลว่าสร้างรูปได้ (เฉพาะเมื่อแอดมินเปิดระบบสร้างรูปและตั้ง key แล้ว): Code = บรรทัด IMAGE · แชต = บล็อก ```image ให้หน้าเว็บเรียก /api/image ให้เอง
+export const IMG_NOTE = {
+  code: '\n\nImage generation is available. When the project needs a real picture (hero, banner, product photo, illustration), write a line on its own: IMAGE <detailed English description> -> images/<name>.jpg (up to 2 per reply), then STOP the reply (no path= blocks, READ or RUN lines in the same reply). The page creates the image, saves it in the project and tells you its path; then use it, e.g. <img src="images/<name>.jpg" alt="..."> or CSS url(images/<name>.jpg). Do not use IMAGE for icons or simple shapes: use CSS or inline SVG for those.',
+  chat: '\n\nImage generation is available. When the user asks you to draw, create or generate an image, end your reply with ONE block (and only then):\n```image\n<detailed English description of the image>\n```\nThe page creates the image right below your reply. Never say you cannot create images.',
+};
 export async function imagePrompt(env, code) {
   const s = await getSettings(env, ['image_enabled', 'image_key_name']);
   if (s.image_enabled !== '1' || !env[s.image_key_name]) return '';
-  return code
-    ? '\n\nImage generation is available. When the project needs a real picture (hero, banner, product photo, illustration), write a line on its own: IMAGE <detailed English description> -> images/<name>.jpg (up to 2 per reply), then STOP the reply (no path= blocks, READ or RUN lines in the same reply). The page creates the image, saves it in the project and tells you its path; then use it, e.g. <img src="images/<name>.jpg" alt="..."> or CSS url(images/<name>.jpg). Do not use IMAGE for icons or simple shapes: use CSS or inline SVG for those.'
-    : '\n\nImage generation is available. When the user asks you to draw, create or generate an image, end your reply with ONE block (and only then):\n```image\n<detailed English description of the image>\n```\nThe page creates the image right below your reply. Never say you cannot create images.';
+  return IMG_NOTE[code ? 'code' : 'chat'];
 }
 // รูปที่สร้างในแชต: เก็บเป็นก้อนละ ~900K ตัวอักษร (D1 แถวละไม่เกิน ~2MB) ไม่ต้องมี R2 · เสิร์ฟที่ /api/img/<uid>/<key>.png|jpg
 // shortcut: ยังไม่มีงานลบรูปเก่า (ลบตอนลบบัญชีเท่านั้น) ถ้ารูปสะสมมากให้เพิ่มลบตามอายุใน cron
@@ -2251,7 +2253,7 @@ export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ใ�
 // แอป Kyber Desktop: แชต/โหมด Code ใช้ไฟล์ คำสั่ง และ MCP ในเครื่องผู้ใช้ได้ (หน้าเว็บในแอปเป็นคนทำตามบรรทัดคำสั่ง แล้วส่งผลกลับเป็นข้อความถัดไป)
 export const localOf = l => l && typeof l === 'object' ? { os: String(l.os || '').slice(0, 20), folder: String(l.folder || '').slice(0, 80), screen: !!l.screen, mcp: Array.isArray(l.mcp) ? l.mcp.slice(0, 40).map(t => ({ name: String(t?.name || '').slice(0, 64), description: String(t?.description || '').slice(0, 300), args: JSON.stringify(t?.parameters?.properties || {}).slice(0, 500) })).filter(t => t.name) : [] } : null;
 /** ค่าที่ชิ้น note.local.* ใน layers.js ใช้: เครื่องมือบนเครื่องของลูกค้าที่แอปคอมส่งมา */
-const localVars = l => (l ? { os: l.os || 'unknown OS', folder: l.folder,
+export const localVars = l => (l ? { os: l.os || 'unknown OS', folder: l.folder,
   local: (l.mcp?.length ? 'MCP <tool name> <JSON arguments on one line>\n' : '') + (l.screen ? 'SCREEN (take a screenshot)\nCLICK x y | DOUBLE x y | RIGHT x y (pixels of the latest screenshot)\nTYPE <text>\nKEY <keys, e.g. ctrl+s, enter, alt+f4>\nSCROLL x y <notches, negative = up>\nWAIT <ms>\n' : ''),
   screen: l.screen ? ' When controlling the screen: start with SCREEN, act in small steps, a fresh screenshot comes back after each batch; never enter passwords, payment details or send messages/purchases without the user asking explicitly in this chat.' : '',
   apps: l.mcp?.length ? '\nLocal MCP tools:\n' + l.mcp.map(t => `- ${t.name}: ${t.description} args ${t.args}`).join('\n').slice(0, 8000) : '' } : {});
