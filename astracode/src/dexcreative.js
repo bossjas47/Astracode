@@ -8,6 +8,7 @@ import { libraryApi, resolveLibrary } from './dexlibrary.js';
 import { validateCheck } from './dextpl.js';
 import { ensureApi, toolsFor } from './dexopenapi.js';
 import { memoryFor } from './memory.js';
+import { checkSetting, stillThere } from './dexaccts.js';
 const apiOwned = async (env, uid, id) => { await ensureApi(env); return !!await env.DB.prepare("SELECT 1 FROM dex_specs WHERE id=? AND user_id=? AND status IS NOT 'draft'").bind(id, uid).first(); };
 import { assembledSection } from './dexslot.js';
 import { isWriter, talkSheet } from './dexwrite.js';
@@ -47,7 +48,7 @@ const scalars = 'name goal glyph color role kind watch budget model every hour a
 const defaults = {
   personality: '', custom: '', tone: '', language: 'auto', format: 'text', effort: null, temperature: null,
   avatar: null, files: [], tools: [], toolset: TOOLSET, connectors: [], skills: [], disabledSkills: [], rules: [], memoryEnabled: false,
-  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4, subEffort: null, retro: false
+  scheduled: true, check: null, plugins: [], operations: [], api: [], hook: { enabled: false, mode: 'card' }, subagents: 4, subEffort: null, retro: false, acct: null // acct = บัญชี AI ของลูกค้าเองที่ Dex ตัวนี้ใช้ทำงาน (dexaccts.js) ไม่ไปกับการแชร์ คัดลอก หรือเทมเพลต
 };
 const encode = JSON.stringify;
 const unique = a => [...new Set(a)];
@@ -77,7 +78,7 @@ export function configOf(d) {
   return cfg;
 }
 const listed = c => [...toolsOf(c)];
-async function workspace(env, uid) {
+export async function workspace(env, uid) {
   const w = await env.DB.prepare('SELECT * FROM dex_workspace WHERE user_id=?').bind(uid).first();
   return { rev: w?.rev || 0, model: w?.model || 'auto', effort: w?.effort ?? null, skills: JSON.parse(w?.skills_json || '[]'), rules: JSON.parse(w?.rules_json || '[]') };
 }
@@ -141,6 +142,7 @@ export async function normalize(env, uid, patch, old = {}, id = null, legacy = f
   if (!Object.hasOwn(ROLES, c.role)) fail('role');
   if (!['apps','url','github','watch'].includes(c.kind)) fail('kind');
   if (c.role === 'lead' || isWriter(c)) { c.kind = 'apps'; c.computer = null; if (c.role !== 'writer') c.scheduled = false; } // นักเขียนตั้งให้เขียนตอนถัดไปเองได้ · นักแปลกับตัวละครรอผู้ใช้เสมอ
+  c.acct = c.role === 'lead' || isWriter(c) ? null : await checkSetting(env, uid, c.acct, old.acct);
   for (const k of ['active','scheduled','memoryEnabled','retro']) if (typeof c[k] !== 'boolean') fail(k);
   if (c.kind === 'watch' && c.check?.type !== 'release' && !/^https:\/\//i.test(c.watch)) fail('watch');
   if (c.watch != null && (typeof c.watch !== 'string' || c.watch.length > 300)) fail('watch');
@@ -506,7 +508,8 @@ async function route(req, env, u, path) {
     const b = await read(req, ['baseRev','rev','confirm']);
     expect(b.baseRev, d.rev);
     const prev = await version(env, uid, d, b.rev);
-    if (b.confirm !== true && ['alone','tools','connectors','operations','computer','rules','memoryEnabled'].some(k => encode(prev[k]) !== encode(cfg[k]) && (Array.isArray(prev[k]) ? prev[k].length || k === 'rules' : prev[k]))) fail('confirm', 409);
+    prev.acct = prev.acct ? prev.acct.id === cfg.acct?.id ? prev.acct : await stillThere(env, uid, prev.acct) : null; // เวอร์ชันก่อนมีเรื่องนี้ = โมเดลของ Kyber
+    if (b.confirm !== true && ['alone','tools','connectors','operations','computer','rules','memoryEnabled','acct'].some(k => encode(prev[k]) !== encode(cfg[k]) && (Array.isArray(prev[k]) ? prev[k].length || k === 'rules' : prev[k]))) fail('confirm', 409);
     return json(await commit(env, u, id, b.baseRev, prev, 'rollback ' + b.rev));
   }
   fail('method', 405);

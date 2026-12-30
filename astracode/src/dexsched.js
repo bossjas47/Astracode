@@ -3,6 +3,7 @@ import { secretGate } from './dexvault.js';
 import { BKK, err, json, limited, planOf, schemaOnce } from './core.js';
 import { notify } from './dexnotify.js';
 import { dexAllowed, ensure, kick, newTask, say, spentToday } from './dex.js';
+import { setOf } from './dexaccts.js';
 
 const DAYS = 'sun mon tue wed thu fri sat'.split(' '), GAP = 20 * 3600e3;
 const TABLES = [
@@ -65,7 +66,7 @@ async function fire(env, s, now, manual = false) {
   }
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(s.dex_id, uid).first();
   if (!d?.active && manual) return err('Resume this Dex first', 409);
-  const note = !d?.active ? 'Dex is paused' : await spentToday(env, d.id, uid) >= d.budget ? "today's budget is used" : null;
+  const note = !d?.active ? 'Dex is paused' : !setOf(d) && await spentToday(env, d.id, uid) >= d.budget ? "today's budget is used" : null;
   // จองรอบก่อนเข้าคิว ตรวจทั้งเวลาและเวอร์ชัน เผื่อมีคนแก้ตารางระหว่างนั้น
   if (!manual) {
     const claimed = await DB.prepare(`UPDATE dex_schedules SET last_run=?,next_run=?,runs=runs+?,updated_at=?
