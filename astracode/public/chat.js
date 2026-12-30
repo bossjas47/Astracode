@@ -134,6 +134,31 @@ async function walletOn() {
   catch (x) { toast(x.message, 'bad'); }
 }
 document.addEventListener('click', e => { if (e.target.closest?.('[data-wov]')) walletOn(); if (e.target.closest?.('[data-rbopen]')) limitSheet(); });
+// ใช้ลิมิตเดือนเกินครึ่ง: จะเต็มเมื่อไร และโมเดลที่ใช้ลิมิตน้อยกว่า · คิดที่เซิร์ฟเวอร์ (limitTip ใน src/apihelp.js) ถามเฉพาะตอนที่แถบต้องขึ้น และถามใหม่เมื่อใช้เพิ่มอีก 5%
+// กดปิดแล้วไม่ขึ้นอีกในรอบนี้ จนกว่าจะถึง 80%
+let half = null;
+const halfKey = u => String(Math.round((+u?.resetWeek || 0) / 36e5)), halfShut = u => { try { localStorage.setItem('halfX', halfKey(u)); } catch { /* ไม่มีที่เก็บ */ } };
+const halfOff = u => { try { return localStorage.getItem('halfX') === halfKey(u); } catch { return false; } };
+const limWord = s => esc(s).replace(/ลิมิต/g, 'ลิ\u2060มิต').replace(/ (\d+) (?=\S)/g, '\u00a0$1\u00a0'); // กันตัดบรรทัดกลางคำว่าลิมิต และระหว่างวันกับเดือน
+function halfTip(u) {
+  const p = +u.pctWeek || 0; if (!me.plan?.paid || u.req || !u.resetWeek || p < 50 || p >= 100 || (p < 80 && halfOff(u))) return null;
+  if (half?.key !== halfKey(u) || p - half.pct >= 5) {
+    const h = half = { key: halfKey(u), pct: p, tip: half?.key === halfKey(u) ? half.tip : null };
+    api('/usage/tip').then(t => { if (half === h && t?.say) { h.tip = t; noticeDraw(); } }).catch(() => {});
+  }
+  return half.tip;
+}
+// ปุ่มสลับโมเดล: ขึ้นเมื่อโมเดลที่เลือกอยู่คือตัวที่ใช้ลิมิตไปมากที่สุด
+function halfGo(t) {
+  const s = $('#model'), m = t?.alt && s ? curModel() : null; if (!m || laneId(m) !== t.models[0]?.id || m.id === t.alt.id || ![...s.options].some(o => +o.value === t.alt.id)) return '';
+  return `<button type="button" class="btn out sm" data-halfgo="${+t.alt.id}"><span>${L4(`ใช้ ${esc(t.alt.name)} แทน`, `Use ${esc(t.alt.name)}`)}</span><small>${limWord(L4(t.say.part[1], t.say.part[0]))}</small></button>`;
+}
+function noticeDraw() { const n = $('#notice'), h = notice(me.usage || {}); if (n && n.__h !== h) n.innerHTML = n.__h = h; }
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-halfgo], [data-halfx]'), s = $('#model'); if (!b) return; if (!(me.usage?.pctWeek >= 80)) halfShut(me.usage);
+  if (b.dataset.halfgo && s) { const n = half?.tip?.alt?.name || ''; s.value = b.dataset.halfgo; s.dispatchEvent(new Event('change')); toast(L4(`ใช้ ${n} แล้ว เปลี่ยนกลับได้ที่ชื่อโมเดลด้านบน`, `Now using ${n}. Tap the model name at the top to change back`), 'ok', { ms: 4200 }); }
+  noticeDraw();
+});
 // ผู้ใช้ Free ที่ไม่มีเครดิตและไม่มีแพ็ก: บอกตั้งแต่เปิดหน้าแชตว่าต้องเติมเครดิต หรือซื้อแพลน พร้อมปุ่มกดได้ทันที (ไม่ต้องส่งข้อความแล้วเจอ error)
 function starterHTML() {
   const s = me.starter; if (!s) return '';
@@ -142,12 +167,15 @@ function starterHTML() {
 }
 function notice(u) {
   if (me.starter) return starterHTML();
+  const over = +me.plan?.expires || 0, ends = !(u.pct4h >= 100) && over > Date.now() && over < u.resetWeek - 864e5; // แพลน 7 วันหมดก่อนรอบ 30 วัน: ไม่มีวันรีเซ็ตให้รอ
   if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้เครดิตต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้เครดิตต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
+    return `<div class="notice full">${ends ? L4(`ลิมิตเต็ม · แพลนใช้ได้ถึง ${when(over)}`, `Limit reached · your plan runs until ${when(over)}`) : `ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}`}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้เครดิตต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้เครดิตต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
   const p = Math.max(u.pct4h, u.pctWeek);
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
   if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿${+site.topup_min || 25})</a></div>`;
-  return p >= 80 ? `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}</div>` : '';
+  const t = halfTip(u); if (p >= 80) return `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}${halfGo(t)}</div>`;
+  if (!t || halfOff(u)) return ''; const dot = L4('', '.');
+  return `<div class="notice half" role="status"><p><b>${limWord(L4(t.say.title[1], t.say.title[0]))}${dot}</b> ${limWord(L4(t.say.pace[1], t.say.pace[0]))}${dot}</p>${halfGo(t) || `<a href="/account">${L4('ดูว่าใช้กับโมเดลไหน', 'See which models used it')}</a>`}<button type="button" class="nx" data-halfx aria-label="${L4('ปิด', 'Close')}">${ic('x', 'sm')}</button></div>`;
 }
 // แพลนถัดไปที่ลิมิตมากกว่า (จาก /api/me หรือคำตอบลิมิตเต็ม) + โค้ดส่วนลดทดลองที่ยังใช้ได้ แนบไปกับลิงก์เลย ไม่ต้องจำโค้ดเอง
 function upNext(link) {
@@ -157,7 +185,7 @@ function upNext(link) {
   const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
   return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
-function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); $('#notice').innerHTML = notice(u); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
+function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); noticeDraw(); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
 const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
 // แถบบนแบบ Kyber 4: โมเดล + ระดับคิดอยู่ซ้าย · ลิมิต, context, ธีม, Share อยู่ขวา (ย้ายปุ่มเดิมขึ้นมา ตัวจัดการเดิมยังติดอยู่กับปุ่ม)
@@ -584,7 +612,7 @@ function modelUI() {
   swVis();
   chatEnvDraw(); requestAnimationFrame(crowFit);
   const m = curModel();
-  estSoon(); mpill(m);
+  estSoon(); mpill(m); noticeDraw();
   const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
   if (!UI1) $('#mdl').innerHTML = mdlHTML(m);
   laneDraw();

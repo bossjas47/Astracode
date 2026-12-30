@@ -1,8 +1,8 @@
 // ช่วยลูกค้า /v1 ไม่ให้สะดุด: ข้อความลิมิต/Wallet ที่บอกเวลาและลิงก์จ่ายเงิน · เตือนก่อนเต็ม · ชื่อโมเดลเก่า/พิมพ์ผิด · โมเดลใกล้เคียงเมื่อล่ม
-import { BKK, DAY, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
+import { BKK, DAY, HALF_PCT, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
 import { getSetting, isMember, mail, mailBox, memberPrice, priceOf, ref12Conf, ref12Price, siteUrl, walletPrice } from './billing.js';
 import { isClaudeEco } from './credits.js';
-import { brokeKeys, modelDown } from './ai.js';
+import { brokeKeys, isUncenAny, modelDown, nameIs } from './ai.js';
 
 export const TOPUP_AMT = 100, LOW_PCT = 80, WALLET_LOW = 20;
 export const topupUrl = (env, amt = TOPUP_AMT) => `${siteUrl(env)}/topup?amt=${amt}`;
@@ -18,6 +18,7 @@ export function whenText(at, now = Date.now()) {
   return [`in ${pick(d + 'd', h + 'h', mm + 'm').filter(Boolean).join(' ')} (${far ? `${t.getUTCDate()} ${EN_M[t.getUTCMonth()]} ` : ''}${clock} Bangkok time)`,
     `ใน ${pick(d + ' วัน', h + ' ชม.', mm + ' นาที').filter(Boolean).join(' ')} (${far ? `${t.getUTCDate()} ${TH_M[t.getUTCMonth()]} ` : ''}${clock} น.)`];
 }
+const dateText = at => { const t = new Date(at + BKK); return [`${t.getUTCDate()} ${EN_M[t.getUTCMonth()]}`, `${t.getUTCDate()} ${TH_M[t.getUTCMonth()]}`]; };
 export const bkkMidnight = (now = Date.now()) => (Math.floor((now + BKK) / DAY) + 1) * DAY - BKK;
 export const nextMonth = (now = Date.now()) => { const t = new Date(now + BKK); return Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 1) - BKK; };
 
@@ -52,20 +53,58 @@ async function once(env, key, ms) {
   if (s.has(key)) return false; if (s.size > 5000) s.clear(); s.add(key);
   return !(await limited(env, key, 1, ms));
 }
-async function tell(env, k, title, body, btn, url, email = true) {
+async function tell(env, k, title, body, btn, url, email = true, two = null) { // two = { en, th } [หัวข้อ, ข้อความ] ให้แอปมือถือรุ่นใหม่เลือกตามภาษาของเครื่อง
   const { sendPush } = await import('./push.js');
-  await Promise.allSettled([sendPush(env, k.id, { title, body, url, kind: 'limit' }), email && mail(env, k.email, 'Kyber: ' + title, mailBox(title, body, btn, siteUrl(env) + url))]);
+  await Promise.allSettled([sendPush(env, k.id, { title, body, url, kind: 'limit', ...two }), email && mail(env, k.email, 'Kyber: ' + title, mailBox(title, body, btn, siteUrl(env) + url))]);
 }
-const level = p => p >= 100 ? 100 : p >= LOW_PCT ? LOW_PCT : 0;
+const level = p => p >= 100 ? 100 : p >= LOW_PCT ? LOW_PCT : 0, monthLevel = p => level(p) || (p >= HALF_PCT ? HALF_PCT : 0); // ครึ่งทางเตือนเฉพาะลิมิตเดือน
+const limKey = (uid, plan, w, l, reset) => `apilim:${uid}:${plan?.id || 0}:${plan?._sub?.sid ?? plan?._sub?.id ?? 0}:${w}:${l}:${Math.round((reset || 0) / 60e3)}`;
+/** เวลาที่เตือนครึ่งทางของรอบนี้ไปแล้ว (ยังไม่เตือน = null) ให้กระดิ่งโชว์เวลาเดิมทุกครั้ง ไม่กลับมาเป็นของใหม่ทุกวัน */
+export async function halfToldAt(env, uid, plan, st) { const r = await env.DB.prepare('SELECT reset FROM rate WHERE key=?').bind(limKey(uid, plan, 'wk', HALF_PCT, st.resetWeek)).first(); return r ? r.reset - PERIOD : null; }
+
+// ---------- ลิมิตหมดไปกับอะไร ----------
+// โมเดลไหนใช้ไปเท่าไรในรอบนี้ · ใช้ต่อแบบนี้จะเต็มเมื่อไร · โมเดลในแพลนที่ทำงานทั่วไปแทนได้และใช้ลิมิตน้อยกว่า
+// ที่เดียวที่คิดเรื่องนี้: แจ้งเตือน กระดิ่ง หน้าบัญชี และแถบในแชตใช้ผลเดียวกัน
+// ตัวที่แนะนำ เรียงตามที่ควรลองก่อน (ชื่อเดิมใน aka ก็นับ) · โมเดลปกติแนะนำโมเดลปกติเท่านั้น Uncen แนะนำ Uncen เท่านั้น
+const LIGHT = ['ChatGPT 6.2 Sol', 'DeepSeek 4.1 Flash'], LIGHT_UNCEN = ['DeepSeek Uncen Pro', 'DeepSeek Uncen 1214'];
+const TIP_COLS = 'm.id,m.name,m.aka,m.api_model,m.provider,m.key_name,m.bill,m.req_cost,m.cost_in,m.cost_out,m.cost_cache,m.use_mult,m.promo_pct,m.promo_mult,m.promo_start,m.promo_end';
+const workUnits = (m, w) => (flat(m) ? w.n * m.req_cost : (w.tin * (m.cost_in || 0) + w.tc * (m.cost_cache ?? m.cost_in ?? 0) + w.tout * (m.cost_out || 0)) / 1e6) * limMult(m); // งานชุดเดิมของลูกค้าคนนี้ ถ้าใช้โมเดล m จะหักลิมิตเท่าไร
+export async function limitTip(env, u, plan, st, now = Date.now()) {
+  if (!(plan?.limit_week > 0) || !(st?.resetWeek > now)) return null;
+  const start = st.resetWeek - PERIOD, sub = plan._sub ? plan._sub.sid ?? plan._sub.id : null, share = v => Math.round(v / plan.limit_week * 1000) / 10;
+  const rows = (await env.DB.prepare(`SELECT ${TIP_COLS}, x.* FROM (SELECT model_id mid, SUM(CASE WHEN src='api' THEN 1 ELSE 3 END) n, SUM(units) used, SUM(CASE WHEN created_at>=?3 THEN units ELSE 0 END) lately, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(tokens_cache) tc
+    FROM usage WHERE user_id=?1 AND created_at>=?2 AND units>0${sub ? ' AND sub_id=?4' : ''} GROUP BY model_id) x LEFT JOIN models m ON m.id=x.mid ORDER BY x.used DESC`).bind(u.id, start, now - DAY, ...(sub ? [sub] : [])).all()).results; // แชต 1 แถว = 1 คำตอบ ซึ่งเรียกโมเดลราว 3 รอบ · API 1 แถว = 1 คำขอ
+  // วันที่จะเต็ม: ดูอัตราเฉลี่ยทั้งรอบกับ 24 ชม. ล่าสุด ใช้ตัวที่เร็วกว่า · สิ้นรอบ = วันรีเซ็ตหรือวันแพลนหมด อันไหนมาก่อน
+  const ends = +(plan._team?.expires || plan._sub?.expires_at || u.plan_expires) || 0, end = ends > now ? Math.min(ends, st.resetWeek) : st.resetWeek, pct = +st.pctWeek || 0;
+  const rate = Math.max(pct / Math.max(now - start, 36e5), rows.reduce((a, r) => a + r.lately, 0) / plan.limit_week * 100 / DAY), full = rate > 0 ? now + Math.max(0, 100 - pct) / rate : Infinity;
+  const tip = { pct, end, full: full < end - DAY / 2 ? Math.round(full) : null, models: rows.slice(0, 5).map(r => ({ id: r.mid, name: r.name || '', pct: share(r.used) })).filter(r => r.name && r.pct > 0) }, main = rows[0];
+  if (pct >= HALF_PCT && main?.name && !plan.count_req && !['image', 'embedding'].includes(main.provider)) {
+    const un = isUncenAny(main), ids = [...new Set([].concat(plan._planIds?.length ? plan._planIds : plan.id))], had = workUnits(main, main);
+    const can = (await env.DB.prepare(`SELECT DISTINCT ${TIP_COLS} FROM plan_models pm JOIN models m ON m.id=pm.model_id WHERE pm.plan_id IN (${ids.map(() => '?').join(',')}) AND m.active=1`).bind(...ids).all()).results.filter(m => env[m.key_name] && m.id !== main.id && isUncenAny(m) === un);
+    for (const n of un ? LIGHT_UNCEN : LIGHT) { const m = can.find(x => nameIs(x, n)), c = m ? workUnits(m, main) : 0; if (c > 0 && had / c >= 2) { tip.alt = { id: m.id, name: m.name, part: Math.min(99, Math.floor(had / c)) }; break; } } // น้อยกว่าไม่ถึงครึ่ง = ไม่คุ้มที่จะชวนเปลี่ยน
+  }
+  return { ...tip, say: tipText(tip, now) };
+}
+// ข้อความ [อังกฤษ, ไทย]: title · pace (จะเต็มเมื่อไร) · part (ใช้ลิมิตกี่ส่วนของตัวเดิม) · advice
+export function tipText(t, now = Date.now()) {
+  const p = Math.floor(t.pct), h = t.full && t.full - now < DAY ? Math.max(1, Math.round((t.full - now) / 36e5)) : 0, f = t.full ? dateText(t.full) : [], e = dateText(t.end), top = t.models[0]?.name, part = !t.alt ? null : t.alt.part < 3 ? ['about half the limit', 'ใช้ลิมิตราวครึ่งเดียว'] : [`about 1/${t.alt.part} of the limit`, `ใช้ลิมิตราว 1 ใน ${t.alt.part}`];
+  return { title: [`${p}% of your plan limit used`, `ใช้ลิมิตแพลนไป ${p}% แล้ว`],
+    pace: t.full ? [`At this pace it runs out ${h ? `in about ${h} hour${h > 1 ? 's' : ''}` : `around ${f[0]}`}`, `ถ้าใช้ต่อแบบนี้จะเต็ม${h ? `ในราว ${h} ชั่วโมง` : `ราว ${f[1]}`}`] : [`At this pace it lasts until ${e[0]}`, `ถ้าใช้ต่อแบบนี้ พอใช้ถึง ${e[1]}`],
+    part, advice: !top ? null : part ? [`${top} used the most. For everyday work, ${t.alt.name} uses ${part[0]}`, `${top} ใช้ไปมากที่สุด งานทั่วไปลองใช้ ${t.alt.name} แทน ${part[1]}`] : [`${top} used the most`, `${top} ใช้ไปมากที่สุด`] };
+}
 // ใช้ร่วมกันทั้ง /v1 และแชตเว็บ (key เดียวกัน = ไม่เตือนซ้ำสองทาง) · add = % ที่คำขอนี้เพิ่ม { wk, h4 } → อ่านสถานะหลังหักจริงก่อนเตือน (รอบเพิ่งเริ่มยังไม่มีเวลารีเซ็ตใน st)
-// ลิมิตเดือน = push + อีเมล · ลิมิต 4 ชม. = push อย่างเดียว และเงียบเมื่อลิมิตเดือนถึงระดับเดียวกันแล้ว
+// ลิมิตเดือนเตือนที่ 50% (ใช้กับโมเดลไหน จะเต็มเมื่อไร) 80% และ 100% = push + อีเมล · ลิมิต 4 ชม. เตือนที่ 80% และ 100% = push อย่างเดียว และเงียบเมื่อลิมิตเดือนถึงระดับเดียวกันแล้ว
 export async function limitAlert(env, k, plan, st, add = null) {
-  const mark = x => [['wk', level((x.pctWeek || 0) + (add?.wk || 0)), x.resetWeek], ['h4', level((x.pct4h || 0) + (add?.h4 || 0)), x.reset4h]].filter(([w, l], i, a) => l && (w === 'wk' || l > a[0][1]))
-    .map(([w, l, reset]) => ({ w, l, reset, key: `apilim:${k.id}:${plan?.id || 0}:${plan?._sub?.sid ?? plan?._sub?.id ?? 0}:${w}:${l}:${Math.round((reset || 0) / 60e3)}` }));
+  const mark = x => [['wk', monthLevel((x.pctWeek || 0) + (add?.wk || 0)), x.resetWeek], ['h4', level((x.pct4h || 0) + (add?.h4 || 0)), x.reset4h]].filter(([w, l], i, a) => l && (w === 'wk' || l > a[0][1]))
+    .map(([w, l, reset]) => ({ w, l, reset, key: limKey(k.id, plan, w, l, reset) }));
   let hits = mark(st || {}); if (!hits.length) return null;
   if (add) { if (hits.every(h => told.get(env.DB)?.has(h.key))) return null; st = await usageStatus(env, k, plan); add = null; hits = mark(st); }
   for (const h of hits) {
     if (!h.reset || !await once(env, h.key, h.w === 'wk' ? PERIOD : 4 * 3600e3)) continue;
+    if (h.l === HALF_PCT) { // ครึ่งทาง: ยังไม่ต้องเติมเงิน บอกว่าใช้กับอะไรและใช้ตัวไหนแทนได้
+      const x = (await limitTip(env, k, plan, st))?.say; if (!x) continue; const say = i => [x.title[i], [x.pace[i], x.advice?.[i]].filter(Boolean).join(' · ')];
+      await tell(env, k, ...say(1), 'ดูว่าใช้กับโมเดลไหน', '/account', true, { en: say(0), th: say(1) }); continue;
+    }
     const full = h.l === 100, wk = h.w === 'wk', w = whenText(h.reset), url = k.balance >= 1 ? '/topup' : `/topup?amt=${TOPUP_AMT}`, over = k.wallet_overflow && k.balance >= 1, name = wk ? 'ลิมิตแพลน' : 'ลิมิต 4 ชม.';
     await tell(env, k, full ? `${name}เต็มแล้ว` : `ใช้${name}ไป ${Math.floor(wk ? st.pctWeek : st.pct4h)}% แล้ว`,
       `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? 'เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที' : 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง'}`, 'ใช้ต่อด้วยเครดิต', url, wk);

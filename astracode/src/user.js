@@ -1,7 +1,7 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
-import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN } from './core.js';
+import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN, HALF_PCT } from './core.js';
 import { keepSeen, sawUpdate, updateNotices } from './updates.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
@@ -214,7 +214,12 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const plan = await planOf(env, u), from = Date.now() - 30 * DAY;
     const days = (await DB.prepare("SELECT date((created_at+25200000)/1000,'unixepoch') d, COUNT(*) n, SUM(tokens_in) tin, SUM(tokens_out) tout, SUM(units) units FROM usage WHERE user_id=? AND created_at>=? GROUP BY d ORDER BY d").bind(u.id, from).all()).results;
     const models = (await DB.prepare('SELECT m.name, COUNT(*) n, SUM(x.tokens_in+x.tokens_out) tok FROM usage x LEFT JOIN models m ON m.id=x.model_id WHERE x.user_id=? AND x.created_at>=? GROUP BY x.model_id ORDER BY tok DESC LIMIT 8').bind(u.id, from).all()).results;
-    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models }); // pct = สัดส่วนของลิมิตเดือน
+    const { limitTip } = await import('./apihelp.js'), tip = await usageStatus(env, u, plan).then(st => limitTip(env, u, plan, st)).catch(() => null); // รอบนี้ลิมิตหมดไปกับโมเดลไหน
+    return json({ days: days.map(r => ({ ...r, pct: plan.limit_week > 0 ? Math.round(r.units / plan.limit_week * 1000) / 10 : 0 })), models, tip }); // pct = สัดส่วนของลิมิตเดือน
+  }
+  if (path === '/api/usage/tip') { // แถบในแชตเมื่อใช้ลิมิตเดือนเกินครึ่ง
+    const plan = await planOf(env, u), { limitTip } = await import('./apihelp.js');
+    return json(await limitTip(env, u, plan, await usageStatus(env, u, plan)) || {});
   }
   if (path === '/api/notifications') { // กระดิ่ง: คำนวณจากข้อมูลที่มีอยู่ ไม่มีตารางใหม่ (อ่านแล้ว/ยัง เก็บฝั่งเบราว์เซอร์)
     const now = Date.now(), out = updateNotices(u, now);
@@ -223,8 +228,12 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (u.plan_id && u.plan_expires > now && u.plan_expires < now + 3 * DAY) out.push({ t: u.plan_expires - 3 * DAY, kind: 'warn', text: `แพลนจะหมดอายุ ${new Date(u.plan_expires + BKK).toISOString().slice(0, 10)}`, href: '/plans' });
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
-    const st = await usageStatus(env, u, await planOf(env, u)).catch(() => null), day = Math.floor(now / DAY) * DAY;
+    const plan = await planOf(env, u), st = await usageStatus(env, u, plan).catch(() => null), day = Math.floor(now / DAY) * DAY;
     if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติมเครดิตเพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    else if (st?.pctWeek >= HALF_PCT && st.resetWeek) { // ครึ่งทาง: ขึ้นเมื่อเตือนไปแล้วในรอบนี้ ใช้เวลาที่เตือนจริง
+      const { halfToldAt, limitTip } = await import('./apihelp.js'), at = await halfToldAt(env, u.id, plan, st).catch(() => null), x = at && (await limitTip(env, u, plan, st).catch(() => null))?.say;
+      if (x) out.push({ t: at, kind: 'warn', text: [x.title[1], x.pace[1], x.advice?.[1]].filter(Boolean).join(' · '), en: [x.title[0], x.pace[0], x.advice?.[0]].filter(Boolean).join(' · '), href: '/account' });
+    }
     // สลับโมเดลอัตโนมัติ (โมเดลที่เลือกล่ม/ไม่ตอบ → ใช้ตัวสำรอง) 24 ชม. ล่าสุด: รวมต่อคู่โมเดล บอกจำนวนครั้ง · ลูกค้า API มักไม่รู้ตัวว่าถูกสลับ
     const fb = new Map();
     for (const e of (await DB.prepare("SELECT detail, created_at FROM events WHERE kind='fallback' AND created_at>? AND detail LIKE ? ORDER BY id DESC LIMIT 200").bind(now - DAY, '%"user":' + u.id + '}').all().catch(() => ({ results: [] }))).results) {
