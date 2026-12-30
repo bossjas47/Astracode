@@ -13,7 +13,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCred
 import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
-import { allCode, askMend, nameBlocks, programOf, putBack, selfTest, useFix } from './selftest.js';
+import { allCode, askMend, nameBlocks, programOf, putBack, selfTest, withBefore, useFix } from './selftest.js';
 import { newHoles, serious } from './seccheck.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
@@ -1680,7 +1680,7 @@ export async function runChat(env, J, send, st) {
       if (errs?.length) { const n = await fix('html:' + errs.length, `I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}`, '\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one ```html block (no placeholders).'); if (n || st.gone) return n; }
       if (!programOf(part, asked.join('\n'))?.sure) return advCode(html);
     }
-    const said = asked.join('\n'), prog = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !selfRan && programOf(part, said); let tried = null;
+    const said = asked.join('\n'), found = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !selfRan && programOf(part, said), prog = found && withBefore(found, hist.map(x => (typeof x.content === 'string' ? x.content : ''))); let tried = null; // ลูกค้าส่งโค้ดเดิมมา (หรือเป็นโค้ดจากรอบก่อน) = ชุดทดสอบเทียบกับฉบับก่อนแก้ด้วย
     if (prog && (prog.sure || /^(?:program|fix)$/.test(work())) && !await limited(env, 'selftest:' + u.id, 150, 864e5)) { // ลองรันโปรแกรมที่เพิ่งเขียนกับชุดทดสอบของ AI เอง (selftest.js)
       selfRan = true; await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
       tried = await selfTest(part, prog, { ask: askTry, run: (files, main) => boxPy(env, u.id, files, main), scan: f => serious(f, new Set(prog.own)), stop: () => st.gone || late() }).catch(e => { console.log('self test', e.message); return null; });

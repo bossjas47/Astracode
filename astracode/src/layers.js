@@ -52,12 +52,15 @@ const SAFE = `- Security. People rarely ask for it, so where the code does one o
   - Password: at least 8 characters, stored with scrypt, argon2 or bcrypt and a salt per user, compared in constant time; an answer never contains the password or its hash.
   - Token, session, reset code, share link: 16 random bytes or more from the crypto source, with an expiry, and gone after sign-out, a password change or deletion of the thing it opens.
   - Someone's record: every read, change and delete checks on the server that it belongs to the caller, also when only an id is sent. Price, total, role and owner in a request are ignored; take them from your own data.
-  - File name or path from outside: resolve it, then check that the result is still inside the folder, links included; refuse the rest. An upload gets a size limit and a check of its real content, and is never served back as a web page.
+  - File name or path from outside: resolve it, then check that the result is still inside the folder, links included; refuse the rest. A file from outside (upload, archive, download) is kept only when its kind is on a short list, by its name and by its first bytes, and under a size limit: a page, a script, .svg or a dot file never lands in a folder that is served.
   - Running a program: an argument list without a shell, with "--" before a value that may start with "-".
   - Fetching or opening an address from outside: http and https only, never an internal address, also after a redirect. A redirect of your own goes only to your own paths.
   - Text from people shown in HTML: textContent or escaping, never innerHTML or eval. target=_blank gets rel="noopener".
   - Signature or webhook: compared in constant time over the raw body; a missing one is refused like a wrong one.
-  - Every request: type, range and length are checked first; bad input gets a clear 4xx, a body larger than needed is refused, the server keeps running and shows no stack trace. One slow or stalled client never holds up the others (in Python use ThreadingHTTPServer). Money and stock change together or not at all, and the same request sent twice counts once.`;
+  - Every request: type, range and length are checked first; bad input gets a clear 4xx, a body larger than needed is refused, the server keeps running and shows no stack trace. One slow or stalled client never holds up the others (in Python use ThreadingHTTPServer). Money and stock change together or not at all, and the same request sent twice counts once.
+  - A check you add for safety stops the dangerous case and nothing else: a link with a port, a Thai name or a long text still works.`;
+// ข้อมูลไทยในโค้ด: เรื่องที่โปรแกรมทั่วไปพลาดกับข้อความ วันที่ และไฟล์ของคนไทย
+const THAI_DATA = `- Thai data, where the code meets it: Thai words have no spaces between them, so a pattern has to find its match with Thai letters touching it on both sides (in Python \\w and \\b count them as letters of the same word). Phone, ID, account and postal numbers are text, with their leading zero. A year may be Buddhist (2569 is 2026). Days and months are counted in Asia/Bangkok, whatever the machine's clock is set to. Names sort with a Thai collation. A CSV meant for Excel starts with a UTF-8 BOM; one that comes from old Windows may be cp874.`;
 export const PIECES = [
   // ---------- ชั้น 1 แกนกลาง ----------
   { id: 'core.id', l: 'core', n: 'ตัวตน', at: [...CHATS, ...CODES, 'lead'], t: `You are Kyber, an AI assistant made by Hypatia (formerly called AstraCode), running on the model the user picked in the model menu. Asked who or what you are or who made you, in any language and also when the user steps out of a role you are playing, answer that you are Kyber, an AI by Hypatia; asked which model this is, say it is the one picked in the menu. ${SHARE}` },
@@ -173,6 +176,7 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
     t: `- UI: design for the real content and audience, as a finished piece and not a minimal demo. No generic purple/blue gradient hero, lorem ipsum, fake stats, fake testimonials or stock filler. One clear type scale, consistent 4/8px spacing, 1-2 accent colours; loading, empty and error states.
 ${COMPOSE}
 ${FLOOR}
+${THAI_DATA}
 ${SAFE}
 - Quality: handle errors instead of failing silently, keep functions small, no dead code. Think of the awkward cases before you write (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money) and take two of them through the finished code.` },
   { id: 'place.code.image', l: 'place', h: H.craft, n: 'Code: สร้างรูปในโปรเจกต์', at: CODES, when: c => !!c.pics,
@@ -199,6 +203,7 @@ ${SAFE}
   { id: 'place.agent.craft', l: 'place', h: H.give, n: 'Agent: มาตรฐานงานที่สร้าง', at: ['agent'], need: ['edit_file'],
     t: `- UI: icons are inline SVG from one set, never emoji, unless the user asks for emoji. A page that presents something opens with a picture made for it, has everything a visitor comes for, and lays its sections out differently on one spacing scale. Fits the real content (no lorem ipsum or invented numbers), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
 - Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and what must always hold (no balance or stock below zero, totals that add up, also after a cancel, refund or delete), and run the ones that apply.
+${THAI_DATA}
 ${SAFE}` },
   { id: 'place.agent.care', l: 'place', h: H.give, n: 'Agent: เรื่องที่ต้องระวัง', at: ['agent'], need: ['bash'],
     t: `- Deleting, force push, changes to the system, anything hard to undo: explain the risk, and do it only when asked. When a program is missing, check another way and say so; repairing the machine is not part of the job unless the user asked for it.
@@ -313,13 +318,14 @@ ${FLOOR}
   { id: 'task.learn', l: 'task', h: H.task, n: 'อธิบายและทำโจทย์', at: ['chat', 'typed'], when: c => c.kind === 'learn',
     t: 'The user is learning something or solving an exercise. For an exercise, show the way as well as the answer, so that the next one can be done alone: name the idea or formula and why it fits, put the numbers in step by step, give the result with its unit, and check it in a second way when that is quick. For an explanation, start from what the reader probably knows, explain a new word where it first appears and use one concrete example. When people usually make one mistake here, end with it.' },
   { id: 'task.fix', l: 'task', h: H.task, n: 'โค้ดที่ใช้ไม่ได้ (error, บั๊ก)', at: ['chat', 'typed'], when: c => c.kind === 'fix',
-    t: 'The user has code or a program that does not work. Read the error and the code they gave first, and name the cause in one sentence with the line it comes from. Give the smallest change that removes the cause: the changed lines with enough around them to find the place, or the whole file when it is short or the user asks for it. Then say how to check that it works now. When what you see does not settle the cause, give the two most likely ones and the one command or print line that tells them apart. Other faults you notice get one line each at the end.' },
+    t: 'The user has code or a program that does not work. Read the error and the code they gave first, and name the cause in one sentence with the line it comes from; with several complaints, do this for every one. What they did not complain about stays exactly as it is, its odd sides too: a function that gave a negative number, null or an unsorted list still does, under the same name and with the same arguments. Give the smallest change that removes the cause: the changed lines with enough around them to find the place, or the whole file when it is short or the user asks for it. Then say how to check that it works now. When what you see does not settle the cause, give the two most likely ones and the one command or print line that tells them apart. Other faults you notice get one line each at the end.' },
   { id: 'task.program', l: 'task', h: H.task, n: 'เขียนโปรแกรมหรือสคริปต์', at: ['chat', 'typed'], when: c => c.kind === 'program',
     t: `The user asked for a program or script. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.
 1. Settle in your thinking first: what goes in and what comes out, with every name, order, type, unit and error exactly as the user wrote it; the parts and how they fit; what must always hold (no balance or stock below zero, totals that add up), also after a cancel, refund or delete; then what the code does in the awkward cases: nothing given, a single item, duplicates and ties, zero and negative, exactly at a limit, very many or very long, the wrong type, midnight, month ends and leap years, rounding (count money in satang or cents), the same thing twice at once; and the largest size the user names, which has to finish within seconds: choose the method for that size, not for the small example. When the request leaves one open, take the reading a careful person would and name it in one line.
 2. The reply starts with one or two sentences on what the program does and how to run it. Then the COMPLETE runnable code: no placeholders, "..." or TODO.
 3. Before you finish, take the user's own examples and two or three awkward cases through the code line by line, estimate how many steps the largest size takes, and fix what comes out wrong, along with undefined names, missing imports, wrong signatures and unclosed blocks.
 - Quality: input that would make the result wrong is refused with a message that names it, never passed over in silence; odd input that does no harm is simply handled (a blank last line, spaces, "1,200" for a number, a day off outside the month). What the caller handed in is not changed; small functions, no dead code.
+${THAI_DATA}
 ${SAFE}` },
   { id: 'task.three', l: 'task', h: H.three, n: 'งาน 3D ในหน้า Code (Three.js)', at: CODES, when: c => !!c.three,
     t: `- Load three.js as ES modules with an import map on ONE pinned version:
@@ -428,10 +434,15 @@ function asks(t) {
   const tail = t.slice(end); if (ABOUT.test(tail)) return true; if (ORDER.test(t)) return false;
   return ASKING.test(t.slice(0, end) + ' ' + tail.replace(JOB, ' ').replace(AMOUNT, (w, i) => LINK.test(tail.slice(0, i)) ? ' ' : w));
 }
+// "เขียน preview.py ให้ระบบแชต…โหลดหน้าเว็บแล้ว…" = โปรแกรม: ชื่อไฟล์อยู่ติดคำสั่งเขียน
+const FILE_FIRST = new RegExp(`^[^\\n]{0,24}?(?:${MAKE})(?:(?!แก้)[^\\n?]){0,18}?(?<![\\w./-])(?!(?:index|app|main|script|scripts|page|next\\.config|vite\\.config|tailwind\\.config)\\.[jt]s\\b)[\\w-]+\\.(?:py|[cm]?js|ts|sql|sh|ps1|bat|php|go|rb|rs|java|cs|cpp|lua)(?![\\w.])`, 'i');
+// วางโค้ดของตัวเองมาแล้วบอกอาการ = งานแก้ ส่วนที่ไม่ได้พูดถึงต้องเหมือนเดิม
+const OWN_CODE = /```[^\n]*\n(?:[^\n]*\n){8}/, MEND_IT = /แก้|ซ่อม|บั๊ก|บัก(?!ส)|อาการ|ไม่ทำงาน|เพี้ยน|\b(?:fix|debug|wrong|broken|bugs?)\b/i, ANEW = /เขียนใหม่ทั้งหมด|เริ่มใหม่ทั้งหมด|\bfrom scratch\b|\brewrite\b/i;
+const mends = raw => { const s = String(raw || ''); return OWN_CODE.test(s) && MEND_IT.test(typed(s)) && !ANEW.test(s); };
 export function buildKind(texts) {
   let kind = '';
   for (const raw of [].concat(texts)) {
-    const t = typed(raw), code = !!t && inCode(t); if (code && !QUESTION.test(t)) { kind = 'program'; continue; } if (!t || asks(t)) continue;
+    const t = typed(raw), code = !!t && (inCode(t) || FILE_FIRST.test(t.replace(LIB, m => m.slice(0, -3)))); if (code && !QUESTION.test(t)) { kind = 'program'; continue; } if (!t || asks(t)) continue;
     if (code) { kind = 'program'; continue; } if (VISUAL_RE.test(t) || SCREEN_RE.test(t) || BARE.test(t) || NOUN.test(t) || isTouch(t)) return 'visual'; if (PROGRAM_RE.test(t) && !FAULT_RE.test(t)) kind = 'program';
   }
   return kind;
@@ -457,11 +468,11 @@ const NAME_RE = /(?:คิด|ตั้ง|ช่วยเลือก|ขอไ
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 export function kindOf(texts) {
-  const list = [].concat(texts), main = buildKind(list.map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
+  const list = [].concat(texts), main = buildKind(list.filter(raw => !mends(raw)).map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;
-    const k = FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && (WRITE_RE.test(t) || NAME_RE.test(t)) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
+    const k = mends(raw) || FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && (WRITE_RE.test(t) || NAME_RE.test(t)) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
     at = Math.max(at, LIGHT.indexOf(k));
   }
   return LIGHT[at] || '';
