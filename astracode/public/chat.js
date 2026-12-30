@@ -1752,7 +1752,7 @@ async function stream(body, signal, onData) {
     }
   }
 }
-const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
+const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : d.slow ? `โมเดลที่เลือกคิดนานเกินเวลา คำตอบนี้เขียนจากที่คิดไว้โดย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
 async function editMsg(idx) {
   if (chat.busy) return;
   const m = chat.msgs[idx]; if (!m?.id) return;

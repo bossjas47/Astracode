@@ -70,7 +70,7 @@ export function mainTicker(env, live, keep = TAIL) {
 }
 
 // ขั้นตอนจริงของเครื่องมือ (steps.js) เก็บเป็นแถวของตัวเองในตารางเดียวกัน: idx -2 = Dex หลัก · -(3+i) = ผู้ช่วยตัวที่ i · text = JSON ของทุกขั้น
-const STEP_MAX = 120, STEP_LOG = 120000, stepIdx = lane => lane == null ? -2 : -(3 + lane), SKIP = new Set(['think', 'words', 'swap', 'pass']);
+const STEP_MAX = 120, STEP_LOG = 120000, stepIdx = lane => lane == null ? -2 : -(3 + lane), SKIP = new Set(['think', 'words', 'swap', 'pass', 'pen']);
 /** จำนวนคำถามที่ถามที่ปรึกษาจริงในรายการขั้น รวมที่ระบบให้อ่านทวนโค้ดเอง */
 export const asks = steps => steps.filter(s => s.k === 'adv' && !s.full).length;
 /** ตัวจดขั้นของงานหนึ่ง (หลายรอบของโมเดลต่อกันเป็นรายการเดียว) · onStep = เหตุการณ์ { step } จากแชต · adv = จำนวนครั้งที่ถามที่ปรึกษาจริง */

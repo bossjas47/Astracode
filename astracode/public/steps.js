@@ -27,6 +27,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   plan: ['bulb', 'กำลังวางแผน', 'วางแผน', 'Planning', 'Planned'],
   ask: ['users', 'กำลังถามหลายโมเดลพร้อมกัน', 'ถามหลายโมเดลพร้อมกัน', 'Asking several models', 'Asked several models'],
   swap: ['refresh', 'กำลังเปลี่ยนโมเดล', 'โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'Changing the model', 'The model failed, changed to'],
+  pen: ['refresh', 'กำลังให้รุ่นที่เขียนไวรับช่วง', 'โมเดลคิดนานเกินเวลา ให้เขียนจากที่คิดไว้โดย', 'Handing over to a quicker model', 'The model thought too long, answer written from its notes by'],
   adv: ['bulb', 'กำลังถามที่ปรึกษา', 'ถามที่ปรึกษา', 'Asking the advisor', 'Asked the advisor', 'ถามที่ปรึกษา # ครั้ง', 'asked the advisor # times'],
   chk: ['shield', 'กำลังตรวจงาน', 'ตรวจงาน', 'Checking the work', 'Checked the work', 'ตรวจงาน # ครั้ง', 'checked the work # times'],
   mend: ['pen', 'กำลังแก้จุดที่ตรวจเจอ', 'แก้จุดที่ตรวจเจอ', 'Fixing what the check found', 'Fixed what the check found'],

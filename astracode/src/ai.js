@@ -1706,6 +1706,7 @@ export async function runChat(env, J, send, st) {
     if (J.cc && isClaudeEco(model)) await useClaudeCredit(env, u.id, usage._cost || 0).catch(() => {}); // หักจากเครดิต Claude ที่แถม แทนลิมิต
     return c || 0;
   };
+  const settle = async () => { if (!usage) return; const c = await bill(); early.cost += c; early.in += usage.fresh + usage.read + usage.write; early.out += usage.out; early.read += usage.read; if (walletBal != null) walletBal = Math.max(0, walletBal - c); usage = null; }; // เปลี่ยนตัวกลางงาน: รอบที่ตัวเดิมทำไปแล้วคิดราคาของตัวเดิม
   const addUse = ru => { // รวม usage ทุกรอบ · แยกเก็บรอบที่ context ยาวเกินเกณฑ์ไว้ใน .long เพื่อคิดราคาขั้นที่ 2 เฉพาะรอบนั้น
     const L0 = usage?.long || { fresh: 0, read: 0, write: 0, out: 0 }, L = isLong(model, ru) ? { fresh: L0.fresh + ru.fresh, read: L0.read + ru.read, write: L0.write + ru.write, out: L0.out + ru.out } : L0;
     usage = usage ? { fresh: usage.fresh + ru.fresh, read: usage.read + ru.read, write: usage.write + ru.write, out: usage.out + ru.out, n: (usage.n || 1) + 1 } : { ...ru, n: 1 }; // n = จำนวนคำขอที่ส่งต้นทาง (โมเดลเหมาต่อ request ต้นทางเก็บทุกรอบเครื่องมือ)
@@ -1714,7 +1715,7 @@ export async function runChat(env, J, send, st) {
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
-  let writeUp = 0; const level = e => writeUp && e ? 'low' : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ
+  let writeUp = 0, pen = null, thought0 = ''; const level = e => writeUp && e ? (writeUp > 1 && pen ? 'medium' : 'low') : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ · pen = รุ่นที่เขียนไวกว่า รับช่วงเมื่อรุ่นเดิมสั่งให้เขียนแล้วยังคิดต่อ (บางรุ่นปรับระดับความคิดไม่ได้)
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
@@ -1773,7 +1774,7 @@ export async function runChat(env, J, send, st) {
             out = out.slice(0, out0); part = ''; loopT = stuckWatch(lastAsk); await send({ cut: n }); lastKind = partTh ? 'th' : kind0; e.th = (partTh ? '\n\n' : '') + lk;
           }
           if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; }
-            if (!writeUp && !J.bg && partTh.length > 12000 && !part.trim() && !tcs.size && Date.now() - t0 > (+env.THINK_MS || thinkFor(effort)) && RAW_THINK(model)) { overT = true; break; } } // คิดอย่างเดียวมานานเกินไป: เก็บเวลาไว้เขียนคำตอบ
+            if ((!writeUp || writeUp < 2 && pen) && !J.bg && partTh.length > (writeUp ? 3000 : 12000) && !part.trim() && !tcs.size && Date.now() - t0 > (+env.THINK_MS || (writeUp ? 150e3 : thinkFor(effort))) && RAW_THINK(model)) { overT = true; break; } } // คิดอย่างเดียวมานานเกินไป: เก็บเวลาไว้เขียนคำตอบ
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -1791,7 +1792,7 @@ export async function runChat(env, J, send, st) {
         if (!again && !part.trim() && !partTh && !tcs.size && !st.gone && !timeCut && (!stopR || stopR === 'stop') && Date.now() - t0 < 20e3 && !out.replace(/\[\[[^\]]*\]\]|\u2063/g, '').trim() && !(studio && round)) {
           again = true; if (ru) await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} round ${round + 1} · ${rawT || stopR || 'nothing'}`.slice(0, 300)).catch(() => {}); attempt--; continue;
         }
-        if (writeUp && !out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
+        if (writeUp && !(writeUp < 2 && pen) && !out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
         const declined = stopR === 'content_filter' && !part.trim() && !tcs.size, blank = declined || !out.trim() && !think && !tcs.size; // declined = ตัวกรองของโมเดลไม่รับรอบนี้ (รอบไหนของงานก็โดนได้ แม้รอบก่อนทำไปแล้ว)
         if (blank && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} ${round ? `round ${round + 1} ` : ''}gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
         if (blank && !st.gone && ru) { await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; } // เราออกเอง ลูกค้าไม่เสีย
@@ -1814,7 +1815,7 @@ export async function runChat(env, J, send, st) {
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : e.message.includes(CODE_SAID) ? 'empty' : 'error', model.id, e.message.slice(0, 300));
         const fb = !part.trim() && (!partTh || refused) && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
-        if (fb && usage) { const c = await bill(); early.cost += c; early.in += usage.fresh + usage.read + usage.write; early.out += usage.out; early.read += usage.read; if (walletBal != null) walletBal = Math.max(0, walletBal - c); usage = null; } // เปลี่ยนตัวกลางงาน: รอบที่ตัวเดิมทำไปแล้วคิดราคาของตัวเดิม
+        if (fb) await settle();
         if (fb) { partTh = ''; sigs = []; await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'เห็นเฉพาะแอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') && !refused ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
           : refused ? (model.provider === 'image' ? 'ผู้ให้บริการไม่สร้างรูปนี้ให้ (มักเป็นตัวละคร แบรนด์ หรือคนดังที่มีลิขสิทธิ์ หรือเนื้อหาที่ไม่อนุญาต) ลองบรรยายเป็นสไตล์ของคุณเองโดยไม่ระบุชื่อตัวละคร' : 'ผู้ให้บริการไม่ตอบคำขอนี้เพราะติดตัวกรองเนื้อหา ลองปรับคำถามหรือเลือกโมเดลอื่น')
@@ -1838,9 +1839,11 @@ export async function runChat(env, J, send, st) {
     if (ru) addUse(ru);
     force = undefined; if (timeCut) break;
     if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
-    if (!writeUp && !st.gone && stuck < 0 && !part.trim() && !tcs.size && partTh.trim() && (overT || roundStop === 'length')) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
-      writeUp = 1; await event(env, 'overthink', model.id, `${overT ? 'time' : 'length'} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
-      holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: writeNow(partTh) }];
+    if ((!writeUp || writeUp < 2 && pen) && !st.gone && stuck < 0 && !part.trim() && !tcs.size && partTh.trim() && (overT || roundStop === 'length')) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
+      writeUp++; await event(env, 'overthink', model.id, `${overT ? 'time' : 'length'}${writeUp > 1 ? '2' : ''} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
+      if (writeUp < 2) pen = await quickPen(env, model, plan, pics || !!imgs?.length).catch(() => null);
+      else { await settle(); await logFallback(env, model, pen, 'overthink', pid ? 'code' : 'chat', u.id); model = pen; sigs = []; msgs = msgs.slice(0, -2); await send({ fallback: pen.name, slow: true }); await steps.end(await begin('pen', pen.name)); }
+      thought0 += (thought0 ? '\n\n' : '') + partTh; holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: writeNow(thought0) }];
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
     }
     if (roundStop === 'content_filter' && part.trim() && !tcs.size && !st.gone && !studio) { const t = '\n\n' + (askTh ? CUT_BY_FILTER : 'The model\'s filter stopped this answer half way. Send it again or change the model.'); out += t; await send({ t }); break; } // เขียนไปแล้วบางส่วนแล้วตัวกรองตัดจบ: บอกตรง ๆ ไม่ปล่อยให้คำตอบขาดกลางทาง
@@ -2301,6 +2304,16 @@ export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.f
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
 /** โมเดลที่ส่งความคิดดิบมาให้เห็น (DeepSeek, Qwen, GLM …): หยุดคิดแล้วส่งบันทึกนั้นกลับไปเขียนต่อได้ · ตัวที่ให้แค่บทสรุปความคิด หยุดกลางทางแล้วของจริงหาย จึงไม่ตัด */
 const RAW_THINK = m => m.provider !== 'anthropic' && !/gpt|claude|gemini|grok|\bo\d/i.test(m.api_model || '');
+// รุ่นที่รับช่วงเขียนจากบันทึก: รุ่นปกติในแพลนของลูกค้าที่ไม่ใช่สายคิดยาว ราคาไม่เกินรุ่นที่เลือก แพงสุดในกลุ่ม · โมเดล Uncen ไม่มีคนรับช่วง (ปกติ → ปกติเท่านั้น)
+async function quickPen(env, m, plan, vision) {
+  if (isUncen(m) || !RAW_THINK(m) || flat(m)) return null;
+  const own = await priceOf(env, m), list = [];
+  const ids = (await allowedModels(env, plan._planIds || plan.id)).map(x => x.id).filter(id => id !== m.id).slice(0, 80); if (!ids.length) return null;
+  const rows = (await env.DB.prepare(`SELECT * FROM models WHERE id IN (${ids.map(() => '?').join(',')}) AND active=1 AND (sys_prompt IS NULL OR TRIM(sys_prompt)='')`).bind(...ids).all()).results;
+  for (const f of rows) { if (['image', 'embedding'].includes(f.provider) || !f.effort || f.effort === 'none' || RAW_THINK(f) || isUncen(f) || vision && !f.vision || !env[f.key_name] || flat(f)) continue; const p = await priceOf(env, f); if (p.in <= own.in && p.out <= own.out) list.push({ f, c: p.in + p.out }); }
+  for (const { f } of list.sort((a, b) => b.c - a.c)) if (!await modelDown(env, f.id)) return f;
+  return null;
+}
 const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ
 const writeNow = th => { const t = th.trim(), notes = t.length > 60000 ? t.slice(0, 8000) + '\n[…]\n' + t.slice(-50000) : t; return `[System] You thought until this turn ran out of room and the user has not received anything yet. Your notes so far are below. Do not think it all through again: settle what is still open with the simplest choice that is right, then write the complete answer to the user now, with every file it needs.\n\n<notes>\n${notes}\n</notes>`; };
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
