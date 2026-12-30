@@ -223,7 +223,7 @@ window.KDK = (() => {
       if (x.k === 'label' || x.k === 'name') { // ป้ายสำหรับโปรแกรมอ่านจอ แก้ที่แท็กในโค้ด และเฉพาะเมื่อเจอที่เดียวจริง ๆ
         const lit = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), re = x.k === 'label' ? new RegExp(`\\s+aria-label\\s*=\\s*(["'])${lit(x.sel)}\\1`, 'g') : new RegExp(`(<${x.tag}\\b[^>]*\\bid\\s*=\\s*(["'])${lit(x.id)}\\2)([^>]*>)`, 'gi'), hit = [...html.matchAll(re)]; if (hit.length !== 1 || (x.k === 'name' && /aria-label/i.test(hit[0][0]))) continue;
         html = x.k === 'label' ? html.replace(re, '') : html.replace(re, (m, a, q, b) => `${a} aria-label=${q}${x.say}${q}${b}`); named++; continue;
-      } const css = Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; '), M = /^(?:tap|zoom)$/.test(x.k) ? phone : all; M.set(css, [...M.get(css) || [], x.sel]); n += x.n || 1; } if (!n) return named ? { html, n: named } : null;
+      } const css = Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; '), M = /^(?:tap|zoom|read)$/.test(x.k) ? phone : all; M.set(css, [...M.get(css) || [], x.sel]); n += x.n || 1; } if (!n) return named ? { html, n: named } : null;
     const rows = (M, pad) => [...M].map(([css, s]) => `${pad}${[...new Set(s)].join(', ')} { ${css}; }`).join('\n'), css = [all.size && rows(all, ''), phone.size && `@media (max-width: 720px) {\n${rows(phone, '  ')}\n}`].filter(Boolean).join('\n'), at = html.lastIndexOf('/* /kyber:floor */');
     const out = at >= 0 ? html.slice(0, at) + css + '\n' + html.slice(at) : addCss(new Map([['x.html', html]]), 'x.html', `/* kyber:floor */\n${css}\n/* /kyber:floor */`).content; return { html: out, n: n + named };
   }
@@ -418,6 +418,7 @@ window.KDK = (() => {
       const w = doc.createTreeWalker(doc.body, 4), done = new Set(); for (let n; (n = w.nextNode());) {
         const e = n.parentElement, t = n.data.trim(); if (t.length < 2 || done.has(e) || mine(e) || e.closest('svg,script,style,noscript,template,option,title,pre,code,sup,sub') || !vis(e)) continue; done.add(e); const s = getComputedStyle(e), px = parseFloat(s.fontSize), ls = parseFloat(s.letterSpacing) || 0;
         if (px < 12.9 && px > 5) add('small', own1(e, ['font-size']), { 'font-size': '13px' }); if (!TH.test(t)) continue;
+        if (px >= 12.9 && px < 14.9 && !e.closest('button,label,table,figcaption,small,nav,footer,[role=tab]') && t.length > 28) add('read', own1(e, ['font-size']), { 'font-size': '15px' });
         if (Math.abs(ls) > .05) add('track', own1(e, ['letter-spacing']), { 'letter-spacing': '0' });
         const g = doc.createRange(); g.selectNodeContents(n); const rows = new Set([...g.getClientRects()].map(k => Math.round(k.top))).size, lh = (parseFloat(s.lineHeight) || px * 1.4) / px, big = px >= 20 || /^H[1-4]$/.test(e.tagName); if ((big || rows > 1) && lh < (big ? 1.29 : 1.49) && !e.closest('button')) add('lead', own1(e, ['line-height']), { 'line-height': big ? '1.35' : '1.6' });
         if (rows > 1 && rows < 5 && (px >= 24 || /^H[1-3]$/.test(e.tagName)) && !/balance|pretty/.test(s.textWrapStyle || s.textWrap || '')) add('wrap', /^H[1-3]$/.test(e.tagName) ? e.localName : own1(e, ['font-size']), { 'text-wrap': 'balance' });
@@ -460,7 +461,7 @@ window.KDK = (() => {
       const links = [...doc.querySelectorAll('a[href]')].filter(vis).map(a => [a, a.getAttribute('href')]); for (const [a, h] of links) if (/^#./.test(h) && !doc.getElementById(decodeURIComponent(h.slice(1))) && !doc.getElementsByName(decodeURIComponent(h.slice(1))).length) hit('anchor', a, { v: h.slice(0, 60) });
       const files = [...new Set(links.map(x => x[1]).filter(h => !/^(?:[a-z]+:|\/\/|#|\?)/i.test(h)))].slice(0, 30); scrollTo({ top: o.keep ? Y : 0, behavior: 'instant' });
       let floor = []; if (W < 600) try { floor = floorOf(); } catch { /* วัดไม่ได้: ไม่ต้องปรับ */ }
-      return { w: W, h: H, tall: de.scrollHeight, issues: list(), floor, files, canvas: !!doc.querySelector('canvas'), texts: seen.size };
+      return { w: W, h: H, tall: de.scrollHeight, issues: [...list(), ...(W < 600 && seen.size > 3 && !doc.querySelector('h1,[role=heading][aria-level="1"]') ? [{ t: 'noh1' }] : [])], floor, files, canvas: !!doc.querySelector('canvas'), texts: seen.size };
     };
     // ลองกดทุกปุ่มที่เห็นแบบคนใช้: ปุ่มที่กดแล้วไม่มีอะไรเกิดขึ้น ฟอร์มที่ส่งแล้วหน้าโหลดใหม่ ข้อผิดพลาดหลังกด
     const tryAll = async hit => {
