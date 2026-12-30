@@ -36,10 +36,11 @@ export async function savePiece(env, uid, id, o = {}, uncen = false) {
     const lost = (p.v || []).filter(v => base.includes(`{{${v}}}`) && !text.includes(`{{${v}}}`)); if (lost.length) return { error: `ต้องมี {{${lost[0]}}} อยู่ในข้อความ ระบบใส่ค่าจริงให้ตรงนั้น` };
   }
   await table(env);
-  const cur = await env.DB.prepare("SELECT value FROM settings WHERE key='prompt_edits'").first(), edits = JSON.parse(cur?.value || '{}'), now = Date.now();
-  if (act === 'reset') delete edits[key]; else edits[key] = { ...(act === 'off' ? { off: 1 } : { text }), at: now, was: mark(base) };
-  await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('prompt_edits',?)").bind(JSON.stringify(edits)), env.DB.prepare('INSERT INTO prompt_log (piece,act,text,at,by_id) VALUES (?,?,?,?,?)').bind(key, act, act === 'edit' ? text : null, now, uid)]);
-  kept.delete(dbKey(env.DB)); return { ok: true, act, edit: edits[key] || null };
+  const now = Date.now(), at = `$."${key}"`, edit = act === 'reset' ? null : { ...(act === 'off' ? { off: 1 } : { text }), at: now, was: mark(base) };
+  // เขียนเฉพาะชิ้นนี้ในคำสั่งเดียว ไม่อ่านทั้งก้อนมาเขียนทับ: สองหน้าต่างที่บันทึกคนละชิ้นพร้อมกันต้องอยู่ครบทั้งคู่
+  const put = edit ? env.DB.prepare("INSERT INTO settings (key,value) VALUES ('prompt_edits',json_set('{}',?1,json(?2))) ON CONFLICT(key) DO UPDATE SET value=json_set(value,?1,json(?2))").bind(at, JSON.stringify(edit)) : env.DB.prepare("UPDATE settings SET value=json_remove(value,?1) WHERE key='prompt_edits'").bind(at);
+  await env.DB.batch([put, env.DB.prepare('INSERT INTO prompt_log (piece,act,text,at,by_id) VALUES (?,?,?,?,?)').bind(key, act, act === 'edit' ? text : null, now, uid)]);
+  kept.delete(dbKey(env.DB)); return { ok: true, act, edit };
 }
 /** ประวัติล่าสุดก่อน · key ว่าง = ทุกชิ้น */
 export async function pieceLog(env, key = '') {

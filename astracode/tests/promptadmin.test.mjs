@@ -82,6 +82,17 @@ test('two people editing: the second save is told that the text has changed', as
   assert.equal((await ask('/save', { id: 'core.answer', text: 'Two.', seen: at })).status, 200);
 });
 
+test('different pieces saved at the same moment are all kept, and no other settings page can write them', async () => {
+  const { t, ask, boss } = await setup(), ids = ['core.id', 'core.answer', 'core.right', 'tools.use', 'place.talk'];
+  const now = t.DB.batch; t.DB.batch = async l => { await new Promise(r => setTimeout(r, 5)); return now.call(t.DB, l); }; // ฐานข้อมูลจริงใช้เวลาเขียน ระหว่างนั้นอีกคำขออ่านค่าเก่าไปแล้ว
+  for (const r of await Promise.all(ids.map(id => ask('/save', { id, text: 'SAME MOMENT ' + id })))) assert.equal(r.status, 200, r.data.error);
+  await Promise.all([ask('/save', { id: 'core.id', reset: true }), ask('/save', { id: 'core.order', uncen: true, text: 'SAME MOMENT uncen' }), ask('/save', { id: 'tools.use', off: true })]);
+  const E = JSON.parse(t.DB.raw.prepare("SELECT value FROM settings WHERE key='prompt_edits'").get().value);
+  assert.deepEqual(Object.keys(E).sort(), ['core.answer', 'core.order@uncen', 'core.right', 'place.talk', 'tools.use']); assert.equal(E['core.answer'].text, 'SAME MOMENT core.answer'); assert.equal(E['tools.use'].off, 1); assert.ok(E['core.right'].at && E['core.right'].was);
+  await t.json('/api/admin/settings', { method: 'PUT', cookie: boss.cookie, body: { prompt_edits: '{"core.hard":{"off":1}}', uncen_layers: '1' } });
+  assert.deepEqual(JSON.parse(t.DB.raw.prepare("SELECT value FROM settings WHERE key='prompt_edits'").get().value), E); assert.equal((await ask()).data.uncen, false);
+});
+
 test('a release that changes a built-in text says so on the edited piece', async () => {
   const { t, ask, piece } = await setup(); await ask('/save', { id: 'core.answer', text: 'Mine.' }); assert.equal((await piece('core.answer')).a.moved, undefined);
   const e = JSON.parse(t.DB.raw.prepare("SELECT value FROM settings WHERE key='prompt_edits'").get().value); e['core.answer'].was = 'older'; e['gone.piece'] = { text: 'x', at: 1 }; t.DB.raw.prepare("UPDATE settings SET value=? WHERE key='prompt_edits'").run(JSON.stringify(e));
@@ -96,7 +107,7 @@ const SCENES = {
   translate: { text: 'แปลเป็นอังกฤษให้หน่อย: ร้านเปิดวันจันทร์', see: { place: 'chat' } }, own: { text: 'สวัสดี', sys: 'Speak like a pirate.', see: { place: 'chat' } }, zip: { text: ZIP, see: { place: 'chat', sit: { zip: 1 } } }, task: { text: 'ทำรายงานยอดขาย', body: { task: true }, see: { place: 'chat', sit: { task: 1 } } }, tutor: { text: 'สอนเศษส่วนหน่อย', body: { tutor: true }, see: { place: 'chat', sit: { tutor: 1 } } },
   typed: { text: 'สวัสดี', tools: 'off', see: { place: 'typed' } }, typedPics: { text: 'วาดรูปแมว', tools: 'off', pics: 1, see: { place: 'typed', sit: { pics: 1 } } }, local: { text: 'สวัสดี', body: { local: LOCAL }, see: { place: 'typed', sit: { local: 1 } } },
   code: { text: 'แก้ a เป็น 2', code: 1, see: { place: 'code' } }, codePics: { text: 'แก้ a เป็น 2', code: 1, pics: 1, see: { place: 'code', sit: { pics: 1 } } }, code3d: { text: 'ทำฉาก 3D หมุนได้', code: 1, see: { place: 'code', sit: { three: 1 } } }, codePlan: { text: 'แก้ a เป็น 2', code: 1, body: { perm: 'plan' }, see: { place: 'code', sit: { plan: 1 } } }, codeOwn: { text: 'แก้ a เป็น 2', code: 1, codeP: 'Use tabs.', see: { place: 'code' } }, codeLocal: { text: 'แก้ a เป็น 2', code: 1, body: { local: LOCAL }, see: { place: 'code', sit: { local: 1 } } },
-  codeTyped: { text: 'แก้ a เป็น 2', code: 1, tools: 'off', see: { place: 'codetyped' } }, codeTypedPics: { text: 'ทำฉาก 3D หมุนได้', code: 1, tools: 'off', pics: 1, see: { place: 'codetyped', sit: { pics: 1, three: 1 } } }, dex: { text: 'check the page', body: { dex: 1 }, see: { place: 'dex' } },
+  codeTyped: { text: 'แก้ a เป็น 2', code: 1, tools: 'off', see: { place: 'codetyped' } }, codeTypedPics: { text: 'ทำฉาก 3D หมุนได้', code: 1, tools: 'off', pics: 1, see: { place: 'codetyped', sit: { pics: 1, three: 1 } } }, dex: { text: 'check the page', body: { dex: 1 }, see: { place: 'dex' } }, dexTyped: { text: 'check the page', tools: 'off', body: { dex: 1 }, see: { place: 'dex' } },
 };
 async function pair({ t, fm, ask }, model, s) { // ส่งแชตจริงหนึ่งครั้ง (ลูกค้าใหม่ทุกครั้ง จึงไม่ติดด่านส่งเร็วเกินไป) แล้วขอตัวอย่างของสถานการณ์เดียวกัน
   const u = await t.user(), m = addModel(t.DB, { ...model, base_url: fm.url }), R = t.DB.raw; R.prepare('UPDATE models SET cats=?, tools=?, sys_prompt=?, code_prompt=? WHERE id=?').run(model.cats || null, s.tools || 'on', s.sys || null, s.codeP || null, m.id);
@@ -141,6 +152,18 @@ test('the same holds for the two other request formats (instructions, system blo
     const r = (await ask('/preview', { place: 'chat', model_id: m.id, tools: b.tools.map(x => x.name || x.function?.name) })).data; assert.equal((r.old || r.now).text, sent, `${provider} ${name}`); assert.equal(!!r.old, !!cats);
   }
   fm.close();
+});
+test('background Agent and team lead: the preview is what the job on the server sends', async () => {
+  const { fm, t, ask } = await chatEnv(), R = t.DB.raw;
+  const job = async (model, body, see) => {
+    const u = await t.user(), m = addModel(t.DB, { ...model, base_url: fm.url }), plan = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6 }); R.prepare('UPDATE models SET cats=? WHERE id=?').run(model.cats || null, m.id); R.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9e8, u.id);
+    const project_id = (await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'p', empty: true } })).data.id, at = fm.hits.length, r = await t.json('/api/agent', { method: 'POST', cookie: u.cookie, body: { project_id, model_id: m.id, confirm: false, ...body } }); assert.equal(r.status, 200, JSON.stringify(r.data));
+    const b = fm.hits[at].body, sent = b.messages.filter(x => x.role === 'system').map(x => x.content).join('\n'), p = (await ask('/preview', { model_id: m.id, ...see })).data; return [sent, p];
+  };
+  const run = async (name, cats, side) => {
+    for (const [body, see] of [[{ prompt: 'เปลี่ยนหัวข้อหน้าแรกเป็น New title' }, { place: 'codetyped', sit: { alone: 1 } }], [{ prompt: 'ทำฉาก 3D หมุนได้ในหน้าแรก' }, { place: 'codetyped', sit: { alone: 1, three: 1 } }], [{ prompt: 'ทำเว็บหน้าแรกพร้อม CSS และเมนู', team: true }, { place: 'lead' }]]) { const [sent, p] = await job({ name, cats }, body, see); assert.equal(p[side].text, sent, `${name} ${see.place} ${body.prompt}`); }
+  };
+  await run('GLM 5.4', '', 'now'); await run('X Uncen', 'uncen', 'old'); await ask('/uncen', { on: true }); await run('X Uncen', 'uncen', 'now'); fm.close();
 });
 test('team lead, background Agent, writing and the computer Agent have a preview too', async () => {
   const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id;

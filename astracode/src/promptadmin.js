@@ -45,7 +45,7 @@ const whenOf = p => WHEN[p.id] || (p.need ? 'คำขอนั้นมีเ�
 
 /** หนึ่งฉบับของชิ้น (โมเดลทั่วไป หรือ Uncen): ค่าเดิม และที่แก้ไว้ */
 const side = (p, edits, uncen, n) => { const base = baseText(p, uncen), k = keyOf(p, uncen), e = p.lock ? null : edits[k]; return { key: k, base: base || '', tok: estTokens(e ? (e.off ? '' : e.text) : base), base_tok: estTokens(base), ...(e ? { edit: { ...(e.off ? { off: 1 } : { text: e.text }), at: e.at || 0 }, ...(baseMoved(p, e, uncen) ? { moved: 1 } : {}) } : {}), ...(n[k] ? { log: n[k] } : {}) }; };
-const pieceRow = (p, edits, n) => ({ id: p.id, l: p.l, n: p.n, ...(p.h ? { h: p.h } : {}), ...(p.d ? { d: p.d } : {}), at: p.at, when: whenOf(p), ...(p.late ? { late: 1 } : {}), ...(p.lock ? { lock: LOCKED[p.id] || 'ชิ้นนี้ล็อกไว้' } : {}), vars: (p.v || []).map(v => ({ v, n: VARS[v] || v })),
+const pieceRow = (p, edits, n) => ({ id: p.id, l: p.l, n: p.n, ...(p.h ? { h: p.h } : {}), ...(p.d ? { d: p.d } : {}), at: p.at, when: whenOf(p), ...(p.late ? { late: 1 } : {}), ...(p.need ? { need: p.need } : {}), ...(p.lock ? { lock: LOCKED[p.id] || 'ชิ้นนี้ล็อกไว้' } : {}), vars: (p.v || []).map(v => ({ v, n: VARS[v] || v })),
   // a = โมเดลทั่วไป (null = ไม่มีฉบับนี้) · u = Uncen (ไม่มี = ใช้ข้อความเดียวกันทุกโมเดล)
   a: p.t == null ? null : side(p, edits, false, n), ...(p.u !== undefined ? { u: side(p, edits, true, n) } : {}) });
 
@@ -65,6 +65,7 @@ function oldUncen(place, m, { day, have, kind, sit, local }) {
   if (place === 'lead') return [SYSTEM_CODE + '\n\n' + LEAD_NOTE, ''];
   if (place === 'code') return [codePrompt(m, say), (sit.pics ? CODE_IMAGE : '') + modes(true)];
   if (place === 'codetyped') return [SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(say), pic('code') + (sit.alone ? '\n\n' + AGENT_NOTE : modes(true))];
+  if (place === 'dex' && !nativeTools(m)) return [chatSystem(m, { tools: false }) + own, pic('chat')];
   if (place === 'typed') return [chatSystem(m, { tools: !!sit.linked || (!!local && nativeTools(m)) }) + own + buildPrompt(kind, { art: false }), pic('chat') + zip + modes(false)];
   return [chatPrompt({ day, have, dex: place === 'dex', display: CHAT_DISPLAY, uncen }) + own + (place === 'dex' ? '' : buildPrompt(kind, { art: have.has('artifact') })), place === 'dex' ? pic('chat') : zip + modes(false)];
 }
