@@ -47,7 +47,8 @@ test('setup scripts: Node, Python, sh and PowerShell write the same file, keep t
   if (!pwsh) t0.diagnostic('no PowerShell here: the Windows script is not run');
   const run = (kind, text, home, path) => kind === 'js' ? execFileSync(process.execPath, ['-e', text], { env: envOf(home), encoding: 'utf8' })
     : kind === 'ps1' ? execFileSync(pwsh, ['-NoProfile', '-Command', '-'], { env: envOf(home), encoding: 'utf8', input: text + '\n' }) : execFileSync(where('sh'), ['-c', text], { env: envOf(home, path), encoding: 'utf8' });
-  for (const tool of Object.keys(OLD)) for (const old of [null, OLD[tool]]) {
+  const OWN = OLD['Claude Code'].replace('{', '{"autoCompactWindow":500000,'); // ผู้ใช้ตั้งจุดย่อบทสนทนาเองแล้ว: ไม่แก้
+  for (const tool of Object.keys(OLD)) for (const old of [null, OLD[tool], ...(tool === 'Claude Code' ? [OWN] : [])]) {
     const seen = {};
     for (const [kind, [ext, path]] of Object.entries(runners)) {
       const d = (await ask(tool)).data, [home, f] = homeWith(tool, old), out = run(kind, await get(t, d, ext), home, path), text = readFileSync(f, 'utf8'), tag = `${tool} ${kind} ${old ? 'with' : 'without'} old settings`;
@@ -62,7 +63,7 @@ test('setup scripts: Node, Python, sh and PowerShell write the same file, keep t
       assert.match(x, /^model = "claude-opus-5\.5"\nmodel_provider = "astra"\n/); assert.match(x, /base_url = "https:\/\/t\.test\/v1"\nexperimental_bearer_token = "KEY"\nwire_api = "responses"/); assert.doesNotMatch(x, /profiles|gpt-old|old\.test|old-model/);
       assert.equal(x.split('[mcp_servers.kyber]\nurl = "https://t.test/v1/mcp"\nhttp_headers = { Authorization = "Bearer KEY" }').length, 2, 'our web search is there once');
       if (keep) { assert.match(x, /approval_policy = "never"/); assert.match(x, /\[mcp_servers\.x\]\ncommand = "y"\nmodel = "stays"/); assert.match(x, /notify = \[\n {2}\["a", "b"\],\n\]/); }
-    } else if (tool === 'Claude Code') assert.deepEqual(x, { ...(keep ? { theme: 'dark', permissions: { allow: ['Bash(ls:*)'], deny: [] } } : {}), env: { ...(keep ? { FOO: '1' } : {}), ANTHROPIC_BASE_URL: 'https://t.test', ANTHROPIC_AUTH_TOKEN: 'KEY', ANTHROPIC_MODEL: 'claude-opus-5.5' } });
+    } else if (tool === 'Claude Code') assert.deepEqual(x, { ...(keep ? { theme: 'dark', permissions: { allow: ['Bash(ls:*)'], deny: [] } } : {}), env: { ...(keep ? { FOO: '1' } : {}), ANTHROPIC_BASE_URL: 'https://t.test', ANTHROPIC_AUTH_TOKEN: 'KEY', ANTHROPIC_MODEL: 'claude-opus-5.5' }, autoCompactWindow: old === OWN ? 500000 : 200000 });
     else { assert.equal(x.model, 'astra/claude-opus-5.5'); assert.deepEqual(Object.keys(x.provider.astra.models), ['claude-opus-5.5', 'claude-sonnet-5.5', 'chatgpt-6.1-sol']); assert.equal(x.provider.astra.options.baseURL, 'https://t.test/v1'); assert.deepEqual([x.mcp.kyber.url, x.mcp.kyber.headers.Authorization], ['https://t.test/v1/mcp', 'Bearer KEY']); if (keep) { assert.equal(x.theme, 'a // b'); assert.deepEqual(x.provider.mine, { npm: 'x' }); } }
   }
   if (WIN) return;

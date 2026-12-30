@@ -21,6 +21,8 @@ window.I18N_WHOLE = {
 "รัน Python":"Running Python",
 "เริ่มงานเบื้องหลัง #":"Started a background task: #",
 "หยุดงานเบื้องหลัง #":"Stopped a background task: #",
+"บทสนทนายาว #K token แล้ว กำลังย่อส่วนเก่าให้รอบต่อไปเปลืองน้อยลง…":"This conversation is #K tokens long. Shortening the older part so that the next rounds use less…",
+"ย่อแล้ว เหลือ #K token":"Shortened to #K tokens",
 "ดูงานเบื้องหลัง #":"Checked a background task: #",
 "ดูงานเบื้องหลัง":"Checked the background tasks",
 "งานเบื้องหลัง":"Background task",

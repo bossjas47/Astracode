@@ -15,8 +15,8 @@ const { Workspace, AGENT_TOOLS } = require(join(desk, 'agenttools.js'));
 const enc = s => new TextEncoder().encode(s);
 const lastTools = msgs => { const out = []; for (let i = msgs.length - 1; i >= 0 && msgs[i].role === 'tool'; i--) out.unshift(msgs[i].content); return out; };
 const call = (name, args) => ({ name, args });
-// โมเดลสคริปต์: policy(messages, turn) → { text } | { calls: [...] } | { status, headers } · เก็บทุกคำขอไว้ตรวจ
-function mockModel(policy) {
+// โมเดลสคริปต์: policy(messages, turn) → { text } | { calls: [...] } | { status, headers } · เก็บทุกคำขอไว้ตรวจ · tokens(body) = token ที่รายงานกลับ (ตัวคุมรอบใช้ตัดสินว่าบทสนทนายาวถึงจุดย่อหรือยัง)
+function mockModel(policy, tokens = () => 1000) {
   const requests = []; let turn = 0;
   const fetchImpl = async (url, init) => {
     const body = JSON.parse(init.body); requests.push(body);
@@ -26,16 +26,16 @@ function mockModel(policy) {
     const ev = [];
     if (r.text) ev.push({ choices: [{ delta: { content: r.text } }] });
     (r.calls || []).forEach((c, i) => ev.push({ choices: [{ delta: { tool_calls: [{ index: i, id: `t${turn}_${i}`, type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args) } }] } }] }));
-    ev.push({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: turn > 1 ? 900 : 0 } } });
+    const used = tokens(body); ev.push({ choices: [], usage: { prompt_tokens: used, completion_tokens: 50, prompt_tokens_details: { cached_tokens: turn > 1 ? used * 0.9 : 0 } } });
     const text = ev.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join('') + 'data: [DONE]\n\n', cut = Math.floor(text.length / 2);
     return { ok: true, status: 200, body: (async function* () { yield enc(text.slice(0, cut)); yield enc(text.slice(cut)); })() }; // แบ่งก้อนกลางบรรทัด
   };
   return { fetchImpl, requests };
 }
-async function play({ files = {}, prompt = 'ทำงาน', policy, messages = null, opts = {} }) {
+async function play({ files = {}, prompt = 'ทำงาน', policy, tokens, messages = null, opts = {} }) {
   const root = mkdtempSync(join(tmpdir(), 'kyber-eval-'));
   for (const [p, c] of Object.entries(files)) { const f = join(root, p); require('fs').mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); }
-  const ws = new Workspace(root), m = mockModel(policy), ev = [];
+  const ws = new Workspace(root), m = mockModel(policy, tokens), ev = [];
   const msgs = messages || [{ role: 'system', content: 'agent' }, { role: 'user', content: prompt }];
   let error = null;
   await runAgent({ base: 'http://mock/v1', key: 'k', model: 'mock', messages: msgs, tools: AGENT_TOOLS, fetchImpl: m.fetchImpl, callTool: (n, a) => ws.call(n, a), onEvent: e => ev.push(e), onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), retryWaits: [5, 5, 5], maxRounds: 30, ...opts }).catch(e => { error = e.message; });
@@ -133,7 +133,8 @@ export const CASES = [
   } },
   { name: 'compaction-keeps-state', about: 'บทสนทนายาวจนต้องย่อ → รายการงาน/ไฟล์ที่แก้/error ค้าง ยังอยู่หลังย่อ → ทำงานต่อจนจบ', run: async () => {
     const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`f${i}.txt`, `file ${i} `.repeat(400)]));
-    const r = await play({ files, prompt: 'ทำทีละไฟล์', opts: { compactAt: 9000 },
+    const size = x => Math.round(JSON.stringify(x).length * 0.3); // 0.3 token ต่อตัวอักษร · จุดย่อ = ชุดเครื่องมือ + ข้อความราว 9,000 ตัวอักษร
+    const r = await play({ files, prompt: 'ทำทีละไฟล์', tokens: b => size(b.messages) + size(b.tools || []), opts: { compactAt: size(AGENT_TOOLS) + 2700 },
       policy: (msgs, i) => {
         if (i === 0) return { calls: [call('todo_write', { todos: [{ content: 'อ่านทุกไฟล์', status: 'in_progress' }, { content: 'เขียน summary.txt', status: 'pending' }] })] };
         if (i === 1) return { calls: [call('write_file', { path: 'notes.txt', content: 'start' })] };
@@ -142,7 +143,8 @@ export const CASES = [
         const kept = msgs.find(m => typeof m.content === 'string' && m.content.includes('[สถานะงานที่ต้องคงไว้]'))?.content || '';
         return { text: /อ่านทุกไฟล์/.test(kept) && /notes\.txt/.test(kept) && /exit 3/.test(kept) ? 'สถานะครบหลังย่อ' : 'สถานะหาย' };
       } });
-    return { pass: r.final === 'สถานะครบหลังย่อ' && r.ev.some(e => e.type === 'info' && /ย่อ/.test(e.text)), r };
+    const cuts = r.requests.filter(b => b.stream === false).length; // อ่าน 6 ไฟล์ย่อไม่เกินสองครั้ง ไม่ใช่ทุกรอบ
+    return { pass: r.final === 'สถานะครบหลังย่อ' && r.ev.some(e => e.type === 'info' && /ย่อแล้ว/.test(e.text)) && cuts >= 1 && cuts <= 2, r };
   } },
   { name: 'blind-edit-blocked', about: 'แก้ไฟล์โดยไม่อ่านก่อน (เดาเนื้อหา) → harness ไม่ให้แก้ → อ่านแล้วแก้ถูกจุด', run: async () => {
     const r = await play({ files: { 'app.js': 'const port = 3000;\nmodule.exports = { port };\n' }, prompt: 'เปลี่ยน port เป็น 8080',

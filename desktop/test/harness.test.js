@@ -222,6 +222,13 @@ test('tools: spill writes under .kyber-tmp with a .gitignore and returns a relat
   const hits = await ws.call('glob', { pattern: '**/*.txt' }); assert.doesNotMatch(hits, /kyber-tmp/); // ไม่ถูกสแกนเป็นไฟล์งาน
 });
 
+test('tools: temporary outputs go after a day, the full text of a shortened conversation stays two weeks', async () => {
+  const d = tmp(), dir = path.join(d, '.kyber-tmp'), ago = days => new Date(Date.now() - days * 864e5); fs.mkdirSync(dir);
+  for (const [f, days] of [['out-a1.txt', 2], ['out-history-new.txt', 3], ['out-history-old.txt', 15]]) { fs.writeFileSync(path.join(dir, f), 'x'); fs.utimesSync(path.join(dir, f), ago(days), ago(days)); }
+  await new Workspace(d).spill('y', { id: 'history-now' });
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith('out-')).sort(), ['out-history-new.txt', 'out-history-now.txt']);
+});
+
 test('tools: permission prompts are shown one at a time even when reads run in parallel', async () => {
   const d = tmp(), out = tmp(); fs.writeFileSync(path.join(out, 'a.txt'), 'a'); fs.writeFileSync(path.join(out, 'b.txt'), 'b');
   let open = 0, peak = 0;
@@ -451,15 +458,15 @@ test('slim: old file contents, old long outputs and old screenshots leave the co
   for (let i = 0; i < 8; i++) {
     m.push({ role: 'assistant', content: null, tool_calls: [{ id: 'c' + i, type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: `f${i}.js`, content: big }) } }] });
     m.push({ role: 'tool', tool_call_id: 'c' + i, content: 'out ' + big });
-    m.push({ role: 'user', content: [{ type: 'text', text: 'shot' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } }] });
+    m.push({ role: 'user', content: [{ type: 'text', text: 'ภาพจากเครื่องมือด้านบน' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } }] });
   }
-  const before = JSON.stringify(m).length; assert.equal(slim(m), 0, 'small conversations are left alone (keeps the prompt cache)'); const n = slim(m, 0);
+  const before = JSON.stringify(m).length, n = slim(m);
   assert.ok(n > 0 && JSON.stringify(m).length < before * 0.7);
   assert.equal(JSON.parse(m[2].tool_calls[0].function.arguments).path, 'f0.js'); // ยังรู้ว่าเขียนไฟล์ไหน
   assert.match(JSON.parse(m[2].tool_calls[0].function.arguments).content, /already applied/);
   assert.equal(JSON.parse(m.at(-3).tool_calls[0].function.arguments).content, big); // รอบล่าสุดเต็ม
   assert.equal(m.filter(x => Array.isArray(x.content)).length, 1); // ภาพเหลือภาพล่าสุดภาพเดียว
-  assert.equal(slim(m, 0), 0); // ทำซ้ำไม่เปลี่ยนอีก (prompt cache คงที่)
+  assert.equal(slim(m), 0); // ทำซ้ำไม่เปลี่ยนอีก
 });
 
 test('advisor plan: skipped for short follow-ups (saves limits), used again for a long new request; old run_code arguments are trimmed', async () => {
@@ -472,7 +479,7 @@ test('advisor plan: skipped for short follow-ups (saves limits), used again for 
   await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: msgs, tools, advisor, verifyGate: false, fetchImpl: s.fetch, callTool: async () => 'ok' });
   assert.equal(asked.length, 1);
   const m = [{ role: 'user', content: 't' }]; for (let i = 0; i < 8; i++) m.push({ role: 'assistant', content: null, tool_calls: [{ id: 'r' + i, type: 'function', function: { name: 'mcp_roblox_run_code', arguments: JSON.stringify({ code: 'print(1)\n'.repeat(400) }) } }] }, { role: 'tool', tool_call_id: 'r' + i, content: 'ok' });
-  slim(m, 0); assert.match(JSON.parse(m[1].tool_calls[0].function.arguments).code, /already run/); assert.ok(!/already run/.test(JSON.parse(m.at(-2).tool_calls[0].function.arguments).code));
+  slim(m); assert.match(JSON.parse(m[1].tool_calls[0].function.arguments).code, /already run/); assert.ok(!/already run/.test(JSON.parse(m.at(-2).tool_calls[0].function.arguments).code));
 });
 
 test('wrap-up: 3 rounds before the cap the AI is told to summarize; after checks pass and 6 quiet rounds it is nudged to finish', async () => {
@@ -553,16 +560,15 @@ test('harness: a reply that promises to act but calls no tool is pushed to actua
   assert.equal(s3.seen.length, 1);
 });
 
-test('harness: strong model for reviewer/summary when the worker is small; files being edited keep their latest read', () => {
+test('harness: strong model for the reviewer when the worker is small; files being edited keep their latest read', () => {
   const { pickStrong } = require('../skills'), { slim } = require('../agent');
   const ms = [{ id: 'claude-sonnet-5.5', ok: 99 }, { id: 'chatgpt-6.2-sol', ok: 100 }, { id: 'deepseek-4.1-flash-uncen', ok: 99 }];
   assert.equal(pickStrong(ms, 'deepseek-4.1-flash-uncen'), 'claude-sonnet-5.5');
   assert.equal(pickStrong(ms, 'claude-opus-5.5'), 'claude-opus-5.5', 'strong worker keeps itself');
-  assert.equal(pickStrong(ms, 'claude-opus-5.5', true), 'claude-sonnet-5.5', 'summary always uses a capable model');
   assert.equal(pickStrong([{ id: 'claude-sonnet-5.5', ok: 60 }, { id: 'chatgpt-6.2-sol', ok: 99 }], 'x-flash'), 'chatgpt-6.2-sol', 'skips unstable');
   const big = 'x'.repeat(5000), m = [{ role: 'user', content: 'go' }];
   for (let i = 0; i < 12; i++) { m.push({ role: 'assistant', content: null, tool_calls: [{ id: 'r' + i, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: i % 2 && i < 8 ? 'a.js' : 'b.js' }) } }] }); m.push({ role: 'tool', tool_call_id: 'r' + i, content: big }); }
-  slim(m, 0, new Set(['a.js']));
+  slim(m, new Set(['a.js']));
   const lastA = m.findIndex(x => x.role === 'tool' && x.tool_call_id === 'r7'), firstA = m.findIndex(x => x.tool_call_id === 'r1' && x.role === 'tool'), oldB = m.findIndex(x => x.tool_call_id === 'r0' && x.role === 'tool');
   assert.ok(m[firstA].content.startsWith('[old]'), 'an older read of the same file is trimmed');
   assert.ok(m[oldB].content.startsWith('[old]'), 'old read of a file not being edited is trimmed');
@@ -854,7 +860,7 @@ test('check: stops after the second look, is not run again when nothing was chan
   n = 0; const r4 = await run(script([{ text: 'Only talk' }]), { callTool: async () => 'ok', review: Object.assign(async () => { n++; return bad(); }, { check: 'X' }) }); assert.equal(n, 0); assert.equal(r4.ev.some(e => e.type === 'check'), false);
 });
 test('check: the checker reads the request, every changed file (not only code), files a script made, and the saved rules', async () => {
-  const d = tmp(); fs.writeFileSync(path.join(d, 'notes.md'), 'price 100\n'); const since = Date.now() - 1, ws = new Workspace(d); ws.step = 1; ws.runFrom = 1;
+  const d = tmp(); fs.writeFileSync(path.join(d, 'notes.md'), 'price 100\n'); const since = Date.now() - 50 /* เวลาของไฟล์ช้ากว่านาฬิกาได้หลายมิลลิวินาที */, ws = new Workspace(d); ws.step = 1; ws.runFrom = 1;
   await ws.call('read_file', { path: 'notes.md' }); await ws.call('edit_file', { path: 'notes.md', old_string: 'price 100', new_string: 'price 170' }); fs.writeFileSync(path.join(d, 'sum.csv'), 'item,price\nA,170\n'); fs.writeFileSync(path.join(d, 'bill.pdf'), '%PDF'); fs.mkdirSync(path.join(d, 'node_modules')); fs.writeFileSync(path.join(d, 'node_modules', 'x.js'), 'secret');
   let sent; const reply = t => async body => { sent = body; return { ok: true, json: async () => ({ choices: [{ message: { content: t } }], usage: { prompt_tokens: 5 } }) }; }, mk = (t, o = {}) => makeChecker({ ws, post: reply(t), model: 'sol', name: 'Sol', task: 'Raise the price to 107', rules: ['Every price includes VAT'], since, read: async () => 'Bill 170', ...o });
   const v = await mk('FIX\n1. notes.md: 170 -> 107\nRULE: Work prices out again before writing them')({ final: 'Price is 170' }), q = sent.messages[1].content;

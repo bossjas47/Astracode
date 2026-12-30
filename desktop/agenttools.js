@@ -347,11 +347,11 @@ class Workspace {
     if (r.code) return 'Error: ' + (/not a git repository/i.test(r.stderr) ? 'โฟลเดอร์นี้ไม่ใช่ git repo' : r.stderr.trim().slice(0, 1500) || 'git exit ' + r.code);
     return r.stdout.trim() || (a.op === 'diff' ? '(ไม่มีความเปลี่ยนแปลง)' : '(ว่าง)');
   }
-  // ผลเครื่องมือที่ยาวมาก: เก็บเต็มไว้ใน .kyber-tmp ของโฟลเดอร์งาน (มี .gitignore ไม่ให้หลุดเข้า git · โฟลเดอร์ขึ้นต้นด้วยจุดจึงไม่ถูกสแกน/อัปโหลด) · ไฟล์เก่ากว่า 1 วันลบทิ้ง
+  // ผลเครื่องมือที่ยาวมาก: เก็บเต็มไว้ใน .kyber-tmp ของโฟลเดอร์งาน (มี .gitignore ไม่ให้หลุดเข้า git · โฟลเดอร์ขึ้นต้นด้วยจุดจึงไม่ถูกสแกน/อัปโหลด) · ไฟล์เก่ากว่า 1 วันลบทิ้ง · บทสนทนาเต็มก่อนย่อ (out-history-) เก็บ 14 วัน แชตเดิมอาจกลับมาทำต่อหลังหลายวัน
   async spill(text, { id = '' } = {}) {
     const dir = path.join(this.root, '.kyber-tmp'); await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.gitignore'), '*\n', { flag: 'wx' }).catch(() => {});
-    if (!this.spillClean) { this.spillClean = true; for (const x of await fs.readdir(dir).catch(() => [])) { if (!x.startsWith('out-')) continue; const st = await fs.stat(path.join(dir, x)).catch(() => null); if (st && Date.now() - st.mtimeMs > 864e5) await fs.rm(path.join(dir, x), { force: true }); } }
+    if (!this.spillClean) { this.spillClean = true; for (const x of await fs.readdir(dir).catch(() => [])) { if (!x.startsWith('out-')) continue; const st = await fs.stat(path.join(dir, x)).catch(() => null); if (st && Date.now() - st.mtimeMs > (x.startsWith('out-history-') ? 14 : 1) * 864e5) await fs.rm(path.join(dir, x), { force: true }); } }
     const f = path.join(dir, `out-${String(id).replace(/[^\w-]/g, '').slice(-24) || Date.now().toString(36)}.txt`);
     await fs.writeFile(f, String(text), 'utf8'); return this.rel(f);
   }
