@@ -7,6 +7,7 @@ window.I18N_WHOLE = {
 "เปิดหน้าเว็บตรวจ error":"Opening the page to check for errors",
 "เปิดโค้ดในเบราว์เซอร์ตรวจ error":"Opening the code in a browser to check for errors",
 "อ่านทวนโค้ดหาบั๊ก":"Reading the code again for bugs",
+"แก้คำต่างภาษาที่หลุดมา":"Fixing words that slipped in from another language",
 "ข้อความวนซ้ำ ตัดออกแล้วตอบใหม่":"The text was repeating, so it was cut and is being answered again",
 "แก้ #":"Editing #",
 "สร้าง #":"Creating #",

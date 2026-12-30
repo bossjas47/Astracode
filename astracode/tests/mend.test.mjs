@@ -1,8 +1,8 @@
-// คำต่างภาษาที่หลุดมาในงานยาวของ OpenDex (src/mend.js): หาเจอ แก้เฉพาะรอบคำนั้น และไม่แตะสิ่งที่ผู้เขียนหรือผู้ใช้ตั้งใจ
+// คำต่างภาษาที่หลุดมาในงานยาวของ OpenDex และในแชต (src/mend.js): หาเจอ แก้เฉพาะรอบคำนั้น และไม่แตะสิ่งที่ผู้เขียนหรือผู้ใช้ตั้งใจ
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addModel, addPlan, fakeModel, makeEnv } from './helpers.mjs';
-import { mend, pieces, slips } from '../src/mend.js';
+import { addModel, addPlan, fakeModel, loadWorker, makeEnv, readSSE } from './helpers.mjs';
+import { junk, mend, pieces, slips } from '../src/mend.js';
 
 const TH = 'ฝนตกตั้งแต่รถทัวร์เลี้ยวเข้าสถานีขนส่ง เขาเดินผ่านร้านขายของชำ ผ่านศาลเจ้าที่มีธูปปักอยู่สามดอก แล้วหยุดยืนใต้ชายคาหน้าอู่เรือ ';
 const words = (s, o) => slips(s, o).map(x => s.slice(x.i, x.j));
@@ -78,4 +78,29 @@ test('mend: the channel of the small model is down: its backup answers in the sa
   assert.match(a.t.DB.raw.prepare("SELECT detail FROM events WHERE kind LIKE 'error%' AND model_id=?").get(a.m.id).detail, /^helper: upstream 503/);
   const b = await setup(tt, down); for (let i = 0; i < 3; i++) b.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'api: upstream 503: x',?)").run(b.m.id, Date.now());
   assert.equal(await b.run(s), TH + 'ฟังไม่ชัด'); assert.deepEqual(b.seen.map(x => x.model), ['spare']);
+});
+
+// ---------- แชตหน้าเว็บ ----------
+test('chat: a word in the middle of a sentence or stuck to a Thai one is a slip; one that is told about, asked for or read from a file is not', () => {
+  const c = (s, o) => words(TH.repeat(3) + s, { chat: true, ...o });
+  assert.deepEqual(c('ควรจดชื่อและ大約 เวลาที่มาถึง แล้วส่งให้規ผู้ดูแล จากนั้น если ฝนตกให้เลื่อน'), ['大約', '規', 'если']); assert.deepEqual(c('- ใส่ค่า정ในช่องแรก\n- กดบันทึก'), ['정']);
+  for (const [s, o, why] of [
+    ['คำว่า 大約 (dàyuē) แปลว่าประมาณ', {}, 'the reading follows in brackets'], ['| จีน | 你好 |\n| --- | --- |\n| ไทย | สวัสดี |', {}, 'alone in a cell'], ['ป้ายหน้าร้านเขียนว่า 出口 อยู่ทางขวา', {}, 'quoted by the word before'], ['คำในไฟล์คือ 請款 ที่ช่องบน และ請款 อีกครั้ง', { given: () => 'ใบ請款 เลขที่ 4' }, 'read from the file of the customer'],
+    ['คำตอบคือให้พูด ไป你好 แล้วยิ้ม', { mine: 'สอนภาษาจีนหน่อย' }, 'asked about that language'], ['ใส่ emoji ได้ และ α กับ β ในสมการ', {}, 'signs of maths']]) assert.deepEqual(c(s, o), [], why);
+  const EN = 'The rain came down in sheets over the harbour and nobody in the yard looked up when the gate opened. '; assert.deepEqual(words(EN + 'Add ตะไคร้ to the pot and wait.', { chat: true }), [], 'a customer who reads Thai: a Thai word in an English answer is meant'); assert.deepEqual(words(EN + 'Add the 表達式 to the pot.', { chat: true }), ['表達式']);
+  const seg = TH + 'ฟังไม่\u2063清楚แล้วจบ'; assert.equal(pieces(seg, slips(seg, { chat: true }))[0]?.a, seg.indexOf('\u2063') + 1, 'a piece never crosses the mark between two rounds');
+});
+test('chat: gambling words that one model family adds after a sentence are cut, and never when the talk is about them', () => {
+  const s = 'ดอกเบี้ยรวมทั้งสัญญา 2,900 บาท ยังไม่รวมค่าธรรมเนียมของร้าน'; assert.equal(junk(s + ' เครดิตฟรี'), s); assert.equal(junk(`${s} สล็อตออนไลน์\n\nข้อสอง\u2063จบ`), `${s}\n\nข้อสอง\u2063จบ`); assert.equal(junk(`${s}\nบาคาร่า\n${s}`), `${s}\n\n${s}`);
+  for (const [t, mine] of [[s + ' เครดิตฟรี', 'เว็บไหนแจกเครดิตฟรี'], ['สมัครวันนี้ได้ฟรีทันที และเมื่อครบเดือนแรกจะได้รับ เครดิตฟรี', ''], ['- AWS ให้ เครดิตฟรี', ''], ['ผู้ให้บริการสามรายให้ใช้ก่อนจ่าย คือรายแรก เครดิตฟรี\nรายที่สองก็มี เครดิตฟรี', ''], [s + ' เครดิตฟรีหมดแล้ว', ''], [s, '']]) assert.equal(junk(t, mine), t, t);
+});
+test('chat answer: the slip is put right on the page and in what is saved, once, and costs the customer nothing', async tt => {
+  await loadWorker(); await import('../src/worker.js'); const bad = TH + 'ควรจดเวลาไว้ให้清楚 ก่อนโทรหาช่าง', seen = []; let fix = l => l.map(s => s.replace('清楚', 'ชัดเจน')), say = bad + ' เครดิตฟรี';
+  const fm = await fakeModel((q, res, b) => { if (JSON.stringify(b.messages[0]).includes('slipped by mistake')) { seen.push(b); const o = fix(JSON.parse(b.messages.at(-1).content)); return fm.sse(res, JSON.stringify(o), { prompt_tokens: 300, completion_tokens: 80 }); } fm.sse(res, say, { prompt_tokens: 1000, completion_tokens: 100 }); }); tt.after(() => fm.close());
+  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Haiku 9', base_url: fm.url }), small = addModel(t.DB, { name: 'DeepSeek 4.1 Flash', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id, small.id], price: 100 }), u = await t.user(), db = t.DB.raw; db.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async text => { const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text } })); await Promise.all(t.ctx.pending); let out = ''; for (const e of ev) { if (e.cut) out = out.slice(0, -e.cut); if (e.t) out += e.t; } return { ev, out, saved: db.prepare("SELECT content FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 1").get().content }; };
+  let r = await ask('หลังคารั่วทำไงดี'); assert.equal(r.out, bad.replace('清楚', 'ชัดเจน')); assert.equal(r.saved, r.out); assert.equal(seen.length, 1); assert.ok(r.ev.some(e => e.doing === 'แก้คำต่างภาษาที่หลุดมา')); assert.ok(r.ev.findIndex(e => e.cut) < r.ev.findIndex(e => e.done), 'before the answer is called finished');
+  const rows = db.prepare('SELECT model_id, src, units FROM usage ORDER BY id').all(); assert.deepEqual(rows.map(x => [x.model_id, x.src, x.units > 0]).sort(), [[m.id, 'chat', true], [small.id, 'system', false]]);
+  r = await ask('สอนคำจีนว่า 清楚 หน่อย'); assert.equal(r.out, bad); assert.equal(seen.length, 1, 'the customer asked about it'); say = TH + 'จบ'; r = await ask('หลังคารั่วทำไงดี'); assert.equal(r.out, say); assert.equal(seen.length, 1, 'a clean answer costs no call'); assert.ok(!r.ev.some(e => e.cut));
+  say = bad; fix = l => l.map(() => 'เปลี่ยนไปหมดทั้งประโยคจนไม่เหลือความหมายเดิมเลยแม้แต่น้อย ทั้งยังเพิ่มเรื่องใหม่ลงไป'); r = await ask('หลังคารั่วทำไงดี'); assert.equal(r.out, bad, 'a repair that rewrites is thrown away'); assert.ok(r.ev.some(e => e.done));
 });

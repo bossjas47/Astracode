@@ -2059,6 +2059,11 @@ export async function runChat(env, J, send, st) {
       const done = out.length > 60000 ? { n: 0 } : await mendWith(out, t => fixAsk(kit?.check?.request || askAll, t.replace(/\u2063/g, ''), chk.m.name, v.faults), fix); await steps.end(S, true, { n: done.n, ...(!own && { r: '', ...advCost(paid, plan) }) }); if (!done.n || st.gone) break; await swap(done.text);
     }
   }
+  // คำต่างภาษาที่หลุดมากลางประโยค (โมเดลราคาประหยัดเป็นบ่อย คำสั่งใน prompt ไม่ช่วย) และคำโฆษณาพนันท้ายประโยค: ซ่อมก่อนบันทึก · ค่าใช้จ่ายเป็นของเรา ไม่หักลิมิต · OpenDex ซ่อมเองใน dex.js
+  if (!studio && !dexRun && !st.gone && !late() && out.length < 60000) {
+    const { mend, junk } = await import('./mend.js'), words = x => typeof x.content === 'string' ? x.content : Array.isArray(x.content) ? x.content.map(p => p?.text || '').join('\n') : '', said = hist.filter(x => x.role === 'user').map(words).join('\n');
+    const t = await mend(env, u, junk(out, said), { chat: true, all: true, model: model.id, mine: said, given: () => system + '\n' + msgs.filter(x => x.role !== 'assistant').map(words).join('\n'), onStart: () => send({ round: round_ + 1, of: round_ + 1, doing: 'แก้คำต่างภาษาที่หลุดมา' }) }); if (!st.gone) await swap(t);
+  }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
   if (timeCut) await event(env, 'timeup', model.id, `${studio ? 'dex' : pid ? 'code' : 'chat'} round ${round_}`).catch(() => {});
   if (!st.gone && think && !out.replace(/\u2063/g, '').trim()) { const t = J.bg || studio || askTh ? NO_ANSWER : 'The AI stopped before writing an answer. Type "continue" to go on, or change the model.'; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
