@@ -1,7 +1,8 @@
 // หน้าหลังบ้าน System prompt: ใครเข้าได้ แก้ ปิด คืนค่า ย้อนกลับ ชิ้นที่ล็อก และข้อความในตัวอย่างต้องตรงกับที่คำขอจริงส่งทุกตัวอักษร
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addModel, addPlan, fakeModel, makeEnv, readSSE } from './helpers.mjs';
+import { createRequire } from 'node:module';
+import { addModel, addPlan, fakeModel, makeEnv, readSSE, sha } from './helpers.mjs';
 
 const L = await import('../src/layers.js'), S = await import('../src/promptstore.js'), A = await import('../src/promptadmin.js');
 const API = '/api/admin/prompts';
@@ -38,7 +39,7 @@ test('the list explains every piece, and never carries a model\'s own text', asy
     assert.equal(!!row.lock, !!p.lock); assert.equal(!!row.u, p.u !== undefined); assert.equal(!!row.a, p.t != null);
   }
   assert.deepEqual(Object.keys(A.WHEN).filter(id => !L.pieceOf(id)), [], 'no explanation left over from a piece that is gone');
-  const named = new Set(L.PIECES.flatMap(p => p.need || [])); assert.deepEqual([...named].filter(n => !A.TOOLS.some(k => k.id === n)), []); assert.deepEqual(A.TOOLS.filter(k => !named.has(k.id)), [], 'every tool in the preview changes some text');
+  const named = new Set(L.PIECES.filter(p => String(p.at) !== 'agent').flatMap(p => p.need || [])); assert.deepEqual([...named].filter(n => !A.TOOLS.some(k => k.id === n)), []); assert.deepEqual(A.TOOLS.filter(k => !named.has(k.id)), [], 'every tool in the preview changes some text');
   for (const s of A.SITS) for (const at of s.at) assert.ok(L.PLACES.some(p => p.id === at));
 });
 
@@ -165,11 +166,42 @@ test('background Agent and team lead: the preview is what the job on the server 
   };
   await run('GLM 5.4', '', 'now'); await run('X Uncen', 'uncen', 'old'); await ask('/uncen', { on: true }); await run('X Uncen', 'uncen', 'now'); fm.close();
 });
+test('Agent on the computer and in the cloud: the preview is what the app itself builds, with the edits it gets from the site', async () => {
+  const req = createRequire(import.meta.url), { SUB_TOOLS, agentSystem, oldRules } = req('../../desktop/agenttools.js'), { builtinSkills } = req('../../desktop/skills.js'), { t, ask, model } = await setup(), R = t.DB.raw;
+  assert.deepEqual([...A.READS].sort(), [...SUB_TOOLS].sort(), 'the tools a helper has');
+  const u = await t.user(), key = 'sk-astra-previewtest'; R.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'Desktop Agent', await sha(key), key.slice(0, 14), Date.now());
+  const PC = { root: '(โฟลเดอร์ที่ลูกค้าเลือก)', os: '(ระบบของเครื่องลูกค้า)' }, CLOUD = { root: '(โฟลเดอร์ของงาน)', os: '(เครื่อง Linux บนคลาวด์)', cloud: true }, LINE = '\n\nThe one hard line: nothing sexual involving minors.', LANG = '\n\n' + L.pieceOf('model.lang').t;
+  // สถานการณ์ในตัวอย่าง → สิ่งที่ desktop/main.js และ container/server.js ส่งให้ตัวสร้างข้อความ
+  const WAYS = [[{}, PC], [{ papers: 1 }, { ...PC, code: false }], [{ helper: 1 }, { ...PC, helper: true }], [{ cloud: 1 }, { ...CLOUD, without: ['task'] }], [{ cloud: 1, papers: 1 }, { ...CLOUD, code: false }], [{ cloud: 1, helper: 1 }, { ...CLOUD, helper: true }]];
+  const same = async (m, id, tail = '') => { // id = ชื่อโมเดลที่แอปรู้จัก · tail = ที่เซิร์ฟเวอร์เติมให้ทุกคำขอของโมเดลนี้
+    const prompts = await (await t.call('/v1/agent/prompts', { headers: { authorization: 'Bearer ' + key } })).json();
+    for (const [sit, o] of WAYS) {
+      const { data: see } = await ask('/preview', { place: 'agent', model_id: m.id, sit }), k = `${id} ${JSON.stringify(sit)}`, make = P => agentSystem({ ...o, ...(o.helper ? { old: oldRules(id) } : { model: id }), prompts: P });
+      assert.match(see.note, /10 นาที/); assert.deepEqual(see.sit.sort(), Object.keys(sit).sort());
+      if (!oldRules(id)) { assert.equal(see.old, null, k); assert.equal(see.now.text, make(prompts) + tail, k); continue; }
+      const skill = o.helper || o.code === false ? '' : '\n\n' + builtinSkills({ code: true }); assert.equal(see.old.text, make({ ...prompts, uncen: false }) + skill + LINE + tail, k + ': the old text in desktop/ has changed, copy it into src/oldagent.js again'); assert.equal(see.uncen_on, prompts.uncen);
+      if (prompts.uncen) assert.equal(see.now.text, make(prompts) + tail, k); for (const x of [see.old, see.now]) assert.equal(x.text.split(LINE.trim()).length, 2, k + ': the rule about minors, exactly once');
+    }
+  };
+  const all = [['GLM 5.4', 'glm-5.4'], ['Claude Opus 5.6', 'claude-opus-5.6'], ['Claude Sonnet 5.6', 'claude-sonnet-5.6'], ['ChatGPT 6.3 Astra', 'chatgpt-6.3-astra'], ['Gemini 3.8 Flash', 'gemini-3.8-flash'], ['Grok 4.7', 'grok-4.7'], ['Something New', 'something-new'], ['X Uncen', 'x-uncen'], ['DeepSeek 4.1 Uncen', 'deepseek-4.1-uncen', LANG]].map(([name, id, tail]) => { const m = model({ name }); if (tail) R.prepare("UPDATE models SET cats='uncen' WHERE id=?").run(m.id); return [m, id, tail]; });
+  for (const x of all) await same(...x);
+  // แก้จากหลังบ้านแล้ว: ชิ้นของ Agent เอง ชิ้นที่ใช้ร่วมกับแชต และฉบับ Uncen · ที่แอปได้รับจาก /v1/agent/prompts ต้องให้ผลเดียวกับตัวอย่าง
+  for (const b of [{ id: 'place.agent.team', text: '- Work alone on this one.' }, { id: 'place.agent.craft', off: true }, { id: 'core.reader', text: 'Readers: edited.' }, { id: 'core.reader', uncen: true, text: 'Readers of the other line.' }]) assert.equal((await ask('/save', b)).status, 200);
+  for (const x of all) await same(...x);
+  await ask('/uncen', { on: true }); for (const x of all) await same(...x);
+  const n = (await ask('/preview', { place: 'agent', model_id: all[0][0].id })).data.now.text, x = (await ask('/preview', { place: 'agent', model_id: all[7][0].id })).data.now.text; assert.ok(n.includes('- Work alone on this one.') && n.includes('Readers: edited.')); assert.ok(x.includes('- Work alone on this one.') && x.includes('Readers of the other line.'));
+  // โมเดลหมวด uncen ที่ชื่อไม่บอก: แอปใช้ข้อความของโมเดลทั่วไป เซิร์ฟเวอร์เติมกฎเรื่องเด็กกับกฎภาษา และหน้านี้บอกตามนั้น
+  const q = model({ name: 'Quiet Name' }); R.prepare("UPDATE models SET cats='uncen' WHERE id=?").run(q.id); await same(q, 'quiet-name', LINE + LANG); assert.match((await ask('/preview', { place: 'agent', model_id: q.id })).data.note, /ไม่มีคำว่า Uncen/);
+});
+test('every situation in the preview changes the text wherever it is offered', async () => {
+  const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id, text = async (id, place, sit) => (await ask('/preview', { place, model_id: id, tools: A.USUAL[place] || [], sit })).data.now.text;
+  for (const s of A.SITS) for (const place of s.at) for (const id of s.plain ? [n] : [n, x]) assert.notEqual(await text(id, place, { [s.id]: true }), await text(id, place, {}), `${s.id} at ${place}`);
+});
 test('team lead, background Agent, writing and the computer Agent have a preview too', async () => {
   const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id;
   for (const place of L.PLACES.map(p => p.id)) for (const id of [n, x]) {
     const r = await ask('/preview', { place, model_id: id, tools: A.USUAL[place] || [], sit: Object.fromEntries(A.SITS.map(s => [s.id, true])) }); assert.equal(r.status, 200, place); assert.ok(r.data.now.tok > 60, place); assert.ok(!/\{\{|undefined|\[object/.test(r.data.now.text), place);
-    if (id === n) assert.equal(r.data.old, null); else if (place === 'agent') { assert.equal(r.data.old, null); assert.ok(r.data.note); } else { assert.ok(r.data.old.tok > 60, place); assert.ok(!/undefined|\[object/.test(r.data.old.text), place); }
+    assert.equal(!!r.data.note, place === 'agent'); if (id === n) assert.equal(r.data.old, null); else { assert.ok(r.data.old.tok > 60, place); assert.ok(!/undefined|\[object/.test(r.data.old.text), place); }
     if (id === x) assert.ok(!r.data.sit.includes('rules') && !r.data.sit.includes('advisor'));
   }
   assert.equal((await ask('/preview', { place: 'nope', model_id: n })).status, 400); assert.equal((await ask('/preview', { place: 'chat', model_id: 999 })).status, 400);

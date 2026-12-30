@@ -533,7 +533,7 @@
    {
     "id": "agent",
     "n": "Agent ในแอปคอมและ Kyber Cloud",
-    "note": "Agent ในแอปคอมและ Kyber Cloud ใช้ข้อความที่มากับแอป ข้อความที่แก้จากหน้านี้ยังไม่ไปถึง"
+    "note": "Agent ในแอปคอมและเครื่องคลาวด์รับข้อความที่แก้ตอนเริ่มงานใหม่ ช้าสุดประมาณ 10 นาทีหลังบันทึก แอปคอมรุ่นเก่าใช้ข้อความที่มากับแอปจนกว่าจะอัปเดต"
    }
   ],
   "pieces": [
@@ -560,11 +560,12 @@
    {
     "id": "place.agent.where",
     "l": "place",
-    "n": "Agent: โฟลเดอร์และระบบ",
+    "n": "Agent: ทำงานบนคอมของผู้ใช้",
+    "d": "โฟลเดอร์ ระบบ และสิ่งที่ผู้ใช้ย้อนกลับได้",
     "at": [
      "agent"
     ],
-    "when": "",
+    "when": "Agent ทำงานบนคอมของลูกค้า (แอปคอมและโปรแกรมในเทอร์มินัล)",
     "vars": [
      {
       "v": "root",
@@ -577,9 +578,9 @@
     ],
     "a": {
      "key": "place.agent.where",
-     "base": "Working folder: {{root}}\nOS: {{os}}",
-     "tok": 9,
-     "base_tok": 9
+     "base": "You run on the user's own computer, in the Kyber Desktop app or the Kyber terminal program. The user can undo what your file tools changed, not what a shell command did. A step they refuse stays undone: do not reach it another way.\nWorking folder: {{root}}\nOS: {{os}}",
+     "tok": 67,
+     "base_tok": 67
     }
    },
    {
@@ -648,8 +649,7 @@
      "chat",
      "typed",
      "code",
-     "codetyped",
-     "agent"
+     "codetyped"
     ],
     "when": "ลูกค้ามีกฎที่เก็บไว้จากงานก่อน",
     "late": 1,
@@ -880,10 +880,30 @@
      "chat",
      "typed",
      "code",
-     "codetyped",
-     "agent"
+     "codetyped"
     ],
     "plain": 1
+   },
+   {
+    "id": "cloud",
+    "n": "เครื่องคลาวด์",
+    "at": [
+     "agent"
+    ]
+   },
+   {
+    "id": "papers",
+    "n": "งานเอกสาร ไม่ใช่โค้ด",
+    "at": [
+     "agent"
+    ]
+   },
+   {
+    "id": "helper",
+    "n": "ผู้ช่วยค้น",
+    "at": [
+     "agent"
+    ]
    }
   ],
   "kinds": [
