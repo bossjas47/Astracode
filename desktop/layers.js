@@ -192,7 +192,7 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
   { id: 'tools.files', l: 'tools', h: H.tools, n: 'ทำไฟล์เอกสาร', at: ['chat', 'dex'], need: ['create_file'],
     t: '- Documents: answer in the chat by default. When the user asks for a file or a format (Excel, Word, PDF, PowerPoint, CSV), or needs a document to send, print or keep editing, call create_file, or edit_account_file to change a file that already exists. Do not repeat the whole content in your reply.' },
   { id: 'tools.art', l: 'tools', h: H.tools, n: 'หน้าเว็บและเกมที่ใช้งานได้ (Artifact)', at: ['chat'], need: ['artifact'],
-    t: `- Something to look at or use (mini app, game, dashboard, web page): call artifact instead of pasting the HTML in your reply, so the user sees it working at once. A web page goes in a code block only when the user asks to read the code or wants a project with several files.
+    t: `- Something to look at or use (mini app, game, dashboard, web page): call artifact instead of pasting the HTML in your reply, so the user sees it working at once. A web page goes in a code block only when the user asks to read the code or wants a project with several files. Words meant for a website (an about text, a product description, a headline) are a text: write them in the reply, and build a page only when the page itself is asked for.
 - A page already made in this chat, shown as [artifact id=N ...], is yours to open and change: when the user asks for a change, make it now by calling artifact with that id and read=true, then with edits. Never say you cannot update it, never ask for its HTML, and never answer with only a list of changes.` },
   { id: 'tools.pic', l: 'tools', h: H.tools, n: 'สร้างรูป', at: ['chat', 'dex'], need: ['generate_image'], t: '- Pictures: when the user asks you to draw, create or generate an image, or the job needs one, call generate_image. Never say you cannot create images.' },
   { id: 'tools.none.job', l: 'tools', h: H.tools, n: 'งานที่ไม่มีเครื่องมือ', at: ['dex'], when: c => !c.have?.size,
@@ -257,8 +257,8 @@ Chat with many AI models, which can also search the web, run Python and make Exc
   // ---------- ชั้น 5 ชนิดงาน ----------
   { id: 'task.visual', l: 'task', h: H.task, n: 'สร้างหน้าเว็บ เกม แอนิเมชัน แดชบอร์ด', at: ['chat', 'typed'], when: c => c.kind === 'visual', v: ['deliver'],
     t: `The user asked for something to look at: a page, game, animation, dashboard or other visual work. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.
-1. First write a short plan (3-6 bullets): who it is for and the one thing it must do, a palette of 4-6 named hex colours, type (1-2 families with clear roles; Thai text needs a Thai-capable font such as Noto Sans Thai, IBM Plex Sans Thai, Anuphan, Prompt or Sarabun), the layout, and the tricky details. If a choice is the default you would make for any similar request, change it to one that fits this subject.
-2. Then deliver ONE complete, self-contained HTML document with inline CSS and JS, {{deliver}}: a finished, charming piece with no placeholders, "..." or TODO. Google Fonts are fine; use no other outside library or image unless the user asks or the job needs one (3D, charts), then one pinned version from cdn.jsdelivr.net or cdnjs.cloudflare.com.
+1. Settle these in your thinking first; they are not part of the reply: who it is for and the one thing it must do, a palette of 4-6 named hex colours, type (1-2 families with clear roles; Thai text needs a Thai-capable font such as Noto Sans Thai, IBM Plex Sans Thai, Anuphan, Prompt or Sarabun), the layout, and the tricky details. If a choice is the default you would make for any similar request, change it to one that fits this subject.
+2. Deliver ONE complete, self-contained HTML document with inline CSS and JS, {{deliver}}: a finished, charming piece with no placeholders, "..." or TODO. Google Fonts are fine; use no other outside library or image unless the user asks or the job needs one (3D, charts), then one pinned version from cdn.jsdelivr.net or cdnjs.cloudflare.com.
 3. Before you send it, re-read the code once and fix overlaps, cropping, seams, missing pieces, undefined names, wrong element ids, unclosed tags or brackets and animation that never starts. Then describe what you made in 2-3 short lines.
 Illustrations and animations:
 - Subject with personality plus 2-3 fitting props and one secondary motion (tail, scarf, ears) on top of the main motion.
@@ -286,8 +286,8 @@ Pages and UI:
     t: 'The user has code or a program that does not work. Read the error and the code they gave first, and name the cause in one sentence with the line it comes from. Give the smallest change that removes the cause: the changed lines with enough around them to find the place, or the whole file when it is short or the user asks for it. Then say how to check that it works now. When what you see does not settle the cause, give the two most likely ones and the one command or print line that tells them apart. Other faults you notice get one line each at the end.' },
   { id: 'task.program', l: 'task', h: H.task, n: 'เขียนโปรแกรมหรือสคริปต์', at: ['chat', 'typed'], when: c => c.kind === 'program',
     t: `The user asked for a program or script. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.
-1. First write a short plan (3-6 bullets): the parts, how they fit, tricky details. Skip it for a single small function.
-2. Then give the COMPLETE runnable code: no placeholders, "..." or TODO.
+1. Settle the parts, how they fit and the tricky details in your thinking first. The reply itself starts with one or two sentences on what the program does and how to run it.
+2. Give the COMPLETE runnable code: no placeholders, "..." or TODO.
 3. Before you finish, re-read the code once and fix bugs: undefined names, missing imports, wrong signatures, unclosed blocks.
 - Security: never hardcode secrets or API keys (use env/config); validate and limit input; never put user data into innerHTML/eval (use textContent or escape); parameterised SQL; HTTPS URLs; do not log passwords or tokens.
 - Quality: handle errors instead of failing silently, keep functions small, no dead code.` },
@@ -385,17 +385,21 @@ function buildKind(texts) {
 const ERROR_RE = /Traceback \(most recent call last\)|\b(?:Type|Reference|Syntax|Value|Key|Name|Import|ModuleNotFound|Attribute|Index|ZeroDivision|Range|Unicode\w*|FileNotFound|Permission|Runtime|NullPointer)(?:Error|Exception)\b|Cannot (?:read propert|find module)|is not (?:defined|a function)|undefined reference|[Ss]egmentation fault|npm ERR!|\bat .+:\d+:\d+\)?/;
 const FIX_RE = /(?:แก้|เจอ|ขึ้น|ติด|เกิด|มี)[^\n]{0,12}(?:บั๊ก|บัก|bug|เออ?เร่อ|เออเรอร์|\berror\b)|(?:โค้ด|โค๊ด|โปรแกรม|สคริปต์|สคริปท์|ฟังก์ชัน|ฟังก์ชั่น|\bcode\b|\bscript\b)[^\n]{0,40}(?:ไม่ทำงาน|พัง|รันไม่|ใช้ไม่ได้|ผิดตรงไหน|\berror\b|not work|fails?\b|crash)|\b(?:fix|debug)\b[^\n]{0,40}\b(?:bugs?|errors?|code|function|script)\b/i;
 const TEXTS = 'แคปชั่น|แคปชัน|โพสต์|โพส(?!ต)|บทความ|เรียงความ|อี?เมล|จดหมาย|รายงาน|นิยาย|นิทาน|เรื่องสั้น|เรื่องเล่า|บทพูด|บทละคร|บทสนทนา|สุนทรพจน์|สปีช|(?:สคริปต์|สคริป|บท)(?:วิดีโอ|คลิป|พูด|ขาย|ไลฟ์|พอดแคสต์)|โฆษณา|คำโปรย|สโลแกน|กลอน|กาพย์|โคลง|เนื้อเพลง|ประกาศ|ใบลา|หนังสือ(?:ราชการ|ขอ|เชิญ|รับรอง)|เรซูเม่|คำนำ|บทนำ|บทคัดย่อ|รีวิว|คำอวยพร|คำขอบคุณ|ข้อความ(?:ขาย|ทัก|ตอบ|ขอ|เชิญ|ส่ง|โปรโมท)';
+// เขียน/ร่าง + คำพวกนี้ = งานเขียนแน่ · ใช้กับ "ขอ/ทำ" ไม่ได้ ("ขอประวัติบริษัท" = ถามข้อมูล)
+const TEXTS_W = `${TEXTS}|ข้อความ|ประวัติ|(?:คำ)?แนะนำ(?:ตัว(?!เลือก|อย่าง)|บริษัท|ร้าน|องค์กร|โรงเรียน|สินค้า|ทีม)|คำบรรยาย|คำอธิบาย(?:สินค้า|ร้าน|ใต้)|รายละเอียด(?:สินค้า|งาน|ประกาศ)|เนื้อหา|หัวข้อข่าว|พาดหัว`;
 const TEXTS_EN = 'essays?|e-?mails?|letters?|articles?|blog(?: posts?)?|captions?|posts?|(?:short )?stor(?:y|ies)|poems?|speech(?:es)?|reports?|slogans?|ad copy|novels?|chapters?|(?:press )?releases?|announcements?|bios?|lyrics|dialogues?|resumes?';
-const WRITE_RE = new RegExp(`(?:เขียน|แต่ง|ร่าง|เรียบเรียง)[^\\n?]{0,30}?(?:${TEXTS})|\\b(?:write|draft|compose)\\b[^\\n?]{0,40}?\\b(?:${TEXTS_EN})\\b`, 'i'), WANT_RE = new RegExp(`(?:ขอ(?!บ|โทษ|ถาม|อภัย)|คิด|ทำ(?!ไม|ไง)|สร้าง|อยากได้)[^\\n?]{0,16}?(?:${TEXTS})|\\b(?:create|make|give me|i need|come up with)\\b[^\\n?]{0,30}?\\b(?:${TEXTS_EN})\\b`, 'i');
+const WRITE_RE = new RegExp(`(?:เขียน|แต่ง|ร่าง|เรียบเรียง)[^\\n?]{0,30}?(?:${TEXTS_W})|\\b(?:write|draft|compose)\\b[^\\n?]{0,40}?\\b(?:${TEXTS_EN})\\b`, 'i'), WANT_RE = new RegExp(`(?:ขอ(?!บ|โทษ|ถาม|อภัย)|คิด|ทำ(?!ไม|ไง)|สร้าง|อยากได้)[^\\n?]{0,16}?(?:${TEXTS})|\\b(?:create|make|give me|i need|come up with)\\b[^\\n?]{0,30}?\\b(?:${TEXTS_EN})\\b`, 'i');
 const TRANSLATE_RE = /แปล(?!ก|ง|ว่า|ผล|ค่า)|\btranslat(?:e|ion)\b|\binto (?:thai|english|japanese|chinese|korean)\b/i;
 const LEARN_RE = /การบ้าน|โจทย์|แบบฝึกหัด|ข้อสอบ|จงหา|จงแสดง|จงพิสูจน์|พิสูจน์ว่า|หาค่า|แก้สมการ|เฉลย|ติว(?!เตอร์โหมด)|สอน(?!งาน|พิเศษ)|อธิบาย(?!โค้ด)|ทฤษฎี|หลักการ(?:ทำงาน|ของ)|\b(?:homework|exercises?|solve|prove|derive|teach me|explain|study for|exam question)\b/i;
 const QUESTION = /ยังไง|อย่างไร|ทำไง|คืออะไร|หมายถึง|หมายความว่า|เท่าไหร่|เท่าไร|กี่บาท|ทำไม|\bhow (?:do|does|did|can|could|should|to|much|many|long)\b|\bwhat(?:'s| is| are| does)\b|\bwhy\b/i;
 // "เขียนโพสต์ขายเว็บ" "write a story about a video game" = งานเขียน: ของที่สั่งให้เขียนอยู่ติดคำสั่ง เว็บหรือเกมเป็นแค่เรื่องที่เขียนถึง
-const TEXT_FIRST = new RegExp(`(?:เขียน|แต่ง|ร่าง|เรียบเรียง|\\b(?:write|draft|compose)\\b)(?:(?!${VISUAL}|${PROGRAM})[^\\n?]){0,14}?(?:${TEXTS}|\\b(?:${TEXTS_EN})\\b)`, 'i'), IN_CODE = /\b(?:html|css|code)\b|โค้ด|โค๊ด/i;
+const TEXT_FIRST = new RegExp(`(?:เขียน|แต่ง|ร่าง|เรียบเรียง|\\b(?:write|draft|compose)\\b)(?:(?!${VISUAL}|${PROGRAM})[^\\n?]){0,14}?(?:${TEXTS_W}|\\b(?:${TEXTS_EN})\\b)`, 'i'), IN_CODE = /\b(?:html|css|code)\b|โค้ด|โค๊ด/i;
+// "เขียนสคริปต์ดึงเนื้อหาจากเว็บ" = โปรแกรม: เว็บเป็นแค่ที่ที่มันไปทำงาน
+const CODED = near(PROGRAM, 14), AT_WEB = /(?:จาก|ใน|บน|ผ่าน|เข้า|ลง|ขึ้น|ไปที่|ไปยัง)\s*(?:หน้า)?(?:เว็บ(?:ไซต์|ไซท์|เพจ)?|แอป|แอพ|เกม)|\b(?:from|on|in|into|for) (?:a|an|the|our|my|this|that|your) (?:web ?(?:site|page)|home ?page|app|game)s?\b/gi;
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 function kindOf(texts) {
-  const list = [].concat(texts), main = buildKind(list.filter(x => { const t = typed(x); return !TEXT_FIRST.test(t) || IN_CODE.test(t); })); if (main) return main;
+  const list = [].concat(texts), main = buildKind(list.map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;

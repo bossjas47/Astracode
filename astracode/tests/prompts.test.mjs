@@ -102,6 +102,23 @@ test('normal models: a provider that refuses tools half way gets the typed instr
   assert.doesNotMatch(chat.first, TYPED); assert.match(chat.sys, /You have no tools/); assert.equal(chat.tools.length, 0);
   assert.doesNotMatch(code.first, TYPED); assert.match(code.sys, /READ path=/); assert.equal(code.tools.length, 0);
 });
+test('the kind of a request: a text for a website is a text, a script that works on a website is a program, and a question switches nothing on', async () => {
+  const { kindOf } = await import('../src/layers.js'), C = {
+  fix: ['โค้ดนี้รันไม่ผ่าน ช่วยดูหน่อย', 'แก้บั๊กให้หน่อย', 'ขึ้น error ตอนกดปุ่ม', 'TypeError: Cannot read properties of undefined (reading \'map\')', 'Traceback (most recent call last):\n  File "a.py", line 3', 'fix this code please', 'โปรแกรมใช้ไม่ได้เลย ผิดตรงไหน', 'debug my function', 'ช่วยดูหน่อย\n```\nReferenceError: x is not defined\n```'],
+  write: ['เขียนแคปชั่นขายเสื้อให้หน่อย', 'ช่วยร่างอีเมลขอลาพักร้อน', 'แต่งนิยายรักแนวแฟนตาซี', 'write an essay about apple farming', 'ขอสโลแกนร้านกาแฟ 5 แบบ', 'draft a letter to my landlord', 'เขียนเรียงความเรื่องวันแม่', 'ช่วยคิดแคปชันไอจีหน่อย', 'write a story about a girl who loves a video game', 'เขียนรายงานเรื่องพลังงานแสงอาทิตย์', 'ทำใบลาป่วยให้หน่อย', 'เขียนบทความภาษาอังกฤษเรื่องกาแฟ แล้วแปลเป็นไทย', 'เขียนโพสต์โปรโมทเว็บไซต์ร้านกาแฟ', 'เขียนรีวิวแอปธนาคารให้หน่อย', 'write a blog post about building games'],
+  translate: ['แปลเป็นอังกฤษให้หน่อย: ฝนตกหนักมาก', 'ช่วยแปลข้อความนี้', 'translate this into Thai', 'แปลบทความนี้เป็นไทย', 'ขอแปลอีเมลนี้หน่อย'],
+  learn: ['ช่วยทำการบ้านฟิสิกส์ข้อนี้', 'จงหาค่า x เมื่อ 2x+3=11', 'อธิบายเรื่องแรงโน้มถ่วงให้หน่อย', 'explain photosynthesis', 'solve x^2 - 5x + 6 = 0', 'สอนเศษส่วนหน่อย', 'โจทย์: รถวิ่ง 60 กม./ชม. 2 ชั่วโมงได้ระยะเท่าไหร่'],
+  visual: ['เขียนเว็บสำหรับโพสต์ขายของ', 'write a blog post page in HTML', 'ทำเว็บบล็อกลงบทความให้หน่อย', 'ทำหน้าเว็บขายเสื้อให้หน่อย', 'สร้างเกมงูให้เล่นหน่อย'], program: ['เขียนสคริปต์ python ส่งอีเมลอัตโนมัติ', 'เขียนโค้ดส่งอีเมล', 'เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด', 'เขียนฟังก์ชันเช็คเลขบัตรประชาชน'],
+  '': ['สวัสดี', 'ทำไมเว็บนี้เข้าไม่ได้', 'ทำไมแอปเด้ง', 'ช่วยสรุปบทความนี้ให้หน่อย', 'แนะนำเกมน่าเล่นหน่อย', 'ออกแบบตารางออกกำลังกายให้หน่อย', 'คำว่า resilient แปลว่าอะไร', 'แปลกจัง', 'แปลงไฟล์เป็น pdf ให้หน่อย', 'ราคาทองวันนี้', 'ขอบคุณครับ เว็บสวยมาก', 'what is a UI designer?', 'กินอะไรดี', 'ทำงานที่บริษัทเกมดีไหม', 'วาดรูปแมวน่ารัก', 'why does my app crash', 'how do I make a website?', 'แนะนำที่เที่ยวเชียงใหม่', 'เงินเดือน 25000 เก็บเงินยังไงดี'],
+  };
+  const more = {
+    write: ['เขียนประวัติบริษัทสั้น ๆ ลงเว็บให้หน่อย', 'เขียนแนะนำร้านกาแฟลงเว็บไซต์', 'เขียนเนื้อหาหน้าเกี่ยวกับเราให้หน่อย', 'เขียนข้อความบอกลูกค้าว่าของจะส่งช้า 3 วัน', 'ร่างรายละเอียดสินค้าลงแอปช้อปปิ้ง 3 ชิ้น', 'เขียนคำบรรยายใต้ภาพในเว็บ', 'write a short bio for our website', 'เขียนแนะนำตัวสมัครงาน'],
+    visual: ['เขียนเว็บแนะนำตัวให้หน่อย', 'เขียนหน้าเว็บประวัติบริษัท', 'ทำเว็บประวัติบริษัทให้หน่อย', 'สร้างหน้าเว็บแนะนำร้านกาแฟ', 'เขียนเกมทายคำให้หน่อย', 'เขียน html หน้าแนะนำตัว', 'ช่วยเขียนเว็บไซต์ที่มีเนื้อหาเรื่องกาแฟ', 'เขียนโค้ดเกมงู', 'เขียนโค้ดหน้าเว็บขายเสื้อ', 'เขียนโปรแกรมเกมทายเลขบนเว็บ', 'ทำเกมลงเว็บให้หน่อย', 'build a game for my website'],
+    program: ['เขียนโปรแกรมส่งข้อความเข้าไลน์', 'เขียนสคริปต์ดึงเนื้อหาจากเว็บ', 'เขียนบอทตอบข้อความลูกค้า', 'write a python script that downloads pictures from a website', 'เขียนโค้ดเช็กราคาในเว็บทุกเช้า'], '': ['ขอประวัติบริษัท ปตท.', 'เล่าประวัติเมืองเชียงใหม่ให้ฟังหน่อย', 'เนื้อหาในไฟล์นี้พูดเรื่องอะไร'],
+  };
+  for (const list of [C, more]) for (const [want, l] of Object.entries(list)) for (const t of l) assert.equal(kindOf(t), want, t);
+  assert.equal(kindOf(['ช่วยทำการบ้านฟิสิกส์ข้อนี้', 'เขียนเรียงความเรื่องวันแม่', 'แปลเป็นอังกฤษ']), 'write', 'it only ever moves up: the start of a long chat keeps its text');
+});
 test('build rules switch on for "make me a page / a program", not because a word like design, game or UI appears', async () => {
   const { buildPrompt } = await import('../src/prompts.js'), { buildKind } = await import('../src/layers.js');
   const CASES = {
