@@ -12,6 +12,8 @@ const OPEN = /[([{"“‘«「『《〈][*_]*$/, CLOSE = /^[!?.,…。！？、*
 const TONGUES = [[/จีน|ไต้หวัน|ฮ่องกง|กวางตุ้ง|แต้จิ๋ว|พินอิน|chinese|china|mandarin|cantonese|taiwan|pinyin/i, /[\u3400-\u9fff\uf900-\ufaff]/], [/ญี่ปุ่น|คันจิ|ฮิรางานะ|คาตาคานะ|อนิเมะ|มังงะ|japan|kanji|anime|manga|jlpt/i, /[\u3040-\u30ff\u3400-\u9fff]/], [/เกาหลี|ฮันกึล|เคป[๊็]อ|korea|hangul|k-?pop|topik/i, /[\u3130-\u318f\uac00-\ud7af]/], [/รัสเซีย|ยูเครน|russia|ukrain/i, /[\u0400-\u052f]/],
   [/อาหรับ|เปอร์เซีย|อิสลาม|มุสลิม|อัลกุ|ฮาลาล|ดุอา|arab|persia|islam|muslim|quran/i, /[\u0600-\u06ff]/], [/ฮีบรู|อิสราเอล|ยิว|ไบเบิ|hebrew|israel|jewish|bible/i, /[\u0590-\u05ff]/], [/พม่า|เมียนมา|burm|myanmar/i, /[\u1000-\u109f]/], [/ลาว|\blao/i, /[\u0e80-\u0eff]/], [/เขมร|กัมพูชา|khmer|cambodia/i, /[\u1780-\u17ff]/], [/อินเดีย|ฮินดี|สันสกฤต|บาลี|เทวนาครี|พระเวท|india|hindi|sanskrit|pali\b/i, /[\u0900-\u0dff]/], [/ไทย|\bthai/i, /[\u0e01-\u0e5b]/], [/อังกฤษ|อเมริกา|ฝรั่ง|english|america|british/i, /[a-z]/]];
 const PIECES = 16, AROUND = 140, PIECE_MAX = 1200;
+// ตัวอังกฤษเล็กติดกับตัวไทยโดยไม่เว้นวรรค (หน้าคatalog, จะกระจายroughly, mอง) = หลุดเกือบทุกครั้ง · ชื่อไฟล์ ชื่อฟังก์ชัน คำตัวใหญ่ล้วน และหน่วยหลังตัวเลข ไม่นับ
+const GLUED = /(?<![\w@./\\]|\w-)(?:[a-z\u00df-\u017f]+|[A-Z][a-z])(?![\w@/\\]|-\w|\.\w)/g, UNIT = /^(?:[kcmn]?m|[km]?g|[kmgt]b|m?l|[kcm]al|px|pt|ms|hz|[kmg]hz|k?w|kwh|rpm|fps|vs)$/;
 const count = (s, re) => (s.match(re) || []).length, blank = s => s.replace(/[^\n]/g, ' ');
 
 // แชต: คนถามเรื่องภาษาอื่นได้ทุกเมื่อ · ติดกับตัวหนังสือของภาษาหลัก (规ระเบียบ) = หลุดแน่ · เว้นวรรคอยู่ = หลุดเมื่ออยู่กลางประโยค ไม่ใช่คำที่ยกมาบอก (มีคำอ่านในวงเล็บตามหลัง, "เขียนว่า …", อยู่ลำพังในช่องตาราง)
@@ -26,7 +28,7 @@ export function slips(text, { mine = '', given = '', fiction = false, glossary =
   const add = (body, re, want = () => true) => {
     for (const m of body.matchAll(re)) {
       const i = m.index, j = i + m[0].length, line = t.slice(t.lastIndexOf('\n', i - 1) + 1, i);
-      if (!want(line, t[j] || '') || known(m[0]) || (OPEN.test(line) && CLOSE.test(t.slice(j, j + 6)))) continue;
+      if (!want(line, t[j] || '', m[0]) || known(m[0]) || (OPEN.test(line) && CLOSE.test(t.slice(j, j + 6)))) continue;
       if (chat && meant(line, t.slice(j, j + 12), near)) continue;
       const said = speech || chat || count(line, /"/g) % 2 === 1 || line.lastIndexOf('“') > line.lastIndexOf('”');
       if (said && TONGUES.some(([name, script]) => script.test(m[0]) && name.test(mine))) continue;
@@ -34,6 +36,7 @@ export function slips(text, { mine = '', given = '', fiction = false, glossary =
     }
   };
   if (count(prose, new RegExp(`[${odd}]`, 'g')) <= Math.max(6, main * .03)) add(seen, new RegExp(`[${odd}]+(?:[ ,.…·，。、！？：；-]{0,4}[${odd}]+)*[，。、！？：；…]*`, 'g')); // มากกว่านี้ = ตั้งใจเขียนสองภาษา
+  if (th && !fiction) add(prose, GLUED, (line, next, w) => !(UNIT.test(w) && /\d *$/.test(line)) && (/[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next)));
   // ตัวละครพูดไทยปนอังกฤษเป็นปกติ: นับเฉพาะที่ติดกับตัวไทย (สองfinger) หรืออยู่ในบทบรรยาย *...*
   if (fiction && th) add(prose, /(?<![\w@./-])[a-z]{4,}(?: [a-z]{2,})*(?![\w@/-]|\.\w)/g, (line, next) => !speech || count(line, /\*/g) % 2 === 1 || /[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next));
   return out.sort((a, b) => a.i - b.i);

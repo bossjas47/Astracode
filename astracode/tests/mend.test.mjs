@@ -10,7 +10,7 @@ const words = (s, o) => slips(s, o).map(x => s.slice(x.i, x.j));
 test('slips: finds words of another script inside a sentence, and English ones inside Thai fiction', () => {
   assert.deepEqual(words(TH.repeat(3) + 'รินทร์ฟังไม่清楚 มีแต่เสียงฝน\n\nไฟจ้าจนมองไม่เห็นอะไร кромеเงาคน และบัญชีม้า และカジノ/ร้านทอง'), ['清楚', 'кроме', 'カジノ']);
   assert.deepEqual(words(TH + 'มันหยุดอยู่ที่ลำเรือ他们就... มันหยุดอยู่ที่ลำเรือของเขา'), ['他们就']);
-  const boat = TH + 'เขาเดินลงไปที่pontoon ไม้ไผ่ เม็ดฝน heavier กระแทกพื้น'; assert.deepEqual(words(boat, { fiction: true }), ['pontoon', 'heavier']); assert.deepEqual(words(boat), [], 'in a report English words are normal');
+  const boat = TH + 'เขาเดินลงไปที่pontoon ไม้ไผ่ เม็ดฝน heavier กระแทกพื้น'; assert.deepEqual(words(boat, { fiction: true }), ['pontoon', 'heavier']); assert.deepEqual(words(boat), ['pontoon'], 'in a report English words are normal, but not stuck to a Thai one');
   assert.deepEqual(words(TH + 'รินให้สองfinger ไม่ใส่น้ำแข็ง *มอง slowly แล้วยิ้ม* มี meeting ตอนบ่าย', { fiction: true, speech: true }), ['finger', 'slowly'], 'a character: only a word stuck to a Thai one, or in the narration');
   const EN = 'The rain came down in sheets over the harbour and nobody in the yard looked up when the gate opened. '; assert.deepEqual(words(EN + 'He put down his แก้ว and waited.'), ['แก้ว']); assert.deepEqual(words(EN + 'He said a heavier word.', { fiction: true }), []);
   assert.deepEqual(words(TH + '\n```dex\n{"title":"ฝน太久"}\n```'), ['太久'], 'the title and summary are checked too');
@@ -90,6 +90,13 @@ test('chat: a word in the middle of a sentence or stuck to a Thai one is a slip;
   const EN = 'The rain came down in sheets over the harbour and nobody in the yard looked up when the gate opened. '; assert.deepEqual(words(EN + 'Add ตะไคร้ to the pot and wait.', { chat: true }), [], 'a customer who reads Thai: a Thai word in an English answer is meant'); assert.deepEqual(words(EN + 'Add the 表達式 to the pot.', { chat: true }), ['表達式']);
   const seg = TH + 'ฟังไม่\u2063清楚แล้วจบ'; assert.equal(pieces(seg, slips(seg, { chat: true }))[0]?.a, seg.indexOf('\u2063') + 1, 'a piece never crosses the mark between two rounds');
 });
+test('small Latin letters stuck to a Thai word are a slip; file names, code names, capitals, units and words the user typed are not', () => {
+  const find = (x, o = {}) => words(TH + x + ' ' + TH, { chat: true, ...o });
+  for (const [x, w] of [['ดูปกจากหน้าคatalog', 'atalog'], ['คนจะกระจายroughly 2,200 คน', 'roughly'], ['และ niektóงแห่งให้ฝากกระเป๋า', 'niektó'], ['เขา mองขึ้นลง', 'm'], ['ส่วนเอดิสัน-Thอมัส เอดิสัน', 'Th'], ['ถ้ามีเงื่อนไขpecial เยอะ', 'pecial']]) assert.deepEqual(find(x), [w], x);
+  for (const x of ['เปิดไฟล์ index.jsที่แนบมา', 'เรียก useEffectที่นี่', 'หนัก 5kgของจริง', 'หนัก 5 kgของจริง', 'ให้ AIของเราทำ', 'ใช้APIที่มีอยู่', 'พิมพ์ my-boxที่นี่', 'ค่า `props`ที่ส่งมา', 'อ่านที่ https://a.co/abcที่นี่', 'ใช้คำว่า roughly ได้']) assert.deepEqual(find(x), [], x);
+  assert.deepEqual(find('ตัวfunctionที่ถาม', { mine: 'function นี้ผิดตรงไหน' }), []); assert.deepEqual(find('ตัวละคร kidsมองฟ้า', { fiction: true }), ['kids'], 'a story keeps its own rule, once');
+});
+
 test('chat: gambling words that one model family adds after a sentence are cut, and never when the talk is about them', () => {
   const s = 'ดอกเบี้ยรวมทั้งสัญญา 2,900 บาท ยังไม่รวมค่าธรรมเนียมของร้าน'; assert.equal(junk(s + ' เครดิตฟรี'), s); assert.equal(junk(`${s} สล็อตออนไลน์\n\nข้อสอง\u2063จบ`), `${s}\n\nข้อสอง\u2063จบ`); assert.equal(junk(`${s}\nบาคาร่า\n${s}`), `${s}\n\n${s}`);
   for (const [t, mine] of [[s + ' เครดิตฟรี', 'เว็บไหนแจกเครดิตฟรี'], ['สมัครวันนี้ได้ฟรีทันที และเมื่อครบเดือนแรกจะได้รับ เครดิตฟรี', ''], ['- AWS ให้ เครดิตฟรี', ''], ['ผู้ให้บริการสามรายให้ใช้ก่อนจ่าย คือรายแรก เครดิตฟรี\nรายที่สองก็มี เครดิตฟรี', ''], [s + ' เครดิตฟรีหมดแล้ว', ''], [s, '']]) assert.equal(junk(t, mine), t, t);
