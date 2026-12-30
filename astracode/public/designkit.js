@@ -227,6 +227,11 @@ window.KDK = (() => {
     const rows = (M, pad) => [...M].map(([css, s]) => `${pad}${[...new Set(s)].join(', ')} { ${css}; }`).join('\n'), css = [all.size && rows(all, ''), phone.size && `@media (max-width: 720px) {\n${rows(phone, '  ')}\n}`].filter(Boolean).join('\n'), at = html.lastIndexOf('/* /kyber:floor */');
     const out = at >= 0 ? html.slice(0, at) + css + '\n' + html.slice(at) : addCss(new Map([['x.html', html]]), 'x.html', `/* kyber:floor */\n${css}\n/* /kyber:floor */`).content; return { html: out, n: n + named };
   }
+  /** ตัวหนังสือจางที่เปลี่ยนสีในโค้ดเดิมไม่ได้ (สีนั้นใช้ที่อื่นด้วย): ตั้งสีให้เฉพาะจุด ท้ายหน้าในบล็อกเดียวกับ floor · หน้าที่มีโทนมืดไม่ทำ เพราะวัดมาจากโทนเดียว · keep = ข้อความของผู้ใช้ สีที่เขาระบุเองไม่แตะ */
+  function ink(html, list, keep = '') {
+    if (/prefers-color-scheme:\s*dark|\[data-[\w-]*(?:theme|mode)[^\]]*dark|\.dark\b/i.test(html)) return null; const said = new Set((String(keep).match(/#[\da-f]{3,8}\b/gi) || []).map(x => parse(x)).filter(Boolean).map(hex));
+    const L = list.filter(x => x.t === 'contrast' && x.use && x.at?.length && parse(x.fg) && !said.has(hex(parse(x.fg)))); return L.length ? floor(html, L.flatMap(x => x.at.map(sel => ({ k: 'ink', sel, css: { color: x.use }, n: 1 })))) : null;
+  }
   /** files = Map path → เนื้อหาก่อนเริ่มปรับ · look = สิ่งที่หน้าตัวอย่างวัดได้ · st = ค่าที่ผู้ใช้เลือก · คืนเฉพาะไฟล์ที่เปลี่ยน */
   function restyle(files, look, st, page) {
     const list = [...files].filter(([p, s]) => typeof s === 'string' && /\.(?:css|html?)$/i.test(p)), all = list.flatMap(([p, s]) => cssOf(p, s)), use = usage(all), out = new Map();
@@ -360,8 +365,8 @@ window.KDK = (() => {
     };
     const backOf = (e, x, y) => { let c = null, seen = false; for (const n of doc.elementsFromPoint(x, y)) { if (mine(n)) continue; if (n === e || e.contains(n)) seen = true; else if (!seen) return null; const s = getComputedStyle(n); if (n !== e && /^(?:IMG|VIDEO|CANVAS|SVG|PICTURE)$/i.test(n.tagName)) return null; if (/url\(/.test(s.backgroundImage)) return null; if (/gradient/.test(s.backgroundImage)) { const g = (s.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgbOf); if (!g.length || g.some(k => k.a < .9)) return null; const at = slope(n, s, x, y), lay = k => c ? over(c, k) : k, out = at ? [lay(at)] : g.map(lay); if (g.length > 1) out.grad = [...new Set(g.map(k => hex(lay(k))))]; return out; } const b = rgbOf(s.backgroundColor); if (b?.a) { c = c ? over(c, b) : b; if (b.a > .98) return [c]; } } const w = { r: 255, g: 255, b: 255, a: 1 }; return [c ? over(c, w) : w]; };
     const fade = e => { let o = 1; for (let x = e; x && x !== doc.documentElement; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; };
-    const bag = () => { const out = []; return { hit: (t, e, v = {}) => { out.push({ t, ...(e ? { ...what(e), ...src(e), sel: sel(e) } : {}), ...v }); }, list: () => { // จุดผิดแบบเดียวกันซ้ำ ๆ รวมเป็นข้อเดียว
-      const n = {}, list = out.filter(x => { x.key = x.t + '|' + (x.t === 'contrast' ? x.fg + (x.grad ? x.grad + '/' + x.need : x.bg) + x.cls : /^(?:small|tap|edge|clash)$/.test(x.t) ? x.cls || x.tag : x.sel || ''); n[x.key] = (n[x.key] || 0) + 1; return n[x.key] === 1; }); return list.slice(0, 24).map(({ key, ...x }) => n[key] > 1 ? { ...x, times: n[key] } : x); } }; };
+    const bag = who => { const out = [], from = (e, v) => { const k = [e, v.by?.sel && doc.querySelector(v.by.sel)].filter(Boolean), w = who.flatMap((s, i) => { try { return k.some(x => x.closest(s) || x.querySelector(s)) ? [i] : []; } catch { return []; } }); return w.length ? { who: w } : {}; }; /* who = selector ของกฎที่เพิ่งต่อท้าย: จุดผิดนี้มาจากข้อไหน */ return { hit: (t, e, v = {}) => { out.push({ t, ...(e ? { ...what(e), ...src(e), sel: sel(e), ...(who && from(e, v)) } : {}), ...v }); }, list: () => { // จุดผิดแบบเดียวกันซ้ำ ๆ รวมเป็นข้อเดียว
+      const n = {}, at = {}, list = out.filter(x => { x.key = x.t + '|' + (x.t === 'contrast' ? x.fg + (x.grad ? x.grad + '/' + x.need : x.bg) + x.cls : /^(?:small|tap|edge|clash)$/.test(x.t) ? x.cls || x.tag : x.sel || ''); n[x.key] = (n[x.key] || 0) + 1; if (x.t === 'contrast' && x.sel) (at[x.key] ||= []).push(x.sel); return n[x.key] === 1; }); return list.slice(0, 24).map(({ key, ...x }) => ({ ...x, ...(n[key] > 1 && { times: n[key] }), ...(at[key] && { at: at[key].slice(0, 12) }) })); } }; };
     // ข้อความซ้อนกัน และข้อความชิดขอบจอมือถือ: วัดจากกรอบตัวหนังสือจริงทีละบรรทัด (ตัดช่องว่างบนล่างของฟอนต์ออก)
     const slim = k => { const h = k.b - k.t; return { ...k, t: k.t + h * .25, b: k.b - h * .2 }; };
     const lines = e => { const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()), g = doc.createRange(); if (!n) return []; g.selectNodeContents(n); return [...g.getClientRects()].filter(k => k.width > 2 && k.height > 2).slice(0, 8).map(k => ({ l: k.left + scrollX, r: k.right + scrollX, t: k.top + scrollY, b: k.bottom + scrollY })); };
@@ -431,7 +436,7 @@ window.KDK = (() => {
     const paints = k => { const c = getComputedStyle(k); if (fade(k) < .6) return false; if (k.ownerSVGElement) return c.fill !== 'none' && +c.fillOpacity > .4 && (rgbOf(c.fill)?.a ?? 1) > .4; return /^(?:IMG|VIDEO|CANVAS)$/.test(k.tagName) || (rgbOf(c.backgroundColor)?.a || 0) > .5 || /url\(/.test(c.backgroundImage) || /gradient/.test(c.backgroundImage) && (c.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgbOf).every(q => q?.a > .5); };
     const above = (e, pile, touch) => { const i = pile.findIndex(q => q === e || e.contains(q)); return i < 1 ? null : pile.slice(0, i).find(q => !q.contains(e) && !(touch && getComputedStyle(q).pointerEvents === 'none') && paints(q) && !/^(?:fixed|sticky)$/.test(getComputedStyle(q).position) && !lineage(q).some(p => /^(?:fixed|sticky)$/.test(getComputedStyle(p).position))); };
     const measure = async o => {
-      const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
+      const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(o.who), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
       const tall = Math.min(de.scrollHeight, H * 9);
       for (let y = 0; y < tall; y += H * .85) { // เลื่อนทีละจอ: ภาพที่โหลดช้าและลูกเล่นตอนเลื่อนได้ทำงานก่อนวัด
         scrollTo({ top: y, behavior: 'instant' }); await nap(o.quick ? 40 : 130); const fresh = [];
@@ -527,5 +532,5 @@ window.KDK = (() => {
     return html.reduce((a, p) => score(p) > score(a) ? p : a, cur);
   }
   const script = () => `<script>(${kdIn})()<\/script>`;
-  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, floor, emoji, wantsEmoji, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
+  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, floor, ink, emoji, wantsEmoji, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
 })();
