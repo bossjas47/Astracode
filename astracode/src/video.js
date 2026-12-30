@@ -1,15 +1,16 @@
 // ---------- สร้างวิดีโอ (Seedance ผ่าน maxplus /v1/videos) ----------
 // ลูกค้าจ่ายจากเครดิตต่อคลิป (ตั้งราคาในหลังบ้าน) · สร้างไม่สำเร็จ = คืนเงินอัตโนมัติ · ไฟล์ mp4 เก็บใน R2 (SLIPS) video/<user>/<id>.mp4
 // ต้นทุน ~฿37.5 ต่อคลิป 5 วินาที 1080p · key = Secret ตามชื่อในตั้งค่า video_key_name (ค่าเริ่มต้น VIDEO_KEY)
-import { err, json, limited, plainErr } from './core.js';
+import { err, json, limited, once, plainErr } from './core.js';
 import { dayCapHit, getSettings, sideErr } from './billing.js';
 import { V1_CORS, monthKey } from './api.js';
 
 export const VIDEO_BASE = 'https://api.maxplus-ai.cc', VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
-let vReady = null;
-export const ensureVideos = env => vReady ||= env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id)')])
-  .then(() => Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})))).catch(e => { vReady = null; throw e; });
+export const ensureVideos = env => once(env, 'videos', async () => {
+  await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id)')]);
+  await Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})));
+});
 export const VIDEO_MAX_S = 30, VIDEO_IMGS = 9, VIDEO_AUDIOS = 3;
 // เครื่องมือของ AI (แชต / Code / Kyber Harness): สร้างวิดีโอในเซสชันนั้นเลย · ราคาเหมาต่อคลิป (ไม่ขึ้นกับความยาว)
 export const videoToolDef = price => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (1080p, 4-30 seconds, Seedance) when the user asks for a video/clip/animation. Costs ฿${price} per clip from the user's credit, given back automatically if it fails, so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {

@@ -2,14 +2,14 @@
 // จ่ายเงินแล้วถามว่าจะใช้ทำอะไร พาไปทำงานแรก รู้เองเมื่อเสร็จ · ต่อ Codex / Claude Code ดูให้จนคำขอแรกผ่าน และบอกวิธีแก้ตามที่เห็นจริงใน api_log
 // ก่อนครบ 7 วันสรุปว่าใช้ไปเท่าไร แพลนไหนพอดี · แพลนหมดแล้วไม่ต่อ ถามเหตุผลหนึ่งข้อครั้งเดียว · ไม่แจกเครดิต ไม่ลดราคาเพิ่ม ไม่ส่งอีเมล
 // หน้าเว็บ: public/firstweek.js (/start กับแถบในแชต) และขั้นที่ 5 ของ public/coding.js · หลังบ้าน: การ์ดในแท็บ "ลูกค้าหาย"
-import { DAY, err, json, limited, planOf } from './core.js';
+import { DAY, err, json, limited, once, planOf } from './core.js';
 import { SETUP_TOOLS, SETUP_TTL } from './setup.js';
 import { fitPlan, trialOffer } from './trial.js';
 
 export const GOALS = ['tool', 'web', 'chat', 'team'], WHYS = ['price', 'limit', 'unused', 'setup', 'quality', 'once', 'other'];
 const WEEK = 7 * DAY, SUM_FROM = 5 * DAY, WHY_DAYS = 30;
 const TABLE = 'CREATE TABLE IF NOT EXISTS first_week (user_id INTEGER PRIMARY KEY, start_at INTEGER, goal TEXT, goal_at INTEGER, done_at INTEGER, ask_off INTEGER, sum_off INTEGER, why TEXT, why_text TEXT, why_end INTEGER, why_plan TEXT, why_at INTEGER)';
-const ready = new WeakMap(), ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(TABLE).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
+const ensure = env => once(env, 'first_week', () => env.DB.prepare(TABLE).run());
 const put = async (env, uid, set) => { const k = Object.keys(set); await env.DB.prepare(`INSERT INTO first_week (user_id,${k}) VALUES (?${',?'.repeat(k.length)}) ON CONFLICT(user_id) DO UPDATE SET ${k.map(x => `${x}=excluded.${x}`)}`).bind(uid, ...Object.values(set)).run(); };
 
 async function load(env, u) {

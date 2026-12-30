@@ -32,6 +32,7 @@ import { canvasApi } from './canvas.js';
 import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } from './sites.js';
 import { blogIndex, blogPage, cron, robots, sitemap, status, statusNow } from './jobs.js';
 import { handoff, moveSite } from './move.js';
+import { crashed, noteCrash } from './crash.js';
 import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, 2FA, API key, webhook, แจ้งเตือนเบราว์เซอร์) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
 // LINE กันไว้ใน oauth() และตั๋วย้ายโดเมนใน move.js · เพิ่มทางใหม่ที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ต้องเพิ่มที่นี่
@@ -101,111 +102,112 @@ export async function dlFile(env, req, name, tag, type = 'application/octet-stre
 }
 const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIPS.get('dl/' + name).catch(() => null); return o ? o.text() : fetch(GH_DL + tag + '/' + name).then(r => r.ok ? r.text() : '').catch(() => ''); };
 export default {
-  async fetch(req, env, ctx) {
-    const url = new URL(req.url), path = url.pathname, M = req.method; let r;
-    // route wildcard ของ panderx.xyz มาก่อน custom domain: ส่งต่อให้ Worker ร้านจำลอง (demo-shop/) ทั้งคำขอ ไม่แตะอะไรใน Kyber
-    if (url.hostname === 'bakery-api.panderx.xyz') return fetch(req);
-    // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
-    if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
-    // หน้าตัวอย่างกดลิงก์ ส่งฟอร์ม หรือโหลดตัวเองใหม่: เบราว์เซอร์มาขอที่อยู่นั้นจากเว็บเรา ซึ่งห้ามแสดงในกรอบ (ลูกค้าเคยเห็น "refused to connect") · พาไปกรอบเปล่าที่ที่อยู่เดียวกัน แล้วหน้าแม่ส่งไฟล์ของหน้านั้นให้
-    if (inFrame(req) && !FRAMED.test(path)) return new Response(null, { status: 303, headers: { location: '/preview' + path + url.search + (M === 'GET' ? '' : '#kyber-post'), 'cache-control': 'no-store' } });
-    if (path.startsWith('/dex/replay/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexlive.js')).replayPage(env, path.slice(12)));
-    if (path.startsWith('/dex/team/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexteam.js')).teamPage(env, path.slice(10)));
-    if (path.startsWith('/in/')) { const { hookIn } = await import('./webhookbox.js'); return hookIn(req, env, url, path); } // กล่องรับ webhook ชั่วคราว (เครื่องมือ webhook_box): ใครก็ส่งเข้าได้ ตอบแค่ข้อความ
-    if (path.startsWith('/hooks/dex/')) { // เว็บฮุกขาเข้าของ OpenDex: ไม่มีคุกกี้ ไม่มี CORS ไม่ redirect · ห้าม log path (มี token)
-      try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }
-      catch { return new Response(JSON.stringify({ error: 'Webhook failed' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
-    }
-    if (path.startsWith('/logo/')) return await (await import('./sitelogo.js')).serveLogo(req, env, ctx, path); // โลโก้ของเว็บที่ค้นเจอ (เราไปเอามาเอง เบราว์เซอร์ลูกค้าไม่แตะเว็บนั้น)
-    if (path.startsWith('/lib3d/') || path.startsWith('/made3d/')) return await (await import('./lib3d.js')).serve3d(req, env, ctx, path); // โมเดลกับพื้นผิว 3 มิติฟรี และไฟล์ 3 มิติที่ทำให้ผู้ใช้ (หน้าเว็บอื่นเปิดได้)
-    const pre = path.startsWith('/v1/') ? preload(req, env, path) : null; // เริ่มอ่านไปพร้อมกับตรวจโครงสร้างฐานข้อมูล
-    if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
-    if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
-    if (path.startsWith('/s/') || path === '/s') { await ensureCols(env); const sr = await siteServe(req, env, ctx, url, path, M); if (sr) return sr; } // Kyber Sites: เว็บของผู้ใช้ (sandbox · ไม่ผ่าน secure() เพราะมี CSP ของตัวเอง)
-    if (path.startsWith('/w/')) { await ensureCols(env); const wr = await widgetServe(req, env, url, path, M); if (wr) return wr; } // บอทตอบแชตของร้าน (ฝังบนเว็บอื่น)
-    if (path === '/dex/gallery' && M === 'GET') { await ensureCols(env); return secure(await dexGallery(env, url)); }
-    if (path === '/sites/report' && M === 'GET') return secure(reportPage(url));
-    if (path === '/handoff' && M === 'GET') return secure(await handoff(req, env, url)); // ย้ายโดเมน: รับตั๋วล็อกอินจากโดเมนเดิม
-    if (path === '/.well-known/assetlinks.json' && (M === 'GET' || M === 'HEAD')) return secure(assetLinks()); // Android ตรวจว่าลิงก์ /app/return เป็นของแอปที่เซ็นด้วยกุญแจเรา
-    if ((r = await moveSite(req, env, url, path, M, getUser))) return r; // ย้ายโดเมน: หน้าเว็บที่โดเมนเดิมพาไปโดเมนใหม่ (ไม่แตะ /api /v1)
-    if (/^\/preview(?:\.html)?(?:\/|$)/.test(path)) { // กรอบเปล่าของหน้าตัวอย่าง: ทุกที่อยู่ใต้ /preview/ คือหน้าเดียวกัน (public/preview.html) · รูปหรือไฟล์ที่ไม่มีในงาน = 404 ไม่ใช่หน้านี้
-      if (M === 'POST') return new Response(null, { status: 303, headers: { location: path + url.search + '#kyber-post', 'cache-control': 'no-store' } });
-      const want = req.headers.get('sec-fetch-dest'); if (path.startsWith('/preview/') && want && !/^i?frame$|^document$/.test(want)) return new Response('Not found', { status: 404 });
-      return sandboxed(await env.ASSETS.fetch(new Request(new URL('/preview', url))), '/preview.html');
-    }
-    if (path === '/api/artifacts/frame' && M === 'GET') return artFrame(await (await env.ASSETS.fetch(new Request(new URL('/preview', url)))).text()); // กรอบเปล่าของ Artifact · ไม่ต้องล็อกอิน: หน้าในกรอบโหลดตัวเองใหม่ไม่มีคุกกี้ติดไป
-    if (path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path);
-    if (path === '/node-runner' || path === '/node-runner.html') return sandboxed(await env.ASSETS.fetch(req), '/preview.html'); // เทอร์มินัล Node: origin แยกเหมือนหน้าแสดงผล
-    if (path.startsWith('/v1/')) return v1(req, env, ctx, path, pre); // API สำหรับนักพัฒนา (แบบ OpenAI)
-    if ((r = path.match(/^\/setup\/([A-Za-z0-9_-]{16,48})(?:\.(sh|ps1))?$/)) && M === 'GET') { const { setupScript } = await import('./setup.js'); return setupScript(env, r[1], r[2]); } // สคริปต์ติดตั้งคำสั่งเดียว (ลิงก์ใช้ครั้งเดียว)
-    if ((r = path.match(/^\/a\/([A-Za-z0-9]{8,40})(\/raw)?$/)) && M === 'GET') { await ensureCols(env); return r[2] ? artPublic(env, r[1]) : artShell(env, r[1]); } // กรอบ + เนื้อหา (sandbox)
-    if (path === '/api/gallery' && M === 'GET') { await ensureCols(env); return secure(await artGallery(env)); } // หน้า Artifact ที่แชร์ (sandbox · noindex)
-    if (path === '/api/sites/report' && M === 'POST') return secure(await siteReport(req, env));
-    if ((r = path.match(/^\/api\/a\/([A-Za-z0-9]{8,40})\/report$/)) && M === 'POST') return secure(await artReport(env, r[1], ip(req, env)));
-    if (path === '/robots.txt' || path === '/api/robots') return robots(req, env);
-    if (path === '/sitemap.xml' || path === '/api/sitemap') return secure(await sitemap(req, env));
-    if (path === '/blog' || path === '/api/page/blog') return secure(await blogIndex(req, env)); // รายชื่อบทความเป็น HTML ให้ Google
-    if ((r = path.match(/^(?:\/api\/page)?\/blog\/([\w-]+)$/))) return secure(await blogPage(req, env, r[1])); // บทความ: ใส่ meta ให้ Google/social
-    if (path === '/share-in' && M === 'POST') { // แชร์ไฟล์/ข้อความจากแอปอื่นบนมือถือ (manifest share_target) · เก็บชั่วคราวด้วยโทเคนสุ่ม แล้วให้หน้าแชตดึงไปแนบ
-      const fd = await req.formData().catch(() => null), q = new URLSearchParams();
-      for (const k of ['title', 'text', 'url']) { const v = String(fd?.get(k) || '').slice(0, 5000); if (v) q.set(k, v); }
-      const files = (fd?.getAll('files') || []).filter(f => f instanceof File && f.size > 0 && f.size <= 10e6).slice(0, 4);
-      if (files.length && env.SLIPS && !await limited(env, 'share:' + ip(req, env), 20, 3600e3)) {
-        const tok = rand(8); // shortcut: ไฟล์ที่ไม่ถูกเปิดค้างใน R2 จนกว่าจะตั้ง lifecycle ลบ share/ อัตโนมัติ
-        await Promise.all(files.map((f, i) => env.SLIPS.put(`share/${tok}/${i}`, f.stream(), { httpMetadata: { contentType: f.type || 'application/octet-stream' }, customMetadata: { name: f.name.slice(0, 120) } })));
-        q.set('shared', tok + '.' + files.length);
-      }
-      return new Response(null, { status: 303, headers: { location: '/chat?' + q } });
-    }
-    if (path === '/api/desktop/pin' && M === 'GET') { // รุ่น + sha512 ของตัวติดตั้งที่ workflow desktop.yml build จริง: แอปเทียบก่อนติดตั้งอัปเดต (desktop/updatepin.js)
-      let p = {}; try { p = JSON.parse(await getSetting(env, 'desktop_pin') || '{}'); } catch { /* ค่าเสีย: ตอบว่าง แอปจะไม่ติดตั้ง */ }
-      const r = json(p); r.headers.set('cache-control', 'no-store'); return r;
-    }
-    if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
-      const t = await dlText(env, 'latest.yml', 'desktop-latest'), r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
-    }
-    if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
-      const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
-    }
-    if (path.startsWith('/handoff/')) return handoffApi(req, env, path); // เบราว์เซอร์บนเซิร์ฟเวอร์หยิบ/ส่งไฟล์ของงานที่กำลังทำ (ใบส่งของอายุสั้น)
-    if (path === '/download/android-beta' && M === 'GET') return dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive'); // แอปใหม่ (app/): ยังไม่มีไฟล์จนกว่าจะเปิด beta
-    if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
-    if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
-    if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop
-      const os = new URL(req.url).searchParams.get('os');
-      if (os === 'mac') return Response.redirect(new URL('/#download', req.url).href, 302); // หยุดพัฒนาแอป Mac แล้ว: ใช้ผ่านเว็บ
-      return dlFile(env, req, os === 'linux' ? 'AstraCode-Desktop-linux.AppImage' : 'AstraCode-Desktop-Setup.exe', 'desktop-latest');
-    }
-    if (path.startsWith('/download/desktop/') && M === 'GET') { // ช่องอัปเดตของแอป (electron-updater, provider generic): latest*.yml + ตัวติดตั้ง + blockmap
-      const f = path.slice(18); if (!DL_DESKTOP.has(f)) return new Response('not found', { status: 404 });
-      return dlFile(env, req, f, 'desktop-latest', f.endsWith('.yml') ? 'text/yaml; charset=utf-8' : undefined);
-    }
-    // งานจริงจากโมเดลที่โชว์บนหน้าแรก (HTML ที่โมเดลเขียน เก็บเป็น public/showcase/<ชื่อ>.txt): เสิร์ฟแบบเดียวกับ Artifact + sandbox ไม่มี origin ของเว็บ
-    if (M === 'GET' && /^\/showcase\/[a-z0-9-]{1,40}$/.test(path)) {
-      const a = await env.ASSETS.fetch(new Request(new URL(path + '.txt', req.url)));
-      if (!a.ok) return new Response('not found', { status: 404 });
-      const r = artPage(await a.text()), h = new Headers(r.headers);
-      h.set('content-security-policy', h.get('content-security-policy') + '; sandbox allow-scripts'); h.set('cache-control', 'public, max-age=3600');
-      return new Response(r.body, { headers: h });
-    }
-    if (path === '/topup') { const a = Math.round(+url.searchParams.get('amt')); return new Response(null, { status: 302, headers: { location: '/plans?topup=1' + (a > 0 && a <= 50000 ? '&amt=' + a : '') } }); } // ลิงก์สั้นในข้อความของ Codex / Claude Code
-    if (!path.startsWith('/api/')) { // URL สะอาด: ไม่มี .html, หน้าแรกอยู่ที่ / (ไฟล์ home.html)
-      const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;
-      if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
-      const res = await env.ASSETS.fetch(path === '/' ? new Request(new URL('/home', req.url), req) : req);
-      if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
-      return secure(versioned(res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
-    }
-    if (M !== 'GET' && M !== 'HEAD') {
-      const o = req.headers.get('origin'); // กัน CSRF: รับคำขอแก้ข้อมูลจากเว็บตัวเองเท่านั้น
-      const ok = [url.origin, viaProxy(req, env) && 'https://' + req.headers.get('x-forwarded-host')];
-      if (o && !ok.includes(o)) return err('forbidden', 403);
-      if (+req.headers.get('content-length') > 40e6) return err('ไฟล์ใหญ่เกินไป', 413); // รูปแนบได้ 20 รูปต่อข้อความ
-    }
-    return secure(await route(req, env, ctx, url, path, M));
-  },
+  async fetch(req, env, ctx) { try { return await serve(req, env, ctx); } catch (e) { return crashed(req, env, ctx, e); } },
   scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
+async function serve(req, env, ctx) {
+  const url = new URL(req.url), path = url.pathname, M = req.method; let r;
+  // route wildcard ของ panderx.xyz มาก่อน custom domain: ส่งต่อให้ Worker ร้านจำลอง (demo-shop/) ทั้งคำขอ ไม่แตะอะไรใน Kyber
+  if (url.hostname === 'bakery-api.panderx.xyz') return fetch(req);
+  // เปิดหน้าเว็บผ่าน http:// → ส่งไป https:// ถาวร · ยกเว้น /v1/* และ /api/* (ห้าม redirect: POST จะกลายเป็น GET และโปรแกรมลูกค้า API พัง) · localhost ไว้ทดสอบ
+  if (url.protocol === 'http:' && (M === 'GET' || M === 'HEAD') && !/^\/(v1|api)\//.test(path) && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
+  // หน้าตัวอย่างกดลิงก์ ส่งฟอร์ม หรือโหลดตัวเองใหม่: เบราว์เซอร์มาขอที่อยู่นั้นจากเว็บเรา ซึ่งห้ามแสดงในกรอบ (ลูกค้าเคยเห็น "refused to connect") · พาไปกรอบเปล่าที่ที่อยู่เดียวกัน แล้วหน้าแม่ส่งไฟล์ของหน้านั้นให้
+  if (inFrame(req) && !FRAMED.test(path)) return new Response(null, { status: 303, headers: { location: '/preview' + path + url.search + (M === 'GET' ? '' : '#kyber-post'), 'cache-control': 'no-store' } });
+  if (path.startsWith('/dex/replay/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexlive.js')).replayPage(env, path.slice(12)));
+  if (path.startsWith('/dex/team/') && (M === 'GET' || M === 'HEAD')) return secure(await (await import('./dexteam.js')).teamPage(env, path.slice(10)));
+  if (path.startsWith('/in/')) { const { hookIn } = await import('./webhookbox.js'); return hookIn(req, env, url, path); } // กล่องรับ webhook ชั่วคราว (เครื่องมือ webhook_box): ใครก็ส่งเข้าได้ ตอบแค่ข้อความ
+  if (path.startsWith('/hooks/dex/')) { // เว็บฮุกขาเข้าของ OpenDex: ไม่มีคุกกี้ ไม่มี CORS ไม่ redirect · ห้าม log path (มี token)
+    try { return await (await import('./dexhook.js')).hookInbound(req, env, ctx, path.slice(11)); }
+    catch { return new Response(JSON.stringify({ error: 'Webhook failed' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
+  }
+  if (path.startsWith('/logo/')) return await (await import('./sitelogo.js')).serveLogo(req, env, ctx, path); // โลโก้ของเว็บที่ค้นเจอ (เราไปเอามาเอง เบราว์เซอร์ลูกค้าไม่แตะเว็บนั้น)
+  if (path.startsWith('/lib3d/') || path.startsWith('/made3d/')) return await (await import('./lib3d.js')).serve3d(req, env, ctx, path); // โมเดลกับพื้นผิว 3 มิติฟรี และไฟล์ 3 มิติที่ทำให้ผู้ใช้ (หน้าเว็บอื่นเปิดได้)
+  const pre = path.startsWith('/v1/') ? preload(req, env, path) : null; // เริ่มอ่านไปพร้อมกับตรวจโครงสร้างฐานข้อมูล
+  if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
+  if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
+  if (path.startsWith('/s/') || path === '/s') { await ensureCols(env); const sr = await siteServe(req, env, ctx, url, path, M); if (sr) return sr; } // Kyber Sites: เว็บของผู้ใช้ (sandbox · ไม่ผ่าน secure() เพราะมี CSP ของตัวเอง)
+  if (path.startsWith('/w/')) { await ensureCols(env); const wr = await widgetServe(req, env, url, path, M); if (wr) return wr; } // บอทตอบแชตของร้าน (ฝังบนเว็บอื่น)
+  if (path === '/dex/gallery' && M === 'GET') { await ensureCols(env); return secure(await dexGallery(env, url)); }
+  if (path === '/sites/report' && M === 'GET') return secure(reportPage(url));
+  if (path === '/handoff' && M === 'GET') return secure(await handoff(req, env, url)); // ย้ายโดเมน: รับตั๋วล็อกอินจากโดเมนเดิม
+  if (path === '/.well-known/assetlinks.json' && (M === 'GET' || M === 'HEAD')) return secure(assetLinks()); // Android ตรวจว่าลิงก์ /app/return เป็นของแอปที่เซ็นด้วยกุญแจเรา
+  if ((r = await moveSite(req, env, url, path, M, getUser))) return r; // ย้ายโดเมน: หน้าเว็บที่โดเมนเดิมพาไปโดเมนใหม่ (ไม่แตะ /api /v1)
+  if (/^\/preview(?:\.html)?(?:\/|$)/.test(path)) { // กรอบเปล่าของหน้าตัวอย่าง: ทุกที่อยู่ใต้ /preview/ คือหน้าเดียวกัน (public/preview.html) · รูปหรือไฟล์ที่ไม่มีในงาน = 404 ไม่ใช่หน้านี้
+    if (M === 'POST') return new Response(null, { status: 303, headers: { location: path + url.search + '#kyber-post', 'cache-control': 'no-store' } });
+    const want = req.headers.get('sec-fetch-dest'); if (path.startsWith('/preview/') && want && !/^i?frame$|^document$/.test(want)) return new Response('Not found', { status: 404 });
+    return sandboxed(await env.ASSETS.fetch(new Request(new URL('/preview', url))), '/preview.html');
+  }
+  if (path === '/api/artifacts/frame' && M === 'GET') return artFrame(await (await env.ASSETS.fetch(new Request(new URL('/preview', url)))).text()); // กรอบเปล่าของ Artifact · ไม่ต้องล็อกอิน: หน้าในกรอบโหลดตัวเองใหม่ไม่มีคุกกี้ติดไป
+  if (path === '/pyworker.js') return sandboxed(await env.ASSETS.fetch(req), path);
+  if (path === '/node-runner' || path === '/node-runner.html') return sandboxed(await env.ASSETS.fetch(req), '/preview.html'); // เทอร์มินัล Node: origin แยกเหมือนหน้าแสดงผล
+  if (path.startsWith('/v1/')) return v1(req, env, ctx, path, pre); // API สำหรับนักพัฒนา (แบบ OpenAI)
+  if ((r = path.match(/^\/setup\/([A-Za-z0-9_-]{16,48})(?:\.(sh|ps1))?$/)) && M === 'GET') { const { setupScript } = await import('./setup.js'); return setupScript(env, r[1], r[2]); } // สคริปต์ติดตั้งคำสั่งเดียว (ลิงก์ใช้ครั้งเดียว)
+  if ((r = path.match(/^\/a\/([A-Za-z0-9]{8,40})(\/raw)?$/)) && M === 'GET') { await ensureCols(env); return r[2] ? artPublic(env, r[1]) : artShell(env, r[1]); } // กรอบ + เนื้อหา (sandbox)
+  if (path === '/api/gallery' && M === 'GET') { await ensureCols(env); return secure(await artGallery(env)); } // หน้า Artifact ที่แชร์ (sandbox · noindex)
+  if (path === '/api/sites/report' && M === 'POST') return secure(await siteReport(req, env));
+  if ((r = path.match(/^\/api\/a\/([A-Za-z0-9]{8,40})\/report$/)) && M === 'POST') return secure(await artReport(env, r[1], ip(req, env)));
+  if (path === '/robots.txt' || path === '/api/robots') return robots(req, env);
+  if (path === '/sitemap.xml' || path === '/api/sitemap') return secure(await sitemap(req, env));
+  if (path === '/blog' || path === '/api/page/blog') return secure(await blogIndex(req, env)); // รายชื่อบทความเป็น HTML ให้ Google
+  if ((r = path.match(/^(?:\/api\/page)?\/blog\/([\w-]+)$/))) return secure(await blogPage(req, env, r[1])); // บทความ: ใส่ meta ให้ Google/social
+  if (path === '/share-in' && M === 'POST') { // แชร์ไฟล์/ข้อความจากแอปอื่นบนมือถือ (manifest share_target) · เก็บชั่วคราวด้วยโทเคนสุ่ม แล้วให้หน้าแชตดึงไปแนบ
+    const fd = await req.formData().catch(() => null), q = new URLSearchParams();
+    for (const k of ['title', 'text', 'url']) { const v = String(fd?.get(k) || '').slice(0, 5000); if (v) q.set(k, v); }
+    const files = (fd?.getAll('files') || []).filter(f => f instanceof File && f.size > 0 && f.size <= 10e6).slice(0, 4);
+    if (files.length && env.SLIPS && !await limited(env, 'share:' + ip(req, env), 20, 3600e3)) {
+      const tok = rand(8); // shortcut: ไฟล์ที่ไม่ถูกเปิดค้างใน R2 จนกว่าจะตั้ง lifecycle ลบ share/ อัตโนมัติ
+      await Promise.all(files.map((f, i) => env.SLIPS.put(`share/${tok}/${i}`, f.stream(), { httpMetadata: { contentType: f.type || 'application/octet-stream' }, customMetadata: { name: f.name.slice(0, 120) } })));
+      q.set('shared', tok + '.' + files.length);
+    }
+    return new Response(null, { status: 303, headers: { location: '/chat?' + q } });
+  }
+  if (path === '/api/desktop/pin' && M === 'GET') { // รุ่น + sha512 ของตัวติดตั้งที่ workflow desktop.yml build จริง: แอปเทียบก่อนติดตั้งอัปเดต (desktop/updatepin.js)
+    let p = {}; try { p = JSON.parse(await getSetting(env, 'desktop_pin') || '{}'); } catch { /* ค่าเสีย: ตอบว่าง แอปจะไม่ติดตั้ง */ }
+    const r = json(p); r.headers.set('cache-control', 'no-store'); return r;
+  }
+  if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
+    const t = await dlText(env, 'latest.yml', 'desktop-latest'), r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
+  }
+  if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
+    const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
+  }
+  if (path.startsWith('/handoff/')) return handoffApi(req, env, path); // เบราว์เซอร์บนเซิร์ฟเวอร์หยิบ/ส่งไฟล์ของงานที่กำลังทำ (ใบส่งของอายุสั้น)
+  if (path === '/download/android-beta' && M === 'GET') return dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive'); // แอปใหม่ (app/): ยังไม่มีไฟล์จนกว่าจะเปิด beta
+  if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
+  if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
+  if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop
+    const os = new URL(req.url).searchParams.get('os');
+    if (os === 'mac') return Response.redirect(new URL('/#download', req.url).href, 302); // หยุดพัฒนาแอป Mac แล้ว: ใช้ผ่านเว็บ
+    return dlFile(env, req, os === 'linux' ? 'AstraCode-Desktop-linux.AppImage' : 'AstraCode-Desktop-Setup.exe', 'desktop-latest');
+  }
+  if (path.startsWith('/download/desktop/') && M === 'GET') { // ช่องอัปเดตของแอป (electron-updater, provider generic): latest*.yml + ตัวติดตั้ง + blockmap
+    const f = path.slice(18); if (!DL_DESKTOP.has(f)) return new Response('not found', { status: 404 });
+    return dlFile(env, req, f, 'desktop-latest', f.endsWith('.yml') ? 'text/yaml; charset=utf-8' : undefined);
+  }
+  // งานจริงจากโมเดลที่โชว์บนหน้าแรก (HTML ที่โมเดลเขียน เก็บเป็น public/showcase/<ชื่อ>.txt): เสิร์ฟแบบเดียวกับ Artifact + sandbox ไม่มี origin ของเว็บ
+  if (M === 'GET' && /^\/showcase\/[a-z0-9-]{1,40}$/.test(path)) {
+    const a = await env.ASSETS.fetch(new Request(new URL(path + '.txt', req.url)));
+    if (!a.ok) return new Response('not found', { status: 404 });
+    const r = artPage(await a.text()), h = new Headers(r.headers);
+    h.set('content-security-policy', h.get('content-security-policy') + '; sandbox allow-scripts'); h.set('cache-control', 'public, max-age=3600');
+    return new Response(r.body, { headers: h });
+  }
+  if (path === '/topup') { const a = Math.round(+url.searchParams.get('amt')); return new Response(null, { status: 302, headers: { location: '/plans?topup=1' + (a > 0 && a <= 50000 ? '&amt=' + a : '') } }); } // ลิงก์สั้นในข้อความของ Codex / Claude Code
+  if (!path.startsWith('/api/')) { // URL สะอาด: ไม่มี .html, หน้าแรกอยู่ที่ / (ไฟล์ home.html)
+    const clean = path === '/index.html' || path === '/home' || path === '/home.html' ? '/' : path.endsWith('.html') ? path.slice(0, -5) : null;
+    if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
+    const res = await env.ASSETS.fetch(path === '/' ? new Request(new URL('/home', req.url), req) : req);
+    if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
+    return secure(versioned(res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
+  }
+  if (M !== 'GET' && M !== 'HEAD') {
+    const o = req.headers.get('origin'); // กัน CSRF: รับคำขอแก้ข้อมูลจากเว็บตัวเองเท่านั้น
+    const ok = [url.origin, viaProxy(req, env) && 'https://' + req.headers.get('x-forwarded-host')];
+    if (o && !ok.includes(o)) return err('forbidden', 403);
+    if (+req.headers.get('content-length') > 40e6) return err('ไฟล์ใหญ่เกินไป', 413); // รูปแนบได้ 20 รูปต่อข้อความ
+  }
+  return secure(await route(req, env, ctx, url, path, M));
+}
 
 // cdn.jsdelivr.net: เฉพาะแพ็กเกจ+เวอร์ชันที่ใช้จริง (app.js / account.js / code.js · ล็อก SRI ด้วย) ไม่เปิดทั้งโดเมน เพราะใครก็อัปไฟล์ขึ้น npm/GitHub แล้วโหลดผ่าน jsdelivr ได้
 export const JSDELIVR = ['pdfjs-dist@3.11.174', 'mammoth@1.8.0', 'jszip@3.10.1', 'xlsx@0.18.5', 'xlsx-js-style@1.2.0', 'pptxgenjs@3.12.0', 'html2pdf.js@0.10.2', 'docx@8.5.0', 'katex@0.16.11', 'mermaid@10.9.8', 'qrcode-generator@1.4.4', 'prettier@3.3.3', '@mediapipe/tasks-vision@0.10.14'].map(p => `https://cdn.jsdelivr.net/npm/${p}/`).join(' ');
@@ -226,11 +228,12 @@ export function sandboxed(res, path) {
 // ไฟล์ที่แก้ = ?v ใหม่ = โหลดไฟล์ใหม่ทันที · ETag ของ HTML ผูกกับ commit ด้วย ไม่งั้น cache ตรวจซ้ำแล้วได้ HTML เก่าที่ชี้ ?v เก่า
 // เลขเวอร์ชันของไฟล์ในหน้า HTML = ETag ของไฟล์นั้น (แฮชเนื้อหา) · deploy ที่ไม่ได้แก้ไฟล์ ลิงก์จึงเหมือนเดิม เบราว์เซอร์ใช้ของที่เก็บไว้ต่อ
 // (เดิมใช้เลข commit: ทุก deploy ทุกคนโหลด CSS/JS ใหม่ทั้งชุดราว 260 KB) · จำต่อ isolate ซึ่งผูกกับ deploy เดียว · ถาม ETag ไม่ได้ = เลข commit แบบเดิม
-const FILE_V = new Map();
-const fileV = (env, url, p, v) => FILE_V.get(p) || (FILE_V.set(p, (async () => {
-  try { const r = await env.ASSETS.fetch(new Request(new URL(p, url), { method: 'HEAD' })), m = /[0-9a-f]{10}/i.exec(r.headers.get('etag') || ''); if (r.ok && m) return m[0]; } catch { /* ใช้เลข commit */ }
+const FILE_V = new Map(); // เก็บเฉพาะเลขที่อ่านเสร็จแล้ว ห้ามเก็บ promise (ดู once ใน core.js)
+const fileV = async (env, url, p, v) => {
+  if (FILE_V.has(p)) return FILE_V.get(p);
+  try { const r = await env.ASSETS.fetch(new Request(new URL(p, url), { method: 'HEAD' })), m = /[0-9a-f]{10}/i.exec(r.headers.get('etag') || ''); if (r.ok && m) { FILE_V.set(p, m[0]); return m[0]; } } catch { /* ใช้เลข commit */ }
   return v;
-})()), FILE_V.get(p));
+};
 export function versioned(res, path, url, env) {
   const v = String(env.VERSION || '').slice(0, 10);
   if (!v || !res.ok) return res;
@@ -620,7 +623,7 @@ export async function route(req, env, ctx, url, path, M) {
     } catch (e) {
       if (e.user) return err(e.message, e.status);
       if (e instanceof SyntaxError && /JSON/.test(e.message)) return err('คำขอไม่ถูกต้อง (ต้องเป็น JSON)', 400); // body ว่าง/พัง = ความผิดของผู้เรียก ไม่ใช่ 500
-      console.log('error', path, e.stack);
+      noteCrash(env, ctx, path, e);
       return err('เซิร์ฟเวอร์ผิดพลาด', 500);
     }
 }

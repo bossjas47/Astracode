@@ -1,7 +1,7 @@
 // ---------- Connectors: สารบบบริการที่เชื่อมได้ (แอดมินจัดการ) + การเชื่อมของผู้ใช้ (แถว mcp_servers) ----------
 // แบบ Claude: กดเชื่อม → ป๊อปอัปล็อกอินกับผู้ให้บริการ (MCP OAuth: ค้นหา auth server เอง ลงทะเบียนแอปอัตโนมัติ PKCE) → ใช้ได้ทุกแชต
 // token เก็บแบบเข้ารหัส (seal) และต่ออายุเองก่อนหมด / เมื่อเซิร์ฟเวอร์ตอบ 401
-import { err, json, rand, same, userErr } from './core.js';
+import { err, json, once, rand, same, userErr } from './core.js';
 import { seal, unseal } from './projects.js';
 import { isSafeMcpUrl, mcpSync, mcpCall, READ_NAME } from './ai.js';
 import { connectionAddress, connectorFetch } from './dexconn.js';
@@ -39,8 +39,7 @@ export const EXTRA_CONNECTORS = [
   ['intercom', 'Intercom', 'ค้นบทสนทนาลูกค้าและข้อมูลผู้ติดต่อใน Intercom', 'https://mcp.intercom.com/mcp', 'oauth', 'บริการลูกค้า', 'Intercom', '#1F8DED'],
 ];
 export const MAX_CONN = 25, MAX_TOOLS = 60;
-let ready = null;
-export const ensureConnectors = env => ready ||= (async () => {
+export const ensureConnectors = env => once(env, 'connectors', async () => {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS connectors (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, description TEXT, url TEXT, auth TEXT NOT NULL DEFAULT \'oauth\', category TEXT, by_name TEXT, icon TEXT, client_id TEXT, client_secret_enc TEXT, scope TEXT, sort INTEGER NOT NULL DEFAULT 100, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS oauth_clients (issuer TEXT NOT NULL, redirect TEXT NOT NULL, client_id TEXT NOT NULL, client_secret_enc TEXT, created_at INTEGER, PRIMARY KEY (issuer, redirect))'),
@@ -49,7 +48,7 @@ export const ensureConnectors = env => ready ||= (async () => {
   const n = (await env.DB.prepare('SELECT COUNT(*) n FROM connectors').first()).n;
   await env.DB.batch(EXTRA_CONNECTORS.map(([slug, name, d, url, auth, cat, by, icon], i) => env.DB.prepare('INSERT OR IGNORE INTO connectors (slug,name,description,url,auth,category,by_name,icon,sort,enabled,created_at) VALUES (?,?,?,?,?,?,?,?,?,0,?)').bind(slug, name, d, url, auth, cat, by, icon, 100 + i, Date.now()))).catch(() => {});
   if (!n) await env.DB.batch(DEFAULT_CONNECTORS.map(([slug, name, d, url, auth, cat, by, icon], i) => env.DB.prepare('INSERT OR IGNORE INTO connectors (slug,name,description,url,auth,category,by_name,icon,sort,enabled,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(slug, name, d, url, auth, cat, by, icon, (DEFAULT_PLUGINS.findIndex(x => x[0] === slug) + 1) * 10, Date.now())));
-})().catch(e => { ready = null; throw e; });
+});
 
 // ---------- token ของการเชื่อม: OAuth (ต่ออายุเอง) หรือ token ที่วางไว้ ----------
 const form = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== ''));
@@ -381,8 +380,7 @@ export const DEFAULT_PLUGINS = [
 ];
 // ปลั๊กอินที่เพิ่มทีหลัง: ใส่ให้ DB ที่มีปลั๊กอินอยู่แล้วด้วย (OR IGNORE: แอดมินปิดไว้ก็ไม่ถูกเปิดคืน)
 export const ADDED_PLUGINS = ['sound'];
-let pready = null;
-const ensurePlugins = env => pready ||= (async () => {
+const ensurePlugins = env => once(env, 'plugins', async () => {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, description TEXT, icon TEXT, connectors_json TEXT NOT NULL DEFAULT \'[]\', skills_json TEXT NOT NULL DEFAULT \'[]\', commands_json TEXT NOT NULL DEFAULT \'[]\', sort INTEGER NOT NULL DEFAULT 100, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS user_plugins (user_id INTEGER NOT NULL, slug TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, slug))'),
@@ -390,7 +388,7 @@ const ensurePlugins = env => pready ||= (async () => {
   const fresh = !(await env.DB.prepare('SELECT COUNT(*) n FROM plugins').first()).n;
   await env.DB.batch(DEFAULT_PLUGINS.filter(([slug]) => fresh || ADDED_PLUGINS.includes(slug)).map(([slug, name, d, icon, conns, skills, cmds]) => env.DB.prepare('INSERT OR IGNORE INTO plugins (slug,name,description,icon,connectors_json,skills_json,commands_json,sort,enabled,created_at) VALUES (?,?,?,?,?,?,?,?,1,?)')
     .bind(slug, name, d, icon, JSON.stringify(conns), JSON.stringify(skills.map(([n, ds, c]) => ({ name: n, description: ds, content: c }))), JSON.stringify(cmds.map(([n, t]) => ({ name: n, text: t }))), (DEFAULT_PLUGINS.findIndex(x => x[0] === slug) + 1) * 10, Date.now())));
-})().catch(e => { pready = null; throw e; });
+});
 const J = s => { try { return JSON.parse(s || '[]'); } catch { return []; } };
 const plOut = (p, dir, mine, installed) => ({ slug: p.slug, name: p.name, description: p.description, icon: p.icon, installed: installed.has(p.slug),
   connectors: J(p.connectors_json).map(s => { const c = dir.find(x => x.slug === s); return c && { slug: s, name: c.name, auth: c.auth, icon: c.icon, connected: mine.has(s) }; }).filter(Boolean),

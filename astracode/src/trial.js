@@ -2,12 +2,12 @@
 // แจ้ง 2 ครั้ง: ตอนเหลือ 2 วัน และหลังหมดทดลองแล้ว (ถ้ายังไม่ได้ซื้อ) · หน้าเว็บแสดงแถบโค้ดจาก /api/me (trial_offer)
 import { mail, mailBox, siteUrl, TRIAL_PCT_HIGH, TRIAL_HIGH_FROM, TIER_TAG } from './billing.js';
 import { sendPush } from './push.js';
+import { once } from './core.js';
 
 export const TRIAL_PCT = 15, DAY = 864e5; // โค้ดที่ออกก่อนวันที่ 4 ธ.ค. 2026 เก็บ 20% ไว้ใน coupons.value ข้อความจึงอ่านจาก value ของโค้ดนั้น
 const pctTxt = () => `ลด ${TRIAL_PCT}% (Pro ขึ้นไปลด ${TRIAL_PCT_HIGH}%)`; // ฟังก์ชัน: billing.js กับไฟล์นี้ import กันไปมา ค่าคงที่ยังไม่พร้อมตอนโหลด
 const TABLE = 'CREATE TABLE IF NOT EXISTS trial_offers (user_id INTEGER PRIMARY KEY, code TEXT NOT NULL, trial_end INTEGER NOT NULL, sent_before INTEGER, sent_after INTEGER, created_at INTEGER NOT NULL)';
-const ready = new WeakMap();
-const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(TABLE).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
+const ensure = env => once(env, 'trial_offers', () => env.DB.prepare(TABLE).run());
 const fmt = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
 
 export async function trialOffers(env, now = Date.now()) {

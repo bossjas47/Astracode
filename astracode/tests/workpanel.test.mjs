@@ -1,7 +1,7 @@
 // แถบงานด้านขวา (public/workpanel.js): การเทียบก่อนและหลังแก้ต้องบอกเฉพาะสิ่งที่เปลี่ยนจริง
 import test from 'node:test'; import assert from 'node:assert/strict'; import vm from 'node:vm'; import { readFileSync } from 'node:fs';
 const read = f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
-const HELP = /const colL = .*/.exec(read('chat.js'))[0] + '\n' + /const blockFile = .*/.exec(read('app.js'))[0];
+const HELP = /const colL = .*/.exec(read('chat.js'))[0] + '\n' + /const blockFile = .*/.exec(read('app.js'))[0] + '\n' + /const WK_NOTE = .*/.exec(read('steps.js'))[0];
 const c = vm.createContext({ window: {}, matchMedia: () => ({ matches: true, addEventListener() {} }), localStorage: { getItem: () => null }, L4: t => t, LOC: 'th-TH', document: { querySelector: () => null }, $: () => null });
 vm.runInContext(HELP, c); vm.runInContext(read('workpanel.js'), c); const { sheets, cmp } = c.window.WP;
 const book = rows => ({ sheets: [{ name: 'ธ.ค.', rows }] }), copy = x => JSON.parse(JSON.stringify(x));

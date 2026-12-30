@@ -2,7 +2,7 @@
 // ฿399/30 วัน · ฿3,990/365 วัน · AI (ถอดเสียง ซับ ไฮไลต์) 60 ชม./เดือน · ตัดเงียบไม่จำกัด (รันในเครื่องลูกค้า)
 // ทดลอง 7 วัน ถอดเสียงได้ 3 ชม. ครั้งเดียวต่อบัญชี
 // ปิดอยู่จนกว่าแอดมินตั้ง settings.cut_on = '1' (ระหว่างปิด ทุกเส้นทางตอบ 404 ยกเว้นแอดมิน: ไว้ทดสอบก่อนเปิดขาย)
-import { json } from './core.js';
+import { json, once } from './core.js';
 import { getSetting } from './billing.js';
 
 export const CUT = {
@@ -12,8 +12,7 @@ export const CUT = {
 };
 const DAY = 864e5, BKK = 7 * 3600e3;
 const T = 'CREATE TABLE IF NOT EXISTS cut_subs (user_id INTEGER PRIMARY KEY, plan TEXT, until INTEGER NOT NULL DEFAULT 0, trial_at INTEGER, ai_used REAL NOT NULL DEFAULT 0, ai_period TEXT, updated_at INTEGER NOT NULL)';
-const ready = new WeakMap();
-const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(T).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
+const ensure = env => once(env, 'cut', () => env.DB.prepare(T).run());
 const err = (m, s = 400, extra) => json({ error: m, ...(extra || {}) }, s);
 
 // รอบโควตา AI: แพลนจ่ายเงิน = เดือนปฏิทิน (เวลาไทย) · ทดลอง = ทั้งช่วงทดลอง (ไม่รีเซ็ต)
