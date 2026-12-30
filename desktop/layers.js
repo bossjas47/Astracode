@@ -194,7 +194,7 @@ ${SAFE}
 - A question about what to do gets a short recommendation with the main trade-off, before anything is changed.` },
   { id: 'place.agent.craft', l: 'place', h: H.give, n: 'Agent: มาตรฐานงานที่สร้าง', at: ['agent'], need: ['edit_file'],
     t: `- UI: icons are inline SVG from one set, never emoji, unless the user asks for emoji. Fits the real content (no lorem ipsum or invented numbers), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
-- Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and run the ones that apply.
+- Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and what must always hold (no balance or stock below zero, totals that add up, also after a cancel, refund or delete), and run the ones that apply.
 ${SAFE}` },
   { id: 'place.agent.care', l: 'place', h: H.give, n: 'Agent: เรื่องที่ต้องระวัง', at: ['agent'], need: ['bash'],
     t: `- Deleting, force push, changes to the system, anything hard to undo: explain the risk, and do it only when asked. When a program is missing, check another way and say so; repairing the machine is not part of the job unless the user asked for it.

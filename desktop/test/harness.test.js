@@ -523,7 +523,7 @@ test('system prompt: the new code tools are named, and the text for Uncen models
 test('system prompt: new visual work aims for a polished piece; "smallest change" stays for edits', () => {
   const s = agentSystem({ root: '/p', os: 'x', rules: '' });
   assert.match(s, /Visual and creative work[\s\S]*quality comes first/);
-  assert.match(s, /Craft: UI fits the real content[\s\S]*no user data in innerHTML/);
+  assert.match(s, /UI: icons are inline SVG from one set, never emoji[\s\S]*Fits the real content[\s\S]*Password: at least 8 characters[\s\S]*never innerHTML/);
   assert.match(s, /Never shrink, simplify or remove detail while fixing/);
   assert.match(s, /Make the smallest change that fully does the task/);
 });
