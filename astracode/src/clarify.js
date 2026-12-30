@@ -54,7 +54,7 @@ export async function askSmall(env, u, m, content, { system, maxTokens, ms }) {
   const end = Date.now() + ms; if (await modelDown(env, m.id)) m = await fallbackFor(env, m) || m;
   for (let hop = 0; ; hop++) {
     let out = '', us = null;
-    try { for await (const e of callModel(env, m, [{ role: 'user', content }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(Math.max(1, end - Date.now())) })) { if (e.t) out += e.t; if (e.usage) us = e.usage; } }
+    try { for await (const e of callModel(env, m, [{ role: 'user', content }], { effort: m.effort && m.effort !== 'none' ? 'low' : null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(Math.max(1, end - Date.now())) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) us = e.usage; } }
     catch (e) {
       const down = !out.trim() && /^upstream (429|5\d\d)\b/.test(e.message); if (down) await event(env, 'error', m.id, 'helper: ' + e.message.slice(0, 200)).catch(() => {});
       const next = down && !hop && end - Date.now() > 3000 ? await fallbackFor(env, m).catch(() => null) : null; if (next) { m = next; continue; }

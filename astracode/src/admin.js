@@ -677,7 +677,7 @@ export async function admin(req, env, path, url, me) {
     await ctxAudit('bench model', { model: m.id });
     const res = await Promise.all(BENCH.map(async ([cat, q, ok]) => {
       const t0 = Date.now(); let out = '', usage = null, er = null;
-      try { for await (const e of callModel(env, m, [{ role: 'user', content: q }], { effort: null, maxTokens: 900, signal: AbortSignal.timeout(90e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch (e) { er = e.message; }
+      try { for await (const e of callModel(env, m, [{ role: 'user', content: q }], { effort: null, maxTokens: 900, signal: AbortSignal.timeout(90e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch (e) { er = e.message; }
       if (usage) await logUsage(env, me.id, m, usage, { units: false, src: 'system' });
       const cost = usage ? (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 : 0;
       return { cat, q, pass: !er && ok.test(out), ms: Date.now() - t0, cost, answer: (er ? 'ERROR: ' + er : out).slice(0, 600) };
@@ -851,7 +851,7 @@ async function agentBench(env, me, m) {
       for (let round = 0; round < 8; round++) {
         let part = '', usage = null; const tcs = new Map(), idx = new Map();
         for await (const e of callModel(env, m, msgs, { system: 'You are a coding agent working in a small JavaScript project. Use the tools to look at files before answering or editing. Be brief.', tools: BENCH_TOOLS, maxTokens: 2000, signal: AbortSignal.timeout(60e3) })) {
-          if (e.t) part += e.t; if (e.usage) usage = e.usage;
+          if (e.back) part = ''; if (e.t) part += e.t; if (e.usage) usage = e.usage;
           if (e.tc_start) { const i = tcs.size; idx.set(e.tc_start.index, i); tcs.set(i, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const i = idx.get(e.tc_delta.index); if (i != null) tcs.get(i).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) { const i = d.index ?? 0; if (!tcs.has(i)) tcs.set(i, { id: d.id || 'call_' + rand(8), type: 'function', function: { name: '', arguments: '' } }); const c = tcs.get(i); if (d.id) c.id = d.id; if (d.function?.name) c.function.name += d.function.name; if (d.function?.arguments) c.function.arguments += d.function.arguments; }

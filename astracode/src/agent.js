@@ -151,7 +151,7 @@ async function runLead(env, J, u, plan, m) {
   for (let round = 1; round <= 4 && !tasks; round++) {
     if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(J.id).first())?.status === 'stopping') return { status: 'stopped', note: 'หยุดก่อนแบ่งงาน' };
     let part = '', usage = null; await setJob(env, J.id, { doing: round === 1 ? 'หัวหน้ากำลังอ่านโปรเจกต์' : 'หัวหน้ากำลังวางแผน' });
-    try { for await (const e of callModel(env, m, fitContext(system, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
+    try { for await (const e of callModel(env, m, fitContext(system, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.back) part = ''; if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
     catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
     if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: J.id }); }
     await setJob(env, J.id, { rounds: round, doing: 'กำลังแบ่งงานให้ลูกทีม' });
@@ -176,7 +176,7 @@ const RESEARCH_NOTES = 'You are a research assistant. From the numbered web resu
 const RESEARCH_REPORT = 'Write a well-structured research report in the user\'s language from the team\'s notes: a short summary first, then sections with headings, then a short conclusion. Keep every citation number [n] exactly as in the notes; never invent sources or numbers. Point out where sources disagree or information is missing.';
 async function ask(env, u, plan, m, jobId, system, content, maxTokens, effort = null) { // เรียกโมเดลครั้งเดียว (ไม่สตรีมให้ใคร) + บันทึกการใช้
   let out = '', usage = null;
-  for await (const e of callModel(env, m, [{ role: 'user', content }], { effort, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; }
+  for await (const e of callModel(env, m, [{ role: 'user', content }], { effort, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; }
   if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: jobId }); }
   return out.trim();
 }
@@ -288,7 +288,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       msgs = fitContext(system, msgs, ctxMax(m)).msgs;
       let part = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 150e3);
       let lastDo = 0; const fileOf = async f => (fcache[f] ??= (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, f).first())?.content || '');
-      try { for await (const e of callModel(env, m, msgs, { effort: J.effort || null, system, userId: u.id, signal: ac.signal, images: shot && round === 1 ? [shot] : [] })) { if (e.t) { part += e.t; if (Date.now() - lastDo > 2500) { lastDo = Date.now(); const d = doingNow(part); setJob(env, jobId, { doing: d.file && d.search ? doingLine(d, await fileOf(d.file)) : d.text }).catch(() => {}); } } if (e.usage) usage = e.usage; } }
+      try { for await (const e of callModel(env, m, msgs, { effort: J.effort || null, system, userId: u.id, signal: ac.signal, images: shot && round === 1 ? [shot] : [] })) { if (e.back) part = ''; if (e.t) { part += e.t; if (Date.now() - lastDo > 2500) { lastDo = Date.now(); const d = doingNow(part); setJob(env, jobId, { doing: d.file && d.search ? doingLine(d, await fileOf(d.file)) : d.text }).catch(() => {}); } } if (e.usage) usage = e.usage; } }
       catch (x) { clearTimeout(timer); log.push(`รอบ ${round}: โมเดลตอบไม่ได้ (${plainErr(x)})`); await event(env, 'error', m.id, 'agent: ' + String(x.message).slice(0, 280)).catch(() => {}); if (lead && !part) await new Promise(r => setTimeout(r, 4000 * round)); /* ทีมยิงพร้อมกันหลายตัว: รอแล้วลองใหม่ (มักโดน rate limit) */ if (round >= 2 && !part) { status = 'failed'; usageNote = 'โมเดลตอบไม่ได้ตอนนี้'; break; } if (!part) continue; }
       clearTimeout(timer);
       if (!usage && part) usage = { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }; // รอบที่ถูกตัดที่ 150 วิ: ผู้ให้บริการคิดเงินแล้วแต่ไม่ส่ง usage และงานส่วนที่ได้ยังถูกนำไปใช้ → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)

@@ -49,7 +49,7 @@ async function gate(env, u, m) {
 
 export async function ask(env, u, m, plan, msgs, { system, maxTokens = 8000, timeout = 240e3, src = 'meeting', units = true } = {}) { // units: false = บันทึกต้นทุนแต่ไม่หักลิมิตแพลน (เช่น Kyber Cut ที่มีโควตาของตัวเอง)
   let out = '', usage = null;
-  for await (const e of callModel(env, m, msgs, { effort: null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(timeout) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; }
+  for await (const e of callModel(env, m, msgs, { effort: null, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(timeout) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; }
   if (usage) await logUsage(env, u.id, m, usage, { plan, src, units });
   return out;
 }

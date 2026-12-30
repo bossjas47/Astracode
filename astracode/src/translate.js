@@ -41,7 +41,7 @@ export async function translateApi(req, env, u, path, M) {
   const sys = `You are a professional document translator. Translate each string in the JSON array into ${to}. Reply with ONLY a JSON array of the same length and order.
 Keep meaning, tone and formatting markers (numbers, codes, URLs, emails, placeholders like {name}, line breaks) exactly. Keep proper nouns and brand names unless a glossary entry says otherwise. If a string is already in ${to}, is only numbers/symbols, or must not be translated, return it unchanged. Never add explanations.${b.context ? `\nDocument context: ${String(b.context).slice(0, 300)}` : ''}${gloss ? `\nGlossary (source = required translation), always use these:\n${gloss}` : ''}`;
   let out = '', usage = null;
-  const run = async () => { out = ''; for await (const e of callModel(env, model, [{ role: 'user', content: JSON.stringify(texts) }], { effort: null, system: sys, maxTokens: Math.min(16000, 2000 + texts.join('').length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } };
+  const run = async () => { out = ''; for await (const e of callModel(env, model, [{ role: 'user', content: JSON.stringify(texts) }], { effort: null, system: sys, maxTokens: Math.min(16000, 2000 + texts.join('').length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } };
   try { await run(); } catch (e) { await sideErr(env, model.id, 'translate', e); return err('แปลไม่สำเร็จ: ' + plainErr(e), 502); }
   if (usage) await logUsage(env, u.id, model, usage, { plan, src: 'translate' });
   let res = parseArr(out, texts.length);

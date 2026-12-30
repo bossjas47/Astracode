@@ -267,6 +267,7 @@ async function* callModelDsml(args, tools) {
   const flushCalls = function* () { const { calls } = parseDsml(buf, tools); for (const c of calls) yield { tc: [{ index: 100 + made, id: 'call_' + rand(10), type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }] }, made++; };
   for await (const e of callModelGuard(...args)) {
     if (e.tc || e.tc_start) sawNative = true;
+    if (e.back) hold = '';
     if (typeof e.t === 'string') {
       if (dsml) { buf += e.t; continue; }
       const s = hold + e.t, i = s.search(DSML_START);
@@ -289,6 +290,7 @@ async function* searchTextFix(gen, tools) {
   let text = '', held = [], native = false, decided = false;
   for await (const e of gen) {
     if (e.tc || e.tc_start) native = true;
+    if (!decided && e.back) { if (text) yield { th: text }; text = ''; held = []; continue; }
     if (!decided && typeof e.t === 'string') { text += e.t; held.push(e); if (text.length > 320 || (text.trim() && !/^\s*\*{0,2}\s*(W|G|S)/i.test(text))) { decided = true; yield* held; held = []; } continue; }
     if (!decided && (e.stop_reason || e.usage)) {
       const m = !native && text.match(SEARCH_TEXT_RE);
@@ -339,6 +341,8 @@ export function tidyMsgs(msgs, fwd = new Map()) {
 }
 // โมเดล abliterated บางตัว (ทดสอบ 6 ธ.ค. DeepSeek 4.1 Uncen X) ย้ายตัวอักษรสุดท้ายของความคิดมาไว้หน้าคำตอบ: "rBoth images…", "tThe color…"
 // ตัดเฉพาะกรณีชัด ๆ: มีความคิดมาก่อน แล้วคำตอบขึ้นต้นด้วยตัวพิมพ์เล็ก 1 ตัวตามด้วยคำขึ้นต้นตัวใหญ่ (ยกเว้นคำอย่าง iPhone / eBay)
+// </think> ที่โผล่กลางคำตอบเป็นคำที่โมเดลเขียนถึงเอง (ในโค้ด หรือมีวรรค/เครื่องหมายคั่นสองข้าง) ไม่ใช่แท็กปิดความคิด · ของจริงบนเว็บ 57 ครั้งไม่มีครั้งไหนคั่นสองข้าง
+const tagSaid = (a, b) => (a.match(/```/g) || []).length % 2 === 1 || /[ \t`"'“‘(\[]$/.test(a) && /^[ \t`"'”’)\].,:;!?]/.test(b);
 export const strayLead = t => /^[a-z][A-Z][a-z]/.test(t) && !/^(i(Phone|Pad|Pod|Mac|Cloud|OS|Message|Tunes)|e(Bay|Book|Mail|Sports)|x(Box))/.test(t) ? t.slice(1) : t;
 // Hunyuan: ต้นทางปล่อยแท็กปิด </tool_calls> หลุดเข้าไปกลางอาร์กิวเมนต์ก่อนตัวอักษรชุดท้าย ("print(l[:260</tool_calls>])") → โค้ดและไฟล์ที่ AI เขียนพัง
 // ตัดออกระหว่างสตรีม · แท็กอาจถูกแบ่งข้ามชิ้น จึงกันท้ายที่อาจเป็นต้นของแท็กไว้ก่อน
@@ -368,6 +372,7 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
     const e = leak && e0.tc ? { ...e0, tc: leak.push(e0.tc) } : e0;
     if (leak && (e.stop_reason || e.usage)) { const tc = leak.rest(); if (tc.length) yield { tc }; }
     if (e.th) sawTh = true;
+    if (e.back && abl) lead = '';
     if (lead !== null && typeof e.t === 'string') { lead += e.t; if (lead.length < 3) continue; const t = sawTh ? strayLead(lead) : lead; lead = null; if (t) yield { ...e, t }; continue; }
     if (lead && (e.stop_reason || e.usage || e.tc)) { yield { t: lead }; lead = null; }
     if (e.tc && back.size) { yield { ...e, tc: e.tc.map(d => d?.function?.name && back.has(d.function.name) ? { ...d, function: { ...d.function, name: back.get(d.function.name) } } : d) }; continue; }
@@ -698,19 +703,26 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
     if (!res.ok) throw upErr(res.status, await res.text());
-    let usage = null, inThink = false, tagBuf = '', said = false; // said = มีข้อความจริงออกไปแล้ว
+    let usage = null, inThink = false, tagBuf = '', said = false, seen = ''; // said = มีข้อความจริงออกไปแล้ว · seen = ข้อความที่ส่งออกไปแล้ว (ใช้ดูว่า </think> ที่โผล่มาอยู่ในประโยค หรือปิดความคิดที่หลุดมา)
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
       const out = [];
       for (;;) {
-        const tags = inThink ? CLOSE_T : said ? OPEN_T : [...OPEN_T, ...CLOSE_T]; // ต้นคำตอบมีแต่ </think> (ต้นทางแยกความคิดออกแล้วแต่ลืมแท็กปิด): ทิ้งแท็ก
+        const tags = inThink ? CLOSE_T : [...OPEN_T, ...CLOSE_T]; // ต้นคำตอบมีแต่ </think> (ต้นทางแยกความคิดออกแล้วแต่ลืมแท็กปิด): ทิ้งแท็ก
         let hit = -1, hitTag = '';
         for (const tg of tags) { const idx = tagBuf.indexOf(tg); if (idx >= 0 && (hit < 0 || idx < hit)) { hit = idx; hitTag = tg; } }
         if (hit >= 0) {
           const pre = tagBuf.slice(0, hit), stray = !inThink && CLOSE_T.includes(hitTag);
           if (!inThink && pre.trim()) said = true;
-          if (stray && said) { out.push({ t: pre + hitTag }); tagBuf = tagBuf.slice(hit + hitTag.length); continue; }
-          if (pre) out.push(inThink ? { th: pre } : { t: pre });
+          if (stray && said) { // กลางคำตอบมีแต่แท็กปิด: ข้อความก่อนหน้าคือความคิดที่หลุดออกมาเป็นคำตอบ (DeepSeek) → back = ดึงกลับ
+            const rest = tagBuf.slice(hit + hitTag.length);
+            if (!final && !rest.trim()) { if (pre) { out.push({ t: pre }); seen += pre; } tagBuf = tagBuf.slice(hit); break; } // ยังไม่รู้ว่ามีคำตอบตามมาไหม: รอก่อน
+            if (rest.trim() && tagSaid(seen + pre, rest)) { out.push({ t: pre + hitTag }); seen += pre + hitTag; tagBuf = rest; continue; }
+            if (pre) { out.push({ t: pre }); seen += pre; }
+            if (rest.trim()) { out.push({ back: 1 }); seen = ''; said = false; }
+            tagBuf = rest; continue;
+          }
+          if (pre) { out.push(inThink ? { th: pre } : { t: pre }); if (!inThink) seen += pre; }
           tagBuf = tagBuf.slice(hit + hitTag.length); if (stray) continue;
           inThink = !inThink;
           continue;
@@ -722,7 +734,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
           // เก็บส่วนท้ายที่อาจเป็นครึ่งหนึ่งของแท็ก <think> / </think> ไว้รอรอบหน้า
           const keep = Math.max(...tags.map(tg => { for (let k = tg.length - 1; k > 0; k--) if (tagBuf.endsWith(tg.slice(0, k))) return k; return 0; }));
           const emit = tagBuf.slice(0, tagBuf.length - keep);
-          if (emit) { out.push(inThink ? { th: emit } : { t: emit }); if (!inThink && emit.trim()) said = true; }
+          if (emit) { out.push(inThink ? { th: emit } : { t: emit }); if (!inThink) { seen += emit; if (emit.trim()) said = true; } }
           tagBuf = tagBuf.slice(tagBuf.length - keep);
         }
         break;
@@ -1439,14 +1451,14 @@ export async function runChat(env, J, send, st) {
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
   const sideCall = async (sm, mm, sys, maxTokens, streamTh, more) => { // เรียกโมเดลเสริมแบบไม่มี tools · คืนข้อความ · หักลิมิตตามจริง
     let txt = '', us = null;
-    try { for await (const e of callModel(env, sm, mm, { effort: null, system: sys, maxTokens, userId: u.id, ...more })) { if (e.t) { txt += e.t; if (streamTh) { think += e.t; await send({ th: e.t }); } } if (e.usage) us = e.usage; if (st.gone) break; } }
+    try { for await (const e of callModel(env, sm, mm, { effort: null, system: sys, maxTokens, userId: u.id, ...more })) { if (e.back) txt = ''; if (e.t) { txt += e.t; if (streamTh) { think += e.t; await send({ th: e.t }); } } if (e.usage) us = e.usage; if (st.gone) break; } }
     catch (e) { console.log('side', sm.name, e.message); }
     if (us) smartCost += await logUsage(env, u.id, sm, us, { wallet: overflow, plan, units: overflow !== 'wallet', src: 'chat', ref: J.ref }).catch(() => 0) || 0;
     return txt.trim();
   };
   const askSelf = async (sys, q) => { // โมเดลหลักแก้คำตอบของตัวเองนอกลูป: นับรวมในค่าใช้จ่ายของคำตอบเหมือนรอบหนึ่ง
     let txt = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), CHK_MS), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500);
-    try { for await (const e of callModel(env, model, [{ role: 'user', content: q }], { effort: model.effort && model.effort !== 'none' ? 'low' : null, system: sys, maxTokens: 12000, userId: u.id, signal: ac.signal })) { if (e.t) txt += e.t; if (e.usage) us = e.usage; if (st.gone) break; } }
+    try { for await (const e of callModel(env, model, [{ role: 'user', content: q }], { effort: model.effort && model.effort !== 'none' ? 'low' : null, system: sys, maxTokens: 12000, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) txt += e.t; if (e.usage) us = e.usage; if (st.gone) break; } }
     catch (e) { if (!st.gone) console.log('mend', model.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
     if (us) addUse(us); return txt;
   };
@@ -1505,7 +1517,7 @@ export async function runChat(env, J, send, st) {
     let txt = ''; const o = { charge: 0, units: 0 };
     for (;;) {
       let us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500); // กดหยุดระหว่างที่ที่ปรึกษายังคิดเงียบอยู่: ตัดทันที
-      try { for await (const e of callModel(env, who.m, [{ role: 'user', content: brief }], { effort, system: sys, maxTokens: max, userId: u.id, signal: ac.signal })) { if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
+      try { for await (const e of callModel(env, who.m, [{ role: 'user', content: brief }], { effort, system: sys, maxTokens: max, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) { txt += e.t; await steps.grow(S, { r: txt }, 600); } if (e.usage) us = e.usage; if (st.gone) break; } }
       catch (e) { if (!st.gone) console.log('advisor', who.m.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
       if (!us && txt) us = { fresh: Math.ceil(brief.length / 3), read: 0, write: 0, out: Math.ceil(txt.length / 3), flag: st.gone ? 'gone' : 'est' }; // ถูกตัดกลางคำตอบ: ผู้ให้บริการไม่บอกจำนวนโทเคน
       const said = !!txt.trim(); // ไม่ได้คำตอบเลย = ผู้ใช้ไม่เสียเงินกับคำถามนั้น
@@ -1683,7 +1695,7 @@ export async function runChat(env, J, send, st) {
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
-    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false; const out0 = out.length, loopT = stuckWatch(lastAsk), loopTh = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
+    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false; const out0 = out.length, kind0 = lastKind, loopTh = stuckWatch(lastAsk); let loopT = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
     const tcs = new Map(), anthIdx = new Map(), wip = new Map(); let thS = null; // wip = เครื่องมือที่โมเดลกำลังพิมพ์คำสั่งยาวอยู่ (เขียนไฟล์) → ขั้นที่แสดงแล้ว · thS = ช่วงที่กำลังคิด
     const thought = async () => { if (!thS) return; const s = thS; thS = null; await steps.end(s, true, { q: topicOf(think.slice(think.lastIndexOf('\u0001') + 1)) }); };
     const drafting = async () => { await thought(); for (const c of tcs.values()) { const w = writing(c.function.name, c.function.arguments); if (!w) continue; const s = wip.get(c); if (s) await steps.grow(s, { q: w.q || s.q, n: w.n }); else wip.set(c, await begin(w.k, w.q, { n: w.n })); } };
@@ -1732,6 +1744,10 @@ export async function runChat(env, J, send, st) {
           if ((e.t || e.th) && !ttft) ttft = Date.now() - tStart;
           if (e.t) { await thought(); lastKind = 't'; out += e.t; part += e.t; await send({ t: e.t }); if ((stuck = loopT(part)) >= 0) break; }
           if (e.sig) sigs.push(e.sig);
+          if (e.back) { // ที่พิมพ์มาในรอบนี้คือความคิด: เอาออกจากคำตอบ ย้ายไปช่องความคิด
+            const lk = part, n = out.length - out0; if (!lk) continue;
+            out = out.slice(0, out0); part = ''; loopT = stuckWatch(lastAsk); await send({ cut: n }); lastKind = partTh ? 'th' : kind0; e.th = (partTh ? '\n\n' : '') + lk;
+          }
           if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; } }
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
@@ -2156,7 +2172,7 @@ export async function compact(env, u, cid, force = false, byCtx = false, at = 0,
   const body = (c?.summary ? `Earlier summary:\n${c.summary}\n\n` : '') + old.map(r => `${r.role === 'user' ? 'User' : 'Assistant'}: ${r.content.slice(0, cut)}`).join('\n\n');
   let summary = '', usage = null;
   for await (const e of callModel(env, m, [{ role: 'user', content: body.slice(-160000) }], { effort: null, maxTokens: own ? 7000 : 5000,
-    system: 'Summarize this conversation so an assistant can continue it without the user having to repeat anything. Start with the user\'s original request in their own words. Keep: the user\'s goals and preferences, decisions made, facts, names, numbers, file names, code identifiers and unfinished tasks. Drop small talk and long code (say what it does). Write in the same language as the conversation, at most 900 words, as bullet points.'.replace('900', own ? '1500' : '900') })) { if (e.t) summary += e.t; if (e.usage) usage = e.usage; }
+    system: 'Summarize this conversation so an assistant can continue it without the user having to repeat anything. Start with the user\'s original request in their own words. Keep: the user\'s goals and preferences, decisions made, facts, names, numbers, file names, code identifiers and unfinished tasks. Drop small talk and long code (say what it does). Write in the same language as the conversation, at most 900 words, as bullet points.'.replace('900', own ? '1500' : '900') })) { if (e.back) summary = ''; if (e.t) summary += e.t; if (e.usage) usage = e.usage; }
   if (usage) await logUsage(env, u.id, m, usage, { units: false, src: 'system' }); // ต้นทุนของเรา ไม่หักลิมิตผู้ใช้
   if (summary.trim()) await env.DB.prepare('UPDATE chats SET summary=?, summary_upto=? WHERE id=?').bind(summary.trim().slice(0, own ? 20000 : 12000), old.at(-1).id, cid).run();
   return !!summary.trim();

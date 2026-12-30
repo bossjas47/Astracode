@@ -73,7 +73,7 @@ export async function extractApi(req, env, u, path, M, url) {
     const st = await usageStatus(env, u, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
     const sys = `You extract data from a document image. Reply with ONLY one JSON object with exactly these keys (Thai key names as given):\n${fields.map(([n, h]) => `- "${n}"${h ? ': ' + h : ''}`).join('\n')}\nCopy values exactly as printed (Thai stays Thai). Numbers: digits and dot only, no commas or currency. Thai Buddhist-era years (25xx) convert to Christian era for YYYY-MM-DD. Use "" when a value is not on the document. Never guess.`;
     let out = '', usage = null;
-    try { for await (const e of callModel(env, model, [{ role: 'user', content: `File: ${name}` }], { effort: null, system: sys, images: imgs, maxTokens: 1500, userId: u.id, signal: AbortSignal.timeout(90e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } }
+    try { for await (const e of callModel(env, model, [{ role: 'user', content: `File: ${name}` }], { effort: null, system: sys, images: imgs, maxTokens: 1500, userId: u.id, signal: AbortSignal.timeout(90e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } }
     catch (e) { await sideErr(env, model.id, 'extract', e); return err('อ่านเอกสารไม่สำเร็จ: ' + plainErr(e), 502); }
     if (usage) await logUsage(env, u.id, model, usage, { plan, src: 'extract' });
     const row = parseRow(out, names), rec = { _file: name, ...(row || Object.fromEntries(names.map(n => [n, '']))), ...(row ? {} : { _err: 'อ่านค่าไม่ได้ ตรวจไฟล์นี้เอง' }) };

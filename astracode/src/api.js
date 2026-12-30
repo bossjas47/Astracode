@@ -432,7 +432,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const memSummarize = async prompt => { // โมเดลที่ถูกที่สุดที่มีคีย์สรุปโน้ตโปรเจกต์ · ต้นทุนของเรา ไม่หักลิมิตลูกค้า
       const cm = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') AND (req_cost IS NULL OR req_cost=0) ORDER BY cost_in+cost_out LIMIT 5").all()).results.find(x => env[x.key_name]);
       if (!cm) return ''; let s0 = '', us = null;
-      for await (const e of callModel(env, cm, [{ role: 'user', content: prompt }], { system: MEM_SYS, maxTokens: 700 })) { if (e.t) s0 += e.t; if (e.usage) us = e.usage; }
+      for await (const e of callModel(env, cm, [{ role: 'user', content: prompt }], { system: MEM_SYS, maxTokens: 700 })) { if (e.back) s0 = ''; if (e.t) s0 += e.t; if (e.usage) us = e.usage; }
       if (us) await logUsage(env, k.id, cm, us, { units: false, src: 'system' }).catch(() => {});
       return s0;
     };
@@ -522,6 +522,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
+            if (e.back) { reasoning += (reasoning && '\n\n') + content; content = ''; } // ความคิดที่หลุดมาเป็นคำตอบ (ai.js)
             if (e.t) content += e.t;
             if (e.th) reasoning += e.th;
             if (e.sig) reasoningSig += e.sig;
@@ -590,6 +591,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
+              if (e.back) { streamText = ''; await chunk({ content: '\n\n' }); } // ส่งออกไปแล้วดึงกลับไม่ได้: เว้นบรรทัดก่อนคำตอบจริงแทนแท็ก </think>
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); guard(e.th); }
               if (e.sig) await chunk({ reasoning_signature: e.sig });

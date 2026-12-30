@@ -553,7 +553,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const m = await DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first();
     const msg = [{ role: 'user', content: (text || 'Create an image inspired by the attached picture.') + (imgs.length ? '\n\n(Attached picture(s) are inspiration only.)' : '') }];
     // effort ต่ำ: ถ้าไม่ส่ง โมเดลคิดได้จะคิดนานตามค่าเริ่มต้น ทำให้ผู้ใช้รอค้าง
-    const run = async (mm, ms2, im) => { let o = '', us = null; for await (const e of callModel(env, mm, msg, { effort: mm.effort && mm.effort !== 'none' ? 'low' : null, images: im, maxTokens: 500, userId: u.id, signal: AbortSignal.timeout(ms2), system: IMG_PROMPT_SYS })) { if (e.t) o += e.t; if (e.usage) us = e.usage; } if (us) await logUsage(env, u.id, mm, us, { plan }); return o; };
+    const run = async (mm, ms2, im) => { let o = '', us = null; for await (const e of callModel(env, mm, msg, { effort: mm.effort && mm.effort !== 'none' ? 'low' : null, images: im, maxTokens: 500, userId: u.id, signal: AbortSignal.timeout(ms2), system: IMG_PROMPT_SYS })) { if (e.back) o = ''; if (e.t) o += e.t; if (e.usage) us = e.usage; } if (us) await logUsage(env, u.id, mm, us, { plan }); return o; };
     let out = '', used = m.name;
     try { out = await run(m, 25e3, imgs); }
     catch (x) { // ช้าหรือพัง → ลองโมเดลเร็ว/ถูกสุดอีกรอบ (ไม่ส่งรูป)
@@ -877,7 +877,7 @@ export async function complete(req, env, u) {
   let text = '', usage = null;
   try {
     for await (const e of callModel(env, m, [{ role: 'user', content: `File: ${String(b.path || '').slice(0, 200)}\n<code>${prefix}<CURSOR>${suffix}</code>\nReturn ONLY the code to insert at <CURSOR> (at most a few lines). No explanations, no markdown fences. If nothing fits, return nothing.` }],
-      { system: 'You are a code completion engine.', maxTokens: 96, effort: null })) { if (e.t) text += e.t; if (e.usage) usage = e.usage; }
+      { system: 'You are a code completion engine.', maxTokens: 96, effort: null })) { if (e.back) text = ''; if (e.t) text += e.t; if (e.usage) usage = e.usage; }
   } catch { return json({ text: '' }); }
   if (usage) await logUsage(env, u.id, m, usage, { plan, src: 'complete' });
   return json({ text: text.replace(/^```\w*\n?|```$/g, '').replace(/<\/?code>|<CURSOR>/g, '').split('\n').slice(0, 8).join('\n').slice(0, 400) }); // เดาแค่ไม่กี่บรรทัด

@@ -460,3 +460,20 @@ test('ultra fast: fast:true sends the request to the fast lane row and bills by 
   t.DB.raw.prepare('UPDATE models SET public=0 WHERE id=?').run(fast.id); assert.equal((await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { text: 'hidden', model_id: slow.id, lane: 'fast' } })).status, 403, 'a lane that is not public stays closed for people who pay from credit');
   fm.close();
 });
+
+test('thinking that a model writes into its answer goes back to the thinking panel when the closing tag turns up', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let parts = [], think = '';
+  const fm = await fakeModel((req, res) => { const w = (delta, x = {}) => res.write('data: ' + JSON.stringify({ choices: [{ delta, ...x }], ...(x.finish_reason ? { usage: { prompt_tokens: 900, completion_tokens: 50 } } : {}) }) + '\n\n'); res.writeHead(200, { 'content-type': 'text/event-stream' }); if (think) w({ reasoning_content: think }); for (const c of parts) w({ content: c }); w({}, { finish_reason: 'stop' }); res.end('data: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'DS', provider: 'openai', api_model: 'ds', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (list, th = '') => { parts = list; think = th; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'three ways to keep coriander', model_id: m.id } })); let text = ''; for (const e of ev) { if (e.cut) text = text.slice(0, -e.cut); if (e.t) text += e.t; } for (const x of t.ctx.pending) await x; const row = t.DB.raw.prepare("SELECT content, thinking FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 1").get(); const tidy = x => String(x || '').replace(/\u2063/g, '').trim(); assert.equal(tidy(row.content), tidy(text), 'the page and the saved answer are the same'); return { text: tidy(text), think: String(row.thinking || '') }; };
+  // แท็กปิดมาทีละครึ่ง คำตอบจริงตามมาทันที · ความคิดจริงที่มาก่อนยังอยู่
+  let r = await ask(['- cut the stems and put them in a glass\n', 'Let me rewrite it cleanly: ', '- cut the stems</th', 'ink>- cut ', 'the stems\n- wrap in paper\n- freeze'], 'The user wants three lines.');
+  assert.equal(r.text, '- cut the stems\n- wrap in paper\n- freeze'); assert.match(r.think, /The user wants three lines\.[\s\S]*Let me rewrite it cleanly/); assert.ok(!/think>/.test(r.text + r.think));
+  // หลุดสองรอบในคำตอบเดียว (หนึ่งในสามของที่เจอจริง) · ไม่มีช่องความคิดมาก่อน
+  r = await ask(['first draft of the list</think>', 'second draft of the list\n</think>\n', '\nThe final list is here.']); assert.equal(r.text, 'The final list is here.'); assert.match(r.think, /first draft[\s\S]*second draft/);
+  // แท็กอยู่ท้ายสุด: ไม่มีคำตอบอื่นให้ใช้ จึงเก็บข้อความไว้ ตัดแค่แท็ก
+  r = await ask(['This is the whole answer.', '</think>', '\n']); assert.equal(r.text, 'This is the whole answer.');
+  // คำตอบที่พูดถึงแท็กเอง ในประโยคและในโค้ด ต้องไม่หาย
+  r = await ask(['Close the block with `</think>` before the answer.']); assert.equal(r.text, 'Close the block with `</think>` before the answer.');
+  r = await ask(['```js\nconst end = "x\n</think>\n";\n', '```\nThat is all.']); assert.match(r.text, /^```js[\s\S]*<\/think>[\s\S]*That is all\.$/);
+});
