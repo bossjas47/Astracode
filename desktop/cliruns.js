@@ -39,11 +39,13 @@ function createCliRuns(x) {
   const asked = (name, i = {}) => { const n = String(name || ''); i ||= {}; if (n === 'AskUserQuestion') return { ask: true }; if (/^(?:Bash|PowerShell)$/.test(n)) return { kind: 'bash', name: n, command: i.command }; if (/^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(n)) return { kind: 'edit', name: n, path: i.file_path || i.notebook_path }; if (/^(?:Read|Glob|Grep|LS)$/.test(n)) return { kind: 'read', name: n, path: i.file_path || i.path }; if (/^Web(?:Fetch|Search)$/.test(n)) return { kind: 'net', name: n, url: i.url || i.query }; return { kind: 'none', name: n }; };
 
   /** บันทึกลงรูปเดียวกับ Agent ของเรา · text = สิ่งที่มันพูด · did = สิ่งที่มันทำ (เส้นทางบอกแบบสั้นในโฟลเดอร์งาน) */
+  // ชื่อเดียวกับเครื่องมือของ Agent เรา: หน้าเว็บมีคำแปลของชื่อชุดนี้อยู่แล้ว (RUN_DO ใน dex.js)
+  const OURS = { bash: 'bash', powershell: 'bash', write: 'write_file', edit: 'edit_file', multiedit: 'edit_file', notebookedit: 'edit_file', read: 'read_file', ls: 'list_dir', glob: 'glob', grep: 'grep', search: 'grep', websearch: 'web_search', webfetch: 'web_fetch', todowrite: 'todo_write', delete: 'delete_file', move: 'move_file' };
   const short = (r, p) => { const s = String(p || ''); if (!s || !path.isAbsolute(s)) return s; return inside(r.cwd, s) ? path.relative(r.cwd, s) || '.' : s; };
   function saw(r) {
     const a = r.agent; return {
       text(t) { r.at = Date.now(); if (String(t || '').trim()) a.messages.push({ role: 'assistant', content: String(t).trim() }); },
-      did(name, o = {}) { r.at = Date.now(); a.ws.step++; const arg = { ...(o.command ? { command: String(o.command).slice(0, 400) } : {}), ...(o.path ? { path: short(r, o.path) } : {}), ...(o.url ? { url: String(o.url).slice(0, 300) } : {}), ...(o.pattern ? { pattern: String(o.pattern).slice(0, 200) } : {}) }; a.messages.push({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: JSON.stringify(arg) } }] }); r.log.push(`${name} ${arg.command || arg.path || arg.pattern || arg.url || ''}`.trim().replace(/\s+/g, ' ').slice(0, 160)); if (r.log.length > 400) r.log.splice(0, 100); },
+      did(tool, o = {}) { const name = OURS[String(tool).toLowerCase()] || String(tool); r.at = Date.now(); a.ws.step++; const arg = { ...(o.command ? { command: String(o.command).slice(0, 400) } : {}), ...(o.path ? { path: short(r, o.path) } : {}), ...(o.url ? { url: String(o.url).slice(0, 300) } : {}), ...(o.pattern ? { pattern: String(o.pattern).slice(0, 200) } : {}) }; a.messages.push({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: JSON.stringify(arg) } }] }); r.log.push(`${name} ${arg.command || arg.path || arg.pattern || arg.url || ''}`.trim().replace(/\s+/g, ' ').slice(0, 160)); if (r.log.length > 400) r.log.splice(0, 100); },
       wrote(p) { if (p) { const s = short(r, p); if (!path.isAbsolute(s) && !s.startsWith('..')) r.files.add(s.split(path.sep).join('/')); } },
     };
   }
@@ -100,7 +102,7 @@ function createCliRuns(x) {
     } catch (e) {
       flush(); const err = clean(`${e.message || ''}${typeof e.data === 'string' ? ' ' + e.data : e.data ? ' ' + JSON.stringify(e.data).slice(0, 400) : ''}`) || clean(c.stderr()); if (e.auth) return { failed: err, signedOut: true }; const all = `${err} ${c.stderr().slice(-1500)}`;
       if (FULL.test(all)) return { failed: err, limit: { until: clock(all), k: null } }; return SIGNIN.test(err) ? { failed: err, signedOut: true } : { failed: err };
-    } finally { c.stop(); }
+    } finally { await c.finish(); }
   }
 
   /** เปิดโปรแกรม ส่งข้อความเข้า stdin แล้วอ่าน JSON ทีละบรรทัด */

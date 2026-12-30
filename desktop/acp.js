@@ -7,13 +7,17 @@ const win = process.platform === 'win32';
 /** Windows: โปรแกรมที่ติดตั้งด้วย npm เป็นไฟล์ .cmd ต้องเปิดผ่าน cmd.exe · อักขระที่ cmd แปลความหมายเองห้ามอยู่ในค่าที่ส่ง */
 const launch = (file, args) => win && /\.(cmd|bat)$/i.test(file) ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${[file, ...args].map(quoteWin).join(' ')}"`], raw: true } : { file, args, raw: false };
 const quoteWin = s => { const t = String(s); if (/["%!\r\n]/.test(t)) throw new Error('This text cannot be passed on a Windows command line'); return /^[\w.:\\/=@,+-]+$/.test(t) ? t : `"${t.replace(/\\$/, '\\\\')}"`; };
-/** เปิดโปรแกรมเป็นกลุ่มของตัวเอง: หยุดแล้วลูกของมันต้องหยุดด้วย */
+/** เปิดโปรแกรมเป็นกลุ่มของตัวเอง: หยุดแล้วลูกของมันต้องหยุดด้วย · gone = ปิดสนิทแล้ว (Windows ลบโฟลเดอร์ที่โปรแกรมยังเปิดอยู่ไม่ได้) */
 function open(file, args, { cwd, env }) {
   const l = launch(file, args), p = spawn(l.file, l.args, { cwd, env, windowsHide: true, detached: !win, stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments: l.raw });
+  p.gone = new Promise(ok => { p.once('close', ok); p.once('error', () => { if (p.pid === undefined) ok(); }); });
+  /** จบแบบสุภาพ: ปิดทางเข้าให้โปรแกรมเก็บงานเอง (อาจกำลังเขียนไฟล์ล็อกอินที่เพิ่งต่ออายุ) เกิน wait จึงสั่งหยุด แล้วรอจนปิดจริง */
+  p.finish = async (wait = 3000) => { try { p.stdin.end(); } catch { /* ปิดไปแล้ว */ } if (await soon(p.gone, wait)) return; p.stop(); await soon(p.gone, 6000); };
   p.stdin.on('error', () => {}); p.on('error', () => {});
   p.stop = () => { if (p.exitCode != null || p.signalCode) return; try { if (win) exec(`taskkill /pid ${p.pid} /T /F`, () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { /* จบไปแล้ว */ } setTimeout(() => { if (p.exitCode == null && !p.signalCode) try { win ? p.kill() : process.kill(-p.pid, 'SIGKILL'); } catch { /* จบไปแล้ว */ } }, 4000).unref?.(); };
   return p;
 }
+const soon = (done, ms) => new Promise(ok => { const t = setTimeout(() => ok(false), ms); done.then(() => { clearTimeout(t); ok(true); }); });
 /** อ่านทีละบรรทัด: ตัวอักษรไทยที่ถูกตัดกลางท่อนต้องไม่เพี้ยน */
 function lines(stream, each) { let buf = ''; stream.setEncoding('utf8'); stream.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) each(l); } if (buf.length > 2e7) buf = ''; }); stream.on('end', () => { const l = buf.trim(); buf = ''; if (l) each(l); }); }
 
@@ -40,7 +44,7 @@ function connect({ file, args, env, cwd, on = {} }) {
     const id = ++n, t = ms && setTimeout(() => { wait.delete(id); no(new Error(`The program did not answer in ${Math.round(ms / 1000)} s (${method})`)); }, ms);
     wait.set(id, { method, ok: v => { clearTimeout(t); ok(v); }, no: e => { clearTimeout(t); no(e); } }); send({ id, method, params });
   });
-  return { p, call, tell: (method, params) => send({ method, params }), stop: () => p.stop(), closed, stderr: () => err };
+  return { p, call, tell: (method, params) => send({ method, params }), stop: () => p.stop(), finish: w => p.finish(w), closed, stderr: () => err };
 }
 const hello = { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'kyber-desktop', title: 'Kyber', version: '1' } };
 

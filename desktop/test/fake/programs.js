@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
 const WIN = process.platform === 'win32', HERE = __dirname;
-const tmp = t => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kyber-acct-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })); return d; };
+const tmp = t => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kyber-acct-'))); t.after(async () => { for (let i = 0; ; i++) try { return fs.rmSync(d, { recursive: true, force: true }); } catch (e) { if (i > 30) throw e; await new Promise(ok => setTimeout(ok, 150)); } }); return d; }; // rmSync ไม่ลองซ้ำเองเมื่อโฟลเดอร์ย่อยยังถูกเปิดอยู่ (Windows)
 /** วางโปรแกรมชื่อ name ลงใน dir: รัน fake/<js>.js ด้วย node ตัวนี้ */
 function put(dir, name, js) { fs.mkdirSync(dir, { recursive: true }); const f = path.join(HERE, js + '.js'); if (WIN) fs.writeFileSync(path.join(dir, name + '.cmd'), `@"${process.execPath}" "${f}" %*\r\n`); else { fs.writeFileSync(path.join(dir, name), `#!/bin/sh\nexec "${process.execPath}" "${f}" "$@"\n`); fs.chmodSync(path.join(dir, name), 0o755); } }
 /** เครื่องจำลอง: ที่เก็บบัญชี + โปรแกรมที่ติดตั้ง · say = สิ่งที่โปรแกรมจำลองต้องทำ (อ่านจากไฟล์ KY_SAY ทุกครั้งที่ถูกเรียก) */

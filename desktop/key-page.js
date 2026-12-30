@@ -5,7 +5,8 @@ document.documentElement.lang = th ? 'th' : 'en'; if (q.get('dark')) document.do
 $('h').textContent = T('API key ของ OpenAI สำหรับ ', 'OpenAI API key for ') + (q.get('label') || 'Codex');
 $('p').textContent = T('คีย์ถูกส่งตรงเข้าโปรแกรม Codex ในเครื่องนี้ Kyber ไม่เก็บและไม่ส่งไปที่อื่น ค่าใช้จ่ายคิดกับบัญชี API ของคุณที่ OpenAI', 'The key goes straight to the Codex program on this computer. Kyber does not store it or send it anywhere. OpenAI charges the use to your API account.');
 $('l').textContent = T('คีย์', 'Key'); $('no').textContent = T('ยกเลิก', 'Cancel'); $('yes').textContent = T('ใช้คีย์นี้', 'Use this key'); $('k').placeholder = 'sk-…';
-const say = (t, st) => { $('s').textContent = t; if (st) $('s').dataset.st = st; else delete $('s').dataset.st; };
+const fit = () => window.keyBridge.fit($('f').getBoundingClientRect().height), say = (t, st) => { $('s').textContent = t; if (st) $('s').dataset.st = st; else delete $('s').dataset.st; fit(); };
+document.fonts.ready.then(fit);
 $('no').onclick = () => window.keyBridge.close(); addEventListener('keydown', e => { if (e.key === 'Escape') window.keyBridge.close(); });
 $('f').onsubmit = async e => {
   e.preventDefault(); const k = $('k').value.trim(); if (!/^sk-[\w-]{16,}$/.test(k)) { say(T('คีย์ของ OpenAI ขึ้นต้นด้วย sk-', 'An OpenAI key starts with sk-'), 'bad'); return $('k').focus(); }

@@ -38,6 +38,7 @@ function find(names, dirs = places()) { for (const d of dirs) for (const n of na
 const spanName = min => !min ? 'other' : min <= 60 * 12 ? '5h' : min <= 60 * 24 * 2 ? 'day' : min <= 60 * 24 * 10 ? 'week' : 'month';
 // ไม่มีคนนั่งกดอนุมัติ: Codex ทำเองได้เฉพาะในโฟลเดอร์งาน นอกนั้นกล่องทรายของมันกัน · Windows ที่ยังไม่มีกล่องแบบใหม่ใช้แบบที่ไม่ต้องขอสิทธิ์ผู้ดูแลเครื่อง
 const CODEX_TOML = ['# Written by Kyber Desktop when this account was added. You can change it.', 'approval_policy = "never"', 'sandbox_mode = "workspace-write"', '', '[sandbox_workspace_write]', 'network_access = true', ...(WIN ? ['', '[features]', 'prefer_mxc = true', '', '[windows]', 'sandbox = "unelevated"'] : []), ''].join('\n');
+const GONE = 'removed.txt'; // ป้ายในโฟลเดอร์ของบัญชีที่ลูกค้าลบแล้ว
 const pct = n => n != null && n !== '' && Number.isFinite(+n) ? Math.max(0, Math.min(100, Math.round(+n * 10) / 10)) : null, when = t => { if (t == null || t === '') return null; const n = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(t); return Number.isFinite(n) ? n : null; };
 /** ลิมิตที่ Claude Code รายงานใน /usage · รูปแบบนี้ค่ายบอกว่าอาจเปลี่ยน จึงรับเฉพาะที่อ่านออก */
 function claudeLimits(rep) { const l = rep?.rate_limits?.limits; if (!Array.isArray(l)) return null; return l.map(x => ({ k: x.group === 'session' || x.kind === 'session' ? '5h' : 'week', ...(x.scope?.model?.display_name || x.scope?.surface?.display_name ? { name: String(x.scope.model?.display_name || x.scope.surface.display_name).slice(0, 40) } : {}), used: pct(x.percent), reset: when(x.resets_at) })).filter(x => x.used !== null); }
@@ -58,7 +59,7 @@ const unixScript = o => { const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 
 /** x: { dir, load() → [บัญชี], save(list), openPath(file), report(e), changed(), who?() → ลูกค้า Kyber ที่ล็อกอินอยู่, home?, env? } */
 function createAccounts(x) {
-  const mem = new Map(), busy = new Map(), envNow = () => x.env || process.env, home = x.home || os.homedir();
+  const mem = new Map(), busy = new Map(), live = new Set(), envNow = () => x.env || process.env, home = x.home || os.homedir();
   // mine: คนถัดไปที่ล็อกอิน Kyber บนเครื่องเดียวกันต้องไม่เห็นและไม่ได้ใช้บัญชีของคนก่อน
   const all = () => x.load() || [], mine = () => all().filter(a => PROGRAMS[a.prog] && (!a.who || a.who === (x.who?.() || ''))), get = id => all().find(a => a.id === id), P = a => PROGRAMS[a?.prog], bins = new Map(), binOf = prog => { const m = bins.get(prog); if (m && Date.now() - m[0] < 15e3 && (!m[1] || fs.existsSync(m[1]))) return m[1]; const f = find(PROGRAMS[prog]?.bin || [], places(envNow(), home)); bins.set(prog, [Date.now(), f]); return f; }; // ถูกถามทุกครั้งที่วาดการ์ด: จำไว้ 15 วินาที
   const put = (id, o) => { const l = all().map(a => a.id === id ? { ...a, ...o } : a); x.save(l); x.changed?.(); return l.find(a => a.id === id); }, dirOf = a => path.join(x.dir, a.id), homeOf = a => path.join(dirOf(a), 'home');
@@ -67,9 +68,10 @@ function createAccounts(x) {
     const bin = binOf(a.prog), key = Object.keys(e).find(k => /^path$/i.test(k)) || 'PATH'; e[key] = [...new Set([...(bin ? [path.dirname(bin)] : []), ...places(envNow(), home)])].filter(d => fs.existsSync(d)).join(path.delimiter);
     return Object.assign(e, p.home(homeOf(a)));
   }
+  const held = p => { live.add(p); p.gone.then(() => live.delete(p)); return p; };
   /** รันคำสั่งสั้น ๆ ของโปรแกรมนั้นด้วยบัญชีนี้ */
   const ask = (a, args, { input = '', ms = 25e3, cwd } = {}) => new Promise(ok => {
-    const bin = binOf(a.prog); if (!bin) return ok({ code: -1, out: '', err: 'not installed' }); let out = '', err = '', done = false; const p = open(bin, args, { cwd: cwd || desk(a), env: envOf(a) }), end = code => { if (done) return; done = true; clearTimeout(t); ok({ code, out, err }); }, t = setTimeout(() => { p.stop(); end(-2); }, ms);
+    const bin = binOf(a.prog); if (!bin) return ok({ code: -1, out: '', err: 'not installed' }); let out = '', err = '', done = false; const p = held(open(bin, args, { cwd: cwd || desk(a), env: envOf(a) })), end = code => { if (done) return; done = true; clearTimeout(t); ok({ code, out, err }); }, t = setTimeout(() => { p.finish(0).then(() => end(-2)); }, ms);
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => { out = (out + d).slice(-4e5); }); p.stderr.on('data', d => { err = (err + d).slice(-2e4); }); p.once('error', () => end(-1)); p.once('close', c => end(c ?? -3)); p.stdin.end(input);
   });
   /** โฟลเดอร์ว่างของบัญชี: ที่ให้คำสั่งตรวจสถานะรันโดยไม่ไปแตะโปรเจกต์ใด */
@@ -80,8 +82,8 @@ function createAccounts(x) {
     if (a.prog === 'claude') { const r = await ask(a, ['auth', 'status']); try { return !!JSON.parse(r.out).loggedIn; } catch { return say(r); } }
     if (a.prog === 'codex') { const r = await ask(a, ['login', 'status']); return /not logged in/i.test(r.out + r.err) ? false : say(r); }
     if (a.prog === 'antigravity') return say(await ask(a, ['login', '--status']));
-    const c = connect({ file: binOf(a.prog), args: P(a).acp, env: envOf(a), cwd: desk(a) }); // โปรแกรมที่คุยผ่านมาตรฐานกลาง: เปิดแชตเปล่าได้ = ล็อกอินแล้ว (ยังไม่เรียกโมเดล)
-    try { await c.call('initialize', hello, 25e3); await c.call('session/new', { cwd: desk(a), mcpServers: [] }, 25e3); return true; } catch (e) { return e.auth ? false : null; } finally { c.stop(); }
+    const c = connect({ file: binOf(a.prog), args: P(a).acp, env: envOf(a), cwd: desk(a) }); held(c.p); // โปรแกรมที่คุยผ่านมาตรฐานกลาง: เปิดแชตเปล่าได้ = ล็อกอินแล้ว (ยังไม่เรียกโมเดล)
+    try { await c.call('initialize', hello, 25e3); await c.call('session/new', { cwd: desk(a), mcpServers: [] }, 25e3); return true; } catch (e) { return e.auth ? false : null; } finally { await c.finish(); }
   }
   /** ลิมิตคงเหลือที่โปรแกรมรายงานเอง · null = ค่ายนี้ไม่บอก */
   async function limitsOf(a) {
@@ -111,6 +113,8 @@ function createAccounts(x) {
   const gone = () => Object.keys(envNow()).filter(k => STRIP.test(k) && /^\w+$/.test(k));
   const inTerm = (a, args, note, tag) => { const bin = binOf(a.prog); if (!bin) throw new Error(`${P(a).name} is not installed on this computer yet`); const e = envOf(a), own = P(a).home(homeOf(a)); fs.mkdirSync(homeOf(a), { recursive: true }); for (const d of Object.values(own)) fs.mkdirSync(d, { recursive: true }); return terminal(`${tag}-${a.id}`, { title: `${P(a).name} - ${a.label.replace(/["<>|&^%]/g, '')}`, note, unset: [...gone(), ...(a.prog === 'copilot' ? ['GH_TOKEN', 'GITHUB_TOKEN'] : [])], env: { ...own, PATH: e.PATH || e.Path }, run: [bin, ...args] }); };
   const waits = new Map();
+  /** ลบโฟลเดอร์ของบัญชี: ข้างในมีไฟล์ล็อกอินของค่าย ต้องไม่เหลือค้าง · โปรแกรมที่ลูกค้าเปิดทิ้งไว้ล็อกโฟลเดอร์ (Windows) = ติดป้ายไว้แล้วลบต่อเมื่อเปิดแอปครั้งหน้า */
+  async function wipe(dir) { if (!fs.existsSync(dir)) return; try { fs.writeFileSync(path.join(dir, GONE), ''); } catch { /* ลบไปบางส่วนแล้ว */ } let last; for (let i = 0; i < 12; i++) { try { await fsp.rm(dir, { recursive: true, force: true }); return; } catch (e) { last = e; await new Promise(ok => setTimeout(ok, 250)); } } try { fs.writeFileSync(path.join(dir, GONE), ''); } catch { /* ไม่มีที่ให้ติดป้าย */ } x.report?.(last); }
   /** หน้าต่างล็อกอินของโปรแกรมเปิดแล้ว: ถามสถานะทุก 4 วินาที ไม่เกิน 10 นาที */
   function login(id) {
     const a = get(id); if (!a) throw new Error('This account is not here any more'); const p = P(a);
@@ -140,7 +144,7 @@ function createAccounts(x) {
     /** Codex ด้วย API key: ส่งให้โปรแกรมของค่ายทาง stdin แล้วลืม (ไม่เก็บ ไม่บันทึก log) */
     async withKey(id, key) { const a = get(id); if (a?.prog !== 'codex') throw new Error('Only Codex takes an API key here'); const o = await ask(a, ['login', '--with-api-key'], { input: String(key).trim() + '\n', ms: 3e4 }); if (o.code !== 0) throw new Error((o.err || o.out).replace(/sk-[\w-]+/g, 'sk-…').replace(/\x1b\[[0-9;]*m/g, '').trim().slice(-300) || 'Codex did not accept the key'); put(id, { in: true, key: true }); return check(id); },
     /** ลบบัญชีออกจากเครื่องนี้: ให้โปรแกรมออกจากระบบเองก่อน แล้วลบโฟลเดอร์ของบัญชี */
-    async remove(id) { const a = get(id); if (!a) return; clearInterval(waits.get(id)); waits.delete(id); const out = { claude: ['auth', 'logout'], codex: ['logout'], grok: ['logout'], antigravity: ['logout'] }[a.prog]; if (out && binOf(a.prog)) await ask(a, out, { ms: 15e3 }).catch(() => {}); await fsp.rm(dirOf(a), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(e => x.report?.(e)); for (const t of ['signin', 'open']) for (const e of ['.cmd', '.command', '.sh']) await fsp.rm(path.join(x.dir, 'windows', `${t}-${id}${e}`), { force: true }).catch(() => {}); mem.delete(id); x.save(all().filter(q => q.id !== id)); x.changed?.(); },
+    async remove(id) { const a = get(id); if (!a) return; clearInterval(waits.get(id)); waits.delete(id); await busy.get(id); const out = { claude: ['auth', 'logout'], codex: ['logout'], grok: ['logout'], antigravity: ['logout'] }[a.prog]; if (out && binOf(a.prog)) await ask(a, out, { ms: 15e3 }).catch(() => {}); await wipe(dirOf(a)); for (const t of ['signin', 'open']) for (const e of ['.cmd', '.command', '.sh']) await fsp.rm(path.join(x.dir, 'windows', `${t}-${id}${e}`), { force: true }).catch(() => {}); mem.delete(id); x.save(all().filter(q => q.id !== id)); x.changed?.(); },
     /** งานชนลิมิต: พักบัญชีนี้ถึงเวลาที่ค่ายบอก (ไม่บอก = ถามใหม่ใน 1 ชั่วโมง) */
     full: (id, until) => { const a = get(id); if (!a) return null; const t = until && until > Date.now() ? until : null; mem.set(id, { ...mem.get(id), st: 'in' }); put(id, { in: true, rest: { until: t || Date.now() + 36e5, known: !!t, at: Date.now() } }); return view(get(id)); }, // ชนลิมิตได้ = ล็อกอินอยู่
     /** ลิมิตที่เห็นระหว่างรันงาน: อัปเดตการ์ดโดยไม่ต้องถามซ้ำ */
@@ -149,7 +153,9 @@ function createAccounts(x) {
     out: id => { mem.set(id, { ...mem.get(id), st: 'out' }); if (get(id)?.in) put(id, { in: false }); },
     /** ถามใหม่ทีละบัญชี: all = ทุกบัญชี · ไม่ใส่ = เฉพาะค่ายที่บอกลิมิตได้หรือบัญชีที่พักจนครบเวลาแล้ว (ค่ายอื่นต้องเปิดโปรแกรมทั้งตัวเพื่อถาม) */
     async refresh(every) { for (const a of mine()) if (every || ['claude', 'codex', 'antigravity', 'grok'].includes(a.prog) || (a.rest?.until && a.rest.until < Date.now())) await check(a.id); },
-    stop: () => { for (const t of waits.values()) clearInterval(t); waits.clear(); },
+    /** โฟลเดอร์ของบัญชีที่ลบไปแล้วแต่ตอนนั้นยังมีโปรแกรมเปิดค้างอยู่: ลบต่อให้หมด */
+    async sweep() { for (const n of await fsp.readdir(x.dir).catch(() => [])) if (/^[0-9a-f]{12}$/.test(n) && fs.existsSync(path.join(x.dir, n, GONE))) await wipe(path.join(x.dir, n)); },
+    stop: () => { for (const t of waits.values()) clearInterval(t); waits.clear(); for (const p of live) p.stop(); },
   };
 }
 /** ไฟล์ประวัติงานล่าสุดของ Codex → rate_limits บรรทัดสุดท้ายที่มี (อ่านเฉพาะท้ายไฟล์) */

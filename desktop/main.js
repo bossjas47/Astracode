@@ -657,13 +657,15 @@ const uiLang = async () => { const l = web && !web.isDestroyed() ? await Promise
 let keyWin = null, keyFor = null;
 hq('desk:acctKey', async id => {
   const a = accts.get(id); if (a?.prog !== 'codex') throw new Error('Only Codex takes an API key here'); if (keyWin && !keyWin.isDestroyed()) keyWin.close(); keyFor = id; const lang = await uiLang();
-  keyWin = new BrowserWindow({ parent: web, modal: true, width: 480, height: 330, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: 'Kyber', webPreferences: { preload: path.join(__dirname, 'preload-key.js'), contextIsolation: true, sandbox: true } });
-  keyWin.webContents.on('will-navigate', e => e.preventDefault()); keyWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); await keyWin.loadFile('key.html', { query: { lang, label: a.label, dark: nativeTheme.shouldUseDarkColors ? '1' : '' } });
+  keyWin = new BrowserWindow({ parent: web, modal: true, width: 480, height: 330, useContentSize: true, show: false, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: 'Kyber', webPreferences: { preload: path.join(__dirname, 'preload-key.js'), contextIsolation: true, sandbox: true } });
+  keyWin.webContents.on('will-navigate', e => e.preventDefault()); keyWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); await keyWin.loadFile('key.html', { query: { lang, label: a.label, dark: nativeTheme.shouldUseDarkColors ? '1' : '' } }); const win = keyWin; setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) win.show(); }, 1500); // ปกติ key:fit เป็นคนแสดง
 });
 ipcMain.handle('key:save', async (e, key) => { if (!keyWin || e.sender !== keyWin.webContents) throw new Error('ไม่อนุญาต'); try { const v = await accts.withKey(keyFor, String(key || '')); if (v?.st !== 'in') return { error: 'Codex did not accept the key' }; setTimeout(() => keyWin?.close(), 900); return { ok: true }; } catch (x) { return { error: x.message }; } });
+// สูงเท่าเนื้อหา: ไทยกับอังกฤษยาวไม่เท่ากัน และข้อความผิดพลาดของค่ายยาวได้หลายบรรทัด
+ipcMain.handle('key:fit', (e, h) => { if (!keyWin || keyWin.isDestroyed() || e.sender !== keyWin.webContents) return; keyWin.setContentSize(480, Math.max(240, Math.min(560, Math.ceil(+h) || 330))); if (!keyWin.isVisible()) { keyWin.center(); keyWin.show(); } });
 ipcMain.handle('key:close', e => { if (keyWin && e.sender === keyWin.webContents) keyWin.close(); });
 app.on('before-quit', () => { cliRuns.stop(); accts.stop(); }); // โปรแกรมของค่ายที่รันอยู่ต้องไม่ค้างหลังปิดแอป
-setTimeout(() => { if (settings?.accts?.length) accts.refresh(true).catch(e => report('accts', e)); dexJobs.sweep().catch(() => {}); }, 15e3); setInterval(() => { if (settings?.accts?.length) accts.refresh().catch(e => report('accts', e)); }, 20 * 60e3);
+setTimeout(() => { accts.sweep().then(() => settings?.accts?.length && accts.refresh(true)).catch(e => report('accts', e)); dexJobs.sweep().catch(() => {}); }, 15e3); setInterval(() => { if (settings?.accts?.length) accts.refresh().catch(e => report('accts', e)); }, 20 * 60e3);
 h('desk:dexSlots', (_, n) => { settings.dex = { ...settings.dex, jobs: [1, 2, 3].includes(+n) ? +n : 0 }; save(); return dexState(); }); // 0 = ตามแรมของเครื่อง
 sweepLanes(dexLanes()).catch(() => {}); // แอปปิดกลางงาน: ลบสำเนาที่ค้าง (ถอดลิงก์แพ็กเกจก่อน)
 setInterval(() => { Promise.resolve(dexJobs.tick()).catch(e => report('dex', e)); }, 2e3);
