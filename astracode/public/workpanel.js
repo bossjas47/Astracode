@@ -262,7 +262,7 @@ window.WP = (() => {
     const out = [], first = c => lines(c).map(x => x.trim()).find(x => x && !/^(?:import|from)\b/.test(x)) || '';
     for (const { m } of j.ans) {
       const r = read(m); r.py.forEach((c, k) => { const res = !k && j.res.find(x => x.i > chat.msgs.indexOf(m) && x.m.content.startsWith(PY_RES)); out.push({ cmd: 'python', q: first(c).replace(/^#\s*/, ''), wait: !m.pyOut && !res, text: m.pyOut?.text ?? (res ? res.m.content.slice(PY_RES.length).replace(FILE_RE, '').trim() : ''), pics: m.pyOut?.imgs || res?.m?.imgs || [] }); });
-      for (const s of (wkOf(m) || []).filter(x => x.k === 'python' && x.st !== 'run' && !x.ans)) { if (!m._log && !s.r) wkLog(m).then?.(soon); const t = s.r || m._log?.[s.id]?.r; if (t && !WK_NOTE.test(t)) out.push({ cmd: 'python', q: s.q || '', text: t, bad: s.st === 'bad', pics: [] }); }
+      for (const s of (wkOf(m) || []).filter(x => x.k === 'python' && x.st !== 'run' && !x.ans)) { if (!m._log && !s.r) wkLog(m).then?.(soon); const t = s.r || m._log?.[s.id]?.r; if (t) out.push({ cmd: 'python', q: s.q || '', text: t, bad: s.st === 'bad', pics: [] }); }
       if (m.agent) for (const s of m.steps || []) if (s.name === 'bash') out.push({ cmd: '', q: String(agArg(s)), text: s.preview || '', bad: s.st === 'bad', run: s.st === 'run', pics: [] });
     }
     return out;

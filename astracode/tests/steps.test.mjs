@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';
-import { SEG, askedOf, hostsOf, stepper, toolStep, topicOf, writing } from '../src/steps.js';
+import { SEG, askedOf, hostsOf, logOut, stepper, toolStep, topicOf, writing } from '../src/steps.js';
 
 test('a step is told when it starts and when it ends, updates in between are paced, details go out once', async () => {
   let now = 1000; const out = [], s = stepper(o => { out.push(structuredClone(o.step)); }, true, () => now), a = await s.start('search', '  Zub\n AI ', { a: { query: 'Zub AI' } });
@@ -18,6 +18,11 @@ test('a step is told when it starts and when it ends, updates in between are pac
 test('the kept details have a ceiling: results of the first steps go first, the requests stay', async () => {
   const s = stepper(() => {}); for (let i = 0; i < 60; i++) await s.end(await s.start('read', 'f' + i, { a: { path: 'f' + i } }), true, { r: 'x'.repeat(4000) });
   const log = s.log(); assert.ok(log.length <= 160000, String(log.length)); const d = JSON.parse(log); assert.equal(d[1].r, undefined); assert.equal(d[1].gone, 1); assert.equal(d[1].a.path, 'f0'); assert.equal(d[60].r.length, 4000);
+});
+test('old answers kept texts written for the AI as results: they are taken out when the details are opened, real results stay', () => {
+  const kept = { 1: { a: { code: 'print(1)' }, r: 'Sent to run in the browser. The output comes back in the next message; stop here.' }, 2: { a: { prompt: 'a cup' }, r: 'The image is being created and will appear under your answer. Do not paste a link or describe it as already visible.' }, 3: { a: { title: 'Plan' }, r: "Not done yet: this action needs the user's approval and they now see Allow / Deny buttons.", rn: 9000 }, 4: { r: 'Not run yet: Python ends this turn, so it runs alone.' }, 5: { a: { query: 'x' }, r: 'Sent to run: a page about queues\nThe image is being created and more' }, 6: { r: '{"r":"Sent to run in the browser."}' }, 7: { l: [['A', 'https://a.test']] } };
+  assert.deepEqual(JSON.parse(logOut(JSON.stringify(kept))), { 1: { a: { code: 'print(1)' }, ans: 1 }, 2: { a: { prompt: 'a cup' }, ans: 1 }, 3: { a: { title: 'Plan' } }, 4: {}, 5: kept[5], 6: kept[6], 7: kept[7] });
+  const plain = JSON.stringify({ 1: { r: '42' } }); assert.equal(logOut(plain), plain); assert.equal(logOut(null), '{}'); assert.equal(logOut(''), '{}'); assert.equal(logOut('{"1":{"r":"Not done yet: cut'), '{}');
 });
 test('what a tool call is called on the page, and what is read from arguments still being written', () => {
   assert.deepEqual(toolStep('web_fetch', { url: 'https://www.x.dev/a/' }), { k: 'open', q: 'x.dev/a' }); assert.deepEqual(toolStep('list_dir', {}), { k: 'list', q: '/' }); assert.equal(toolStep('todo_write', { todos: [] }), null); assert.deepEqual(toolStep('srv_do', {}), { k: 'app', q: 'srv_do' });

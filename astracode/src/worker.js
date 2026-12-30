@@ -33,6 +33,7 @@ import { sitesApi, sitesAdmin, dexGallery, siteServe, siteReport, reportPage } f
 import { blogIndex, blogPage, cron, robots, sitemap, status, statusNow } from './jobs.js';
 import { handoff, moveSite } from './move.js';
 import { crashed, noteCrash } from './crash.js';
+import { logOut } from './steps.js';
 import { appApi, appSession, assetLinks, sessionDrop, sessionEnd, sessionList } from './appapi.js';
 // สิ่งที่ยังใช้ได้หลังยกเลิกเครื่อง (passkey, 2FA, API key, webhook, แจ้งเตือนเบราว์เซอร์) ตั้งจากแอปหรือหน้าเว็บในแอปไม่ได้: มือถือหายแล้วกดยกเลิกเครื่องต้องจบจริง
 // LINE กันไว้ใน oauth() และตั๋วย้ายโดเมนใน move.js · เพิ่มทางใหม่ที่ออกกุญแจหรือโทเคนถาวรเมื่อไร ต้องเพิ่มที่นี่
@@ -558,7 +559,7 @@ export async function route(req, env, ctx, url, path, M) {
       }
       if ((r = path.match(/^\/api\/messages\/(\d+)\/steps$/)) && M === 'GET') { // รายละเอียดของขั้นตอนที่ AI ทำในคำตอบนี้ (คำสั่งและผล) · เจ้าของแชตเท่านั้น
         const row = await env.DB.prepare('SELECT m.work_log FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.id=? AND c.user_id=? AND c.deleted_at IS NULL').bind(+r[1], u.id).first();
-        return row ? new Response(row.work_log || '{}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } }) : err('ไม่พบข้อความ', 404);
+        return row ? new Response(logOut(row.work_log), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } }) : err('ไม่พบข้อความ', 404);
       }
       if ((r = path.match(/^\/api\/messages\/(\d+)\/star$/)) && M === 'POST') {
         const b = await req.json().catch(() => ({})), ok = await env.DB.prepare('UPDATE messages SET starred=? WHERE id=? AND chat_id IN (SELECT id FROM chats WHERE user_id=?)').bind(b.on ? 1 : 0, +r[1], u.id).run();
