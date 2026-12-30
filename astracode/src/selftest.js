@@ -5,7 +5,8 @@ import { applyEdits, isEditBody } from './edits.js';
 const PYL = /^(?:python3?|py)$/i, JSL = /^(?:js|javascript|mjs|cjs|node|ts|typescript)$/i, FENCE = /```([\w+#-]*)([^\n]*)\n([\s\S]*?)\n?```/g;
 const MIN_LINES = 12, MAX_LINES = 1500, MAX_CHARS = 120e3, FIXES = 2;
 // ต้องมีหน้าจอ อุปกรณ์ หรือบริการข้างนอก: รันในเครื่องเปล่าแล้วได้แต่ error ที่ไม่ใช่บั๊กของโค้ด
-const OUTSIDE = /\b(?:tkinter|pygame|turtle|PyQt\d|PySide\d|kivy|customtkinter|flet|streamlit|gradio|discord|telebot|telegram|linebot|selenium|playwright|puppeteer|pyautogui|pynput|serial\.Serial|RPi\.GPIO|machine\.Pin|electron)\b|\b(?:document|window|localStorage|navigator)\.\w|\b(?:SpreadsheetApp|GmailApp|DriveApp|DocumentApp|UrlFetchApp|CalendarApp)\b|from\s+['"](?:react|vue|svelte|next|@angular)\b|cv2\.(?:imshow|VideoCapture)/;
+const OUTSIDE = /\b(?:tkinter|pygame|turtle|PyQt\d|PySide\d|kivy|customtkinter|flet|streamlit|gradio|discord|telebot|telegram|linebot|selenium|playwright|puppeteer|pyautogui|pynput|serial\.Serial|RPi\.GPIO|machine\.Pin|electron)\b|\b(?:SpreadsheetApp|GmailApp|DriveApp|DocumentApp|UrlFetchApp|CalendarApp)\b|from\s+['"](?:react|vue|svelte|next|@angular)\b|cv2\.(?:imshow|VideoCapture)/;
+const SCREEN = /\b(?:document|window|localStorage|navigator)\.\w/, SERVER = /\bcreateServer\s*\(|\bexpress\s*\(|\bfastify\s*\(|\bnew\s+(?:Hono|Koa|Elysia)\b|\bBun\.serve\b|\bDeno\.serve\b|\bFlask\s*\(|\bFastAPI\s*\(|\bhttp\.server\b|\bHTTPServer\b/; // โค้ดของหน้าเว็บรันในเครื่องเปล่าไม่ได้ · เซิร์ฟเวอร์ที่ส่งหน้าเว็บมีโค้ดของหน้านั้นอยู่ในข้อความ แต่ตัวมันรันได้
 const NODE = /^(?:node:.*|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|dns|events|fs|http|http2|https|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|timers|tls|tty|url|util|v8|vm|worker_threads|zlib)(?:\/\w+)?$/;
 const ESM = /^\s*(?:import\s*[\w*{"']|export\s+(?:default|const|let|function|async|class|\{|\*))/m;
 const blocks = t => [...String(t || '').matchAll(FENCE)].map(m => ({ at: m.index, all: m[0], lang: m[1], info: m[2], code: m[3], name: (/\b(?:file|path)=["']?([\w][\w./-]{0,120})/.exec(m[2])?.[1] || '').replace(/^\.\//, '') }));
@@ -15,7 +16,7 @@ const linesOf = s => s.split('\n').filter(x => x.trim()).length;
 export function programOf(part, said = '') {
   const all = blocks(part), code = all.filter(b => (PYL.test(b.lang) || JSL.test(b.lang)) && !isEditBody(b.code)); if (!code.length) return null;
   const named = code.filter(b => b.name), big = code.reduce((a, b) => (b.code.length > a.code.length ? b : a)), js = JSL.test((named.length ? named.reduce((a, b) => (b.code.length > a.code.length ? b : a)) : big).lang), use = (named.length ? named : [big]).filter(b => (js ? JSL : PYL).test(b.lang)), text = use.map(b => b.code).join('\n');
-  const n = linesOf(text); if (n < MIN_LINES || n > MAX_LINES || text.length > MAX_CHARS || OUTSIDE.test(text)) return null;
+  const n = linesOf(text); if (n < MIN_LINES || n > MAX_LINES || text.length > MAX_CHARS || OUTSIDE.test(text) || SCREEN.test(text) && !SERVER.test(text)) return null;
   if (!/\bdef\s+\w+|\bclass\s+\w+|\bfunction\b|=>|^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{/m.test(text) && n < 25) return null;
   const want = [...String(said).matchAll(/(?<![\w./-])[\w-]+\.(py|[cm]?js|ts)\b(?!\.)/g)].map(m => m[0]).filter(x => /\.py$/.test(x) !== js && !/^(?:node|next|vue|three|express|react)\.js$/i.test(x)), files = new Map(), own = new Map();
   for (const b of use) { const name = b.name || want[0] || (js ? (/^t/i.test(b.lang) ? 'program.ts' : ESM.test(b.code) ? 'program.mjs' : 'program.cjs') : 'program.py'); files.set(name, b.code); own.set(b, name); }

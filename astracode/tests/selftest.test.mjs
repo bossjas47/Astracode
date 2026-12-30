@@ -55,6 +55,49 @@ test('chat: everything passes = no more rounds; the free plan and a machine that
 test('chat: a file the model forgot to name is saved under the name the answer uses, without another round', async () => {
   const f = await chat([ANS(PY(), 'python')], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.out, ANS(PY()));
 });
+// เซิร์ฟเวอร์ที่ส่งหน้าเว็บของตัวเอง: HTML อยู่ในข้อความของโปรแกรม
+const SRV = (n = 'waiting.length') => `const http = require('http');
+const waiting = [];
+const page = () => \`<!doctype html>
+<html lang="th">
+<head><meta charset="utf-8"><title>คิว</title></head>
+<body>
+<h1>คิวตอนนี้ <b id="n">\${${n}}</b></h1>
+<script>document.getElementById('n').title = 'คิว';</script>
+</body>
+</html>\`;
+function add(name) {
+  if (!String(name || '').trim()) throw new Error('ต้องบอกชื่อ');
+  waiting.push(String(name).trim());
+  return waiting.length;
+}
+function call() {
+  return waiting.shift() || null;
+}
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/call') {
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({ name: call() }));
+  }
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.end(page());
+});
+if (require.main === module) {
+  server.listen(3000, () => {
+    console.log('พร้อม');
+  });
+}
+module.exports = { add, call, page, server };`;
+test('a server that sends its own page is a program, not a page: it is run, also when a page comes with it', async () => {
+  const js = c => 'รันด้วย node server.js\n```js file=server.js\n' + c + '\n```', T = "```js\nimport S from './server.js';\nconst t = (n, got, want) => console.log(got === want ? 'ok ' + n : `FAIL ${n}: got ${got}, expected ${want}`);\nt('first', S.add('นิด'), 1);\nt('second', S.add('ตาล'), 2);\nt('page', /<b id=\"n\">2</.test(S.page()), true);\nt('call', S.call(), 'นิด');\nprocess.exit(0);\n```";
+  assert.ok(S.programOf(js(SRV())).sure); assert.equal(S.programOf('```js file=app.js\n' + Array.from({ length: 30 }, (_, i) => `function f${i}() { document.title = 'a${i}'; }`).join('\n') + '\n```'), null, 'a script of a page needs a browser');
+  const text = 'เขียนเซิร์ฟเวอร์ node ชื่อ server.js เปิดหน้าแรกแล้วเห็นจำนวนคิว', r = await chat([js(SRV('0')), T, '```js file=server.js\n<<<<<<< SEARCH\n<h1>คิวตอนนี้ <b id="n">${0}</b></h1>\n=======\n<h1>คิวตอนนี้ <b id="n">${waiting.length}</b></h1>\n>>>>>>> REPLACE\n```'], { text });
+  assert.equal(r.asks.length, 3); assert.equal(r.seen.length, 2); assert.equal(r.out, js(SRV())); assert.match(JSON.stringify(r.asks[2]), /FAIL page/);
+  const both = js(SRV()) + '\n\nหน้าแยก\n```html file=about.html\n' + PAGE('<p>เปิดทุกวัน</p>') + '\n```', b = await chat([both, T], { text }); assert.equal(b.asks.length, 2, 'the page is opened, then the program is tried'); assert.equal(b.seen.length, 1); assert.equal(b.out, both);
+});
+test('chat: no test script the first time (time ran out or nothing came) = asked once more', async () => {
+  const r = await chat([ANS(PY()), '', T1]); assert.equal(r.asks.length, 3); assert.equal(r.seen.length, 1); assert.equal(r.out, ANS(PY())); const no = await chat([ANS(PY()), '', '', '✓ ตรวจโค้ดซ้ำแล้ว ไม่พบปัญหา']); assert.equal(no.seen.length, 0); assert.match(no.out, /promo\.py/);
+});
 test('chat: a "fix" that makes more cases fail is thrown away', async () => {
   const worse = '```python file=promo.py\n<<<<<<< SEARCH\n    out = []\n=======\n    out = [0]\n>>>>>>> REPLACE\n```', bad = PY('return round(total * (1 - percent / 100), 2) if total != 100 else 91'), r = await chat([ANS(bad), T1, worse]);
   assert.equal(r.out, ANS(bad)); assert.equal(r.seen.length, 2);
