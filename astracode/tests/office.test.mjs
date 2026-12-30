@@ -43,7 +43,7 @@ test('make_bill: Thai words for amounts, VAT inside or on top, withholding, tax 
 test('thai_money: tax, home loan and car loan worked out by code, with the steps', async () => {
   assert.equal(bracketTax(454500).tax, 22950); const { run } = await setup();
   let r = await run('thai_money', { kind: 'tax', income: [{ type: 'business', amount: 3000000 }] }); assert.ok(r.ok, r.result); assert.match(r.result, /TAX FOR THE YEAR: 150,000 baht/); assert.match(r.result, /registration for VAT/); assert.match(r.sources[0].url, /rd\.go\.th/);
-  r = await run('thai_money', { kind: 'home_loan', amount: 1000000, years: 10, rate: 6 }); assert.match(r.result, /Monthly payment: 11,200 \(/); // สูตรมาตรฐานได้ 11,102.05 ธนาคารปัดขึ้นหลักร้อย
+  r = await run('thai_money', { kind: 'home_loan', amount: 1000000, years: 10, rate: 6 }); assert.match(r.result, /Monthly payment: 11,102\.05 exactly\..{0,90}use 11,200 /); // สูตรมาตรฐานได้ 11,102.05 ธนาคารปัดขึ้นหลักร้อย
   r = await run('thai_money', { kind: 'car_loan', price: 800000, down_pct: 20, months: 60, flat_rate: 2.79, vat: true, close_after: 24 }); assert.match(r.result, /effective rate 5\.26%/); assert.match(r.sources[0].url, /ratchakitcha\.soc\.go\.th/);
   assert.equal((await run('thai_money', { kind: 'tax' })).ok, false);
 });
