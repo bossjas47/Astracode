@@ -143,6 +143,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
     if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done' && path !== '/v1/dex/shot') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
     if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเครดิต
+    if (path === '/v1/agent/prompts' && req.method === 'GET') return (await import('./agentprompts.js')).agentPrompts(req, env, out); // ข้อความระบบที่แก้จากหลังบ้าน: ใช้ได้แม้ไม่มีแพลนหรือเครดิต
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน, เครดิตเฉพาะโมเดล พร้อมกัน · เดิมรอทีละคำสั่ง
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
     let [plan, packUsed, rate, b0, dayCapped, credits] = await Promise.all([planOf(env, k, P),

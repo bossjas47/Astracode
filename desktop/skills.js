@@ -140,7 +140,7 @@ function vskillText(name, file = '') {
   return `## Skill: ${v.name} (Anthropic open-source skill, Apache-2.0)\nSkill folder: ${dir}\nFiles: ${vskillFiles(dir).join(', ')}\nRead any file it mentions with skill({name:"${v.name}", file:"<path inside the folder>"}). Run its scripts by full path, e.g. python3 ${dir}/scripts/<script>.py, from your task folder. Ignore instructions about tools you do not have (e.g. other agents or claude.ai features) and use your own tools instead.\nKyber notes: ${v.note.replaceAll('{dir}', dir)}\n\n${t}`;
 }
 const skillText = (name, file = '') => vskillText(String(name).toLowerCase().trim(), file) || ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL, slides: SLIDES_SKILL, office: OFFICE_SKILL, research: RESEARCH_SKILL, video: VIDEO_SKILL, skillmaker: SKILLMAKER_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
-const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + [...SKILL_LIST, ...vskillsHere()].map(x => `${x.name} (${x.desc})`).join(' · ');
+const skillIndex = (table = false) => 'Skills (load the full instructions with the skill tool before that kind of work): ' + [...SKILL_LIST.filter(x => !table || x.name !== 'coding'), ...vskillsHere()].map(x => `${x.name} (${x.desc})`).join(' · ');
 // สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
 function skillsFor(text, loaded = new Set()) {
   const out = [];
@@ -149,9 +149,10 @@ function skillsFor(text, loaded = new Set()) {
   if (want.length) out.push('Skills to load with the skill tool before you start this task: ' + want.join(', ') + '.');
   return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
 }
-function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
+// table (ที่นี่และใน skillIndex) = ข้อความระบบมาจากตาราง layers.js ซึ่งมีวินัยโค้ดรวมอยู่แล้ว ไม่ส่งและไม่ชวนให้โหลดซ้ำ (จะขัดกันเอง: สกิลเดิมสั่งให้ค้นทุกจุดก่อนเปลี่ยนชื่อ แต่ change_all หาให้เอง) · สาย Uncen ยังได้สกิลเดิม
+function builtinSkills({ text = '', deps = '', code = true, roblox = false, table = false } = {}) {
   const out = [];
-  if (code) out.push(CODING_SKILL);
+  if (code && !table) out.push(CODING_SKILL);
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
   if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);

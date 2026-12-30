@@ -19,9 +19,10 @@ const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { b
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
+const { promptSync } = require('./promptsync');
 const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -413,6 +414,7 @@ async function htmlToPdf(html) {
 // Connector ออนไลน์ (Remote MCP ที่เชื่อมบนเว็บ) ผ่านเซิร์ฟเวอร์: token อยู่ที่เซิร์ฟเวอร์ ไม่ลงเครื่อง
 let mlist = { at: 0, data: [] };
 const modelList = async () => { if (Date.now() - mlist.at < 10 * 60e3 && mlist.data.length) return mlist.data; const r = await fetch(SITE + '/v1/models', { headers: { authorization: 'Bearer ' + settings.key } }); const d = r.ok ? await r.json() : {}; mlist = { at: Date.now(), data: d.data || [] }; return mlist.data; };
+let texts; const prompts = () => (texts ||= promptSync({ site: SITE, key: () => settings.key, file: path.join(app.getPath('userData'), 'agent-prompts.json') }))(); // ข้อความระบบของ Agent ที่แก้จากหลังบ้าน
 const remoteCall = async (name, args) => { const r = await fetch(SITE + '/v1/mcp/call', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ name, args }) }); const d = await r.json().catch(() => ({})); return d.text ?? ('Error: ' + (d.error?.message_th || d.error?.message || 'HTTP ' + r.status)); };
 // จับภาพหน้าเว็บ (เช่น dev server) ในหน้าต่างซ่อน ให้ Agent ตรวจ UI ด้วยตา
 async function shotUrl(url, width, wait = 1500) {
@@ -456,14 +458,14 @@ async function runTask(o = {}, sender, lane = null) {
       search: async q => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify({ query: q }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error?.message_th || d.error?.message || 'ค้นเว็บไม่ได้'); return d.results || []; },
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt, type = 'explore') => { // ผู้ช่วยตามหน้าที่ (แบบ Claude Code): explore ค้นเร็ว · plan ออกแบบแผน · general ค้นทั่วไป · บริบทแยกจากตัวหลัก
-        const sub = [{ role: 'system', content: agentSystem({ root: a.ws.root, os: process.platform, rules: '', old: oldRules((type === 'plan' && a.strong) || a.subModel || a.helper || a.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt }];
+        const sub = [{ role: 'system', content: agentSystem({ helper: true, prompts: await prompts(), root: a.ws.root, os: process.platform, rules: '', old: oldRules((type === 'plan' && a.strong) || a.subModel || a.helper || a.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt }];
         await runAgent({ base: SITE + '/v1', key: settings.key, model: (type === 'plan' && a.strong) || a.subModel || a.helper || a.model, agent: { id: 'helper-' + (a.helpers = (a.helpers || 0) + 1), name: title, role: 'helper' }, messages: sub, tools: AGENT_TOOLS.filter(t => SUB_TOOLS.has(t.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? a.ws.call(n, x) : 'Error: ผู้ช่วยใช้ได้แค่อ่าน/ค้น', onEvent: d => { if (d.type === 'tool') tell({ type: 'sub', title, name: d.name, args: d.args }); if (d.type === 'usage') tell(d); }, signal: a.ac?.signal, maxRounds: 25, depth: 1, spill: (t, i) => a.ws.spill(t, i) });
         return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
       } });
     if (lane) a.ws.home = home; a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
     if (!a.messages.length) {
-      const deps = await fs.promises.readFile(path.join(a.ws.root, 'package.json'), 'utf8').catch(() => ''); a.threeOn = /"three"\s*:/.test(deps);
-      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, extra: builtinSkills({ text: '', deps, code: o.style !== 'work' }) + '\n\n' + skillIndex() + memoryBlock(await memoryRead(home)) + await require('./deeptools').readNote(a.ws).then(n => n.text ? '\n\nNotebook of this project (project_notes):\n' + n.text : '').catch(() => ''), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
+      const deps = await fs.promises.readFile(path.join(a.ws.root, 'package.json'), 'utf8').catch(() => ''); a.threeOn = /"three"\s*:/.test(deps); const P = await prompts(), code = o.style !== 'work', table = layered(o.model, P);
+      a.messages.push({ role: 'system', content: agentSystem({ model: o.model, prompts: P, code, extra: builtinSkills({ text: '', deps, code, table }) + '\n\n' + skillIndex(table) + memoryBlock(await memoryRead(home)) + await require('./deeptools').readNote(a.ws).then(n => n.text ? '\n\nNotebook of this project (project_notes):\n' + n.text : '').catch(() => ''), root: a.ws.root, os: `${process.platform} ${require('os').release()}`, map: a.map.text, rules: [await projectRules(a.ws.root), ...Object.values(settings.plugins || {}).filter(p => p.rules).map(p => `(ปลั๊กอิน ${p.title})\n${p.rules}`)].filter(Boolean).join('\n\n') }) });
       for (const m of (Array.isArray(o.history) ? o.history : []).slice(-10)) if (['user', 'assistant'].includes(m?.role) && typeof m.content === 'string') a.messages.push({ role: m.role, content: m.content.slice(0, 8000) }); // แชตเดิมที่ยังไม่เคยมีไฟล์ session
     }
     agents.set(sid, a);
@@ -876,6 +878,7 @@ else {
   app.whenReady().then(() => {
     settings = { ...load(), openPath: deepPath(process.argv) }; if (settings.robloxToken) { try { if (refreshPlugin(settings.robloxToken)) mcpLog.push('อัปเดตปลั๊กอิน Kyber Studio แล้ว'); } catch { /* ไม่มีโฟลเดอร์ Studio */ } } // แอปอัปเดต → ปลั๊กอินใน Studio อัปเดตตาม
     screenOk = process.platform === 'win32' && settings.screenAlways === true;
+    prompts(); // โหลดไว้ก่อนงานแรก
     if (!settings.links?.chat) { const w = path.join(app.getPath('home'), 'KyberWorkspace'); try { fs.mkdirSync(w, { recursive: true }); } catch { /* สร้างไม่ได้: ใช้โฟลเดอร์ผู้ใช้ */ } settings.links = { ...settings.links, chat: fs.existsSync(w) ? w : app.getPath('home') }; save(); } // ผู้ใช้ใหม่: โฟลเดอร์งานแยก ~/KyberWorkspace (ผู้ใช้เดิมที่ตั้งไว้แล้วไม่เปลี่ยน) // แชตในแอปทำงานในเครื่องได้ทันที (โฟลเดอร์ผู้ใช้ เหมือนเปิด terminal) · เปลี่ยนโฟลเดอร์ได้ในหน้า ใช้คอมเครื่องนี้ // เคยกด "จำไว้" แล้ว: ไม่ต้องขอสิทธิ์คุมจอซ้ำทุกครั้งที่เปิดแอป
     appMenu(); makeTray(); openWeb(); setTimeout(() => cutCheck().catch(() => {}), 8000); if (process.argv.includes('--hidden') && tray) web.hide(); autoUpdate();
     require('./tiktok-electron').register({ h, getSettings: () => settings, SITE, userData: app.getPath('userData'), getMain: () => web, appVersion: app.getVersion() }); // TikTok Auto (Beta)
