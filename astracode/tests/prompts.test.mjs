@@ -88,12 +88,12 @@ for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`
   assert.deepEqual(got.dex.tools.filter(n => !['web_search', 'web_fetch', 'generate_image'].includes(n)), []); assert.match(got.dex.sys, /not watching/); assert.doesNotMatch(got.dex.sys, /```ask|followups|About Kyber/);
   assert.match(got.code.sys, /edit_file \(old_string copied exactly/); assert.match(got.codePics.sys, /IMAGE <detailed English description>/); assert.match(got.codePlan.sys, /PLAN MODE IS ON/); assert.match(got.code3d.sys, /Three\.js/); assert.match(got.codePrompt.sys, /Use tabs\./); assert.match(got.codeLocal.sys, /real shell in that folder/);
   // งานสร้าง: เปิดเมื่อสั่งสร้างจริง และคงอยู่ในข้อความถัดไป (system เดิมทุกตัวอักษร = prompt cache ไม่หลุด)
-  for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, /When the user asks you to build a page/, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
-  assert.match(got.program.sys, /When the user asks you to write a program/); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, /When the user asks you to/, k);
+  const [PAGE, PROG, ANY] = MODEL === UNCEN ? [/When the user asks you to build a page/, /When the user asks you to write a program/, /When the user asks you to/] : [/The user asked for something to look at/, /The user asked for a program or script/, /# This request/];
+  for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, PAGE, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
+  assert.match(got.program.sys, PROG); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, ANY, k);
 });
-test('normal models: with the SQL tool on offer the prompt sends SQL questions there, and says nothing about SQL without it; Uncen keeps its text', async () => {
+test('Uncen: the old builder still says nothing about SQL, with or without the tool', async () => {
   const { chatPrompt } = await import('../src/prompts.js'), have = n => new Set(['run_python', ...n]);
-  assert.match(chatPrompt({ day: 'd', have: have(['try_sql']) }), /call try_sql/); assert.doesNotMatch(chatPrompt({ day: 'd', have: have([]) }), /SQL:/);
   assert.equal(chatPrompt({ day: 'd', have: have(['try_sql']), uncen: true }), chatPrompt({ day: 'd', have: have([]), uncen: true }));
 });
 test('normal models: a provider that refuses tools half way gets the typed instructions instead', async () => {
@@ -103,7 +103,7 @@ test('normal models: a provider that refuses tools half way gets the typed instr
   assert.doesNotMatch(code.first, TYPED); assert.match(code.sys, /READ path=/); assert.equal(code.tools.length, 0);
 });
 test('build rules switch on for "make me a page / a program", not because a word like design, game or UI appears', async () => {
-  const { buildKind, buildPrompt } = await import('../src/prompts.js');
+  const { buildPrompt } = await import('../src/prompts.js'), { buildKind } = await import('../src/layers.js');
   const CASES = {
     visual: ['ทำหน้าเว็บขายเสื้อให้หน่อย', 'สร้างเกมงูให้เล่นหน่อย', 'เขียนเว็บร้านกาแฟ มีเมนูกับแผนที่', 'ออกแบบแดชบอร์ดยอดขาย', 'ช่วยทำแอนิเมชันนกกระทุงขี่จักรยาน', 'Create an SVG-based 2D animation of a pelican riding a bicycle', 'build me a landing page for a bakery', 'Make a snake game in HTML', 'อยากได้เว็บพอร์ตโฟลิโอสวยๆ', 'ขอเกมเตตริสหน่อย', 'write a three.js scene with a rotating planet', 'สร้างแอปเครื่องคิดเลข', 'ช่วยสร้างเว็บไซต์ให้หน่อยได้ไหม แล้วบอกด้วยว่าใช้ยังไง', 'i need a dashboard for my shop', 'ทำอินโฟกราฟิกเรื่องน้ำท่วมเป็น html', 'ทำเป็นหน้าเว็บให้ที'],
     program: ['เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด', 'เขียนฟังก์ชันเช็คเลขบัตรประชาชน', 'write a python script to rename files', 'สร้างบอท discord ตอบข้อความอัตโนมัติ', 'ช่วยเขียนโปรแกรมคิดเกรดให้หน่อย', 'Create a REST API in Go', 'เขียน SQL ดึงยอดขายรายเดือน'],

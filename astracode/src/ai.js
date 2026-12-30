@@ -13,7 +13,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCred
 import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
-import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { openErrors } from './siteerrs.js';
 import { DEV_NAMES, devTools, runDevTool, TRY_PAGE } from './devtools.js';
@@ -25,7 +25,9 @@ import { READ_SYS, measurePicture } from './picmap.js';
 import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
-import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
+import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
+import { buildKind, kindOf, lateText, pieceOf, systemText } from './layers.js';
+import { loadPrompts, pieceNow } from './promptstore.js';
 import { once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
@@ -196,7 +198,7 @@ export const UNSUPPORTED_RE = /unsupported_parameter|parameters? (?:are|is) not 
 export const isAbliterated = m => /abliterat/i.test(m?.api_model || '') || /(^|,)\s*uncen\s*(,|$)/i.test(m?.cats || '');
 export const isUncenAny = m => isUncen(m) || isAbliterated(m) || /uncen/i.test(m?.api_model || '');
 export const ABL_TEMP = 0.6, ABL_TOP_P = 0.9;
-export const ABL_LANG = 'Language rule: write every reply in the same language as the user\'s most recent message (usually Thai or English). Keep code, identifiers, paths and quoted text as they are. Never switch into Russian, Chinese or any other language unless the user writes in it. If you notice your output drifting into another language or into words that do not make sense, stop and continue in the user\'s language.';
+export const ABL_LANG = pieceOf('model.lang').t; // ข้อความอยู่ในตารางชั้น (layers.js) แก้จากหลังบ้านได้
 const NO_FORCE_TOOL = new Set(); // โมเดลที่ต้นทางไม่รับ tool_choice แบบบังคับ (any/tool)
 // บังคับเรียกเครื่องมือไม่ได้: ใช้ auto แล้วสั่งผ่าน system แทน · คืน true ถ้ามีการเปลี่ยน
 export const softenToolChoice = body => {
@@ -626,7 +628,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
   } else { // OpenAI-compatible: OpenAI, DeepSeek, Kimi, Gemini
     // DeepSeek โหมดคิด + เครื่องมือ: ส่ง reasoning_content ของรอบก่อนในงานเดียวกันกลับไปด้วย (แบบ DeepSeek Harness) โมเดลไม่ต้องคิดใหม่ตั้งแต่ต้นทุกรอบ · ตัวกลางไม่รับ = ถอดแล้วส่งใหม่
     const replayRc = m.effort === 'deepseek' && msgs.some(x => x.role === 'assistant' && x.reasoning_content);
-    const abl = isAbliterated(m), sys = abl ? [system, ABL_LANG].filter(Boolean).join('\n\n') : system;
+    const abl = isAbliterated(m), sys = abl ? [system, pieceNow(env, 'model.lang')].filter(Boolean).join('\n\n') : system;
     const messages = [
       ...(sys ? [{ role: 'system', content: sys }] : []),
       ...msgs.map(x => x.role === 'tool'
@@ -1328,9 +1330,10 @@ export async function runChat(env, J, send, st) {
   // งานของ OpenDex: dextools.js เลือกให้เฉพาะงานที่ผู้ใช้สั่งเองและเปิดความจำของ Dex ไว้ (ไม่มีใครเฝ้าอยู่ จึงเข้มกว่าแชต) · โมเดล Uncen ไม่ได้
   const mine = useTools && J.dexPolicy && J.dexKit && !J.sub && memMode(u) !== 'off' && !isUncenAny(m) ? J.dexKit.names : null;
   const canLook = mine ? mine.includes('search_chats') : useTools && !studio && !J.dex && !J.sub && memMode(u) !== 'off', canSave = mine ? mine.includes('save_memory') : canLook && !J.eph && !J.bg && J.perm !== 'plan'; let outside = !!J.bgTurn || !!J.dexKit?.out; // outside = คำตอบนี้อ่านข้อความจากคนนอกแล้ว (เว็บ Connector) หน้าเว็บปลอมจึงสั่งให้จำเองไม่ได้
-  const memP = studio || memMode(u) === 'off' ? Promise.resolve({ sys: '', tail: '' }) : factRows(env, u.id).then(rows => memoryText(rows, { uncen: isUncenAny(m), ids: mine ? canSave : canLook && !J.eph && !J.bg, from: J.since0 || Infinity, seen: t => hist.some(x => String(x.content).includes(t)) }));
+  const promptsP = loadPrompts(env); // ข้อความระบบที่แก้จากหลังบ้าน (promptstore.js)
+  const memP = studio || memMode(u) === 'off' ? Promise.resolve({ sys: '', tail: '' }) : Promise.all([factRows(env, u.id), promptsP]).then(([rows, P]) => memoryText(rows, { uncen: isUncenAny(m) && !P.uncen, ids: mine ? canSave : canLook && !J.eph && !J.bg, from: J.since0 || Infinity, seen: t => hist.some(x => String(x.content).includes(t)) }));
   const selfRead = useTools && !!J.dexPolicy; // งานของ Dex ที่โมเดลใช้เครื่องมือได้: ค้นและเปิดลิงก์เองเมื่อต้องใช้ (เดิม Dex ที่ไม่เคยตั้งใน Studio ค้นเว็บก่อนทุกงาน แม้งานที่ไม่ต้องค้น และทุกงานจึงนับว่าอ่านข้อความของคนนอกแล้ว)
-  const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt, siteErrs] = await Promise.all([
+  const [searchOn, sources, projRows, systemBase, mcpSrvs, down, links, codeRows, imgPrompt, siteErrs, P] = await Promise.all([
     !pid && canSearch(env).then(async on => {
       if (!studio && on && useTools && !J.search && hist.length <= 1 && qText.length <= 120 && await autoSearch(env, lastText)) spec = webSearch(env, qText, false, webMeta);
       return on;
@@ -1345,6 +1348,7 @@ export async function runChat(env, J, send, st) {
     pid && useTools ? env.DB.prepare('SELECT path,content FROM project_files WHERE project_id=? ORDER BY path').bind(pid).all().then(r => r.results) : null,
     imagePrompt(env, !!pid),
     pid && useTools ? openErrors(env, u.id, pid).catch(() => 0) : 0,
+    promptsP,
   ]);
   if (sources.length) await send({ sources: sources.map(({ title, url }) => ({ title, url })) });
   if (sources.down) await send({ mcp: { server: 'เว็บ', tool: SEARCH_DOWN_LABEL, ok: false } });
@@ -1384,16 +1388,24 @@ export async function runChat(env, J, send, st) {
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
   const toolsNow = () => studio ? (!useTools ? [] : studio.draft ? extraTools() : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || []), ...extraTools()]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...(m3d && fit().includes('find_model') ? [makeModelDef(m3d.price)] : []), ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : hasTests(ws.orig) && !J.bg ? [...CODE_TOOLS, TEST_TOOL] : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : []), ...extraTools()];
-  // โมเดลที่ใช้เครื่องมือของเราได้ = ข้อความจาก prompts.js (Uncen ด้วย) · แชตในแอปคอม (มีคำสั่งแบบพิมพ์ของตัวเอง) และโมเดลที่ผู้ให้บริการไม่รับ tools = ข้อความเดิม
+  // ข้อความระบบประกอบจากตารางชั้น (layers.js) ตามที่ที่ทำงานอยู่กับเครื่องมือที่ส่งไปจริง · สาย Uncen ยังใช้ข้อความเดิมใน prompts.js จนกว่าจะเปิด settings.uncen_layers
+  const isU = isUncenAny(m), layered = !isU || P.uncen;
   const asked = hist.filter(x => x.role === 'user' && !String(x.content).startsWith(BG_RES)).map(x => typeof x.content === 'string' ? x.content : ''), kind = pid || dexRun ? '' : buildKind(asked);
+  const spot = native => { // ที่ที่กำลังทำงาน และทุกอย่างที่ชิ้นข้อความใช้ตัดสิน
+    const own = native && (!!pid || !J.local), have = new Set(own ? toolsNow().map(t => t.function.name) : []), place = studio?.write ? (studio.write === 'talk' ? 'talk' : 'write') : pid ? (own ? 'code' : 'codetyped') : dexRun ? 'dex' : own ? 'chat' : 'typed';
+    return [place, { uncen: isU, m, day: dayLine(Date.now()), have, edits: P.edits, own: pid ? m.code_prompt : m.sys_prompt, kind: pid || dexRun ? '' : kindOf(asked), three: !!pid && THREE_RE.test(asked.map(t => t.slice(0, 3000)).join('\n')), pics: !!pid && !!imgPrompt, picBlock: !!imgPrompt && !have.has('generate_image') && (dexRun ? !!studio?.tools.includes('generate_image') : true), linked: !own && (!!J.local || mcpSrvs.tools.length > 0) }];
+  };
+  const custom = () => systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '');
+  const project = () => memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '');
   const buildSystem = native => {
+    if (layered) { const [place, c] = spot(native), top = systemText(place, c); return studio?.write ? top + (studio.sheet ? '\n\n' + studio.sheet : '') : top + (pid ? project() : '') + custom(); }
     if (studio?.write) return writePrompt({ day: dayLine(Date.now()), kind: studio.write, have: new Set(toolsNow().map(t => t.function.name)), uncen: isUncen(m) }) + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + (studio.sheet ? '\n\n' + studio.sheet : ''); // งานเขียนของ OpenDex: ไม่มีกฎเรื่องโค้ด เอกสาร และเครื่องมือที่ไม่ได้ให้ไป
     const own = native && (!!pid || !J.local), have = new Set(own && !pid ? toolsNow().map(t => t.function.name) : []), codeTexts = pid ? asked.map(t => t.slice(0, 3000)).join('\n') : '';
-    const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '') // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
+    const main = pid ? (own ? codePrompt(m, codeTexts) : SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(codeTexts)) + project() // code_prompt: แอดมินเขียนกำกับโมเดลที่ไม่ค่อยทำตาม
       : (own ? chatPrompt({ day: dayLine(Date.now()), have, dex: dexRun, display: CHAT_DISPLAY, uncen: isUncen(m) }) : chatSystem(m, { tools: native || mcpSrvs.tools.length > 0 }))
         + (m.sys_prompt?.trim() ? '\n\n' + m.sys_prompt.trim() : '') + buildPrompt(kind, { art: have.has('artifact') });
     const pic = !own ? imgPrompt : pid ? imgPrompt && CODE_IMAGE : studio?.tools.includes('generate_image') ? imgPrompt : ''; // แชต: เครื่องมือ generate_image อยู่ใน chatPrompt แล้ว · Dex ที่ตั้งค่าเองไม่มีเครื่องมือนี้ ใช้บล็อก ```image
-    return main + systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '') + pic;
+    return main + custom() + pic;
   };
   let system = buildSystem(useTools), sysTools = useTools;
   let imgUsed = false, pyStop = false, usedDev = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
@@ -1404,6 +1416,10 @@ export async function runChat(env, J, send, st) {
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
   const sysNow = () => {
     if (sysTools !== useTools) { system = buildSystem(useTools); sysTools = useTools; } // ผู้ให้บริการไม่รับ tools กลางทาง: เปลี่ยนเป็นคำสั่งแบบพิมพ์
+    if (layered) { // โหมดที่เปิดปิดได้กลางแชตอยู่หลังส่วนของลูกค้า ต้นข้อความจึงไม่ขยับ
+      const [place, c] = spot(useTools), modes = { zip: zipAny, plan: !!pid && J.perm === 'plan', local: J.local, task: J.task, tutor: J.tutor && !pid, advisor: useTools && adv?.m, rules: rules.list.length };
+      return system + lateText(place, { ...c, ...modes, vars: { ...localVars(J.local), advisor: adv?.m?.name && adv.name, first: pid ? 'Read the files you need, think briefly, then ask before you write the solution' : 'Think briefly, then ask before you work everything out', rules: rules.list.map(t => '- ' + t).join('\n') } }) + (extraSys ? '\n\n' + extraSys.trim() : '');
+    }
     const end = (pid && J.perm === 'plan' ? PLAN_NOTE : '') + localSys(J.local, !!pid) + (J.task ? TASK_SYS : '') + (J.tutor && !pid && !model.sys_prompt ? TUTOR_SYS : ''); // โหมดติวเตอร์: ไม่ใส่ให้โมเดลที่มี system prompt ของตัวเอง
     return system + (zipAny ? ZIP_SYS : '') + end + (adv?.m && useTools ? advisorNote(adv.name, !!pid) : '') + rulesText(rules.list) + (extraSys ? '\n\n' + extraSys.trim() : ''); // แผน/คำตอบผู้สมัครเปลี่ยนทุกข้อความ จึงอยู่ท้ายสุด ส่วนต้นที่คงที่ยังใช้ prompt cache ได้
   };
@@ -2234,6 +2250,11 @@ export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ใ�
 // ---------- zip ที่แนบในแชต: เครื่องมืออ่านไฟล์ให้ AI ----------
 // แอป Kyber Desktop: แชต/โหมด Code ใช้ไฟล์ คำสั่ง และ MCP ในเครื่องผู้ใช้ได้ (หน้าเว็บในแอปเป็นคนทำตามบรรทัดคำสั่ง แล้วส่งผลกลับเป็นข้อความถัดไป)
 export const localOf = l => l && typeof l === 'object' ? { os: String(l.os || '').slice(0, 20), folder: String(l.folder || '').slice(0, 80), screen: !!l.screen, mcp: Array.isArray(l.mcp) ? l.mcp.slice(0, 40).map(t => ({ name: String(t?.name || '').slice(0, 64), description: String(t?.description || '').slice(0, 300), args: JSON.stringify(t?.parameters?.properties || {}).slice(0, 500) })).filter(t => t.name) : [] } : null;
+/** ค่าที่ชิ้น note.local.* ใน layers.js ใช้: เครื่องมือบนเครื่องของลูกค้าที่แอปคอมส่งมา */
+const localVars = l => (l ? { os: l.os || 'unknown OS', folder: l.folder,
+  local: (l.mcp?.length ? 'MCP <tool name> <JSON arguments on one line>\n' : '') + (l.screen ? 'SCREEN (take a screenshot)\nCLICK x y | DOUBLE x y | RIGHT x y (pixels of the latest screenshot)\nTYPE <text>\nKEY <keys, e.g. ctrl+s, enter, alt+f4>\nSCROLL x y <notches, negative = up>\nWAIT <ms>\n' : ''),
+  screen: l.screen ? ' When controlling the screen: start with SCREEN, act in small steps, a fresh screenshot comes back after each batch; never enter passwords, payment details or send messages/purchases without the user asking explicitly in this chat.' : '',
+  apps: l.mcp?.length ? '\nLocal MCP tools:\n' + l.mcp.map(t => `- ${t.name}: ${t.description} args ${t.args}`).join('\n').slice(0, 8000) : '' } : {});
 export function localSys(l, code) {
   if (!l) return '';
   if (code) return `\n\nThis project is linked to a real folder on the user's computer (${l.os || 'unknown OS'}) through the Kyber Desktop app: the project files ARE the files in that folder. RUN lines execute in a real shell in that folder on the user's machine (not the browser emulator described above), with whatever the user has installed (node, npm, python, pip, git…). The user approves commands (or allowed them automatically). Commands time out after 10 minutes and get no keyboard input, so pass non-interactive flags (-y, --yes). Dev servers and watchers (npm run dev, vite, next dev, python -m http.server…) start in the background and you get their URL back; do not start the same server twice.`;

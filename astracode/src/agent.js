@@ -1,9 +1,11 @@
 // Agent เบื้องหลัง: ทำงานแก้โค้ดบนเซิร์ฟเวอร์ทั้งชุดโดยผู้ใช้ไม่ต้องเปิดหน้าค้างไว้ (รันใน Durable Object ของ ChatRun)
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
-import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
+import { lateText, systemText } from './layers.js';
+import { loadPrompts } from './promptstore.js';
 import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
-import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
+import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, isUncenAny, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
@@ -145,11 +147,12 @@ const workerPrompt = (t, goal) => `${t.title || t.prompt.slice(0, 60)}\n\n${t.pr
 async function runLead(env, J, u, plan, m) {
   const DB = env.DB, files = (await DB.prepare('SELECT path,length(content) n FROM project_files WHERE project_id=? ORDER BY path').bind(J.project_id).all()).results;
   let msgs = [{ role: 'user', content: `${J.prompt}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${files.map(f => `${f.path} (${f.n})`).join('\n').slice(0, 15000)}` }], tasks = null, note = '';
+  const uncen = isUncenAny(m), P = await loadPrompts(env), system = uncen && !P.uncen ? SYSTEM_CODE + '\n\n' + LEAD_NOTE : systemText('lead', { uncen, m, edits: P.edits, own: m.code_prompt, vars: { max: TEAM_MAX } });
   for (let round = 1; round <= 4 && !tasks; round++) {
     if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(J.id).first())?.status === 'stopping') return { status: 'stopped', note: 'หยุดก่อนแบ่งงาน' };
     let part = '', usage = null; await setJob(env, J.id, { doing: round === 1 ? 'หัวหน้ากำลังอ่านโปรเจกต์' : 'หัวหน้ากำลังวางแผน' });
-    try { for await (const e of callModel(env, m, fitContext(LEAD_NOTE, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system: SYSTEM_CODE + '\n\n' + LEAD_NOTE, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
-    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(LEAD_NOTE), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
+    try { for await (const e of callModel(env, m, fitContext(system, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
+    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
     if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: J.id }); }
     await setJob(env, J.id, { rounds: round, doing: 'กำลังแบ่งงานให้ลูกทีม' });
     tasks = parsePlan(part); if (tasks) break;
@@ -265,7 +268,10 @@ export async function runAgent(env, jobId, st = { gone: false }) {
     const astra = (await DB.prepare("SELECT content FROM project_files WHERE project_id=? AND path IN ('ASTRA.md','AGENTS.md') ORDER BY path LIMIT 1").bind(J.project_id).first())?.content?.slice(0, 3000) || '';
     const projMem = (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, MEM_PATH).first().catch(() => null))?.content || '';
     const chk = await checkRun(env, u, plan, m, J.chk == null ? null : { id: +J.chk }, J.project_id).catch(() => ({ checker: null, rules: [] })); // ตรวจงานก่อนส่ง (ผู้ใช้เปิดไว้) + กฎที่เก็บไว้
-    const system = SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '') + (await imagePrompt(env, true)) + '\n\n' + AGENT_NOTE + rulesText(chk.rules);
+    // ข้อความจากตารางชั้น (layers.js) · สาย Uncen ยังใช้ชุดเดิมจนกว่าจะเปิด settings.uncen_layers
+    const uncen = isUncenAny(m), [P, pics] = await Promise.all([loadPrompts(env), imagePrompt(env, true)]), theirs = memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '');
+    const lay = { uncen, m, edits: P.edits, own: m.code_prompt, alone: true, three: THREE_RE.test(J.prompt), pics: !!pics, rules: chk.rules.length, vars: { rules: chk.rules.map(t => '- ' + t).join('\n') } };
+    const system = uncen && !P.uncen ? SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + theirs + pics + '\n\n' + AGENT_NOTE + rulesText(chk.rules) : systemText('codetyped', lay) + theirs + lateText('codetyped', lay);
     let msgs = [{ role: 'user', content: `${J.prompt}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${(await files()).map(f => `${f.path} (${f.n})`).join('\n').slice(0, 15000)}` }];
     // ผู้ตรวจทีม: ถ่ายภาพหน้าเว็บจริงแนบไปรอบแรก (ต้องตั้ง CF_ACCOUNT_ID + CF_BR_TOKEN และโมเดลอ่านรูปได้)
     let shot = J.role === 'review' && m.vision ? await pageShot(env, J.project_id) : null;

@@ -1,6 +1,8 @@
 // รายงาน context แบบละเอียด: ในหน้าต่าง context ของโมเดลตอนนี้มีอะไรกินที่อยู่เท่าไร (ประมาณจากจำนวนตัวอักษร ไม่ใช่ tokenizer จริง)
-import { COMPACT_MAX, HISTORY, HISTORY_CODE, HISTORY_LONG, SYSTEM, SYSTEM_CODE, allowedModels, compactSet, ctxMax, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
-import { familyHint, isUncenAny, nameIs, smartExecutor, stripOpenFile } from './ai.js';
+import { COMPACT_MAX, HISTORY, HISTORY_CODE, HISTORY_LONG, allowedModels, compactSet, ctxMax, dayLine, estTokens, histStart, json, err, limMult, planOf, projectFor } from './core.js';
+import { isUncenAny, nameIs, smartExecutor, stripOpenFile } from './ai.js';
+import { systemText } from './layers.js';
+import { loadPrompts } from './promptstore.js';
 import { shortenFiles } from './attach.js';
 import { factRows, memMode, memoryText } from './memory.js';
 import { isClaudeEco } from './credits.js';
@@ -9,9 +11,10 @@ import { slugIs } from './api.js';
 
 const FILE_RE = /\n*\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
 
+const USUAL = new Set(['run_python', 'web_search', 'web_fetch', 'create_file', 'edit_account_file', 'artifact', 'save_memory', 'search_chats']); // เครื่องมือที่แชตทั่วไปมี: ใช้ประมาณความยาวคำสั่งระบบ
 export async function contextReport(env, u, { cid, pid, model, skill_ids = [] }) {
   const DB = env.DB, parts = [], add = (k, label, text, extra = {}) => { const tok = typeof text === 'number' ? text : estTokens(text || ''); if (tok > 0) parts.push({ k, label, tok, ...extra }); };
-  add('system', pid ? 'คำสั่งระบบ (โหมด Code)' : 'คำสั่งระบบ', pid ? SYSTEM_CODE + '\n' + (model?.code_prompt?.trim() || familyHint(model || {})) : SYSTEM);
+  add('system', pid ? 'คำสั่งระบบ (โหมด Code)' : 'คำสั่งระบบ', systemText(pid ? 'code' : 'chat', { uncen: isUncenAny(model), m: model, day: dayLine(Date.now()), have: USUAL, edits: (await loadPrompts(env)).edits, own: pid ? model?.code_prompt : model?.sys_prompt }));
   add('instr', 'คำสั่งส่วนตัวของคุณ', (u.instructions || '').trim().slice(0, 3000));
   const mem = memMode(u) === 'off' ? [] : await factRows(env, u.id); add('mem', `ความจำ (${mem.length} รายการ)`, memoryText(mem, { uncen: isUncenAny(model) }).sys);
   const sids = (Array.isArray(skill_ids) ? skill_ids : []).map(Number).filter(x => x > 0).slice(0, 3);
