@@ -420,25 +420,33 @@ window.KDK = (() => {
         if (px < 12.9 && px > 5) add('small', own1(e, ['font-size']), { 'font-size': '13px' }); if (!TH.test(t)) continue;
         if (Math.abs(ls) > .05) add('track', own1(e, ['letter-spacing']), { 'letter-spacing': '0' });
         const g = doc.createRange(); g.selectNodeContents(n); const rows = new Set([...g.getClientRects()].map(k => Math.round(k.top))).size, lh = (parseFloat(s.lineHeight) || px * 1.4) / px, big = px >= 20 || /^H[1-4]$/.test(e.tagName); if ((big || rows > 1) && lh < (big ? 1.29 : 1.49) && !e.closest('button')) add('lead', own1(e, ['line-height']), { 'line-height': big ? '1.35' : '1.6' });
+        if (rows > 1 && rows < 5 && (px >= 24 || /^H[1-3]$/.test(e.tagName)) && !/balance|pretty/.test(s.textWrapStyle || s.textWrap || '')) add('wrap', /^H[1-3]$/.test(e.tagName) ? e.localName : own1(e, ['font-size']), { 'text-wrap': 'balance' });
       }
       const cut = R.find(r => /none|^0/.test(r.style.outlineStyle || r.style.outlineWidth || '') && !/:not\(:focus-visible\)/.test(r.selectorText)), kept = R.some(r => /:focus/.test(r.selectorText) && ((r.style.outlineStyle && r.style.outlineStyle !== 'none') || r.style.boxShadow || r.style.borderColor || r.style.background || r.style.backgroundColor)); if (cut && !kept) add('ring', 'a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible', { outline: '2px solid currentColor', 'outline-offset': '2px' });
       return [...out.values()].slice(0, 80);
     };
+    // สิ่งที่วาดทับตัวหนังสือจริง: กล่องใส ช่องติ๊กที่ซ่อนไว้บนป้ายของมัน หรือแถบที่ลอยอยู่กับจอ ไม่นับ
+    const paints = k => { const c = getComputedStyle(k); if (fade(k) < .6) return false; if (k.ownerSVGElement) return c.fill !== 'none' && +c.fillOpacity > .4 && (rgbOf(c.fill)?.a ?? 1) > .4; return /^(?:IMG|VIDEO|CANVAS)$/.test(k.tagName) || (rgbOf(c.backgroundColor)?.a || 0) > .5 || /url\(/.test(c.backgroundImage) || /gradient/.test(c.backgroundImage) && (c.backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgbOf).every(q => q?.a > .5); };
+    const above = (e, pile, touch) => { const i = pile.findIndex(q => q === e || e.contains(q)); return i < 1 ? null : pile.slice(0, i).find(q => !q.contains(e) && !(touch && getComputedStyle(q).pointerEvents === 'none') && paints(q) && !/^(?:fixed|sticky)$/.test(getComputedStyle(q).position) && !lineage(q).some(p => /^(?:fixed|sticky)$/.test(getComputedStyle(p).position))); };
     const measure = async o => {
       const W = innerWidth, H = innerHeight, de = doc.scrollingElement || doc.documentElement, { hit, list } = bag(), seen = new Set(), made = new Set(), boxed = new Set(), words = [], Y = scrollY; try { await Promise.race([doc.fonts?.ready, nap(1500)]); } catch { /* ไม่มีฟอนต์ */ }
       const tall = Math.min(de.scrollHeight, H * 9);
       for (let y = 0; y < tall; y += H * .85) { // เลื่อนทีละจอ: ภาพที่โหลดช้าและลูกเล่นตอนเลื่อนได้ทำงานก่อนวัด
-        scrollTo({ top: y, behavior: 'instant' }); await nap(o.quick ? 40 : 130);
+        scrollTo({ top: y, behavior: 'instant' }); await nap(o.quick ? 40 : 130); const fresh = [];
         for (const e of all()) {
           if (!boxed.has(e)) { const r = e.getBoundingClientRect(); if (r.top >= 8 && r.top < H - 60 && r.height >= 90) { boxed.add(e); const k = tucked(e, W, H); if (k) hit('tuck', e, k); } }
           if (!made.has(e)) { const r = e.getBoundingClientRect(); if (r.bottom > 0 && r.top < H && r.width && vis(e)) { made.add(e); for (const at of ['::before', '::after']) { const d = drawn(e, at); if (d && fade(e) > .5) words.push({ e, at, px: d.px, text: d.text }); } } }
           if (seen.has(e)) continue; const t = own(e); if (!t) continue; const g = doc.createRange(); const n = [...e.childNodes].find(k => k.nodeType === 3 && k.data.trim()); g.selectNodeContents(n); const r = [...g.getClientRects()].find(k => k.width > 2 && k.height > 2); if (!r || r.top < 0 || r.bottom > H || r.left > W - 6 || r.right < 6 /* แผงที่ปิดเก็บไว้นอกจอ */ || !vis(e)) continue; seen.add(e);
           const cx = Math.min(Math.max(r.left + r.width / 2, 1), W - 1), cy = r.top + r.height / 2, s = getComputedStyle(e), pile = through(e, cx, cy), top = pile[0], px = parseFloat(s.fontSize), op = fade(e);
           if (px < 12 && t.length > 2) hit('small', e, { v: Math.round(px * 10) / 10 });
-          if (op < .1) continue; if (top && top !== e && !e.contains(top) && !top.contains(e) && getComputedStyle(top).pointerEvents !== 'none' && !/^(?:fixed|sticky)$/.test(getComputedStyle(top).position) && !lineage(top).some(k => /^(?:fixed|sticky)$/.test(getComputedStyle(k).position))) { hit('under', e, { by: what(top) }); continue; }
-          if (op > .5 && pile.includes(e) && !e.closest('[aria-hidden=true]')) words.push({ e, px });
+          if (op < .1) continue; const on1 = top && !e.contains(top) && !top.contains(e) && above(e, pile, true); if (on1) { hit('under', e, { by: what(on1) }); continue; }
+          if (op > .5 && pile.includes(e) && !e.closest('[aria-hidden=true]')) { words.push({ e, px }); fresh.push([e, [...g.getClientRects()].filter(k => k.width > 24 && k.height > 6).slice(0, 4)]); }
           if (e.closest(':disabled, [aria-disabled="true"]')) continue; /* ปุ่มที่ยังกดไม่ได้ตั้งใจให้จาง */ if (s.webkitTextFillColor === 'rgba(0, 0, 0, 0)' || /text/.test(s.webkitBackgroundClip || '')) continue; const f = rgbOf(s.color), b = f && backOf(e, cx, cy); if (!b) continue; const F = { ...f, a: f.a * op }, V = b.map(k => con(over(F, k), k)), best = Math.max(...V), on = b[V.indexOf(best)], need = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5; if (best < need - .05) hit('contrast', e, { v: Math.round(best * 10) / 10, need, fg: hex(over(F, on)), bg: hex(on), ...(b.grad?.length > 1 ? { grad: b.grad } : {}) });
         }
+        // รูปหรือของตกแต่งที่ทับแค่หัวหรือท้ายบรรทัด (จุดกึ่งกลางยังโล่ง): มองทะลุ pointer-events เฉพาะตอนวัด
+        const PE = doc.createElement('style'); PE.setAttribute('data-kd-ed', ''); PE.textContent = '*{pointer-events:auto!important}'; doc.head.append(PE);
+        for (const [e, rows] of fresh) { let by = null, n = 0; for (const k of rows) for (const at of [.04, .3, .7, .96]) { const x = k.left + k.width * at, y1 = k.top + k.height / 2; if (x < 1 || x > W - 1 || y1 < 1 || y1 > H - 1) continue; const c = above(e, doc.elementsFromPoint(x, y1).filter(q => !mine(q))); if (c) { n++; by ||= c; } } if (by && n >= (by.tagName === 'IMG' ? 2 : 1)) hit('under', e, { by: what(by.closest('svg,[class]') || by) }); }
+        PE.remove();
       }
       await nap(o.quick ? 60 : 350);
       crowd(words, W, hit);
