@@ -96,6 +96,7 @@ test('connectors in chat: used in every chat automatically, read tools run, a to
     const calls = fp.log.mcp.filter(([meth]) => meth === 'tools/call'); assert.equal(calls.length, 1, 'only the read tool ran'); assert.equal(calls[0][1], 'Bearer acc2');
     const text = ev.filter(e => e.t).map(e => e.t).join(''), aid = +text.match(/\[\[approve:(\d+)\|/)[1];
     assert.equal(step, 1, 'the answer stops after asking');
+    assert.deepEqual(ev.filter(e => e.step?.k === 'app' && e.step.st !== 'run').map(e => [e.step.st, !!e.step.r]), [['ok', true], ['ask', false]], 'the note that tells the AI to wait is not a result of the step');
     const view = (await t.json('/api/connectors/approve/' + aid, { cookie: u.cookie })).data; assert.equal(view.tool, 'create_page'); assert.deepEqual(view.args, { title: 'Plan' }); assert.equal(view.status, 'pending');
     const other = await t.user(); assert.equal((await t.json('/api/connectors/approve/' + aid, { method: 'POST', cookie: other.cookie, body: { decision: 'once' } })).status, 404);
     const ok = (await t.json('/api/connectors/approve/' + aid, { method: 'POST', cookie: u.cookie, body: { decision: 'once' } })).data;

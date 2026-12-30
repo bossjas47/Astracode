@@ -26,7 +26,7 @@ import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './d
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildKind, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
-import { compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
+import { once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -804,8 +804,7 @@ export async function imagePrompt(env, code) {
 // รูปที่สร้างในแชต: เก็บเป็นก้อนละ ~900K ตัวอักษร (D1 แถวละไม่เกิน ~2MB) ไม่ต้องมี R2 · เสิร์ฟที่ /api/img/<uid>/<key>.png|jpg
 // shortcut: ยังไม่มีงานลบรูปเก่า (ลบตอนลบบัญชีเท่านั้น) ถ้ารูปสะสมมากให้เพิ่มลบตามอายุใน cron
 export const IMG_CHUNK = 900e3, IMG_MAX = 8e6;
-export let imgTable;
-export const ensureImgTable = env => imgTable ||= env.DB.prepare('CREATE TABLE IF NOT EXISTS chat_images (key TEXT NOT NULL, n INTEGER NOT NULL, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (key, n))').run().catch(e => { imgTable = undefined; throw e; }); // ล้มครั้งเดียวไม่ควรจำค่าล้มไว้ตลอดอายุ isolate
+export const ensureImgTable = env => once(env, 'chat_images', () => env.DB.prepare('CREATE TABLE IF NOT EXISTS chat_images (key TEXT NOT NULL, n INTEGER NOT NULL, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (key, n))').run());
 // รูปที่ผู้ใช้แนบไว้ในข้อความก่อนหน้า (![รูปที่แนบ](/api/img/<uid>/<key>.<ext>)): ส่งให้โมเดลเห็นอีกครั้ง เฉพาะ 2 ข้อความล่าสุดที่มีรูป ไม่เกิน 4 รูป (คุมต้นทุน)
 // ข้อความล่าสุด: ตัดลิงก์ออกจากข้อความ (รูปส่งแยกใน images อยู่แล้ว) ถ้าไม่มีรูปส่งมา (กดตอบใหม่) คืนรูปเดิมให้ส่งแทน · โมเดลที่อ่านรูปไม่ได้เห็นเป็นป้ายข้อความ
 export const ATT_IMG_RE = /\n*!\[รูปที่แนบ\]\(\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)\)/g;
@@ -889,11 +888,10 @@ export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vis
   return null;
 }
 // คะแนน 👍/👎 ต่อคำตอบ และรายงานคำตอบที่ไม่เหมาะสม (สร้างตารางเองตอนใช้ครั้งแรก)
-export let fbTable;
-export const ensureFb = env => fbTable ||= env.DB.batch([
+export const ensureFb = env => once(env, 'feedback', () => env.DB.batch([
   env.DB.prepare('CREATE TABLE IF NOT EXISTS feedback (message_id INTEGER NOT NULL, user_id INTEGER NOT NULL, model_id INTEGER, vote INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (message_id, user_id))'),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER, user_id INTEGER, model_id INTEGER, reason TEXT, snippet TEXT, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL)"),
-]).catch(e => { fbTable = undefined; throw e; });
+]));
 // หน้าเว็บของโปรเจกต์ที่แชร์: รวม CSS/JS/รูปเข้าไฟล์ HTML เดียว (เวอร์ชันฝั่งเซิร์ฟเวอร์ของ buildHtml ในหน้า Code · ไม่รองรับ ES module ที่ import ข้ามไฟล์)
 export function bundleProject(files, page = null) { // page = หน้า .html ที่ขอ (เว็บหลายหน้า) ไม่งั้น index.html
   const has = p => files.has(p), isImg = p => /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(p), data = p => { const c = files.get(p) || ''; return c.startsWith('data:image/') ? c : null; };
@@ -1875,7 +1873,7 @@ export async function runChat(env, J, send, st) {
             else { r = codeTool(ws, tname, args); if (r.ok && WRITE_TOOLS.has(tname) && args.path) { touched.add(p0); edits++; if (ADV_CODE.test(p0)) advLines += String(args.content ?? args.new_string ?? '').split('\n').length; live?.dirty.add(p0); } for (const x of r.ok && r.paths || []) { touched.add(x); H.read.add(x); live?.dirty.add(x); } if (r.paths && r.ok) edits++; }
             if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
-          else if (tname === 'run_python' && toolCalls.some(t => !PY_ALONE.has(t.function?.name || ''))) r = { held: true, ok: true, label: 'รัน Python', result: 'Not run yet: Python ends this answer, and the results of the other calls of this turn would be lost. Read those results first. If something is still missing after that, call run_python on its own.' };
+          else if (tname === 'run_python' && toolCalls.some(t => !PY_ALONE.has(t.function?.name || ''))) r = { held: true, forAI: 1, ok: true, label: 'รัน Python', result: 'Not run yet: Python ends this answer, and the results of the other calls of this turn would be lost. Read those results first. If something is still missing after that, call run_python on its own.' };
           else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
           else if (tname === 'web_search' && searchesLeft <= 0) r = { result: 'Search limit for this helper reached. Work with what you have.', ok: false, label: 'ครบจำนวนครั้งที่ผู้ช่วยค้นเว็บได้แล้ว' };
           else if (tname === 'web_search') {
@@ -1891,7 +1889,7 @@ export async function runChat(env, J, send, st) {
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: ' + noPage(args.url), ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
-          await steps.end(S, r.ok, { r: r.result, ...(r.n != null && { n: r.n }) }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
+          await steps.end(S, r.ok, { ...(!r.forAI ? { r: r.result } : !r.held && { ans: 1 }), ...(r.n != null && { n: r.n }) }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && !r.held && tname === 'run_python') pyStop = true;
           if (r.send) await send(r.send); // ให้หน้าที่เปิดอยู่เท่านั้น ไม่บันทึก
@@ -1918,21 +1916,21 @@ export async function runChat(env, J, send, st) {
           let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch { /* ตรวจใน apiTool */ }
           const r = ++apiCalls > 10 ? { ok: false, result: 'Error: at most 10 API calls per run.', label: tc.function.name } : await (await import('./dexopenapi.js')).apiTool(env, u, studio, tc.function.name, a);
           if (r.marker) { out += r.marker; await send({ t: r.marker }); lastKind = 't'; askStop = true; }
-          await steps.end(S, r.marker ? 'ask' : r.ok, { q: r.label, app: 'API', r: r.result }); await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
+          await steps.end(S, r.marker ? 'ask' : r.ok, { q: r.label, app: 'API', ...(!r.marker && { r: r.result }) }); await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
           outside = true; msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result }); continue;
         }
         const meta = mcpMap.get(tc.function?.name);
-        let resText = 'ไม่พบเครื่องมือนี้', ok = false;
+        let resText = 'ไม่พบเครื่องมือนี้', ok = false, waits = false; // waits = ยังไม่ได้ทำ รอผู้ใช้กดอนุญาต: ข้อความที่ได้เขียนถึง AI ไม่ใช่ผลของงาน
         if (meta && J.dexPolicy) {
           const action = await dispatchConnector(env, { ...J.dexPolicy, callId: tc.id }, cid, meta, tc.function.arguments);
-          if (action.effect === 'ask') askStop = true;
+          if (action.effect === 'ask') askStop = waits = true;
           resText = action.result || action.reason; ok = action.effect !== 'deny' && action.status !== 'failed'; if (action.result && !meta.local) outside = true;
           await send({ mcp: { server: meta.server, tool: meta.name, ok: action.effect !== 'deny' && action.status !== 'failed' } });
         } else if (meta) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
           if (meta.perm === 'ask') { // แก้/ส่งข้อมูลออกไป: ยังไม่ทำ ขึ้นปุ่มให้ผู้ใช้อนุญาตก่อน (กดแล้วหน้าเว็บส่งผลกลับมาเป็นข้อความถัดไป)
             const aid = await askApproval(env, u.id, cid, meta, args), mk = `\n\n[[approve:${aid}|${meta.server} · ${meta.title || meta.name}]]\n`;
-            out += mk; await send({ t: mk }); lastKind = 't'; askStop = true; ok = true; st.ask = meta.server; // ChatRun: แจ้งแอปว่ารอผู้ใช้ ไม่ใช่ตอบเสร็จ
+            out += mk; await send({ t: mk }); lastKind = 't'; askStop = waits = true; ok = true; st.ask = meta.server; // ChatRun: แจ้งแอปว่ารอผู้ใช้ ไม่ใช่ตอบเสร็จ
             resText = 'Not done yet: this action needs the user\'s approval and they now see Allow / Deny buttons. Do not call any more tools. The result will arrive in the next message if they allow it.';
             await send({ mcp: { server: meta.server, tool: (meta.title || meta.name) + ' · รออนุญาต', ok: true } });
           } else {
@@ -1941,7 +1939,7 @@ export async function runChat(env, J, send, st) {
             await send({ mcp: { server: meta.server, tool: meta.title || meta.name, ok } });
           }
         }
-        await steps.end(S, askStop ? 'ask' : ok, { r: resText }); msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText });
+        await steps.end(S, askStop ? 'ask' : ok, waits ? {} : { r: resText }); msgs.push({ role: 'tool', tool_call_id: tc.id, content: resText });
       }
       await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run();
       lastKind = 't';
@@ -2327,7 +2325,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     if (st.imgUsed) return fail('only one image per answer', 'สร้างรูป');
     const p = noFence(a.prompt).trim().slice(0, 1500); if (!p) return fail('prompt is empty', 'สร้างรูป');
     const sz = { square: 'sq', landscape: 'land', portrait: 'port' }[a.size] || ''; // ไม่ระบุ = ขนาดที่ผู้ใช้เลือกไว้ในหน้าเว็บ
-    return { result: 'The image is being created and will appear under your answer. Do not paste a link or describe it as already visible.', emit: '\n\n```image' + (sz ? ' ' + sz : '') + '\n' + p + '\n```\n', ok: true, label: 'สร้างรูป' };
+    return { result: 'The image is being created and will appear under your answer. Do not paste a link or describe it as already visible.', forAI: 1, emit: '\n\n```image' + (sz ? ' ' + sz : '') + '\n' + p + '\n```\n', ok: true, label: 'สร้างรูป' };
   }
   if (name === 'create_file') {
     const fname = String(a.filename || '').replace(/[\\/:*?"<>|[\]\n\r]+/g, '_').trim().slice(0, 100), content = String(a.content ?? '');
@@ -2343,7 +2341,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     const code = String(a.code || ''); if (!code.trim()) return fail('code is empty', 'รัน Python');
     if (st.pyStop) return fail('one run_python per answer', 'รัน Python');
     if (code.length > 30e3) return fail('code is too long (30,000 characters max)', 'รัน Python');
-    return { result: 'Sent to run in the browser. The output comes back in the next message; stop here.', emit: pyMarker(code), ok: true, label: 'รัน Python' };
+    return { result: 'Sent to run in the browser. The output comes back in the next message; stop here.', forAI: 1, emit: pyMarker(code), ok: true, label: 'รัน Python' };
   }
   return fail('unknown tool', name);
 }

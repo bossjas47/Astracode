@@ -1,10 +1,9 @@
 // Kyber TikTok Auto (Beta) ฝั่งเซิร์ฟเวอร์: ขั้นตอน/ตัวเลือกปุ่มที่แอป Desktop ใช้ (แก้จากหลังบ้านได้ทันที) · รับรายงานตอนโพสต์ล้ม (ภาพหน้าจอ ไม่มีรหัส/คุกกี้) · ใช้ได้เฉพาะแพลนเสียเงิน
 import { getSetting, notify } from './billing.js';
-import { limited } from './core.js';
+import { limited, once } from './core.js';
 
 const T = 'CREATE TABLE IF NOT EXISTS tiktok_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, step TEXT, msg TEXT, url TEXT, shot TEXT, app TEXT, flow INTEGER, created_at INTEGER NOT NULL)';
-const ready = new WeakMap();
-const ensure = env => { let p = ready.get(env.DB); if (!p) { p = env.DB.prepare(T).run().catch(e => { ready.delete(env.DB); throw e; }); ready.set(env.DB, p); } return p; };
+const ensure = env => once(env, 'tiktok', () => env.DB.prepare(T).run());
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json' } });
 
 export const tiktokAllowed = plan => (plan?.price || 0) > 0;

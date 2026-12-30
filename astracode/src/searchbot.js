@@ -12,8 +12,11 @@ export const indexCall = env => async (path, body, ms = 0) => {
   const r = await ask().catch(async e => { if (e?.overloaded) throw e; await sleep(250); return ask(); }); // คลังเริ่มใหม่ตอน deploy: ต่อสายใหม่อีกครั้งเดียว
   const d = await r.json(); if (d?.error) throw new Error('index ' + path + ': ' + d.error); return d?.late ? null : d;
 };
+/** ที่นั่งจำกัดต่อ isolate: รอด้วยนาฬิกาของตัวเอง ห้ามรอ promise ของงานอื่น (งานนั้นถูกยกเลิกกลางทางได้ คนที่รออยู่จะค้างไม่มีวันจบ)
+ *  คืนที่นั่ง = ตั้ง seat.end เป็น 0 · เวลาในอนาคต = เว้นช่วงก่อนคนถัดไป · ตัวที่หายไปโดยไม่คืน ที่นั่งหลุดเองเมื่อครบ hold · รอเกิน until = ได้ null */
+export const seats = (max, hold) => { let held = []; return async (until = Infinity) => { for (;;) { const now = Date.now(); if (now > until) return null; held = held.filter(s => s.end > now); if (held.length < max) { const seat = { end: now + hold }; held.push(seat); return seat; } await sleep(Math.max(1, Math.min(50, ...held.map(s => s.end - now)))); } }; };
 // ไฟล์ใหญ่ (sitemap, llms.txt) อ่านพร้อมกันได้ 2 ไฟล์ต่อ isolate: หน่วยความจำของ Worker มีแค่ 128 MB
-let big = 0; const bigQ = []; const bigTurn = () => new Promise(ok => { const go = () => { big++; ok(() => { big--; bigQ.shift()?.(); }); }; if (big < 2) go(); else bigQ.push(go); });
+const bigTurn = seats(2, 90e3), leave = seat => () => { seat.end = 0; };
 
 // ---------- อ่านหนึ่งที่อยู่ ----------
 const tis = b => { let s = ''; for (let i = 0; i < b.length; i++) { const c = b[i]; s += c < 0x80 ? String.fromCharCode(c) : c >= 0xA1 && c <= 0xFB ? String.fromCharCode(0x0E01 + c - 0xA1) : c === 0xA0 ? ' ' : c === 0x85 ? '...' : c === 0x93 || c === 0x94 ? '"' : c === 0x91 || c === 0x92 ? "'" : c === 0x96 || c === 0x97 ? '-' : ' '; } return s; };
@@ -157,13 +160,13 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
   }
   // 4) เติมคิวจาก sitemap / llms.txt เมื่อคิวใกล้หมด
   if (js.llms !== 0 && kind === 'code' && now() - (js.llms || 1) > 7 * DAY && now() < until) {
-    const free = await bigTurn(), r = await step(origin + '/llms.txt', { timeout: 8000, max: 3000000 }).finally(free); js.llms = now();
+    const seat = await bigTurn(), r = await step(origin + '/llms.txt', { timeout: 8000, max: 3000000 }).finally(leave(seat)); js.llms = now();
     if (r.status === 200 && !/<html/i.test(r.text.slice(0, 300))) { const items = parseLlms(r.text, origin).map(x => ({ ...x, url: x.url.replace(/\.md(?:x|\.txt)?$/, ''), p: 1 })), rows = want(items, origin); if (rows.length) await plan(job.id, rows.slice(0, 3000)); log('llms', rows.length); } else js.llms = 0;
   }
   let files = 0;
   while (urls.length + (S.added || 0) < 30 && files < 4 && now() < until - 4000) {
     const m = nextMap(js, kind, now()); if (!m) break; files++;
-    const free = await bigTurn(), r = await step(m[0], { accept: '*/*', timeout: 12000, max: 4000000 }).finally(free);
+    const seat = await bigTurn(), r = await step(m[0], { accept: '*/*', timeout: 12000, max: 4000000 }).finally(leave(seat));
     if (r.status !== 200 || !r.text) { m[4] = (m[4] || 0) + 1; m[5] = now() + 2 * HOUR * m[4]; if (m[4] >= 5 || r.status === 404 || r.status === 410) js.maps = js.maps.filter(x => x !== m); continue; }
     m[4] = 0;
     const s = parseSitemap(r.text); log('maps');
@@ -192,7 +195,7 @@ export async function visit(job, { until, plan, out, gap = 1000, now = () => Dat
     if (r.status !== 200 || !r.text || !(/html/i.test(r.type) || isMd(r.type, r.url, r.text))) { out.drop.push([job.id, x.p, x.uid, 60]); log('gone'); continue; }
     if (!mine(r.url)) { S.away = r.url; S.hops = (S.hops || 0) + 1; out.drop.push([job.id, x.p, x.uid, 60]); if (S.hops >= 6 && !S.ok) break; continue; }
     S.ok++; S.bad = 0; look(r); const make = () => toDoc(cleanUrl(r.url) || x.url, r.text, { at: x.at, now: now(), kind, host: job.name, facts: factsOf(r, cleanUrl(r.url) || x.url) }); let d = make();
-    if (r.big && d.no === 'thin' && now() + delay < until) { const free = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(free); if (r.status !== 200) { out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; } d = make(); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
+    if (r.big && d.no === 'thin' && now() + delay < until) { const seat = await bigTurn(); r = await step(x.url, { max: 3000000 }).finally(leave(seat)); if (r.status !== 200) { out.drop.push([job.id, x.p, x.uid, 2]); log('fail'); continue; } d = make(); } // เนื้อหาอยู่หลังก้อนข้อมูลใหญ่: อ่านใหม่ให้ถึง
     if (d.no === 'thin' && kind === 'code' && (js.md ?? 1) > -4 && !r.big && mdOf(x.url) && now() + delay < until) { // หน้าเป็นแอป JS: ลองฉบับ .md ของหน้าเดียวกัน · ไม่มีติดกัน 5 หน้า = เว็บนี้ไม่ทำไว้
       const y = await step(mdOf(x.url), { accept: 'text/markdown,text/plain;q=0.9,*/*;q=0.1' }), ok = y.status === 200 && mine(y.url) && isMd(y.type, y.url, y.text); if (ok) { const z = toDoc(x.url, '', { at: x.at, now: now(), kind, host: job.name, facts: factsOf(y, x.url) }); if (!z.no) d = z; } js.md = ok ? 1 : (js.md ?? 1) - 1;
     }

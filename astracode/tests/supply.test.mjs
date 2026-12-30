@@ -218,9 +218,10 @@ test('things that can wait are kept for the 8 o’clock message and listed in th
   try {
     const { notifyLater } = await import('../src/supply.js'), { cron } = await import('../src/jobs.js');
     await notifyLater(s.t.env, '📉 ขาดทุน: someone@customer.dev ต้นทุน'); await notifyLater(s.t.env, '📉 ขาดทุน: someone@customer.dev ต้นทุน'); s.t.DB.raw.prepare("INSERT INTO events (kind,model_id,detail,created_at) VALUES ('error',?,'upstream 503: x',?)").run(m.id, eight - HOUR);
+    for (const ago of [1, 2, 30]) s.t.DB.raw.prepare("INSERT INTO events (kind,detail,created_at) VALUES ('crash','/s · Error: x',?)").run(eight - ago * HOUR); // ครั้งที่สามเกิน 24 ชม. แล้ว
     assert.equal(s.notes('notify').length, 0, 'nothing is sent at once');
     await withFetch((url, o) => (url.includes('api.resend.com') ? (mails.push(JSON.parse(o.body)), new Response('{}')) : null), async () => { await cron(s.t.env); await cron(s.t.env); });
-    const day = mails.filter(x => /สรุปเมื่อวาน/.test(x.html)); assert.equal(day.length, 1); assert.match(day[0].html, /เรื่องไม่ด่วน 2 เรื่อง[\s\S]*Often Broken 1 ครั้ง[\s\S]*ขาดทุน: someone/); assert.doesNotMatch(day[0].html, /customer\.dev/);
+    const day = mails.filter(x => /สรุปเมื่อวาน/.test(x.html)); assert.equal(day.length, 1); assert.match(day[0].html, /เรื่องไม่ด่วน 3 เรื่อง[\s\S]*เซิร์ฟเวอร์สะดุด 2 ครั้ง[\s\S]*Often Broken 1 ครั้ง[\s\S]*ขาดทุน: someone/); assert.doesNotMatch(day[0].html, /customer\.dev/);
     s.t.DB.raw.prepare('UPDATE sessions SET expires=?, admin_ok=?').run(eight + 864e5, eight + 864e5);
     const list = (await s.t.json('/api/admin/alerts', { cookie: adm.cookie })).data; assert.equal(list.find(x => x.kind === 'later').n, 2); assert.ok(list.some(x => x.kind === 'notify')); assert.equal((await s.t.json('/api/admin/alerts', { cookie: s.u.cookie })).status, 403);
   } finally { Date.now = realNow; }

@@ -3,14 +3,15 @@
 // ส่งออกไปเฉพาะชื่อเรื่อง ผู้แต่ง ปี และ DOI ของงานที่อ้าง ไม่มีข้อมูลผู้ใช้
 import { ce, clean, norm, thai } from './refparse.js';
 import { ownSearch, remember } from './search.js';
-import { grab } from './searchbot.js';
+import { grab, seats } from './searchbot.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms)), lanes = new Map(), dead = new Map(); // dead = แหล่งที่ปฏิเสธติดกันทุกครั้ง: พัก 20 วินาที
 export const GAPS = { crossref: 1050, doi: 260, datacite: 350, epmc: 150, openalex: 150, openlibrary: 1050 }; // เทสต์ตั้งเป็น 0
 /** ทีละคำขอต่อแหล่ง เว้นช่วงตามเพดาน · 429 รอแล้วลองใหม่ · คืน { ok, data } หรือ { none } หรือ { down } */
 async function ask(lane, url, o = {}) {
-  const run = async () => { if ((dead.get(lane) || 0) > Date.now()) return { down: true }; for (let i = 0; i < 5; i++) { if (o.until && Date.now() > o.until) return { down: true }; const r = await grab(url, { timeout: Math.min(12000, Math.max(1500, (o.until || Date.now() + 12000) - Date.now())), max: 1500000, accept: o.accept || 'application/json' }); if (r.status === 200) { try { return { ok: true, data: JSON.parse(r.text) }; } catch { return { down: true }; } } if (r.status === 404 || r.status === 410) return { none: true }; if (r.status !== 429 && r.status < 500) { if (r.status) console.log('refs', lane, r.status, r.text.slice(0, 160)); return { down: true }; } await wait(GAPS[lane] ? Math.min(6000, Math.max(r.wait * 1000, 900 * (i + 1))) : 0); } dead.set(lane, Date.now() + (GAPS[lane] ? 20000 : 0)); return { down: true }; };
-  const last = lanes.get(lane) || Promise.resolve(), p = last.then(run, run); lanes.set(lane, p.then(() => wait(GAPS[lane]), () => {})); return p;
+  if (!lanes.has(lane)) lanes.set(lane, seats(1, 40e3)); const seat = await lanes.get(lane)(o.until); if (!seat) return { down: true }; let asked = false;
+  try { if ((dead.get(lane) || 0) > Date.now()) return { down: true }; for (let i = 0; i < 5; i++) { if (o.until && Date.now() > o.until) return { down: true }; asked = true; seat.end = Date.now() + 40e3; const r = await grab(url, { timeout: Math.min(12000, Math.max(1500, (o.until || Date.now() + 12000) - Date.now())), max: 1500000, accept: o.accept || 'application/json' }); if (r.status === 200) { try { return { ok: true, data: JSON.parse(r.text) }; } catch { return { down: true }; } } if (r.status === 404 || r.status === 410) return { none: true }; if (r.status !== 429 && r.status < 500) { if (r.status) console.log('refs', lane, r.status, r.text.slice(0, 160)); return { down: true }; } await wait(GAPS[lane] ? Math.min(6000, Math.max(r.wait * 1000, 900 * (i + 1))) : 0); } dead.set(lane, Date.now() + (GAPS[lane] ? 20000 : 0)); return { down: true }; }
+  finally { seat.end = asked ? Date.now() + GAPS[lane] : 0; } // ยังไม่ได้ถามเขา: คนถัดไปไม่ต้องเว้นช่วง
 }
 const cached = async (key, make) => { let fresh = null; const v = await remember('ref', key, x => (x?.down ? 0 : x?.none || !x?.L?.length ? 86400 : 30 * 86400), async () => (fresh = await make())); return v || fresh || { down: true }; };
 

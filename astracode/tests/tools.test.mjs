@@ -216,6 +216,8 @@ test('chat tools: create_file, save_memory, generate_image, run_python and searc
   const ev2 = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'คำนวณ', model_id: m.id, chat_id: cid } }));
   assert.match(ev2.filter(e => e.t).map(e => e.t).join(''), /\[\[py:[A-Za-z0-9+/=]+\]\]/);
   assert.equal(fm.hits.length, 3, 'run_python ends the answer without another model call');
+  const py = ev2.filter(e => e.step?.k === 'python').map(e => e.step).at(-1); assert.deepEqual([py.st, py.ans, py.r], ['ok', 1, undefined], 'the note to the AI is not kept as the result of the step');
+  assert.doesNotMatch(t.DB.raw.prepare('SELECT work_log w FROM messages WHERE work_log IS NOT NULL ORDER BY id DESC').get().w, /Sent to run/);
   assert.doesNotMatch(JSON.stringify(fm.hits[2].body.messages), /\[\[dl:/, 'file base64 is not sent back to the model');
   assert.match(JSON.stringify(fm.hits[2].body.messages), /account file file_id=\d+ v1: quote\.xlsx/);
   fm.close();

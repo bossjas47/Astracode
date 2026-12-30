@@ -61,3 +61,9 @@ export function stepper(send, on = true, now = Date.now) {
     },
   };
 }
+/** รายละเอียดที่ส่งให้หน้าเว็บและแอป: คำตอบก่อน 30 ธ.ค. 2569 เก็บข้อความที่เขียนถึง AI ("รอผู้ใช้กด" "จะขึ้นใต้คำตอบ") ไว้เป็นผลของขั้น ตัดออกตอนอ่าน · ans = ผลจริงอยู่ในคำตอบ */
+const NOTE = /^(?:Sent to run in the browser\.|The image is being created and |Not run yet: Python ends |Not done yet: )/;
+export function logOut(s) {
+  if (!/"r":"(?:Sent to run|The image is|Not run yet|Not done yet)/.test(s || '')) return s || '{}';
+  try { const d = JSON.parse(s); for (const x of Object.values(d)) if (NOTE.test(x?.r)) { if (/^(?:Sent|The)/.test(x.r)) x.ans = 1; delete x.r; delete x.rn; } return JSON.stringify(d); } catch { return '{}'; }
+}

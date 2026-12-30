@@ -164,9 +164,11 @@ export async function notifyLater(env, text) {
 // ต่อท้ายสรุป 8 โมงเช้า · อ่านเต็มทุกเรื่องที่ หลังบ้าน › ระบบ › เรื่องไม่ด่วน
 export async function laterDigest(env, now = Date.now()) {
   if (!await guardOn(env)) return { n: 0, text: '' };
-  const [errs, later] = (await env.DB.batch([env.DB.prepare("SELECT COALESCE(m.name,'ระบบ') name, COUNT(*) n FROM events e LEFT JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? GROUP BY e.model_id ORDER BY n DESC LIMIT 5").bind(now - DAY),
-    env.DB.prepare("SELECT detail, MAX(created_at) t FROM events WHERE kind='later' AND created_at>? GROUP BY detail ORDER BY t DESC LIMIT 60").bind(now - DAY)])).map(r => r.results);
+  const [errs, later, crash] = (await env.DB.batch([env.DB.prepare("SELECT COALESCE(m.name,'ระบบ') name, COUNT(*) n FROM events e LEFT JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? GROUP BY e.model_id ORDER BY n DESC LIMIT 5").bind(now - DAY),
+    env.DB.prepare("SELECT detail, MAX(created_at) t FROM events WHERE kind='later' AND created_at>? GROUP BY detail ORDER BY t DESC LIMIT 60").bind(now - DAY),
+    env.DB.prepare("SELECT COUNT(*) n FROM events WHERE kind='crash' AND created_at>?").bind(now - DAY)])).map(r => r.results);
   const list = later.slice(0, 12).map(r => '• ' + r.detail.split('\n')[0].slice(0, 160));
   if (errs.length) list.unshift('• โมเดลที่ตอบไม่ได้บ่อยสุด 24 ชม.: ' + errs.map(e => `${e.name} ${e.n} ครั้ง`).join(' · '));
-  return { n: later.length + (errs.length ? 1 : 0), text: list.join('\n') + (later.length > 12 ? `\n• อีก ${later.length - 12} เรื่อง` : '') };
+  const broke = crash[0]?.n || 0; if (broke) list.unshift(`• เซิร์ฟเวอร์สะดุด ${broke} ครั้งใน 24 ชม. (หลังบ้าน › ระบบ › เหตุการณ์ ชนิด crash)`);
+  return { n: later.length + (errs.length ? 1 : 0) + (broke ? 1 : 0), text: list.join('\n') + (later.length > 12 ? `\n• อีก ${later.length - 12} เรื่อง` : '') };
 }

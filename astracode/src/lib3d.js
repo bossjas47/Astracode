@@ -58,7 +58,7 @@ async function fetchOne(env, L, kind, row, part) {
   else { const f = (await ph(row[0])).gltf['1k'].gltf; D = G3.read(await get(f.url)); D = await G3.pack(D, x => get(f.include[decodeURIComponent(x)]?.url || new URL(x, f.url).href)); o = { ...REAL, ground: true, centre: true }; }
   const r = await squeeze(env, D, o); r.json.asset = { ...r.json.asset, copyright: `CC0, ${L.by[row[8]]}` }; return { b: G3.write(r.json, r.bin), raw: r.raw, src };
 }
-const busy = new Map();
+const busy = new Map(), wait = ms => new Promise(r => setTimeout(r, ms)); // busy = ไฟล์ที่กำลังทำ → เวลาที่เริ่ม · คนที่มาทีหลังรอด้วยนาฬิกาของตัวเองแล้วอ่านไฟล์ที่เก็บเสร็จ (ห้ามรอ promise ของคำขออื่น: เขาปิดหน้าไปก่อนแล้วเราค้าง)
 /** /lib3d/<id>.glb · /lib3d/<id>/color.webp|normal.webp|arm.webp · /lib3d/<id>.hdr และ /made3d/<รหัส>/<ชื่อไฟล์> */
 export async function serve3d(req, env, ctx, path) {
   const plain = (s, m) => new Response(m, { status: s, headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
@@ -66,8 +66,10 @@ export async function serve3d(req, env, ctx, path) {
   const out = (o, ext, more) => new Response(req.method === 'HEAD' ? null : o.body ?? o, { headers: H(ext, { ...(o.size != null && { 'content-length': String(o.size) }), ...more }) });
   let m = /^\/made3d\/([0-9a-f]{32})\/([\w.-]{1,90})\.(glb|stl|3mf)$/.exec(path); if (m) { const o = await env.SLIPS?.get(`made3d/${m[1]}.${m[3]}`); return o ? out(o, m[3], { 'cache-control': 'public, max-age=86400', ...(m[3] !== 'glb' && { 'content-disposition': `attachment; filename="${m[2]}.${m[3]}"` }) }) : plain(404, 'This file is not here: it is still being made, or its time is over.'); }
   m = /^\/lib3d\/([\w-]{1,80})(?:\.(glb|hdr)|\/(color|normal|arm)\.webp)$/.exec(path); const L = m && await lib3d(env), hit = L?.at.get(m[1]), kind = m && (m[2] === 'glb' ? 'm' : m[2] === 'hdr' ? 's' : 't'); if (!hit || hit[0] !== kind) return plain(404, 'Not in the library. Search it with find_model.');
-  const ext = m[2] || 'webp', key = `lib3d/${LIB_VER}/${m[1]}${m[3] ? '-' + m[3] : ''}.${ext}`, make = () => { if (!busy.has(key)) busy.set(key, fetchOne(env, L, kind, hit[1], m[3]).then(async r => { await env.SLIPS?.put(key, r.b, { httpMetadata: { contentType: MIME[ext] }, ...(r.raw && { customMetadata: { raw: '1' } }) }); return r; }).finally(() => busy.delete(key))); return busy.get(key); };
-  const o = await env.SLIPS?.get(key); if (o) { if (o.customMetadata?.raw && env.BROWSER && +new Date(o.uploaded) < Date.now() - 3600e3) ctx?.waitUntil?.(make().catch(() => {})); return out(o, ext, o.customMetadata?.raw ? { 'cache-control': 'public, max-age=600' } : {}); }
+  const ext = m[2] || 'webp', key = `lib3d/${LIB_VER}/${m[1]}${m[3] ? '-' + m[3] : ''}.${ext}`, making = () => Date.now() - (busy.get(key) || 0) < 60e3;
+  const make = () => { busy.set(key, Date.now()); const job = fetchOne(env, L, kind, hit[1], m[3]).then(async r => { await env.SLIPS?.put(key, r.b, { httpMetadata: { contentType: MIME[ext] }, ...(r.raw && { customMetadata: { raw: '1' } }) }); return r; }).finally(() => busy.delete(key)); ctx?.waitUntil?.(job.catch(() => {})); return job; }; // waitUntil: คนขอไปแล้วก็ยังเก็บให้เสร็จ
+  let o = await env.SLIPS?.get(key); if (!o && making()) { for (let i = 0; i < 200 && making(); i++) await wait(150); o = await env.SLIPS?.get(key); }
+  if (o) { if (o.customMetadata?.raw && env.BROWSER && +new Date(o.uploaded) < Date.now() - 3600e3 && !making()) make().catch(() => {}); return out(o, ext, o.customMetadata?.raw ? { 'cache-control': 'public, max-age=600' } : {}); }
   try { const r = await make(); return out(r.b, ext, { 'content-length': String(r.b.length), ...(r.raw && { 'cache-control': 'public, max-age=600' }) }); } catch (e) { console.log('lib3d', m[1], String(e.message).slice(0, 160)); return plain(502, 'The source did not answer. Try again in a minute.'); }
 }
 /** เก็บไฟล์ที่ทำให้ผู้ใช้ → ลิงก์ที่เดาไม่ได้ · โปรเจกต์ในหน้า Code = อยู่เท่าที่โปรเจกต์อยู่ · แชต = 1 ปี · โปรแกรมที่ต่อด้วย API key = 30 วัน */

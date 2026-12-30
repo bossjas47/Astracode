@@ -1,14 +1,13 @@
 // งานตามเวลา: ลูกค้าตั้งคำสั่งให้ AI ทำทุกวัน/วันทำงาน/สัปดาห์ละครั้ง ตามเวลาไทย · ผลเก็บเป็นแชตในเว็บ (+ แจ้งเตือน + อีเมลถ้าเลือก)
 // ใช้เส้นทางแชตปกติ (chat()) จึงผ่านการตรวจแพลน/ลิมิต/ล็อก และนับการใช้งานเหมือนพิมพ์เอง · แพลนจ่ายเงินเท่านั้น สูงสุด 3 งาน
-import { BKK, err, esc, json, planOf } from './core.js';
+import { BKK, err, esc, json, once, planOf } from './core.js';
 import { chat } from './ai.js';
 import { mail, mailBox, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
 
 export const SCHED_MAX = 3, SCHED_FRESH = 20, SCHED_HIST = 3; // HIST: ส่งให้โมเดลแค่ผลรอบก่อน + คำสั่งรอบนี้ (ไม่ใช่ทั้งแชต) // ข้อความในแชตเกิน 20 = เริ่มแชตใหม่ (context ไม่โตไม่สิ้นสุด)
 export const SCHED_TABLE = 'CREATE TABLE IF NOT EXISTS schedules (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, prompt TEXT NOT NULL, model_id INTEGER NOT NULL, hour INTEGER NOT NULL, days TEXT NOT NULL DEFAULT \'daily\', email INTEGER NOT NULL DEFAULT 0, search INTEGER NOT NULL DEFAULT 1, chat_id INTEGER, last_run INTEGER, last_status TEXT, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)';
-let tableDone = null;
-const ensureTable = env => tableDone ||= env.DB.prepare(SCHED_TABLE).run().then(() => env.DB.prepare('ALTER TABLE schedules ADD COLUMN cowork INTEGER').run().catch(() => {})).catch(e => { tableDone = null; throw e; }); // cowork = 1: เปิดงาน Kyber Harness ใหม่ตามเวลา
+const ensureTable = env => once(env, 'schedules', async () => { await env.DB.prepare(SCHED_TABLE).run(); await env.DB.prepare('ALTER TABLE schedules ADD COLUMN cowork INTEGER').run().catch(() => {}); }); // cowork = 1: เปิดงาน Kyber Harness ใหม่ตามเวลา
 const DAYS = ['daily', 'weekdays', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const schedPaid = plan => plan?.price > 0 && !plan.once;
 // ถึงรอบหรือยัง (เวลาไทย): ชั่วโมงตรง + วันตรง + ยังไม่รันใน 20 ชม.
