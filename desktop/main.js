@@ -19,7 +19,7 @@ const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { b
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
-const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes');
+const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
 const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
 
@@ -347,7 +347,7 @@ const agentFile = sid => path.join(app.getPath('userData'), 'agents', sid.replac
 const agentSave = a => { try { fs.mkdirSync(path.dirname(agentFile(a.sid)), { recursive: true }); fs.writeFileSync(agentFile(a.sid), JSON.stringify({ root: a.ws.root, messages: a.messages.slice(-400) })); } catch { /* ดิสก์เต็ม/สิทธิ์: ยังทำงานต่อได้ แค่ไม่จำหลังปิดแอป */ } };
 const agentLoad = sid => { try { return JSON.parse(fs.readFileSync(agentFile(sid), 'utf8')); } catch { return null; } };
 h('desk:agentNeedKey', () => !settings.key);
-h('desk:agentClearKey', () => { settings.key = ''; save(); return true; }); // ออกจากระบบที่เว็บ: คนถัดไปที่ล็อกอินต้องได้ key ของตัวเอง ไม่ใช่ของบัญชีก่อนหน้า
+h('desk:agentClearKey', () => { settings.key = ''; if (settings.dex) settings.dex.who = ''; save(); return true; }); // ออกจากระบบที่เว็บ: คนถัดไปที่ล็อกอินต้องได้ key ของตัวเอง ไม่ใช่ของบัญชีก่อนหน้า
 h('desk:agentSetKey', (_, key) => { if (!/^sk-(astra|kyber)-[0-9a-f]+$/.test(String(key))) return false; settings.key = String(key); save(); return true; });
 h('desk:agentLive', async (_, sid) => { const a = agents.get(String(sid)); return a?.browser ? await a.browser.live().catch(() => null) : null; }); // จอสดของเบราว์เซอร์ซ่อน + เมาส์ของแต่ละ agent
 h('desk:agentStop', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); return true; });
@@ -618,18 +618,51 @@ async function dexSetup(on) {
   await browseTermsOk(); // ถามตอนที่ลูกค้านั่งอยู่ ไม่ใช่กลางงานตอนไม่มีใครกด
   settings.links = { ...settings.links, dex: dir }; settings.dex = { ...settings.dex, on: true }; save(); dexJobs.poll().catch(() => {}); return dexState();
 }
-const dexApi = (p, body) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(20e3) }).then(r => r.json()).catch(() => ({ error: 'net' }));
+const dexApi = (p, body, raw) => fetch(SITE + '/v1/dex/' + p, { method: 'POST', headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', authorization: 'Bearer ' + settings.key }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(raw ? 180e3 : p === 'done' ? 60e3 : 20e3) }).then(r => r.json()).catch(() => ({ error: 'net' }));
+// ---------- บัญชี AI ของลูกค้าเอง: แต่ละบัญชีมีโฟลเดอร์ของตัวเองในเครื่องนี้ ล็อกอินกับค่ายผ่านโปรแกรมของค่าย · Kyber ไม่เห็นรหัสและไม่อ่านไฟล์ล็อกอิน (accounts.js, cliruns.js) ----------
+let acctsAt = null;
+const acctsState = () => ({ v: 1, pc: require('os').hostname(), key: !!settings.key, list: accts.list(), progs: accts.programs() });
+const accts = createAccounts({ dir: path.join(app.getPath('userData'), 'ai-accounts'), load: () => settings?.accts || [], save: l => { settings.accts = l; save(); }, who: () => settings?.dex?.who || '', openPath: async f => { const e = await shell.openPath(f); if (e) throw new Error(e); }, report: e => report('accts', e),
+  changed: () => { clearTimeout(acctsAt); acctsAt = setTimeout(() => { dexJobs.soon(); if (web && !web.isDestroyed()) web.webContents.send('desk:acctsEv', acctsState()); }, 200); } }); // การ์ดบนหน้าเว็บเปลี่ยนทันที แล้วบอกเซิร์ฟเวอร์ในรอบถัดไป
+const cliRuns = createCliRuns({ accounts: accts, agents, approve, tmp: () => { const d = path.join(app.getPath('userData'), 'ai-accounts', 'tmp'); fs.mkdirSync(d, { recursive: true }); return d; }, report: e => report('accts', e) });
 const dexLanes = () => path.join(app.getPath('userData'), 'dex-copies');
 const dexJobs = createDexJobs({
   api: dexApi, agents, runTask: (o, lane) => runTask(o, null, lane), folder: () => settings.links?.dex || '', on: () => !!(settings?.dex?.on && settings.key), want: () => +settings.dex?.jobs || 0, ram: require('os').totalmem(), get lanes() { return dexLanes(); }, version: app.getVersion(),
   get desk() { if (!settings.dex?.id) { settings.dex = { ...settings.dex, id: require('crypto').randomBytes(9).toString('hex') }; save(); } return settings.dex.id; }, // แยกคอมของลูกค้าคนเดียวกันออกจากกัน
   shot: async sid => await agents.get(sid)?.browser?.small?.() || null, // เฉพาะเบราว์เซอร์ซ่อนของงาน ไม่ใช่จอจริงของลูกค้า
   run: (cmd, cwd) => new Promise(ok => { const c = require('child_process').exec(cmd, { cwd, timeout: 5 * 60e3, windowsHide: true, maxBuffer: 2e7 }, (e, out, err) => ok({ code: e ? 1 : 0, out: String(out || '') + String(err || '') })); c.stdin?.end(); }),
-  said: (job, ok, final) => { const n = new Notification({ title: `OpenDex · ${job.dex} ${ok ? 'ทำเสร็จแล้ว' : 'ทำไม่สำเร็จ'}`, body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); web.loadURL(SITE + '/dex'); }); n.show(); },
+  work: path.join(app.getPath('userData'), 'dex-work'), upload: (id, name, buf) => dexApi(`file?id=${id}&name=${encodeURIComponent(name)}`, null, buf),
+  accts: { run: o => cliRuns.run(o), any: () => !!settings?.key && accts.any(), list: () => settings?.key ? accts.list() : [], programs: accts.programs, ready: () => settings?.key ? accts.ready() : [], check: id => accts.check(id), claim: who => { if (settings.dex?.who !== who) { settings.dex = { ...settings.dex, who }; save(); } accts.claim(who); }, pc: require('os').hostname() },
+  said: (job, ok, final, why) => { const n = new Notification({ title: `OpenDex · ${job.dex} ${ok ? 'ทำเสร็จแล้ว' : why === 'limit' ? 'หยุดรอ: ลิมิตของบัญชี AI เต็ม' : why === 'signin' ? 'หยุดรอ: บัญชี AI ต้องเข้าสู่ระบบใหม่' : 'ทำไม่สำเร็จ'}`, body: String(final).replace(/[#*`>]/g, '').slice(0, 160) }); n.on('click', () => { show(); web.loadURL(SITE + '/dex'); }); n.show(); },
   report: e => report('dex', e) });
 const dexState = () => { const s = dexJobs.state(); return { on: !!settings.dex?.on, folder: settings.dex?.on && settings.links?.dex ? path.basename(settings.links.dex) : null, busy: s.jobs[0] || null, jobs: s.jobs, slots: s.slots, want: +settings.dex?.jobs || 0 }; };
 h('desk:dexState', () => dexState());
 h('desk:dexSetup', (_, on) => dexSetup(!!on));
+const hq = (ch, fn) => h(ch, async (_, ...a) => { try { return await fn(...a) ?? { ok: true }; } catch (e) { return { error: String(e.message || e).slice(0, 300) }; } }); // หน้าเว็บแสดงข้อความนี้ให้ลูกค้าอ่าน
+hq('desk:accts', () => acctsState());
+hq('desk:acctAdd', (prog, label) => accts.add(prog, label));
+hq('desk:acctLogin', id => accts.login(id));
+hq('desk:acctOpen', id => { accts.openProgram(id); });
+hq('desk:acctRename', (id, label) => accts.rename(id, label));
+hq('desk:acctRemove', async id => { await accts.remove(id); });
+hq('desk:acctCheck', async id => { if (id) return await accts.check(id); await accts.refresh(true); return { list: accts.list() }; });
+hq('desk:acctInstall', async prog => {
+  const p = accts.programs().find(q => q.id === prog); if (!p) throw new Error('This program is not supported'); const th = await uiLang() === 'th';
+  const r = await dialog.showMessageBox(web, { type: 'question', title: 'Kyber', message: th ? `ติดตั้ง ${p.name} ของ ${p.by}?` : `Install ${p.name} from ${p.by}?`, detail: `${th ? 'หน้าต่างเทอร์มินัลจะเปิดขึ้นมาและรันคำสั่งติดตั้งทางการของค่ายนี้' : 'A terminal window opens and runs the official install command of this company'}\n\n${p.install}`, buttons: th ? ['ติดตั้ง', 'ยกเลิก'] : ['Install', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true });
+  if (r.response !== 0) return { ok: false }; await accts.install(prog);
+});
+// คีย์ API ของ Codex: พิมพ์ในหน้าต่างของแอป ส่งเข้าโปรแกรม Codex ทาง stdin แล้วลืม ไม่ผ่านหน้าเว็บและไม่ถูกเก็บ
+const uiLang = async () => { const l = web && !web.isDestroyed() ? await Promise.race([web.webContents.executeJavaScript("String(window.LANG || '')").catch(() => ''), new Promise(ok => setTimeout(() => ok(''), 800))]) : ''; return l === 'en' ? 'en' : 'th'; };
+let keyWin = null, keyFor = null;
+hq('desk:acctKey', async id => {
+  const a = accts.get(id); if (a?.prog !== 'codex') throw new Error('Only Codex takes an API key here'); if (keyWin && !keyWin.isDestroyed()) keyWin.close(); keyFor = id; const lang = await uiLang();
+  keyWin = new BrowserWindow({ parent: web, modal: true, width: 480, height: 330, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: 'Kyber', webPreferences: { preload: path.join(__dirname, 'preload-key.js'), contextIsolation: true, sandbox: true } });
+  keyWin.webContents.on('will-navigate', e => e.preventDefault()); keyWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); await keyWin.loadFile('key.html', { query: { lang, label: a.label, dark: nativeTheme.shouldUseDarkColors ? '1' : '' } });
+});
+ipcMain.handle('key:save', async (e, key) => { if (!keyWin || e.sender !== keyWin.webContents) throw new Error('ไม่อนุญาต'); try { const v = await accts.withKey(keyFor, String(key || '')); if (v?.st !== 'in') return { error: 'Codex did not accept the key' }; setTimeout(() => keyWin?.close(), 900); return { ok: true }; } catch (x) { return { error: x.message }; } });
+ipcMain.handle('key:close', e => { if (keyWin && e.sender === keyWin.webContents) keyWin.close(); });
+app.on('before-quit', () => { cliRuns.stop(); accts.stop(); }); // โปรแกรมของค่ายที่รันอยู่ต้องไม่ค้างหลังปิดแอป
+setTimeout(() => { if (settings?.accts?.length) accts.refresh(true).catch(e => report('accts', e)); dexJobs.sweep().catch(() => {}); }, 15e3); setInterval(() => { if (settings?.accts?.length) accts.refresh().catch(e => report('accts', e)); }, 20 * 60e3);
 h('desk:dexSlots', (_, n) => { settings.dex = { ...settings.dex, jobs: [1, 2, 3].includes(+n) ? +n : 0 }; save(); return dexState(); }); // 0 = ตามแรมของเครื่อง
 sweepLanes(dexLanes()).catch(() => {}); // แอปปิดกลางงาน: ลบสำเนาที่ค้าง (ถอดลิงก์แพ็กเกจก่อน)
 setInterval(() => { Promise.resolve(dexJobs.tick()).catch(e => report('dex', e)); }, 2e3);

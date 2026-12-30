@@ -3,29 +3,31 @@
 // · ใช้โปรแกรมตัวจริงที่ลูกค้าติดตั้ง ไม่แก้ไฟล์ของมัน ไม่ปลอมตัวเป็นโปรแกรมอื่น
 'use strict';
 const fs = require('fs'), fsp = require('fs/promises'), os = require('os'), path = require('path'), crypto = require('crypto');
-const { connect, open, lines, hello } = require('./acp');
+const { connect, open, hello } = require('./acp');
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
-const npm = pkg => ({ win: `npm install -g ${pkg}`, unix: `npm install -g ${pkg}` });
+// คำสั่งติดตั้งตามคู่มือทางการของแต่ละค่าย (ตรวจ 30 ธ.ค. 2569)
+const npm = pkg => ({ win: `npm install -g ${pkg}`, unix: `npm install -g ${pkg}` }), site = (win, unix, sh = 'bash') => ({ win: /^https:/.test(win) ? `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm ${win} | iex"` : win, unix: `curl -fsSL ${unix} | ${sh}` });
 /** home(dir) = ตัวแปรที่ชี้โฟลเดอร์ของบัญชี · via = วิธีสั่งงาน · one = โปรแกรมเก็บล็อกอินไว้ที่เครื่องชุดเดียว แยกหลายบัญชีไม่ได้ · login ว่าง = ล็อกอินในหน้าของโปรแกรมเอง */
 const PROGRAMS = {
-  claude: { name: 'Claude Code', by: 'Anthropic', bin: ['claude'], home: d => ({ CLAUDE_CONFIG_DIR: d }), via: 'claude', login: ['auth', 'login'], install: { win: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"', unix: 'curl -fsSL https://claude.ai/install.sh | bash' } },
-  codex: { name: 'Codex', by: 'OpenAI', bin: ['codex'], home: d => ({ CODEX_HOME: d }), via: 'codex', login: ['login'], install: npm('@openai/codex') },
-  antigravity: { name: 'Antigravity CLI', by: 'Google', bin: ['agy', 'antigravity'], home: () => ({}), one: true, via: 'acp', acp: ['acp', '--process-per-session'], login: ['login'], install: { win: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"', unix: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' } },
+  claude: { name: 'Claude Code', by: 'Anthropic', bin: ['claude'], home: d => ({ CLAUDE_CONFIG_DIR: d }), via: 'claude', login: ['auth', 'login'], install: site('https://claude.ai/install.ps1', 'https://claude.ai/install.sh') },
+  codex: { name: 'Codex', by: 'OpenAI', bin: ['codex'], home: d => ({ CODEX_HOME: d }), via: 'codex', login: ['login'], install: site('https://chatgpt.com/codex/install.ps1', 'https://chatgpt.com/codex/install.sh', 'sh') },
+  antigravity: { name: 'Antigravity CLI', by: 'Google', bin: ['agy', 'antigravity'], home: () => ({}), one: true, via: 'acp', acp: ['acp', '--process-per-session'], login: ['login'], install: site('https://antigravity.google/cli/install.ps1', 'https://antigravity.google/cli/install.sh') },
   gemini: { name: 'Gemini CLI', by: 'Google', bin: ['gemini'], home: d => ({ GEMINI_CLI_HOME: d }), via: 'acp', acp: ['--acp'], login: [], install: npm('@google/gemini-cli') },
-  grok: { name: 'Grok Build', by: 'xAI', bin: ['grok'], home: d => ({ GROK_HOME: d }), via: 'acp', acp: ['agent', 'stdio'], login: ['login'], install: npm('@xai-official/grok') },
-  copilot: { name: 'Copilot CLI', by: 'GitHub', bin: ['copilot'], home: d => ({ COPILOT_HOME: d }), via: 'acp', acp: ['--acp'], login: ['login'], install: npm('@github/copilot') },
-  qwen: { name: 'Qwen Code', by: 'Alibaba', bin: ['qwen'], home: d => ({ QWEN_HOME: d }), via: 'acp', acp: ['--acp'], login: [], install: npm('@qwen-code/qwen-code') },
-  kimi: { name: 'Kimi Code', by: 'Moonshot AI', bin: ['kimi'], home: d => ({ KIMI_CODE_HOME: d }), via: 'acp', acp: ['acp'], login: ['login'], install: npm('@moonshot-ai/kimi-code') },
-  opencode: { name: 'OpenCode', by: 'OpenCode', bin: ['opencode'], home: d => ({ XDG_DATA_HOME: path.join(d, 'data'), XDG_CONFIG_HOME: path.join(d, 'config'), XDG_STATE_HOME: path.join(d, 'state') }), via: 'acp', acp: ['acp'], login: ['auth', 'login'], install: npm('opencode-ai') },
+  grok: { name: 'Grok Build', by: 'xAI', bin: ['grok'], home: d => ({ GROK_HOME: d }), via: 'acp', acp: ['agent', 'stdio'], login: ['login'], install: site('https://x.ai/cli/unified/install.ps1', 'https://x.ai/cli/unified/install.sh') },
+  copilot: { name: 'Copilot CLI', by: 'GitHub', bin: ['copilot'], home: d => ({ COPILOT_HOME: d }), via: 'acp', acp: ['--acp'], login: ['login'], install: site('winget install GitHub.Copilot', 'https://gh.io/copilot-install') },
+  qwen: { name: 'Qwen Code', by: 'Alibaba', bin: ['qwen'], home: d => ({ QWEN_HOME: d }), via: 'acp', acp: ['--acp'], login: [], install: site('https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1', 'https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh') },
+  kimi: { name: 'Kimi Code', by: 'Moonshot AI', bin: ['kimi'], home: d => ({ KIMI_CODE_HOME: d }), via: 'acp', acp: ['acp'], login: ['login'], install: site('https://code.kimi.ai/kimi-code/install.ps1', 'https://code.kimi.ai/kimi-code/install.sh') },
+  opencode: { name: 'OpenCode', by: 'OpenCode', bin: ['opencode'], home: d => ({ XDG_DATA_HOME: path.join(d, 'data'), XDG_CONFIG_HOME: path.join(d, 'config'), XDG_STATE_HOME: path.join(d, 'state') }), via: 'acp', acp: ['acp'], login: ['auth', 'login'], install: site('npm install -g @opencode/cli', 'https://opencode.ai/v2/install') },
 };
+// (CLAUDE_CODE_GIT_BASH_PATH เก็บไว้: บอก Claude Code บน Windows ว่า Git Bash อยู่ไหน)
 // คีย์หรือที่อยู่เซิร์ฟเวอร์ที่ตั้งไว้ในเครื่องมาก่อนการล็อกอินเสมอ: ปล่อยไว้ = งานไปออกที่บัญชีอื่น (รวมถึงของ Kyber เองที่ลูกค้าตั้งไว้ใช้กับโปรแกรมเดียวกัน)
-const STRIP = /^(?:ANTHROPIC_\w+|CLAUDE_CODE_\w+|CLAUDE_CONFIG_DIR|CLAUDECODE|OPENAI_\w+|CODEX_\w+|GEMINI_\w+|GOOGLE_(?:API_KEY|GENAI_\w+|CLOUD_PROJECT)|XAI_\w+|GROK_\w+|COPILOT_\w+|QWEN_\w+|DASHSCOPE_\w+|KIMI_\w+|MOONSHOT_\w+|OPENCODE\w*|KYBER_\w+|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_TEST_CONTEXT)$/i, GH = /^(?:GH|GITHUB)_TOKEN$/i;
+const STRIP = /^(?:ANTHROPIC_\w+|CLAUDE(?!_CODE_GIT_BASH_PATH$)\w*|OPENAI_\w+|CODEX_\w+|GEMINI_\w+|GOOGLE_(?:API_KEY|GENAI_\w+|CLOUD_PROJECT)|XAI_\w+|GROK_\w+|COPILOT_\w+|QWEN_\w+|DASHSCOPE_\w+|KIMI_\w+|MOONSHOT_\w+|OPENCODE\w*|KYBER_\w+|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_TEST_CONTEXT)$/i, GH = /^(?:GH|GITHUB)_TOKEN$/i;
 
 /** ที่ที่ตัวติดตั้งของแต่ละค่ายวางโปรแกรมไว้: แอปที่เปิดจากไอคอนไม่ได้ PATH ของเทอร์มินัลมาด้วย (โดยเฉพาะ Mac) */
 function places(env = process.env, home = os.homedir()) {
   const l = (env.PATH || env.Path || '').split(path.delimiter), j = (...x) => l.push(path.join(...x));
-  if (WIN) { for (const b of [env.APPDATA && path.join(env.APPDATA, 'npm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Antigravity', 'bin'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'agy', 'bin'), env.ProgramFiles && path.join(env.ProgramFiles, 'nodejs')]) if (b) l.push(b); } else l.push('/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin');
+  if (WIN) { for (const b of [env.APPDATA && path.join(env.APPDATA, 'npm'), ...(env.LOCALAPPDATA ? [['agy', 'bin'], ['Programs', 'OpenAI', 'Codex', 'bin'], ['qwen-code', 'bin'], ['Microsoft', 'WinGet', 'Links']].map(d => path.join(env.LOCALAPPDATA, ...d)) : []), env.ProgramFiles && path.join(env.ProgramFiles, 'nodejs')]) if (b) l.push(b); } else l.push('/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin');
   for (const d of [['.local', 'bin'], ['.npm-global', 'bin'], ['.bun', 'bin'], ['.volta', 'bin'], ['.grok', 'bin'], ['.opencode', 'bin'], ['.antigravity', 'bin'], ['.kimi-code', 'bin']]) j(home, ...d);
   for (const base of [path.join(home, '.nvm', 'versions', 'node'), path.join(home, '.local', 'share', 'fnm', 'node-versions')]) try { for (const v of fs.readdirSync(base).sort().reverse().slice(0, 4)) l.push(path.join(base, v, 'bin'), path.join(base, v, 'installation', 'bin')); } catch { /* ไม่มีตัวจัดการรุ่น */ }
   return [...new Set(l.filter(Boolean))];
@@ -34,7 +36,9 @@ function find(names, dirs = places()) { for (const d of dirs) for (const n of na
 
 /** ชื่อช่วงลิมิตจากความยาว: 5 ชั่วโมง / สัปดาห์ / เดือน */
 const spanName = min => !min ? 'other' : min <= 60 * 12 ? '5h' : min <= 60 * 24 * 2 ? 'day' : min <= 60 * 24 * 10 ? 'week' : 'month';
-const pct = n => Number.isFinite(+n) ? Math.max(0, Math.min(100, Math.round(+n * 10) / 10)) : null, when = t => { if (t == null || t === '') return null; const n = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(t); return Number.isFinite(n) ? n : null; };
+// ไม่มีคนนั่งกดอนุมัติ: Codex ทำเองได้เฉพาะในโฟลเดอร์งาน นอกนั้นกล่องทรายของมันกัน · Windows ที่ยังไม่มีกล่องแบบใหม่ใช้แบบที่ไม่ต้องขอสิทธิ์ผู้ดูแลเครื่อง
+const CODEX_TOML = ['# Written by Kyber Desktop when this account was added. You can change it.', 'approval_policy = "never"', 'sandbox_mode = "workspace-write"', '', '[sandbox_workspace_write]', 'network_access = true', ...(WIN ? ['', '[features]', 'prefer_mxc = true', '', '[windows]', 'sandbox = "unelevated"'] : []), ''].join('\n');
+const pct = n => n != null && n !== '' && Number.isFinite(+n) ? Math.max(0, Math.min(100, Math.round(+n * 10) / 10)) : null, when = t => { if (t == null || t === '') return null; const n = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(t); return Number.isFinite(n) ? n : null; };
 /** ลิมิตที่ Claude Code รายงานใน /usage · รูปแบบนี้ค่ายบอกว่าอาจเปลี่ยน จึงรับเฉพาะที่อ่านออก */
 function claudeLimits(rep) { const l = rep?.rate_limits?.limits; if (!Array.isArray(l)) return null; return l.map(x => ({ k: x.group === 'session' || x.kind === 'session' ? '5h' : 'week', ...(x.scope?.model?.display_name || x.scope?.surface?.display_name ? { name: String(x.scope.model?.display_name || x.scope.surface.display_name).slice(0, 40) } : {}), used: pct(x.percent), reset: when(x.resets_at) })).filter(x => x.used !== null); }
 /** บรรทัด token_count ล่าสุดในประวัติงานของ Codex: ลิมิตที่เซิร์ฟเวอร์ของค่ายส่งมากับคำตอบ */
@@ -48,15 +52,20 @@ function agyLimits(j) {
   return rows.length ? rows.slice(0, 8) : null;
 }
 
-/** x: { dir, load() → [บัญชี], save(list), openPath(file), report(e), changed(), home?, env? } */
+/** ไฟล์ที่หน้าต่างเทอร์มินัลรัน · o = { title, note: [บรรทัด], env, unset: [ชื่อตัวแปร], run: [โปรแกรม, ...คำสั่ง] | line: 'คำสั่งทั้งบรรทัดจากตารางในไฟล์นี้' } */
+const winScript = o => { const q = s => String(s).replace(/%/g, '%%'); return ['@echo off', 'chcp 65001 >nul', `title ${q(o.title).replace(/[&|<>^]/g, ' ')}`, ...(o.unset || []).map(k => `set "${k}="`), ...Object.entries(o.env || {}).map(([k, v]) => `set "${k}=${q(v)}"`), ...o.note.map(l => l ? `echo ${q(l).replace(/[&|<>^]/g, '^$&')}` : 'echo.'), 'echo.', o.line ? (/^npm /.test(o.line) ? 'call ' + o.line : o.line) : `call ${o.run.map(s => /^[\w.:\\/=@-]+$/.test(s) ? s : `"${q(s)}"`).join(' ')}`, 'echo.', 'pause'].join('\r\n') + '\r\n'; };
+const unixScript = o => { const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`; return ['#!/bin/bash', `printf '\\033]0;%s\\007' ${q(o.title)}`, ...(o.unset || []).map(k => `unset ${k}`), ...Object.entries(o.env || {}).map(([k, v]) => `export ${k}=${q(v)}`), ...o.note.map(l => `echo ${q(l)}`), 'echo', o.line || o.run.map(q).join(' '), 'echo', `read -n 1 -s -r -p ${q('Press any key to close')}`].join('\n') + '\n'; };
+
+/** x: { dir, load() → [บัญชี], save(list), openPath(file), report(e), changed(), who?() → ลูกค้า Kyber ที่ล็อกอินอยู่, home?, env? } */
 function createAccounts(x) {
   const mem = new Map(), busy = new Map(), envNow = () => x.env || process.env, home = x.home || os.homedir();
-  const all = () => x.load() || [], get = id => all().find(a => a.id === id), P = a => PROGRAMS[a?.prog], binOf = prog => find(PROGRAMS[prog]?.bin || [], places(envNow(), home));
+  // mine: คนถัดไปที่ล็อกอิน Kyber บนเครื่องเดียวกันต้องไม่เห็นและไม่ได้ใช้บัญชีของคนก่อน
+  const all = () => x.load() || [], mine = () => all().filter(a => PROGRAMS[a.prog] && (!a.who || a.who === (x.who?.() || ''))), get = id => all().find(a => a.id === id), P = a => PROGRAMS[a?.prog], bins = new Map(), binOf = prog => { const m = bins.get(prog); if (m && Date.now() - m[0] < 15e3 && (!m[1] || fs.existsSync(m[1]))) return m[1]; const f = find(PROGRAMS[prog]?.bin || [], places(envNow(), home)); bins.set(prog, [Date.now(), f]); return f; }; // ถูกถามทุกครั้งที่วาดการ์ด: จำไว้ 15 วินาที
   const put = (id, o) => { const l = all().map(a => a.id === id ? { ...a, ...o } : a); x.save(l); x.changed?.(); return l.find(a => a.id === id); }, dirOf = a => path.join(x.dir, a.id), homeOf = a => path.join(dirOf(a), 'home');
   function envOf(a) {
     const p = P(a), e = {}; for (const [k, v] of Object.entries(envNow())) if (!STRIP.test(k) && !(a.prog === 'copilot' && GH.test(k))) e[k] = v;
     const bin = binOf(a.prog), key = Object.keys(e).find(k => /^path$/i.test(k)) || 'PATH'; e[key] = [...new Set([...(bin ? [path.dirname(bin)] : []), ...places(envNow(), home)])].filter(d => fs.existsSync(d)).join(path.delimiter);
-    if (a.prog === 'claude') e.CLAUDE_CODE_ENTRYPOINT = undefined; Object.assign(e, p.home(homeOf(a))); for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k]; return e;
+    return Object.assign(e, p.home(homeOf(a)));
   }
   /** รันคำสั่งสั้น ๆ ของโปรแกรมนั้นด้วยบัญชีนี้ */
   const ask = (a, args, { input = '', ms = 25e3, cwd } = {}) => new Promise(ok => {
@@ -95,10 +104,8 @@ function createAccounts(x) {
   }
 
   /** เปิดหน้าต่างเทอร์มินัลจริงให้ลูกค้าเห็น: ชื่อคำสั่งมาจากตารางในไฟล์นี้เท่านั้น */
-  function terminal(name, { title, note, env = {}, unset = [], run }) {
-    const dir = path.join(x.dir, 'windows'); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, name + (WIN ? '.cmd' : MAC ? '.command' : '.sh'));
-    if (WIN) { const q = s => String(s).replace(/%/g, '%%'); fs.writeFileSync(f, ['@echo off', 'chcp 65001 >nul', `title ${q(title)}`, ...unset.map(k => `set "${k}="`), ...Object.entries(env).map(([k, v]) => `set "${k}=${q(v)}"`), ...note.map(l => l ? `echo ${q(l).replace(/[&|<>^]/g, '^$&')}` : 'echo.'), 'echo.', `call ${run.map(s => /^[\w.:\\/=@-]+$/.test(s) ? s : `"${q(s)}"`).join(' ')}`, 'echo.', 'pause'].join('\r\n') + '\r\n'); return x.openPath(f); }
-    const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`; fs.writeFileSync(f, ['#!/bin/bash', `printf '\\033]0;%s\\007' ${q(title)}`, ...unset.map(k => `unset ${k}`), ...Object.entries(env).map(([k, v]) => `export ${k}=${q(v)}`), ...note.map(l => `echo ${q(l)}`), 'echo', run.map(q).join(' '), 'echo', `read -n 1 -s -r -p ${q('Press any key to close')}`].join('\n') + '\n', { mode: 0o700 }); fs.chmodSync(f, 0o700); if (MAC) return x.openPath(f);
+  function terminal(name, o) {
+    const dir = path.join(x.dir, 'windows'); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, name + (WIN ? '.cmd' : MAC ? '.command' : '.sh')); fs.writeFileSync(f, WIN ? winScript(o) : unixScript(o), { mode: 0o700 }); if (!WIN) fs.chmodSync(f, 0o700); if (WIN || MAC) return x.openPath(f);
     const term = [['x-terminal-emulator', ['-e']], ['gnome-terminal', ['--']], ['konsole', ['-e']], ['xfce4-terminal', ['-x']], ['kitty', []], ['alacritty', ['-e']], ['xterm', ['-e']]].map(([b, o]) => [find([b], places(envNow(), home)), o]).find(([b]) => b); if (!term) throw new Error('No terminal program was found on this computer'); const c = require('child_process').spawn(term[0], [...term[1], f], { detached: true, stdio: 'ignore' }); c.on('error', e => x.report?.(e)); c.unref(); return undefined;
   }
   const gone = () => Object.keys(envNow()).filter(k => STRIP.test(k) && /^\w+$/.test(k));
@@ -114,30 +121,36 @@ function createAccounts(x) {
     PROGRAMS, get, envOf, homeOf, dirOf, desk, binOf, check, view, limitsOf, signedIn,
     /** โปรแกรมทั้งหมดที่รองรับ + ติดตั้งแล้วหรือยัง */
     programs: () => Object.entries(PROGRAMS).map(([id, p]) => ({ id, name: p.name, by: p.by, one: !!p.one, has: !!binOf(id), install: p.install[WIN ? 'win' : 'unix'] })),
-    list: () => all().filter(a => PROGRAMS[a.prog]).map(view),
+    list: () => mine().map(view), any: () => all().length > 0,
+    /** เซิร์ฟเวอร์บอกแล้วว่าใครล็อกอินอยู่: บัญชีที่เพิ่มก่อนรู้เป็นของคนนี้ */
+    claim: who => { if (who && all().some(a => !a.who)) { x.save(all().map(a => a.who ? a : { ...a, who })); } },
+    /** บัญชีที่รับงานได้ตอนนี้: ล็อกอินอยู่และไม่ได้พักเพราะลิมิตเต็ม · ลิมิตของโมเดลเดียวเต็มไม่นับ ยังใช้โมเดลอื่นได้ */
+    ready: () => mine().map(view).filter(v => v.st === 'in' && !v.rest && !v.lim.some(w => !w.name && w.used >= 100 && w.reset)).map(v => v.id),
     add(prog, label) {
-      const p = PROGRAMS[prog]; if (!p) throw new Error('This program is not supported'); if (!binOf(prog)) throw new Error(`${p.name} is not installed on this computer yet`); if (p.one && all().some(a => a.prog === prog)) throw new Error(`${p.name} keeps one sign-in per computer user, so it can hold one account here`);
-      const n = all().filter(a => a.prog === prog).length, a = { id: crypto.randomBytes(6).toString('hex'), prog, label: String(label || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 40) || (n ? `${p.name} ${n + 1}` : p.name), at: Date.now() }; fs.mkdirSync(homeOf(a), { recursive: true, mode: 0o700 });
-      if (prog === 'codex') fs.writeFileSync(path.join(homeOf(a), 'config.toml'), '# Written by Kyber Desktop when this account was added. You can change it.\napproval_policy = "never"\nsandbox_mode = "workspace-write"\n\n[sandbox_workspace_write]\nnetwork_access = true\n', { mode: 0o600 });
+      const p = PROGRAMS[prog]; if (!p) throw new Error('This program is not supported'); if (!binOf(prog)) throw new Error(`${p.name} is not installed on this computer yet`); if (p.one && mine().some(a => a.prog === prog)) throw new Error(`${p.name} keeps one sign-in per computer user, so it can hold one account here`);
+      const n = mine().filter(a => a.prog === prog).length, a = { id: crypto.randomBytes(6).toString('hex'), prog, label: String(label || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 40) || (n ? `${p.name} ${n + 1}` : p.name), at: Date.now(), ...(x.who?.() ? { who: x.who() } : {}) }; fs.mkdirSync(homeOf(a), { recursive: true, mode: 0o700 });
+      if (prog === 'codex') fs.writeFileSync(path.join(homeOf(a), 'config.toml'), CODEX_TOML, { mode: 0o600 });
       x.save([...all(), a]); x.changed?.(); return view(a);
     },
     rename: (id, label) => { const t = String(label || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 40); return t && get(id) ? view(put(id, { label: t })) : null; },
     login,
     /** เปิดโปรแกรมนั้นด้วยบัญชีนี้ ให้ลูกค้าดูหรือตั้งค่าเอง เช่น เลือกโมเดล */
     openProgram: id => { const a = get(id); if (!a) return; inTerm(a, [], [`${P(a).name} with the account "${a.label.replace(/["<>|&^%]/g, '')}". What you set here is used by your Dex too.`], 'open'); },
-    install: prog => { const p = PROGRAMS[prog]; if (!p) throw new Error('This program is not supported'); const c = p.install[WIN ? 'win' : 'unix'], file = WIN ? ['cmd', '/c', c] : ['bash', '-lc', c]; if (!WIN) return terminal('install-' + prog, { title: `Install ${p.name}`, note: [`Installing ${p.name} from ${p.by}:`, c], run: file }); return installWin(prog, p, c); },
+    install: prog => { const p = PROGRAMS[prog]; if (!p) throw new Error('This program is not supported'); const line = p.install[WIN ? 'win' : 'unix']; if (/^npm /.test(line) && !find(['npm'], places(envNow(), home))) throw new Error(`${p.name} needs Node.js. Install it from nodejs.org, then try again.`); bins.delete(prog); return terminal('install-' + prog, { title: `Install ${p.name}`, note: [`Installing ${p.name} from ${p.by}`, line], env: WIN ? {} : { PATH: places(envNow(), home).filter(d => fs.existsSync(d)).join(path.delimiter) }, line }); },
+    /** Codex ด้วย API key: ส่งให้โปรแกรมของค่ายทาง stdin แล้วลืม (ไม่เก็บ ไม่บันทึก log) */
+    async withKey(id, key) { const a = get(id); if (a?.prog !== 'codex') throw new Error('Only Codex takes an API key here'); const o = await ask(a, ['login', '--with-api-key'], { input: String(key).trim() + '\n', ms: 3e4 }); if (o.code !== 0) throw new Error((o.err || o.out).replace(/sk-[\w-]+/g, 'sk-…').replace(/\x1b\[[0-9;]*m/g, '').trim().slice(-300) || 'Codex did not accept the key'); put(id, { in: true, key: true }); return check(id); },
     /** ลบบัญชีออกจากเครื่องนี้: ให้โปรแกรมออกจากระบบเองก่อน แล้วลบโฟลเดอร์ของบัญชี */
     async remove(id) { const a = get(id); if (!a) return; clearInterval(waits.get(id)); waits.delete(id); const out = { claude: ['auth', 'logout'], codex: ['logout'], grok: ['logout'], antigravity: ['logout'] }[a.prog]; if (out && binOf(a.prog)) await ask(a, out, { ms: 15e3 }).catch(() => {}); await fsp.rm(dirOf(a), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(e => x.report?.(e)); for (const t of ['signin', 'open']) for (const e of ['.cmd', '.command', '.sh']) await fsp.rm(path.join(x.dir, 'windows', `${t}-${id}${e}`), { force: true }).catch(() => {}); mem.delete(id); x.save(all().filter(q => q.id !== id)); x.changed?.(); },
     /** งานชนลิมิต: พักบัญชีนี้ถึงเวลาที่ค่ายบอก (ไม่บอก = ถามใหม่ใน 1 ชั่วโมง) */
-    full: (id, until) => { const a = get(id); if (!a) return null; const t = until && until > Date.now() ? until : null; put(id, { rest: { until: t || Date.now() + 36e5, known: !!t, at: Date.now() } }); return view(get(id)); },
+    full: (id, until) => { const a = get(id); if (!a) return null; const t = until && until > Date.now() ? until : null; mem.set(id, { ...mem.get(id), st: 'in' }); put(id, { in: true, rest: { until: t || Date.now() + 36e5, known: !!t, at: Date.now() } }); return view(get(id)); }, // ชนลิมิตได้ = ล็อกอินอยู่
     /** ลิมิตที่เห็นระหว่างรันงาน: อัปเดตการ์ดโดยไม่ต้องถามซ้ำ */
     seen: (id, lim) => { if (get(id) && lim?.length) put(id, { lim, limAt: Date.now() }); },
     ok: id => { const a = get(id); if (a?.rest || !a?.in) put(id, { rest: null, in: true }); mem.set(id, { ...mem.get(id), st: 'in' }); },
     out: id => { mem.set(id, { ...mem.get(id), st: 'out' }); if (get(id)?.in) put(id, { in: false }); },
+    /** ถามใหม่ทีละบัญชี: all = ทุกบัญชี · ไม่ใส่ = เฉพาะค่ายที่บอกลิมิตได้หรือบัญชีที่พักจนครบเวลาแล้ว (ค่ายอื่นต้องเปิดโปรแกรมทั้งตัวเพื่อถาม) */
+    async refresh(every) { for (const a of mine()) if (every || ['claude', 'codex', 'antigravity', 'grok'].includes(a.prog) || (a.rest?.until && a.rest.until < Date.now())) await check(a.id); },
     stop: () => { for (const t of waits.values()) clearInterval(t); waits.clear(); },
   };
-  /** Windows: คำสั่งติดตั้งมีเครื่องหมายคำพูดกับ | จึงเขียนเป็นบรรทัดของไฟล์ .cmd ตรง ๆ (ข้อความมาจากตารางในไฟล์นี้) */
-  function installWin(prog, p, c) { const dir = path.join(x.dir, 'windows'), f = path.join(dir, `install-${prog}.cmd`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, ['@echo off', 'chcp 65001 >nul', `title Install ${p.name}`, `echo Installing ${p.name} from ${p.by}`, 'echo.', /^npm /.test(c) ? 'call ' + c : c, 'echo.', 'pause'].join('\r\n') + '\r\n'); return x.openPath(f); }
 }
 /** ไฟล์ประวัติงานล่าสุดของ Codex → rate_limits บรรทัดสุดท้ายที่มี (อ่านเฉพาะท้ายไฟล์) */
 async function lastCodex(root) {
@@ -145,4 +158,4 @@ async function lastCodex(root) {
   for (const f of files) { const h = await fsp.open(f).catch(() => null); if (!h) continue; try { const { size } = await h.stat(), n = Math.min(size, 6e5), b = Buffer.alloc(n); await h.read(b, 0, n, size - n); const l = b.toString('utf8').split('\n').filter(s => s.includes('"rate_limits"')); for (let i = l.length - 1; i >= 0; i--) try { const r = JSON.parse(l[i]).payload?.rate_limits; if (r?.primary || r?.secondary) return r; } catch { /* บรรทัดแรกขาดหัว */ } } finally { await h.close(); } }
   return null;
 }
-module.exports = { PROGRAMS, STRIP, createAccounts, find, places, claudeLimits, codexLimits, grokLimits, agyLimits, lastCodex, lines };
+module.exports = { PROGRAMS, STRIP, CODEX_TOML, winScript, unixScript, createAccounts, find, places, claudeLimits, codexLimits, grokLimits, agyLimits, lastCodex };
