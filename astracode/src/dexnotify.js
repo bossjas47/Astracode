@@ -67,7 +67,7 @@ export async function prefsApi(req, env, uid) {
 export async function inbox(env, uid) {
   const rows = (await env.DB.prepare(`SELECT i.id,i.dex_id,d.name dex_name,i.title,i.body,i.sev,i.created_at,COALESCE(i.key LIKE 'mem:%',0) remember,COUNT(*) OVER() needs
     FROM dex_items i JOIN dexes d ON d.id=i.dex_id AND d.user_id=i.user_id
-    WHERE i.user_id=? AND i.kind='card' AND i.status='new' AND (i.approval_id IS NOT NULL OR i.key LIKE 'publish:%' OR i.key LIKE 'act:%' OR i.key LIKE 'mem:%')
+    WHERE i.user_id=? AND i.kind='card' AND i.status='new' AND (i.approval_id IS NOT NULL OR i.key LIKE 'publish:%' OR i.key LIKE 'act:%' OR i.key LIKE 'mem:%' OR i.key LIKE 'full:%' OR i.key LIKE 'signin:%')
     ORDER BY i.created_at DESC,i.id DESC LIMIT 30`).bind(uid).all()).results;
   return json({ needs: rows[0]?.needs || 0, items: rows.map(r => { delete r.needs; return r; }) });
 }

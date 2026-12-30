@@ -229,12 +229,12 @@ export async function expireRules(env, now) {
   const rows = (await env.DB.prepare("SELECT * FROM dex_decisions WHERE status='pending' AND at<=? AND kind IN ('connector','native') ORDER BY at LIMIT 50").bind(now - 864e5).all()).results;
   for (const r of rows) {
     if (r.kind === 'native') {
-      const [claim] = await env.DB.batch([
+      const [claim, , run] = await env.DB.batch([
         env.DB.prepare("UPDATE dex_decisions SET status='expired' WHERE user_id=? AND id=? AND status='pending' RETURNING id").bind(r.user_id,r.id),
         env.DB.prepare("UPDATE dex_items SET status='done',report='Expired',done_at=? WHERE user_id=? AND dex_id=? AND id=? AND status='new' AND changes()=1").bind(now,r.user_id,r.dex_id,r.card_id),
-        env.DB.prepare("UPDATE dex_runs SET status='denied',done_at=? WHERE user_id=? AND dex_id=? AND item_id=? AND status='ask' AND changes()=1").bind(now,r.user_id,r.dex_id,r.card_id)
+        env.DB.prepare("UPDATE dex_runs SET status='denied',done_at=?,prompt=NULL,inp=NULL WHERE user_id=? AND dex_id=? AND item_id=? AND status='ask' AND changes()=1 RETURNING task_id").bind(now,r.user_id,r.dex_id,r.card_id)
       ]);
-      if (claim.results.length) await stepUpdate(env,r.step_id,r.user_id,false,'Approval expired.');
+      if (claim.results.length) await stepUpdate(env,r.step_id || run.results[0]?.task_id,r.user_id,false,'Approval expired.'); // งานเดี่ยวไม่มีขั้น: ปิดตัวงานเอง ไม่งั้นค้าง "รอ" ตลอด
       continue;
     }
     const claimed = await env.DB.prepare("UPDATE tool_approvals SET status='expired' WHERE user_id=? AND id=? AND status='pending' RETURNING id")

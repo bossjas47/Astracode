@@ -7,7 +7,7 @@ import { DEX_OPENAPI } from './dexspec.js';
 export function mapPath(path) {
   const rest = path.slice('/v1/dex'.length);
   if (rest && !rest.startsWith('/')) return null;
-  if (/^\/(?:files|computer|create|run\/|next$|done$|openapi\.json$|desk)/.test(rest)) return null; // ไฟล์ (multipart), เครื่องคอม และ Desktop Agent ไม่เปิดผ่าน key
+  if (/^\/(?:files|accounts|computer|create|run\/|next$|done$|file$|shot$|openapi\.json$|desk)/.test(rest)) return null; // ไฟล์ (multipart), เครื่องคอม, Desktop Agent และบัญชี AI ของลูกค้า (ต้องอ่านและยอมรับเงื่อนไขเองบนเว็บ) ไม่เปิดผ่าน key
   let m;
   if ((m = rest.match(/^\/(\d+)\/thread$/))) return '/api/dex/thread/' + m[1];
   if ((m = rest.match(/^\/items\/(\d+)((?:\/file)?)$/))) return '/api/dex/item/' + m[1] + m[2];
