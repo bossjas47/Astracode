@@ -116,6 +116,10 @@ test('chat: a model that thinks until the length or the time is used up writes i
   cost(9, 1); t.DB.raw.prepare('DELETE FROM usage').run();
   assert.equal(await ask(['slow', 'slow', 'text']), 'คำตอบจากบันทึก'); assert.deepEqual(got.map(b => [b.model, b.reasoning_effort]), [['deepseek-x', 'high'], ['deepseek-x', 'low'], ['gpt-x', 'medium']]); const last = JSON.stringify(got[2].messages); assert.equal(last.split('step 0.0 weighs').length, 3, 'the notes of both rounds'); assert.equal(last.split('thinking only, no reply').length, 2);
   assert.deepEqual(evs.filter(e => e.fallback).map(e => [e.fallback, e.slow]), [['Gpt', true]]); assert.deepEqual(t.DB.raw.prepare('SELECT model_id FROM usage WHERE units > 0 ORDER BY id').all().map(x => x.model_id), [m.id, g.id]); assert.ok(evs.some(e => e.wk?.k === 'pen' || e.step?.k === 'pen' || JSON.stringify(e).includes('"pen"')));
+  // รุ่นที่มีความคิดระดับเดียว: สั่งให้เขียนก็คิดต่อเหมือนเดิม จึงส่งให้รุ่นที่เขียนไวตั้งแต่ครั้งแรก
+  t.DB.raw.prepare("UPDATE models SET effort_levels='high' WHERE id=?").run(m.id); t.DB.raw.prepare('DELETE FROM usage').run();
+  assert.equal(await ask(['slow', 'text']), 'คำตอบจากบันทึก'); assert.deepEqual(got.map(b => [b.model, b.reasoning_effort]), [['deepseek-x', 'high'], ['gpt-x', 'medium']]); const one = JSON.stringify(got[1].messages); assert.equal(one.split('step 0.0 weighs').length, 2); assert.equal(one.split('thinking only, no reply').length, 2); assert.equal(one.split('เขียนโปรแกรมจองคิว').length, 2, 'the question itself stays');
+  assert.deepEqual(evs.filter(e => e.fallback).map(e => [e.fallback, e.slow]), [['Gpt', true]]); assert.deepEqual(t.DB.raw.prepare('SELECT model_id FROM usage WHERE units > 0 ORDER BY id').all().map(x => x.model_id), [m.id, g.id]);
   t.DB.raw.prepare("UPDATE models SET name='Deep Uncen' WHERE id=?").run(m.id); await ask(['slow', 'text']); assert.ok(got.every(b => b.model === 'deepseek-x'), 'an Uncen model never hands over to a normal one'); fm.close();
 });
 
