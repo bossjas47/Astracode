@@ -1473,10 +1473,10 @@ export async function runChat(env, J, send, st) {
     imgs = []; aud = [];
   };
   /** ถามโมเดลหลักต่อจากบทสนทนานี้โดยไม่ขึ้นจอ (ให้เขียนชุดทดสอบ แก้จุดที่ไม่ผ่าน) · system เครื่องมือ และต้นบทสนทนาเหมือนรอบปกติทุกตัว จึงอ่านจาก cache · นับเป็นอีกรอบของคำตอบ */
-  const askOn = async (more, ms = 180e3, low = false) => {
-    holdPics(); let txt = '', args = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500), tl = toolsNow();
+  const askOn = async (more, ms = 180e3, low = false, most = ms) => { // ms = เวลาที่ให้ก่อนเริ่มเขียน · เขียนอยู่ให้เขียนต่อได้ถึง most
+    holdPics(); let txt = '', args = '', us = null; const t0 = Date.now(), ac = new AbortController(), watch = setInterval(() => { const on = Date.now() - t0; if (st.gone || on > most || (on > ms && !txt && !args)) ac.abort(); }, 500), tl = toolsNow();
     try { for await (const e of callModel(env, model, [...msgs, ...more], { effort: low && effort && effort !== 'none' ? 'low' : level(effort), cacheTtl: '1h', anchors: ['ask'], system: sysNow(), tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) txt += e.t; if (e.tc_delta) args += e.tc_delta.args || ''; if (e.tc) for (const d of e.tc) args += d.function?.arguments || ''; if (e.usage) us = e.usage; if (st.gone) break; } }
-    catch (e) { if (!st.gone) console.log('ask on', model.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
+    catch (e) { if (!st.gone) console.log('ask on', model.name, e.message); } finally { clearInterval(watch); }
     if (us) addUse(us); if (txt.includes('```') || !args) return txt; try { const c = JSON.parse(args).code; return c ? '```python\n' + c + '\n```' : txt; } catch { return txt; } // เรียก run_python แทนการพิมพ์: ใช้โค้ดในนั้น
   };
   // เครื่องมือหนึ่งครั้งจากในโปรแกรมของ run_steps (OpenDex): กฎ บันทึกการตัดสิน และเพดานเดียวกับเรียกตรง · โยน error = โปรแกรมหยุดพร้อมบอกว่าครั้งไหนไม่ได้
@@ -1659,7 +1659,7 @@ export async function runChat(env, J, send, st) {
     const id = ws ? 0 : +[...out.matchAll(/\[\[art:(\d+)\|/g)].at(-1)?.[1] || 0, r = id ? await artifactTool(env, u, cid, { id, html: x.back, title: [...out.matchAll(/\[\[art:\d+\|\d+\|([^\]]*)\]\]/g)].at(-1)?.[1] || '' }).catch(() => null) : null; if (r?.ok) { out += r.emit; await send({ t: r.emit }); } return null; // รอบแก้สุดท้ายแย่ลง: กลับไปฉบับที่เหมือนที่สุด
   };
   /** ถามระหว่างลองรันโปรแกรม: ให้เวลาคิดนานได้เท่าที่คำตอบนี้ยังเหลือ · ไม่ทันหรือได้ค่าว่าง = ถามอีกครั้งแบบคิดสั้น */
-  const askTry = async more => { const left = () => (+env.RUN_SOFT_MS || RUN_SOFT) - ranFor() - 45e3; for (const [ms, low] of [[300e3, false], [150e3, true]]) { const t = Math.min(ms, left()); if (t < 30e3 || st.gone) return ''; const a = await askOn(more, t, low); if (a.trim()) return a; await event(env, 'chatcheck', model.id, `ask ${low ? 'low' : 'none'} ${Math.round(t / 1000)}s`).catch(() => {}); } return ''; };
+  const askTry = async more => { const left = () => (+env.RUN_SOFT_MS || RUN_SOFT) - ranFor() - 45e3; for (const [ms, low] of [[300e3, false], [150e3, true]]) { const t = Math.min(ms, left()); if (t < 30e3 || st.gone) return ''; const a = await askOn(more, t, low, left()); if (a.trim()) return a; await event(env, 'chatcheck', model.id, `ask ${low ? 'low' : 'none'} ${Math.round(t / 1000)}s`).catch(() => {}); } return ''; };
   const isPage = (lang, name, code) => /^html?$/i.test(lang) || /^(?:xhtml|xml|markup|text|txt|plain|plaintext)?$/i.test(lang) && !/\.(?!x?html?$)\w+$/i.test(name) && /<!doctype html|<html[\s>]/i.test(code); // โปรแกรมที่มี HTML อยู่ในข้อความของมัน (เซิร์ฟเวอร์ js, py) ไม่ใช่หน้าเว็บ: เดิมถูกเอาไปเปิดในเบราว์เซอร์แล้วไม่ได้ลองรัน
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || late() || chatChecked >= 2 || !part) return '';
@@ -1682,9 +1682,9 @@ export async function runChat(env, J, send, st) {
     }
     const said = asked.join('\n'), found = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !selfRan && programOf(part, said), prog = found && withBefore(found, hist.map(x => (typeof x.content === 'string' ? x.content : ''))); let tried = null; // ลูกค้าส่งโค้ดเดิมมา (หรือเป็นโค้ดจากรอบก่อน) = ชุดทดสอบเทียบกับฉบับก่อนแก้ด้วย
     if (prog && (prog.sure || /^(?:program|fix)$/.test(work())) && !await limited(env, 'selftest:' + u.id, 150, 864e5)) { // ลองรันโปรแกรมที่เพิ่งเขียนกับชุดทดสอบของ AI เอง (selftest.js)
-      selfRan = true; await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
-      tried = await selfTest(part, prog, { ask: askTry, run: (files, main) => boxPy(env, u.id, files, main), scan: f => serious(f, new Set(prog.own)), stop: () => st.gone || late() }).catch(e => { console.log('self test', e.message); return null; });
-      await steps.end(S, !!tried && !tried.left, tried ? { n: tried.left, of: tried.ok + tried.left, fixed: tried.fixed, r: tried.log } : {}); await event(env, 'chatcheck', model.id, tried ? `try ok:${tried.ok} left:${tried.left} fixed:${tried.fixed}` : 'try none').catch(() => {});
+      selfRan = true; let whyNot = ''; await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
+      tried = await selfTest(part, prog, { ask: askTry, run: (files, main) => boxPy(env, u.id, files, main), scan: f => serious(f, new Set(prog.own)), stop: () => st.gone || late(), note: x => { whyNot = x; } }).catch(e => { console.log('self test', e.message); whyNot = 'error'; return null; });
+      await steps.end(S, !!tried && !tried.left, tried ? { n: tried.left, of: tried.ok + tried.left, fixed: tried.fixed, r: tried.log } : {}); await event(env, 'chatcheck', model.id, tried ? `try ok:${tried.ok} left:${tried.left} fixed:${tried.fixed}` : 'try none · ' + whyNot).catch(() => {}); // whyNot = จำนวนบล็อกและความยาวเท่านั้น ไม่มีเนื้อหาของลูกค้า
       if (tried?.fixed && await remake(part, tried.part)) read(tried.part);
       if (tried) chatChecked = 2; if (st.gone) return '';
     }

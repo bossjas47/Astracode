@@ -1,6 +1,6 @@
 // AI ทดสอบโปรแกรมที่ตัวเองเพิ่งเขียนในแชต ก่อนลูกค้าเอาไปรัน: เขียนชุดทดสอบสั้น ๆ → รันจริงบนเครื่องคลาวด์ของลูกค้าคนนั้น → ข้อที่ไม่ผ่านแก้ในคำตอบเดิม (เห็นโค้ดฉบับเดียว คือฉบับที่แก้แล้ว)
 // ทำไม่ได้ (เครื่องไม่พร้อม · โค้ดต้องมีหน้าจอหรือบริการของคนอื่น) = คืน null แล้วแชตใช้การอ่านทวนแบบเดิม · ข้อความระหว่างทดสอบไม่ขึ้นจอและไม่เก็บในบทสนทนา
-import { applyEdits, isEditBody } from './edits.js';
+import { applyEdits, isEditBody, syntaxWarning } from './edits.js';
 
 const PYL = /^(?:python3?|py)$/i, JSL = /^(?:js|javascript|mjs|cjs|node|ts|typescript)$/i, FENCE = /```([\w+#-]*)([^\n]*)\n([\s\S]*?)\n?```/g;
 const SQL = /^sql$/i, MIN_LINES = 12, MAX_LINES = 1500, MAX_CHARS = 120e3, FIXES = 4;
@@ -11,6 +11,24 @@ const NODE = /^(?:node:.*|assert|async_hooks|buffer|child_process|cluster|consol
 const ESM = /^\s*(?:import\s*[\w*{"']|export\s+(?:default|const|let|function|async|class|\{|\*))/m;
 const blocks = t => [...String(t || '').matchAll(FENCE)].map(m => ({ at: m.index, all: m[0], lang: m[1], info: m[2], code: m[3], name: (/\b(?:file|path)=["']?([\w][\w./-]{0,120})/.exec(m[2])?.[1] || '').replace(/^\.\//, '') }));
 const linesOf = s => s.split('\n').filter(x => x.trim()).length;
+/** ชุดทดสอบที่ถูกตัดกลางทาง (หมดเวลาหรือหมดความยาว): เก็บเท่าที่จบเป็นคำสั่งครบ แล้วปิดบล็อกให้ · ครบอยู่แล้ว = คืนข้อความเดิม */
+const HELD = `console.log('FAIL the test script: got ' + (e && e.message) + ', expected no error')`, TQ = ['"""', "'''"];
+const SHUT = [ // บรรทัดที่ครอบข้อตรวจทั้งหมดไว้ → วิธีปิดและเรียกมัน
+  [true, /^try\s*\{\s*$/, () => `} catch (e) { ${HELD}; }`], [true, /^(?:await\s+)?\(\s*async\s*(?:function\s*)?\(\)\s*(?:=>\s*)?\{\s*$/, () => '})();'],
+  [true, /^async function (\w+)\s*\(\)\s*\{\s*$/, n => `}\nawait ${n}();`], [true, /^const (\w+)\s*=\s*async\s*\(\)\s*=>\s*\{\s*$/, n => `};\nawait ${n}();`],
+  [false, /^try\s*:\s*$/, () => 'finally:\n    pass'], [false, /^def (\w+)\(\)\s*(?:->\s*\w+\s*)?:\s*$/, n => `${n}()`], [false, /^async def (\w+)\(\)\s*(?:->\s*\w+\s*)?:\s*$/, n => `__import__('asyncio').run(${n}())`],
+];
+export function closeCut(t, js) {
+  const rest = String(t || '').replace(FENCE, m => ' '.repeat(m.length)), at = rest.indexOf('```'), nl = at < 0 ? -1 : t.indexOf('\n', at); if (nl < 0) return t;
+  const L = t.slice(nl + 1).split('\n'), odd = s => TQ.some(q => !(s.split(q).length % 2)), step = js ? /^(?: {2}| {4}|\t)?[^\s)\]}]/ : /^(?: {4}|\t)?[^\s)\]}]/;
+  for (let i = L.length - 1; i > 8; i--) { // ตัดก่อนคำสั่งที่เขียนไม่จบ (ชั้นนอกสุด หรือชั้นแรกในกรอบที่ครอบไว้)
+    if (!step.test(L[i]) || /^\s*(?:else|elif|except|finally|catch)\b/.test(L[i]) || (js && !/[;}]\s*$/.test(L.slice(0, i).findLast(x => x.trim()) || ''))) continue;
+    let s = L.slice(0, i).join('\n'); if (/^\s/.test(L[i])) { const o = L.slice(0, i).findLast(x => /^[^\s)\]}]/.test(x)) || '', w = SHUT.find(x => x[0] === js && x[1].test(o)); if (!w) continue; s += '\n' + w[2](w[1].exec(o)[1]); }
+    if (js ? syntaxWarning('t.mjs', s) : odd(s)) continue;
+    return t.slice(0, nl + 1) + s + (js ? '\nprocess.exit(0);' : '') + '\n```';
+  }
+  return t;
+}
 
 /** โปรแกรมในคำตอบ → { files: Map ชื่อ → โค้ด, main, js, own: [ชื่อไฟล์ของแต่ละบล็อก], sure } หรือ null = ไม่ต้องทดสอบ · said = ข้อความของผู้ใช้ (หาชื่อไฟล์ที่เขาตั้งไว้) */
 export function programOf(part, said = '') {
@@ -72,6 +90,7 @@ export const testName = js => (js ? 'selftest.mjs' : 'selftest.py');
 const TRAPS = [
   [/\b(?:urllib|http\.client|requests|httpx|aiohttp)\b|\bfetch\s*\(|\bhttps?\.(?:get|request)\s*\(/, 'It loads addresses. Start a real server on 127.0.0.1 in a thread and let the program load from it for real: a plain page sent with Content-Length and "Connection: close", a redirect, 404, another content type, a very large body, one byte at a time. If the program refuses inside addresses, replace only the name lookup or that one check for these cases, never the connection or the answer; then check separately that inside addresses are refused, also after a redirect.'],
   [/\b(?:createServer|express|fastify|Hono|Flask|FastAPI|HTTPServer|http\.server)\b/, 'It answers requests: broken JSON, no body, a body far too large, an unknown path, the wrong method, the id of something that belongs to somebody else, keys such as "__proto__" and "constructor", six wrong passwords or codes in a row, a change sent from another site (Origin), the same request twice at the same moment.'],
+  [/\b(?:redact|mask|scrub|censor|anonymi[sz]e|obfuscat)\w*|ปิดบัง|เซ็นเซอร์/i, 'It hides private things: the same secret inside a longer sentence, a link, JSON text, an "Authorization: Bearer …" line, the name of a field, and an error text with its traceback; a phone number with spaces, with dashes and as +66; the names a secret goes by (access_token, apiKey, x-api-key, new_password, Set-Cookie).'],
   [/\b(?:zipfile|tarfile|multipart|formidable|busboy|shutil\.copyfileobj)\b|\b(?:writeFile|createWriteStream|writeFileSync)\b|\bopen\([^)\n]*['"][wax]b/, 'It keeps files that come from outside: names like "../x", "/tmp/x", ".htaccess", "a.php", "a.svg" and "a.png.html", one name twice and in other capitals, a Thai name, content that is not what the name says, an empty and a very large file; an archive with one folder around everything, or made on Windows with Thai names.'],
   [/\b(?:sqlite3|better-sqlite3|node:sqlite|DatabaseSync|executescript|cursor)\b|\bcreate\s+(?:view|table|trigger)\b/i, 'It works with a database: a real temporary one with the tables from the request; empty tables, text with a quote, "%" and "_", rows that tie, amounts such as 0.1 + 0.2, and a bill paid in three parts that has to come out as settled.'],
   [/\bre\.(?:compile|search|match|findall|finditer|sub|split|fullmatch)\b|\bnew RegExp\b|\.(?:match|matchAll|replace|replaceAll|search)\(\s*\//, 'It looks for patterns in text: a match with Thai letters touching it on both sides, as in "เบอร์0812345678ครับ"; two in one text; one at the very start and one at the very end; and something that only looks like a match and has to stay.'],
@@ -146,10 +165,10 @@ export function putBack(part, P0, P) {
   return out;
 }
 /** ทั้งขั้น: ask(ข้อความต่อท้ายบทสนทนา) → คำตอบของโมเดล · run(ไฟล์, ไฟล์หลัก) → { out, code } · คืน { part, ok, left, fixed, log } หรือ null = ไม่ได้ทดสอบ */
-export async function selfTest(part, P0, { ask, run, scan = () => [], stop = () => false }) {
-  const more = [{ role: 'assistant', content: part }, { role: 'user', content: askTest(P0) }], a = await ask(more); if (!a || stop()) return null;
-  const made = blocks(a).filter(b => (P0.js ? JSL : PYL).test(b.lang) || !b.lang), first = made.length ? made.reduce((x, b) => (b.code.length > x.code.length ? b : x)).code : ''; if (linesOf(first) < 3) return null; more.push({ role: 'assistant', content: a });
-  const go = async (P, test) => { const x = boxFiles(P, test), r = await run(x.files, x.main); return r && readRun(r); }; let P = P0, test = first, v = await go(P, test); if (!v) return null; let fixed = 0, calm = false, sec = scan(P0.files); const log = [v.show], told = new Set();
+export async function selfTest(part, P0, { ask, run, scan = () => [], stop = () => false, note = () => {} }) {
+  const more = [{ role: 'assistant', content: part }, { role: 'user', content: askTest(P0) }], a = await ask(more); if (!a || stop()) { note(a ? 'late' : 'no answer'); return null; }
+  const made = blocks(closeCut(a, !!P0.js)).filter(b => (P0.js ? JSL : PYL).test(b.lang) || !b.lang), first = made.length ? made.reduce((x, b) => (b.code.length > x.code.length ? b : x)).code : ''; if (linesOf(first) < 3) { note(`no script: ${made.length} blocks, ${a.length} letters, ${(a.match(/```/g) || []).length} fences`); return null; } more.push({ role: 'assistant', content: a });
+  const go = async (P, test) => { const x = boxFiles(P, test), r = await run(x.files, x.main); return r && readRun(r); }; let P = P0, test = first, v = await go(P, test); if (!v) { note('no run'); return null; } let fixed = 0, calm = false, sec = scan(P0.files); const log = [v.show], told = new Set();
   let junk = 0, stuck = 0;
   for (let k = 0; k < FIXES && (v.fails.length || v.crash || sec.length) && !stop(); k++) {
     more.push({ role: 'user', content: askFix(P, v, sec) }); for (const x of sec) told.add(x.replace(/ line \d+/, '')); let b = await ask(more), x = b && useFix(P, test, b);

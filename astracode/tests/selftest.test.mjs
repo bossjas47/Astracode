@@ -1,7 +1,7 @@
 // AI ทดสอบโปรแกรมที่ตัวเองเพิ่งเขียนในแชตก่อนส่ง (src/selftest.js + chatCheck ใน src/ai.js)
 import test from 'node:test'; import assert from 'node:assert/strict'; import { spawnSync } from 'node:child_process'; import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path';
 import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';
-const S = await import('../src/selftest.js');
+const S = await import('../src/selftest.js'), { syntaxWarning } = await import('../src/edits.js');
 const PY = (body = 'return round(total * (1 - percent / 100), 2)') => `import math\n\nRATE = 1\n\n\ndef price(total, percent):\n    """ราคาหลังหักส่วนลด"""\n    if total < 0:\n        raise ValueError("total")\n    ${body}\n\n\ndef many(items, percent):\n    out = []\n    for x in items:\n        out.append(price(x, percent))\n    return out\n\n\nif __name__ == "__main__":\n    print(price(100, 10))`;
 const ANS = (code, info = 'python file=promo.py') => `โปรแกรมคิดส่วนลด รันด้วย python promo.py\n\n\`\`\`${info}\n${code}\n\`\`\`\nใช้ได้เลยครับ`;
 /** เครื่องคลาวด์จำลอง: เขียนไฟล์ลงโฟลเดอร์ชั่วคราวแล้วรันจริง */
@@ -153,4 +153,18 @@ test('security in the Code page and the Agent: only what this work added is told
   const files = new Map([['server.js', head + old + add], ['other.js', head + add]]), orig = new Map([['server.js', head + old], ['other.js', '']]);
   const a = newHoles(files, orig, new Set(['server.js'])); assert.equal(a.length, 1); assert.match(a[0], /^server\.js line 3: Text goes straight into a database query/);
   assert.deepEqual(newHoles(new Map([['server.js', '// moved\n' + head + old]]), orig, new Set(['server.js'])), [], 'an old line that only moved'); assert.deepEqual(newHoles(files, null, new Set(['none.js'])), []);
+});
+test('a test script that was cut off by the clock is kept as far as it is whole', () => {
+  const F = '\`\`\`', js = (head, step, tail) => F + 'js\n' + head + '\n' + Array.from({ length: 14 }, (_, i) => `${step}await check('n${i}', async () => {\n${step}  const a = [${i}, { b: ${i} }];\n${step}  eq(a[1].b, ${i});\n${step}});`).join('\n') + '\n' + tail + '\n' + F;
+  const cut = (t, k) => t.slice(0, Math.floor(t.length * k)), HEAD = "import { x } from './shop.js';\nlet n = 0;\nconst eq = (a, b) => { if (a !== b) throw new Error('got ' + a + ', expected ' + b); };\nasync function check(w, f) {\n  try { await f(); console.log('ok ' + w); } catch (e) { console.log('FAIL ' + w + ': ' + e.message); }\n}";
+  for (const [name, t, end] of [['one after another', js(HEAD, '', 'process.exit(0);'), /\}\);\nprocess\.exit\(0\);\n```$/], ['inside try', js(HEAD + '\ntry {', '  ', '} finally { n = 1; }'), /\} catch \(e\) \{ console\.log\('FAIL the test script: got /], ['inside main()', js(HEAD + '\nasync function main() {', '  ', '}\nawait main();'), /\}\nawait main\(\);\nprocess\.exit\(0\);/]]) {
+    assert.equal(S.closeCut(t, true), t, name + ': a whole answer stays as it is'); const r = S.closeCut(cut(t, .7), true); assert.match(r, end, name); assert.ok((r.match(/await check\(/g) || []).length >= 6, name); assert.equal(syntaxWarning('t.mjs', r.slice(6, -4)), '', name);
+  }
+  const py = F + 'python\nimport shop\n\ndef check(w, got, want):\n    print("ok" if got == want else "FAIL", w)\n\ndef main():\n' + Array.from({ length: 12 }, (_, i) => `    check("n${i}", shop.add(${i}, 1), ${i + 1})\n`).join('') + '\nmain()\n' + F, r = S.closeCut(cut(py, .7), false);
+  assert.equal(S.closeCut(py, false), py); assert.match(r, /check\("n\d+", shop\.add\(\d+, 1\), \d+\)\nmain\(\)\n```$/); assert.equal(S.closeCut('no code here', true), 'no code here'); assert.equal(S.closeCut(F + 'js\nimport a', true), F + 'js\nimport a', 'nothing whole yet: left alone');
+});
+test('why a program could not be tried is told, and code that hides private data gets its own hints', async () => {
+  const P = S.programOf(ANS(PY()), ''), why = async a => { let w = ''; const r = await S.selfTest(ANS(PY()), P, { ask: async () => a, run: async () => null, note: x => { w = x; } }); return [r, w]; };
+  assert.deepEqual(await why(''), [null, 'no answer']); assert.match((await why('sorry, no script'))[1], /^no script: 0 blocks, 16 letters, 0 fences$/); assert.deepEqual(await why('```python\nimport os\nprint("ok a")\nprint("ok b")\n```'), [null, 'no run']);
+  const hide = { own: ['log.py'], files: new Map([['log.py', 'import re\ndef mask(text):\n    return re.sub(r"0\\d{9}", "x", text)']]) }; assert.ok(S.trapsOf(hide)[0].includes('+66')); assert.ok(S.trapsOf(hide).length >= 2);
 });
