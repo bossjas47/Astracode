@@ -14,6 +14,8 @@ const TONGUES = [[/จีน|ไต้หวัน|ฮ่องกง|กวา�
 const PIECES = 16, AROUND = 140, PIECE_MAX = 1200;
 // ตัวอังกฤษเล็กติดกับตัวไทยโดยไม่เว้นวรรค (หน้าคatalog, จะกระจายroughly, mอง) = หลุดเกือบทุกครั้ง · ชื่อไฟล์ ชื่อฟังก์ชัน คำตัวใหญ่ล้วน และหน่วยหลังตัวเลข ไม่นับ
 const GLUED = /(?<![\w@./\\]|\w-)(?:[a-z\u00df-\u017f]+|[A-Z][a-z])(?![\w@/\\]|-\w|\.\w)/g, UNIT = /^(?:[kcmn]?m|[km]?g|[kmgt]b|m?l|[kcm]al|px|pt|ms|hz|[kmg]hz|k?w|kwh|rpm|fps|vs)$/;
+// กรีก: ตัวเดียวคือสัญลักษณ์ในสูตร (π, σ) · สองตัวขึ้นไปที่ติดกับตัวไทย (πουทำ) หรือทั้งคำ = หลุด
+const GREEK = /[\u0370-\u03ff\u1f00-\u1fff]{4,}|[\u0370-\u03ff\u1f00-\u1fff]{2,}(?=[\u0e01-\u0e4e])|(?<=[\u0e01-\u0e4e])[\u0370-\u03ff\u1f00-\u1fff]{2,}/g;
 const count = (s, re) => (s.match(re) || []).length, blank = s => s.replace(/[^\n]/g, ' ');
 
 // แชต: คนถามเรื่องภาษาอื่นได้ทุกเมื่อ · ติดกับตัวหนังสือของภาษาหลัก (规ระเบียบ) = หลุดแน่ · เว้นวรรคอยู่ = หลุดเมื่ออยู่กลางประโยค ไม่ใช่คำที่ยกมาบอก (มีคำอ่านในวงเล็บตามหลัง, "เขียนว่า …", อยู่ลำพังในช่องตาราง)
@@ -40,6 +42,7 @@ export function slips(text, { mine = '', given = '', fiction = false, glossary =
     }
   };
   if (count(prose, new RegExp(`[${odd}]`, 'g')) <= Math.max(6, main * .03)) add(seen, new RegExp(`[${odd}]+(?:[ ,.…·，。、！？：；-]{0,4}[${odd}]+)*[，。、！？：；…]*`, 'g')); // มากกว่านี้ = ตั้งใจเขียนสองภาษา
+  if (th) add(prose, GREEK);
   if (th && !fiction) add(prose, GLUED, (line, next, w) => !(UNIT.test(w) && /\d *$/.test(line)) && (/[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next)));
   // ตัวละครพูดไทยปนอังกฤษเป็นปกติ: นับเฉพาะที่ติดกับตัวไทย (สองfinger) หรืออยู่ในบทบรรยาย *...*
   if (fiction && th) add(prose, /(?<![\w@./-])[a-z]{4,}(?: [a-z]{2,})*(?![\w@/-]|\.\w)/g, (line, next) => !speech || count(line, /\*/g) % 2 === 1 || /[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next));

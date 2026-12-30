@@ -100,6 +100,7 @@ test('small Latin letters stuck to a Thai word are a slip; file names, code name
 test('chat: one foreign word left at the end of a long Thai sentence is a slip; translations, word lists and table cells are not', () => {
   const S = 'ตอนนี้ฉันจะเลือกงานหนึ่งอย่างในตอนเช้า และจะไม่เปิดกล่องข้อความจนกว่างานนั้นจะเสร็จ', hit = (t, mine = 'แปลเป็นไทยให้อ่านลื่น: Now I pick one job in the morning.') => slips(t, { mine, chat: true }).map(({ i, j }) => t.slice(i, j));
   assert.deepEqual(hit(S + ' тамам'), ['тамам']); assert.deepEqual(hit(S + ' 完了\n\nแล้วค่อยเปิดทีหลัง'), ['完了']);
+  assert.deepEqual(hit(S + ' กับสถานที่ πουทำให้เจ็บ แล้ว'), ['που'], 'Greek letters stuck to a Thai word'); assert.deepEqual(hit(S + ' พื้นที่วงกลมคือ πr² และค่า σ กับ Δx ของ ΣΔ'), [], 'signs in a formula');
   for (const [t, m] of [[S + '\nคำขอบคุณที่คนรัสเซียใช้กันทุกวันกับคนที่ไม่สนิทคือ спасибо'], [S + ' спасибо', 'ช่วยแปลเป็นภาษารัสเซีย'], [S + ' 你好', 'คำทักทายของแต่ละชาติ'], [S + ' (тамам)'], ['| ' + S + ' | ' + S + ' тамам |'], [S + '\nขอบคุณ спасибо'], [`${S} 谢谢\n${S} 再见\n${S} 你好`]]) assert.deepEqual(hit(t, m), [], t);
 });
 
