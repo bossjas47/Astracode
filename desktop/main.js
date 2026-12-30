@@ -19,10 +19,9 @@ const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { b
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
 const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
-const { promptSync } = require('./promptsync');
 const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools'), { promptSync } = require('./promptsync');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
