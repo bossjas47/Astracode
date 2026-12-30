@@ -207,7 +207,8 @@ test('chat tools: create_file, save_memory, generate_image, run_python and searc
   t.DB.raw.prepare("INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?)").run(old, 'user', 'สรุปงบประมาณปีนี้ 5 ล้าน', Date.now());
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำใบเสนอราคา', model_id: m.id } }));
   const text = ev.filter(e => e.t).map(e => e.t).join(''), cid = ev.find(e => e.chat_id).chat_id;
-  assert.match(text, /\[\[uf:\d+\|1\|quote\.xlsx\]\]/); // .xlsx เก็บเข้าบัญชี assert.match(text, /```remember\nชื่อบอส\n```/);
+  assert.match(text, /\[\[uf:\d+\|1\|quote\.xlsx\]\]/); // .xlsx เก็บเข้าบัญชี
+  assert.match(text, /\[\[mem:\d+\|ชื่อบอส\]\]/); // จำแล้ว: ป้ายที่กดเลิกจำได้
   assert.match(fm.hits[1].body.messages.filter(x => x.role === 'tool').map(x => x.content).join('\n'), /สรุปงบประมาณปีนี้/, 'search_chats found the old chat');
   const names = fm.hits[0].body.tools.map(x => x.function.name);
   for (const n of ['create_file', 'save_memory', 'search_chats', 'run_python']) assert.ok(names.includes(n), n);
