@@ -35,7 +35,7 @@ test('codeTool: read with line numbers, edit must match one place, replace_all, 
   const all = codeTool(ws, 'edit_file', { path: 'src/a.js', old_string: 'let b = 1', new_string: 'let b = 3', replace_all: true });
   assert.ok(all.ok); assert.equal(ws.files.get('src/a.js'), 'let a = 2\nlet b = 3\nlet b = 3\n');
   assert.match(codeTool(ws, 'write_file', { path: '../x.js', content: 'x' }).result, /invalid path/);
-  assert.match(codeTool(ws, 'write_file', { path: 'README.md', content: '# T\n```js\nx\n```\n' }).result, /```/);
+  const md = '# T\n```js\nx\n```\n``````\n', rd = codeTool(ws, 'write_file', { path: 'README.md', content: md }), re = codeTool(ws, 'edit_file', { path: 'README.md', old_string: '```js\nx', new_string: '```js\nconst f = "```"' }); assert.ok(rd.ok && re.ok, rd.result + re.result); // ไฟล์ที่มี ``` ข้างใน: เดิมสั่งไม่ผ่าน หรือหน้าเว็บได้ไฟล์ขาดครึ่ง
   const w = codeTool(ws, 'write_file', { path: 'src/new.css', content: 'body{}' }); assert.ok(w.ok);
   const d = codeTool(ws, 'delete_file', { path: 'index.html' }); assert.ok(d.ok); assert.ok(!ws.files.has('index.html'));
   assert.deepEqual(codeTool(ws, 'glob', { pattern: '*.css' }).result, 'src/new.css');
@@ -45,8 +45,8 @@ test('codeTool: read with line numbers, edit must match one place, replace_all, 
   assert.ok(globRe('**/*.js').test('a/b/c.js'));
   // บล็อกที่ส่งให้หน้าเว็บ แปลงกลับด้วยตัวอ่านเดียวกับหน้าเว็บแล้วได้ไฟล์เดียวกับที่ตรวจไว้
   const orig = { 'src/a.js': 'let a = 1\nlet b = 1\nlet b = 1\n', 'index.html': '<p>x</p>\n' };
-  const got = changesOf([e, all, w, d].map(x => x.emit).join(''), p => orig[p] ?? null);
-  assert.deepEqual(Object.fromEntries(got.map(c => [c.path, c.del ? null : c.content])), { 'src/a.js': ws.files.get('src/a.js'), 'src/new.css': 'body{}\n', 'index.html': null });
+  const got = changesOf([e, all, w, d, rd, re].map(x => x.emit).join(''), p => orig[p] ?? null);
+  assert.deepEqual(Object.fromEntries(got.map(c => [c.path, c.del ? null : c.content])), { 'src/a.js': ws.files.get('src/a.js'), 'src/new.css': 'body{}\n', 'index.html': null, 'README.md': '# T\n```js\nconst f = "```"\n```\n``````\n' });
 });
 
 test('nativeTools: on for known families and Claude/Responses, off for image models or when the admin turns it off', () => {
@@ -341,11 +341,10 @@ test('Code self-check: work is done but the checklist was left open → one shor
   assert.deepEqual(kinds, ['selfcheck', 'selfcheck_ok']);
 });
 
-test('Code: when the user also asked for a check, a silent edit is not the end of the answer; without that request it is', async () => {
-  const go = (ask, first = '') => codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'เช็กแล้ว หน้าอื่นเหมือนเดิม') : toolSSE(res, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], first), { 'a.js': 'let a = 1\n' }, ask);
-  const two = await go('เปลี่ยนค่า แล้วเช็กว่าหน้าอื่นไม่เปลี่ยนตาม'); assert.equal(two.hits.length, 2); assert.match(two.text, /หน้าอื่นเหมือนเดิม/);
-  assert.equal((await go('เปลี่ยนค่าเป็น 2')).hits.length, 1); assert.equal((await go('เปลี่ยนค่า แล้วเช็กด้วย', SUMMARY_TH)).hits.length, 1, 'it already reported');
-  assert.equal((await go('เปลี่ยนค่า\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\ntests/check.js')).hits.length, 1, 'file names are not a request'); assert.equal((await go('[ผลการรันเทสต์อัตโนมัติ]\nเทสต์ไม่ผ่าน')).hits.length, 1);
+test('Code: a silent edit, or an edit that comes with "next I will ...", is not the end of the answer; a summary is', async () => {
+  const go = (first = '', ask = 'เปลี่ยนค่าเป็น 2') => codeRun((fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'เปลี่ยนเป็น 2 แล้ว หน้าอื่นเหมือนเดิม') : toolSSE(res, [['edit_file', { path: 'a.js', old_string: 'let a = 1', new_string: 'let a = 2' }]], first), { 'a.js': 'let a = 1\n' }, ask);
+  const two = await go(); assert.equal(two.hits.length, 2); assert.match(two.text, /หน้าอื่นเหมือนเดิม/); assert.equal((await go('แก้ไฟล์แรกแล้ว ต่อไปผมจะแก้ server.js กับหน้าตั้งค่าให้ใช้ค่าใหม่นี้ด้วยกันทั้งหมด แล้วค่อยรันเทสต์ดูอีกที')).hits.length, 2);
+  for (const done of [SUMMARY_TH, 'เปลี่ยนเป็น 2 แล้วครับ', 'Changed it to 2.']) assert.equal((await go(done)).hits.length, 1, done);
 });
 
 test('Code self-check: the model answers the reminder without changing anything → it ends there instead of asking three times', async () => {
@@ -354,12 +353,12 @@ test('Code self-check: the model answers the reminder without changing anything 
   assert.equal(hits.length, 2, 'one reminder only'); assert.deepEqual(kinds, ['selfcheck', 'selfcheck_same']);
 });
 
-test('Code self-check: a long checklist done one item at a time is finished in one answer; edits that never shrink the list stop after three reminders', async () => {
+test('Code self-check: a long checklist done one item at a time is finished in one answer; a list that stays open gets one reminder at the end', async () => {
   const steps = ['a', 'b', 'c', 'd', 'e', 'f'], list = k => td(...steps.map((x, i) => ['ข้อ ' + x, i < k ? 'completed' : 'pending']));
   const one = (k, tick) => [['edit_file', { path: 'a.js', old_string: `let a = ${k}`, new_string: `let a = ${k + 1}` }], ...(tick ? [list(k + 1)] : k ? [] : [list(0)])];
   const run = tick => codeRun((fm, res) => { const k = fm.hits.length - 1; return k < 6 ? toolSSE(res, one(k, tick), 'ทำข้อ ' + k) : fm.sse(res, 'ครบแล้ว'); }, { 'a.js': 'let a = 0\n' });
-  const good = await run(true); assert.equal(good.hits.length, 6, 'six items, six rounds'); assert.equal(good.kinds.at(-1), 'selfcheck_ok');
-  const stuck = await run(false); assert.equal(stuck.kinds.filter(k => k === 'selfcheck').length, 3); assert.equal(stuck.kinds.at(-1), 'selfcheck_same');
+  const good = await run(true); assert.equal(good.hits.length, 6, 'six items, six rounds'); assert.deepEqual(good.kinds, [], 'no reminder needed');
+  const stuck = await run(false); assert.deepEqual(stuck.kinds, ['selfcheck', 'selfcheck_same']); assert.equal(stuck.hits.length, 8, 'it works on by itself, says it is done, is reminded once');
 });
 
 test('Code self-check: an answer that waits for the page (RUN, IMAGE) or for the user (ask block) is not pushed on', async () => {

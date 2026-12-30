@@ -17,6 +17,14 @@ test('which answers are tried: a program with logic, under the name the user gav
   const x = S.boxFiles(J, 'console.log("ok a")'); assert.equal(x.main, 'run_selftest.py'); assert.match(x.files.find(f => f.path === 'package.json').content, /"module"/); assert.match(x.files.find(f => f.path === 'run_selftest.py').content, /need = \[\]/);
   assert.match(S.boxFiles(S.programOf(ANS(`const express = require('express');\nconst fs = require('node:fs');\n${js.replace(/export (default )?/g, (m, d) => d ? 'module.exports = ' : '')}`, 'js file=a.js')), 'x').files.at(-1).content, /need = \["express"\]/);
 });
+test('a whole file without a name gets the name the answer already uses for it; nothing is guessed', () => {
+  const code = Array.from({ length: 12 }, (_, i) => `x${i} = ${i}`).join('\n'), f = '```', py = `${f}python\n${code}\n${f}`;
+  assert.match(S.nameBlocks(`รันด้วย \`python rename_photos.py รูป\`\n\n${py}\n\nจบ`), /```python file=rename_photos\.py\nx0 = 0/);
+  assert.match(S.nameBlocks(`${py}\n\n${f}bash\npip install pillow\npython rename_photos.py\n${f}`), /```python file=rename_photos\.py\n[\s\S]*```bash\npip/);
+  assert.match(S.nameBlocks(py, 'เขียน shop.py ให้หน่อย'), /```python file=shop\.py/);
+  for (const same of [`ใช้ a.py หรือ b.py ก็ได้\n${py}`, `รัน main.py\n${py}\n${py.replace('x0', 'y0')}`, `รันได้เลย\n${py}`, `รัน app.py\n${f}python file=app.py\n${code}\n${f}`, `รัน a.py\n${f}python\nprint(1)\n${f}`, `ใช้ Node.js\n${f}js\n${code}\n${f}`, `รัน a.py\n${f}python\n<<<<<<< SEARCH\n${code}\n=======\n${code}\n>>>>>>> REPLACE\n${f}`]) assert.equal(S.nameBlocks(same), same);
+});
+
 test('reading a run: passed, failed, stopped with an error, and nothing at all', () => {
   const v = S.readRun({ out: 'ok one\nok two\nFAIL three: got 1, expected 2\nnote', code: 1 }); assert.deepEqual([v.ok, v.fails.length, v.crash], [2, 1, '']); assert.match(v.show, /^FAIL three[\s\S]*note$/);
   assert.equal(S.readRun({ out: 'ok a', code: 0 }).crash, ''); assert.equal(S.readRun({ out: 'ok a\nTraceback …\nKeyError', code: 1 }).crash, 'error'); assert.equal(S.readRun({ out: '', code: 0 }).crash, 'none'); assert.equal(S.readRun({ out: 'ok a\n[stopped after 25 seconds]', code: 1 }).crash, '', 'a server left open is not a fault');
@@ -43,6 +51,9 @@ test('chat: the program is really run, a failing case is corrected in the same a
 test('chat: everything passes = no more rounds; the free plan and a machine that is away use the re-read as before', async () => {
   const a = await chat([ANS(PY()), T1]); assert.equal(a.asks.length, 2); assert.equal(a.out, ANS(PY()));
   const f = await chat([ANS(PY())], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.seen.length, 0); const n = await chat([ANS(PY())], { box: false }); assert.equal(n.asks.length, 1); assert.equal(n.out, ANS(PY()));
+});
+test('chat: a file the model forgot to name is saved under the name the answer uses, without another round', async () => {
+  const f = await chat([ANS(PY(), 'python')], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.out, ANS(PY()));
 });
 test('chat: a "fix" that makes more cases fail is thrown away', async () => {
   const worse = '```python file=promo.py\n<<<<<<< SEARCH\n    out = []\n=======\n    out = [0]\n>>>>>>> REPLACE\n```', bad = PY('return round(total * (1 - percent / 100), 2) if total != 100 else 91'), r = await chat([ANS(bad), T1, worse]);

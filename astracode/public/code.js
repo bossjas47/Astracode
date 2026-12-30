@@ -1091,7 +1091,7 @@ async function cloudTerm(cmd) {
   if (gone.length) refresh();
   if (changed.length || gone.length) termOut(`บันทึกเข้าโปรเจกต์: ${[...changed.map(f => f.path), ...gone.map(p => 'ลบ ' + p)].slice(0, 12).join(', ')}${changed.length + gone.length > 12 ? ' …' : ''}\n`, 'muted');
   problemsFromOutput(d.out || '');
-  return { code: d.code, stdout: d.out || '', stderr: d.code ? d.out || '' : '' };
+  return { code: d.code, stdout: d.out || '', stderr: '' }; // เครื่องคลาวด์รวมสองช่องมาแล้ว: ใส่ซ้ำใน stderr = AI ได้ข้อความเดิมสองรอบ
 }
 async function nodeRun(cmd) { try { return await nodeRun1(cmd); } finally { KRUN.termEnd(); } }
 async function nodeRun1(cmd) {
@@ -1596,11 +1596,21 @@ function problemOf(path, next, cur) {
 // โมเดลบางตัวส่งโค้ดทั้งไฟล์โดยไม่ใส่ path= : ถ้าเป็นบล็อกเดียว ภาษาตรงกับไฟล์ที่เปิดอยู่ และยาวพอ (≥60% ของไฟล์เดิม) ให้เสนอเป็นการ์ด "ใช้กับไฟล์นี้" (ไม่ใช้อัตโนมัติ)
 const LANG_EXT = { javascript: 'js', js: 'js', jsx: 'js', typescript: 'ts', ts: 'ts', tsx: 'ts', python: 'py', py: 'py', html: 'html', htm: 'html', css: 'css', json: 'json', markdown: 'md', md: 'md', yaml: 'yml', yml: 'yml', xml: 'xml', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp', go: 'go', rust: 'rs', rs: 'rs', php: 'php', ruby: 'rb', rb: 'rb' };
 const looseCode = text => [...String(text || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)].filter(m => { const info = m[1].trim(); return info && !/\b(?:path|version)=/.test(info) && !NOT_FILE_LANG.test(info.split(/\s+/)[0]) && !/^(?:ask|mermaid|math|remember *\d*)$/i.test(info); });
+/** บล็อกโค้ดทีละบล็อก [ทั้งบล็อก, หัว, เนื้อ] · บล็อกที่มี path= ปิดที่บรรทัดซึ่งมีแต่ ``` และนับบล็อกซ้อน (README มีตัวอย่างคำสั่ง) ไม่งั้นไฟล์ขาดครึ่งตั้งแต่ ``` ตัวแรกในเนื้อ */
+function* fileFences(text) {
+  const open = /```([^\n`]*)\n/g; let m;
+  while ((m = open.exec(text))) {
+    const from = open.lastIndex; let end = -1, stop = -1;
+    if (/\bpath=/.test(m[1])) { const line = /^[ \t]*```([^\n`]*)$/gm; line.lastIndex = from; for (let x, deep = 0; (x = line.exec(text));) { if (/\bpath=/.test(x[1])) { end = stop = x.index; break; } if (x[1].trim()) deep++; else if (deep) deep--; else { end = x.index; stop = line.lastIndex; break; } } }
+    if (stop < 0) { end = text.indexOf('```', from); if (end < 0) return; stop = end + 3; }
+    yield Object.assign([text.slice(m.index, stop), m[1], text.slice(from, end).replace(/\n$/, '')], { index: m.index }); open.lastIndex = stop;
+  }
+}
 function changesOf(text, getFile = p => has(p) ? content(p) : null, active = null) {
   const map = new Map();
   text = String(text || '');
   let last = 0;
-  for (const m of text.matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)) {
+  for (const m of fileFences(text)) {
     const info = m[1].trim(), before = text.slice(last, m.index); last = m.index + m[0].length; if (/\bversion=\d/.test(info)) continue; // แบบให้เลือกของ Kyber Design ไม่ใช่ไฟล์
     let path = info.match(/\bpath=([^\s`]+)/)?.[1];
     if (!path) {
@@ -1613,10 +1623,11 @@ function changesOf(text, getFile = p => has(p) ? content(p) : null, active = nul
         if (f && FILE_NAME.test(f[1]) && !/^https?:/i.test(f[1])) path = f[1];
       }
     }
-    if (path && isEditBody(m[2])) {
-      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, m[2]);
+    const body = m[2].replace(/`\u2064/g, '`'); // ``` ในไฟล์ที่ถูกคั่นไว้ตอนส่ง (codetools.js hide)
+    if (path && isEditBody(body)) {
+      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, body);
       map.set(path, r.error ? { path, error: r.error, edit: true } : { path, content: r.content, edit: true });
-    } else if (path) map.set(path, { path, content: m[2].replace(/\n?$/, '\n') });
+    } else if (path) map.set(path, { path, content: body.replace(/\n?$/, '\n') });
   }
   for (const m of text.matchAll(/^DELETE path=(\S+)/gm)) map.set(m[1], { path: m[1], del: true });
   if (!map.size && active) { // เดาไฟล์จากบล็อกเดียวที่ไม่มี path=
@@ -1752,7 +1763,7 @@ const needsApply = c => !c.error && !c.guess && (c.del ? has(c.path) : !has(c.pa
 // แก้ไม่ได้เพราะ SEARCH ไม่ตรง: แนบบรรทัดที่ใกล้ที่สุดในไฟล์ปัจจุบัน (พร้อมเลขบรรทัด) ไปกับข้อความให้ AI แก้ในรอบเดียว ไม่ต้องอ่านทั้งไฟล์ใหม่
 function nearHint(c, msg) {
   if (!has(c.path) || !/SEARCH/.test(c.error || '')) return '';
-  const body = [...String(msg?.content || '').matchAll(/```[^\n`]*\bpath=([^\s`]+)[^\n]*\n([\s\S]*?)```/g)].find(m => m[1] === c.path)?.[2] || '';
+  const body = [...String(msg?.content || '').matchAll(/```[^\n`]*\bpath=([^\s`]+)[^\n]*\n([\s\S]*?)```/g)].find(m => m[1] === c.path)?.[2]?.replace(/`\u2064/g, '`') || '';
   const key = (body.match(/^<{5,9} SEARCH[ \t]*\n([\s\S]*?)\n={5,9}/m)?.[1] || '').split('\n').map(l => l.trim()).filter(l => l.length >= 6).sort((a, b) => b.length - a.length)[0];
   if (!key) return '';
   const L = content(c.path).split('\n'), words = new Set(key.toLowerCase().match(/[\w$]+/g) || []); let best = -1, score = 1;

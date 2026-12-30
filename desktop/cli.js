@@ -21,7 +21,7 @@ const flags = new Set(['--mode', '--model', '--dir', '--key']), task = process.a
 const c = (n, s) => process.stdout.isTTY ? `\x1b[${n}m${s}\x1b[0m` : s, dim = s => c(2, s), red = s => c(31, s), green = s => c(32, s), yellow = s => c(33, s);
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const q = s => new Promise(ok => rl.question(s, ok));
-const NO_TOOLS = ['screenshot_url', 'task']; // เครื่องมือที่ต้องมีหน้าต่างแอป
+const NO_TOOLS = ['screenshot_url', 'task', 'browser', 'check_page']; // เครื่องมือที่ต้องมีหน้าต่างแอป: ให้ไปแล้วเรียกไม่ได้ ผลที่พังทำให้ด่านตรวจงานเปิดงานที่เสร็จแล้วขึ้นมาทำซ้ำ
 
 (async () => {
   if (!key) { key = (await q('ใส่ API key (สร้างที่ ' + SITE + '/developers): ')).trim(); if (!/^sk-(astra|kyber)-/.test(key)) { console.log(red('key ไม่ถูกต้อง')); process.exit(1); } fs.mkdirSync(path.dirname(keyFile), { recursive: true }); fs.writeFileSync(keyFile, key, { mode: 0o600 }); }
@@ -68,7 +68,8 @@ const NO_TOOLS = ['screenshot_url', 'task']; // เครื่องมือ�
     } catch (x) { console.log(red('\n' + x.message)); } finally { ac = null; }
   };
   console.log(dim(`Kyber Agent · ${root} · โหมด ${mode} · ${model} · Ctrl+C = หยุด · /mode auto|edits|ask|plan · /undo`));
-  if (task) { await run(task); rl.close(); return; }
+  const bye = () => { const on = [...ws.bg.values()].filter(j => j.done == null).map(j => String(j.cmd || '').slice(0, 80)).filter(Boolean); if (on.length) console.log(dim(`หยุดโปรแกรมที่เปิดไว้เบื้องหลัง: ${on.join(' · ')}`)); ws.stopAll(); rl.close(); setTimeout(() => process.exit(process.exitCode || 0), 300); }; // เซิร์ฟเวอร์ที่ AI เปิดค้างไว้ทำให้โปรแกรมไม่ยอมจบ
+  if (task) { await run(task); return bye(); }
   for (;;) { const t = (await q(green('\n> '))).trim(); if (t === 'exit' || t === 'quit') break; if (t) await run(t); }
-  rl.close();
+  bye();
 })();

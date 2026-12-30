@@ -13,7 +13,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCred
 import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
-import { allCode, askMend, programOf, putBack, selfTest, useFix } from './selftest.js';
+import { allCode, askMend, nameBlocks, programOf, putBack, selfTest, useFix } from './selftest.js';
 import { newHoles, serious } from './seccheck.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
@@ -1277,7 +1277,7 @@ export async function chat(req, env, u, ctx) {
     }
     if (ctx?.bg && !pid) older = await parentFiles(env, ctx.bg.chat);
     since0 = Math.max(chatRow?.created_at || 0, hist[0]?.created_at || 0); // เรื่องที่จำหลังจากนี้ไม่ย้อนไปแก้ข้อความระบบของแชตนี้ (memory.js)
-    hist = hist.map(x => ({ role: x.role, content: stripMarkers(String(x.content || '').replace(/⁣/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
+    hist = hist.map(x => ({ role: x.role, content: stripMarkers(String(x.content || '').replace(/[\u2063\u2064]/g, '')) })).filter(x => x.content); // ตัดตัวคั่นรอบความคิดที่มองไม่เห็น + ตัดคำตอบว่าง (กดหยุดตอนยังคิดอยู่)
     // hist_last (งานตามเวลา): ส่งเฉพาะ N ข้อความล่าสุด = ผลรอบก่อน + คำสั่งรอบนี้ · รอบห่างกัน 1 วัน cache หมดอายุแน่นอน ส่งประวัติทั้งแชตซ้ำ = จ่าย input เต็มทุกวัน · ข้อความเก่าตัดที่ 6,000 ตัวอักษร
     const hl = Math.floor(+b.hist_last || 0);
     if (hl > 0 && hist.length > hl) hist = hist.slice(-Math.min(HISTORY, hl)).map((x, i, a) => i < a.length - 1 && x.content.length > 6000 ? { ...x, content: x.content.slice(0, 6000) + '\n…(ตัดท่อนท้ายของผลรอบก่อน)' } : x);
@@ -1588,7 +1588,6 @@ export async function runChat(env, J, send, st) {
   // เตือนแล้วโมเดลไม่ได้แก้ไฟล์เพิ่ม และของที่เหลือเท่าเดิม = จบเลย (เดิมถามซ้ำ 3 รอบทุกครั้ง เสียรอบละหลักแสน token โดยไม่ได้อะไรเพิ่ม) · ยังแก้ไฟล์อยู่แต่ของไม่ลด = เตือนต่อได้อีก 2 ครั้ง
   const touched = new Set(); let lastTodo = null, checks = 0, edits = 0, editsAt = 0, fewest = Infinity, stale = 0;
   let depTry = -1, advSeen = -1, advLines = 0, fixing = false; /* advLines = บรรทัดโค้ดที่เขียนในคำตอบนี้ · fixing = กำลังแก้ตามที่ที่ปรึกษาเจอ */ const depsAt = new Map([...(ws?.files || [])].filter(([p]) => /(^|\/)(?:package\.json|requirements[\w.-]*\.txt)$/.test(p))); // รายการแพ็กเกจก่อนเริ่มแก้: ตรวจเฉพาะที่เพิ่มหรือเปลี่ยน
-  const proof = PROOF.test(qText.split(/\n\n\[(?:ไฟล์|เนื้อหา)/)[0]) && !/^(?:\[|ตรวจผลลัพธ์อัตโนมัติ)/.test(qText); let proofs = 0;
   const openTodo = () => (lastTodo || []).filter(t => t.status !== 'completed').map(t => t.content);
   const look = async () => { if (!ws || !touched.size || edits === advSeen) return ''; advSeen = edits; let a = await advReview([...touched].slice(-6), '', advLines); if (!a && canCheckNow()) { const v = await checkWork({ files: [...touched].filter(p => typeof ws.files.get(p) === 'string').map(p => [p, changedPart(ws.orig?.get(p), ws.files.get(p))]) }); if (checkMore(v)) a = fixFiles(chk.m.name, v.faults); } fixing = !!a; return a; }, minor = p => /declared but never called/.test(p); // ฟังก์ชันที่ไม่ได้เรียกใช้ไม่ทำให้ผลผิด: ไม่กันที่ปรึกษาอ่านงาน
   const reviewNote = async (round, part = '') => { // round = รอบปัจจุบัน (ใช้บอกหน้าเว็บว่ากำลังตรวจ)
@@ -1660,6 +1659,7 @@ export async function runChat(env, J, send, st) {
   const chatCheck = async (part, round) => {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || late() || chatChecked >= 2 || !part) return '';
     let blocks, html; const read = t => { part = t; blocks = [...t.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']); html = blocks.filter(b => /^html?$/i.test(b[1]) || /<!doctype html|<html[\s>]/i.test(b[2])).map(b => b[2]).at(-1); }; read(part);
+    if (!chatChecked) { const t = nameBlocks(part, asked.join('\n')); if (t !== part && await remake(part, t)) read(t); }
     const fix = async (kind, why, tell) => { await event(env, 'chatcheck', model.id, kind).catch(() => {}); const t = await quiet(part, why); if (t) { read(t); return ''; } if (st.gone) return ''; chatChecked++; return `[Automatic check] ${why} ${tell}`; };
     // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
     const broken = (html && htmlWarning(html)) || blocks.map(b => b[3] && !/\.html?$/i.test(b[3]) && codeWarning(b[3], b[2])).map((w, i) => w && `${blocks[i][3]}: ${w}`).find(Boolean);
@@ -2030,8 +2030,7 @@ export async function runChat(env, J, send, st) {
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
         // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม
-        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || (adv?.m || chk?.m) && openTodo().length)) continue;
-        if (wrote && proof && !said(part) && proofs < 2 && round < roundCap - 1 && J.perm !== 'plan' && !st.gone && !st.late?.() && !late() && !waitsForPage(part, !!pid)) { proofs++; continue; } // ผู้ใช้สั่งให้เช็กด้วย แต่โมเดลเพิ่งแก้ไฟล์โดยยังไม่พูดอะไร: ให้มันเช็กต่อ ไม่ตัดจบ
+        if (wrote && round < roundCap - 1 && !J.bg && J.perm !== 'plan' && !st.gone && !st.late?.() && !waitsForPage(part, !!pid) && (fixing || (adv?.m || chk?.m) && openTodo().length || !late() && !wrapsUp(part) && !(lastTodo?.length && !openTodo().length))) continue; // ยังไม่ได้เขียนสรุป หรือเพิ่งบอกว่าจะทำอะไรต่อ = ยังทำไม่จบ: เดิมจบตั้งแต่รอบแรกที่แก้ไฟล์ งานหลายไฟล์จึงค้างกลางทาง
         const note = await reviewNote(round, part), more = !note && !waitsForPage(part, !!pid) ? await likeNext() : null; if (more) { pics = true; msgs.push({ role: 'user', content: withPics(more) }); await send({ round: round + 2, of: maxRounds + 3, doing: 'แก้ให้เหมือนรูป' }); continue; } if (!note) { if (J.bg && !said(part)) continue; break; } // งานเบื้องหลังต้องมีผลเป็นข้อความเสมอ: ยังไม่ได้เขียนสรุป ให้เขียนอีกรอบ
         msgs.push({ role: 'user', content: note }); await send({ round: round + 2, of: maxRounds + 3, doing: 'ตรวจงานที่แก้' }); continue;
       }
@@ -2162,6 +2161,9 @@ export const compactAt = m => isClaudeEco(m) ? 60e3 : 300e3; // token: ย่อ
 
 // ---------- ลดต้นทุน: เลือกโมเดลอัตโนมัติ + ย่อแชตยาว ----------
 export const BUILD_RE = /\b(game|website|web ?app|landing page|dashboard|3d|three\.?js|webgl|canvas|animation|html|css|tailwind|ui|ux|app|api|database|deploy|script|bot)\b|เกม|เว็บ|แอป|หน้าเว็บ|ฉาก|แอนิเมชัน|ออกแบบ|สร้าง(ระบบ|โปรแกรม|บอท|ไฟล์|สไลด์|เอกสาร)|ทำ(ระบบ|โปรแกรม|บอท)|สไลด์|พรีเซนต์|สัญญา|แผนการ|แปลเอกสาร/i;
+// ข้อความที่มากับการแก้ไฟล์ในหน้า Code: เป็นสรุปว่าเสร็จแล้ว (จบได้เลย) หรือเงียบ/บอกว่าจะทำอะไรต่อ (ต้องให้ทำต่อ)
+const AHEAD = /ต่อไป|ขั้นถัดไป|เดี๋ยว|กำลังจะ|(?:ผม|ฉัน|ดิฉัน|เรา)จะ|(?:^|\n)\s*จะ|ขอ(?:แก้|เพิ่ม|ดู|เริ่ม)|\b(?:next|first|then) I\b|\bI(?:'ll| will|'m going to| am going to)\b|\blet me\b|\bnow I\b|:$/i;
+export const wrapsUp = text => { const s = String(text || '').replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim(); return (s.length >= 80 || /(?:แล้ว|เรียบร้อย|เสร็จ)\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ)?[\s.!]*$/.test(s) || /^(?:done|finished|fixed|updated|changed|added|removed|renamed)\b/i.test(s)) && !AHEAD.test(s.length < 300 ? s : s.slice(-200)); };
 export const HARD_RE = /```|\b(debug|bug|error|refactor|algorithm|optimi[sz]e|architecture|prove|proof|regex|sql|typescript|python|javascript|react)\b|โค้ด|เขียนโปรแกรม|แก้บั๊ก|วิเคราะห์|พิสูจน์|คำนวณ|สมการ|ออกแบบระบบ|เปรียบเทียบ|กลยุทธ์|แผนธุรกิจ|เรียงความ|รายงาน/i;
 // shortcut: แยกง่าย/ยากด้วยกฎ (ไม่เสีย token เพิ่ม) ถ้าอยากแม่นขึ้นค่อยให้โมเดลเล็กช่วยจัดประเภท
 export async function autoModel(env, plan, u, { text, images, files, effort, regenerate, code = false }) {
@@ -2184,7 +2186,7 @@ export async function autoModel(env, plan, u, { text, images, files, effort, reg
 export const COMPACT_CHARS = 200000, COMPACT_KEEP = 12; // เดิม 30K ตัวอักษร / 6 ข้อความ: ย่อเร็วเกินจนลูกค้าบอกว่า AI ขี้ลืม (ถามเรื่องต้นแชตแล้วจำไม่ได้) · ตอนนี้ย่อเมื่อยาว ~55K token และเก็บ 12 ข้อความล่าสุดเต็ม ๆ
 export async function compact(env, u, cid, force = false, byCtx = false, at = 0, own = false, top = sumRows()) { // byCtx = context ใกล้เต็ม: ไม่ต้องรอถึงเกณฑ์ตัวอักษร · own = ผู้ใช้ตั้งจำนวนเอง (at = จำนวน token ที่ทำให้ย่อครั้งนี้) · top = สรุปเมื่อเกินกี่ข้อความ (sumRows) // force = ผู้ใช้กด "ย่อแชต" เอง (ไม่ต้องรอให้ยาวถึงเกณฑ์)
   const c = await env.DB.prepare('SELECT summary,summary_upto FROM chats WHERE id=?').bind(cid).first();
-  const rows = (await env.DB.prepare('SELECT id,role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id').bind(cid, c?.summary_upto || 0).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/\u2063/g, '') }));
+  const rows = (await env.DB.prepare('SELECT id,role,content FROM messages WHERE chat_id=? AND id>? ORDER BY id').bind(cid, c?.summary_upto || 0).all()).results.map(r => ({ ...r, content: String(r.content || '').replace(/[\u2063\u2064]/g, '') }));
   let keepN = force ? 2 : byCtx ? 6 : COMPACT_KEEP; if (own && byCtx && rows.length <= keepN + 2) keepN = 2; // หน้าต่าง context ใกล้เต็ม: ต้องย่อแม้แชตยังสั้น (เก็บ 6 ข้อความล่าสุด)
   if (rows.length <= keepN + 2) return false;
   // spill = ถึงจำนวนที่ต้องสรุปแล้ว: สรุปก่อนข้อความหลุดหน้าต่างประวัติ (HISTORY) เสมอ · เดิมสรุปเมื่อยาวถึง COMPACT_CHARS เท่านั้น
@@ -2297,8 +2299,6 @@ export function effortTag(m, effort) {
 // ใช้เมื่อคำขอใหญ่พอ (≥ 2,000 token) และรายงานมาไม่ถึง 25% ของที่ประมาณ · ส่วนที่อ่านจาก cache คงไว้
 export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.fresh || 0) + (u.read || 0) + (u.write || 0); if (est >= 2000 && seen < est * 0.25) { u.fresh = Math.max(0, est - (u.read || 0) - (u.write || 0)); u.est = true; } return u; };
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
-// คำสั่งที่มีส่วน "แล้วเช็ก / วัดซ้ำ / ลองดู" ต่อท้าย: แก้ไฟล์อย่างเดียวยังไม่จบงาน
-const PROOF = /เช็[กค]|ตรวจ|ทดสอบ|เทสต?์?|ลอง|วัด|เทียบ|ให้แน่ใจ|\b(?:verify|check|test|try|measure|compare|make sure|confirm)\b/i;
 /** โมเดลที่ส่งความคิดดิบมาให้เห็น (DeepSeek, Qwen, GLM …): หยุดคิดแล้วส่งบันทึกนั้นกลับไปเขียนต่อได้ · ตัวที่ให้แค่บทสรุปความคิด หยุดกลางทางแล้วของจริงหาย จึงไม่ตัด */
 const RAW_THINK = m => m.provider !== 'anthropic' && !/gpt|claude|gemini|grok|\bo\d/i.test(m.api_model || '');
 const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ

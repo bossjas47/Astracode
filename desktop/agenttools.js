@@ -349,7 +349,7 @@ class Workspace {
     const only = a.path ? ['--', f] : [], n = String(Math.min(200, Math.max(1, +a.limit || 20)));
     const ops = { status: ['status', '--short', '--branch', ...only], diff: ['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', ...(a.staged ? ['--cached'] : []), ...(ref ? [ref] : []), ...only], log: ['log', '--oneline', '--decorate', '-n', n, ...(ref ? [ref] : []), ...only], show: ['show', '--no-ext-diff', '--no-textconv', '--stat', '--patch', ref || 'HEAD', ...only] };
     if (!ops[a.op]) return 'Error: op ต้องเป็น status, diff, log หรือ show';
-    const r = await execRun('git', ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'color.ui=never', ...ops[a.op]], { cwd: this.cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }, timeout: 30e3 });
+    const r = await execRun('git', ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'color.ui=never', ...ops[a.op]], { cwd: this.inside(this.cwd) ? this.cwd : this.root, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }, timeout: 30e3 });
     if (r.missing) return 'Error: ไม่พบ git ในเครื่อง';
     if (r.code) return 'Error: ' + (/not a git repository/i.test(r.stderr) ? 'โฟลเดอร์นี้ไม่ใช่ git repo' : r.stderr.trim().slice(0, 1500) || 'git exit ' + r.code);
     return r.stdout.trim() || (a.op === 'diff' ? '(ไม่มีความเปลี่ยนแปลง)' : '(ว่าง)');

@@ -23,6 +23,15 @@ export function programOf(part, said = '') {
   const main = [...own.values()].reduce((a, x) => (files.get(x).length > files.get(a).length ? x : a)); return { files, main, js, own: [...own.values()], sure: named.length > 0 && n >= 25 };
 }
 
+const SUFFIX = { python: 'py', python3: 'py', py: 'py', js: '[cm]?js', javascript: '[cm]?js', ts: 'ts', typescript: 'ts', tsx: 'tsx', jsx: 'jsx', html: 'html?', css: 'css', sql: 'sql', sh: 'sh', bash: 'sh', php: 'php', ruby: 'rb', rb: 'rb', go: 'go', java: 'java', kotlin: 'kt', rust: 'rs', c: 'c', cpp: 'cpp', csharp: 'cs', powershell: 'ps1', yaml: 'ya?ml', yml: 'ya?ml', json: 'json' };
+/** โค้ดเต็มไฟล์ที่โมเดลลืมบอกชื่อ ทั้งที่ในคำตอบเรียกชื่อนั้นอยู่แล้ว ("รันด้วย python rename.py"): ใส่ชื่อให้ ปุ่มดาวน์โหลดจะได้ไฟล์ชื่อถูก · ไม่ตั้งชื่อเอง และไม่เดาเมื่อมีหลายบล็อกหรือหลายชื่อที่เป็นไปได้ */
+export function nameBlocks(part, said = '') {
+  const all = blocks(part), taken = new Set(all.map(b => b.name)), lone = new Map(); let words = part, out = part; for (const b of all) { words = words.replace(b.all, linesOf(b.code) < 8 ? b.code : '\n'); const x = SUFFIX[b.lang.toLowerCase()]; if (x && !b.name && linesOf(b.code) >= 8 && !isEditBody(b.code)) lone.set(x, [...lone.get(x) || [], b]); }
+  const names = (t, x) => [...String(t).matchAll(new RegExp(`(?<![\\w./\\\\-])[A-Za-z_][\\w-]*\\.(?:${x})\\b(?![\\w.(])`, 'g'))].map(m => m[0]).filter(n => !taken.has(n) && !/^(?:node|next|nuxt|vue|three|express|react|chart|d3|p5|alpine|index\.d)\.js$/i.test(n));
+  for (const b of [...lone].filter(([, l]) => l.length === 1).map(([x, [b]]) => ({ ...b, x })).sort((p, q) => q.at - p.at)) { const near = names(words, b.x), own = names(b.code, b.x), pick = new Set(near.length ? near : own.length ? own : names(said, b.x)); if (pick.size !== 1) continue; out = out.slice(0, b.at) + '```' + b.lang + ` file=${[...pick][0]}` + out.slice(b.at + 3 + b.lang.length); }
+  return out;
+}
+
 const EXT = { html: 'index.html', htm: 'index.html', css: 'style.css', js: 'script.js', javascript: 'script.js', python: 'program.py', py: 'program.py', sql: 'schema.sql', json: 'data.json', ts: 'program.ts', typescript: 'program.ts' };
 /** โค้ดทุกบล็อกในคำตอบ (ภาษาไหนก็ได้) สำหรับแก้จุดผิดในที่เดิม · บล็อกที่ไม่มีชื่อได้ชื่อตามภาษา */
 export function allCode(part) {

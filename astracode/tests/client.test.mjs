@@ -77,6 +77,8 @@ test('SEARCH/REPLACE: missing, ambiguous and unknown-file edits report an error 
   assert.match(ctx.changesOf(edit('new.js', ['a', 'b']), get)[0].error, /ยังไม่มี/);
   const create = ctx.changesOf(edit('new.js', ['', 'const a = 1;']), get)[0];
   assert.equal(create.content, 'const a = 1;\n', 'empty SEARCH creates a new file');
+  // ไฟล์ที่มี ``` ข้างใน: ทั้งแบบที่เครื่องมือส่ง (คั่นไว้) และแบบที่โมเดลพิมพ์เอง
+  const hid = '`\u2064`\u2064`'.replace(/\u2064`$/, '`'), inner = ctx.changesOf('```md path=R.md\n# a\n```bash\nnpm i\n```\nend\n```\n\n```js path=z.js\nconst f = "```";\nlet z;\n```\n```js path=q.js\nconst g = "' + hid + '";\n```', get); assert.deepEqual(inner.map(c => c.content), ['# a\n```bash\nnpm i\n```\nend\n', 'const f = "```";\nlet z;\n', 'const g = "```";\n']);
   const plain = ctx.changesOf('```js path=y.js\nlet y = 1;\n```', get)[0];
   assert.equal(plain.content, 'let y = 1;\n', 'whole-file blocks still work');
 });

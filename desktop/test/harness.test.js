@@ -196,6 +196,19 @@ test('tools: TypeScript check asks permission like a command (it runs project co
   assert.match(await ws2.call('check_syntax', { path: 'a.ts' }), /ไม่มีแพ็กเกจ typescript/);
 });
 
+test('terminal program: no tools that need the app window, and it ends although a server was left running', { timeout: 40000 }, async () => {
+  const asks = [], ev = d => 'data: ' + JSON.stringify({ choices: [{ delta: d, finish_reason: d.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n', dir = tmp(), home = tmp();
+  const srv = require('http').createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => {
+    if (!/chat\/completions/.test(q.url)) { r.writeHead(404); return r.end('{}'); } asks.push(JSON.parse(b)); r.writeHead(200, { 'content-type': 'text/event-stream' });
+    r.end(asks.length === 1 ? ev({ tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command: `node -e "setInterval(()=>{},1000)"`, background: true }) } }] }) : ev({ content: 'เปิดเซิร์ฟเวอร์แล้ว' })); }); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  try {
+    const kid = require('child_process').spawn(process.execPath, [path.join(__dirname, '..', 'cli.js'), 'เปิดเซิร์ฟเวอร์', '--mode', 'auto', '--dir', dir], { env: { ...process.env, KYBER_SITE: `http://127.0.0.1:${srv.address().port}`, ASTRA_KEY: 'sk-astra-test', HOME: home, USERPROFILE: home }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = ''; kid.stdout.on('data', d => { out += d; }); kid.stderr.on('data', d => { out += d; });
+    const code = await new Promise(ok => { const t = setTimeout(() => { kid.kill('SIGKILL'); ok('ไม่จบ'); }, 25000); kid.on('exit', c => { clearTimeout(t); ok(c); }); });
+    assert.equal(code, 0, out); assert.match(out, /หยุดโปรแกรมที่เปิดไว้เบื้องหลัง: node -e/); const names = asks[0].tools.map(t => t.function.name); for (const n of ['browser', 'check_page', 'screenshot_url', 'task']) assert.ok(!names.includes(n), n); assert.ok(names.includes('bash')); assert.doesNotMatch(asks[0].messages[0].content, /check_page/);
+  } finally { srv.close(); }
+});
+
 test('tools: git_inspect is read-only and refuses option injection', async (t) => {
   let git = true; try { execFileSync('git', ['--version']); } catch { git = false; }
   if (!git) return t.skip('ไม่มี git');
@@ -209,6 +222,7 @@ test('tools: git_inspect is read-only and refuses option injection', async (t) =
   assert.match(await ws.call('git_inspect', { op: 'diff' }), /\+two/);
   assert.match(await ws.call('git_inspect', { op: 'log', limit: 1 }), /first/);
   assert.match(await ws.call('git_inspect', { op: 'show' }), /\+one/);
+  await ws.call('bash', { command: 'cd ' + (process.platform === 'win32' ? '..' : '/') }); assert.match(await ws.call('git_inspect', { op: 'log' }), /first/); // เทอร์มินัลอยู่นอกโฟลเดอร์งาน: ดู git ของงานได้เหมือนเดิม
   assert.match(await ws.call('git_inspect', { op: 'log', ref: '--output=/tmp/pwn' }), /ref ไม่ถูกต้อง/);
   assert.match(await ws.call('git_inspect', { op: 'reset' }), /op ต้องเป็น/);
   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: d }).toString(), head); assert.match(fs.readFileSync(path.join(d, 'a.txt'), 'utf8'), /two/);

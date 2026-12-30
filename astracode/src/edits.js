@@ -40,10 +40,20 @@ export function problemOf(path, next, cur) {
   if (cur && cur.length > 2000 && next.length < cur.length * 0.5 && !/\.(?:md|txt|csv|log)$/i.test(path)) return `ไฟล์หดลงเหลือ ${Math.round(next.length / cur.length * 100)}% ของเดิม (${cur.length} → ${next.length} ตัวอักษร) น่าจะตัดเนื้อหาหาย`;
   return '';
 }
+/** บล็อกโค้ดทีละบล็อก [ทั้งบล็อก, หัว, เนื้อ] · บล็อกที่มี path= ปิดที่บรรทัดซึ่งมีแต่ ``` และนับบล็อกซ้อน (README มีตัวอย่างคำสั่ง) ไม่งั้นไฟล์ขาดครึ่งตั้งแต่ ``` ตัวแรกในเนื้อ */
+function* fileFences(text) {
+  const open = /```([^\n`]*)\n/g; let m;
+  while ((m = open.exec(text))) {
+    const from = open.lastIndex; let end = -1, stop = -1;
+    if (/\bpath=/.test(m[1])) { const line = /^[ \t]*```([^\n`]*)$/gm; line.lastIndex = from; for (let x, deep = 0; (x = line.exec(text));) { if (/\bpath=/.test(x[1])) { end = stop = x.index; break; } if (x[1].trim()) deep++; else if (deep) deep--; else { end = x.index; stop = line.lastIndex; break; } } }
+    if (stop < 0) { end = text.indexOf('```', from); if (end < 0) return; stop = end + 3; }
+    yield Object.assign([text.slice(m.index, stop), m[1], text.slice(from, end).replace(/\n$/, '')], { index: m.index }); open.lastIndex = stop;
+  }
+}
 // ไฟล์ที่ AI ต้องการเขียน/ลบจากคำตอบ (getFile(path) = เนื้อหาปัจจุบันหรือ null)
 export function changesOf(text, getFile) {
   const map = new Map(); text = String(text || ''); let last = 0;
-  for (const m of text.matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)) {
+  for (const m of fileFences(text)) {
     const info = m[1].trim(), before = text.slice(last, m.index); last = m.index + m[0].length;
     let path = info.match(/\bpath=([^\s`]+)/)?.[1];
     if (!path) {
@@ -56,10 +66,11 @@ export function changesOf(text, getFile) {
         if (f && FILE_NAME.test(f[1]) && !/^https?:/i.test(f[1])) path = f[1];
       }
     }
-    if (path && isEditBody(m[2])) {
-      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, m[2]);
+    const body = m[2].replace(/`\u2064/g, '`'); // ``` ในไฟล์ที่ถูกคั่นไว้ตอนส่ง (codetools.js hide)
+    if (path && isEditBody(body)) {
+      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, body);
       map.set(path, r.error ? { path, error: r.error, edit: true } : { path, content: r.content, edit: true });
-    } else if (path) map.set(path, { path, content: m[2].replace(/\n?$/, '\n') });
+    } else if (path) map.set(path, { path, content: body.replace(/\n?$/, '\n') });
   }
   for (const m of text.matchAll(/^DELETE path=(\S+)/gm)) map.set(m[1], { path: m[1], del: true });
   return [...map.values()];
