@@ -70,3 +70,10 @@ test('the artifact tool: emoji and unsafe code are named at once, what was there
   const c = await artifactTool(t.env, U, null, { title: 'x', html: PAGE('<input id="password">', 'go.onclick = () => { if (password.value === "shop2026") open("/admin") };') }, { look: true }); assert.match(c.result, /Security: index\.html line/);
   assert.equal(finishPage('<div>x</div>', 'a'), '<div>x</div>'); assert.match(finishPage('<!doctype html><html><head></head><body>สวัสดีครับ ยินดีต้อนรับสู่ร้านของเรา</body></html>', 'ร้าน'), /<html lang="th"><head>\n<meta charset="utf-8">\n<meta name="viewport"[^>]*>\n<title>ร้าน<\/title>/); assert.equal(emojiIn('<p>✓ ☰ ★ → © 1️⃣</p>'), null);
 });
+
+test('security in the Code page and the Agent: only what this work added is told, old lines are left alone', async () => {
+  const { newHoles } = await import('../src/seccheck.js'), old = "app.get('/a', (q, r) => db.query(`SELECT * FROM t WHERE id = ${q.query.id}`));\n", add = "app.get('/b', (q, r) => db.query(`SELECT * FROM u WHERE name = '${q.query.name}'`));\n", head = "const express = require('express'); const app = express();\n";
+  const files = new Map([['server.js', head + old + add], ['other.js', head + add]]), orig = new Map([['server.js', head + old], ['other.js', '']]);
+  const a = newHoles(files, orig, new Set(['server.js'])); assert.equal(a.length, 1); assert.match(a[0], /^server\.js line 3: Text goes straight into a database query/);
+  assert.deepEqual(newHoles(new Map([['server.js', '// moved\n' + head + old]]), orig, new Set(['server.js'])), [], 'an old line that only moved'); assert.deepEqual(newHoles(files, null, new Set(['none.js'])), []);
+});

@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const { runCmd, isDanger } = require('./tools');
 const { androidTools } = require('./android');
 const { SCRIPT_TOOL } = require('./script');
-const { systemText } = require('./layers');
+const { systemText } = require('./layers'), { newHoles } = require('./seccheck');
 const { MAP_TOOL } = require('./codekit'), W = require('./worktools'), { fitArgs, WORK_TOOLS, HOST_TOOLS, SITE_TOOLS, THREE_TOOLS, DOCS, HOOK, MIGRATE, TROUBLE, threeKit, waysOf, WAYS_NOTE, CROWD, wantsStyle, wantsTests, wantsUpgrade, wantsSetup, wantsUnused, AGAIN, CHECK_SYS, readCheck, rulesText } = require('./workkit');
 
 const SKIP = /^(node_modules|\.git|dist|build|out|coverage|\.next|\.nuxt|\.venv|venv|__pycache__|\.cache|target|vendor)$/i;
@@ -202,6 +202,12 @@ class Workspace {
     this.hist = this.hist.filter(x => x.step < step); return [...done];
   }
   undo() { return this.undoTo(this.runFrom); }
+  /** ช่องโหว่ร้ายแรงที่งานนี้เพิ่งเพิ่มเข้าไปในไฟล์ (กฎล้วนจาก seccheck.js ไม่เรียกโมเดล) → บรรทัดสั้น ๆ ให้ AI แก้ก่อนจบ */
+  async holes() {
+    const first = new Map(), now = new Map(), was = new Map(); for (const h of this.hist) if (h.step >= this.runFrom && !first.has(h.a)) first.set(h.a, h.buf);
+    for (const [a, buf] of [...first].slice(-80)) { const b = await fs.readFile(a).catch(() => null), r = this.rel(a); if (!b || b.length > 4e5 || b.includes(0)) continue; now.set(r, b.toString('utf8')); if (buf) was.set(r, buf.toString('utf8')); }
+    return now.size ? newHoles(now, was, new Set(now.keys())) : [];
+  }
   changed() { return [...new Set(this.hist.filter(x => x.step >= this.runFrom).map(x => this.rel(x.a)))]; }
   async walk(dir, fnv, depth = 0) {
     if (depth > 25) return; let items; try { items = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }

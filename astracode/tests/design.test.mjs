@@ -105,3 +105,9 @@ test('page check: sizes and Thai text are fixed by CSS at the end of the page, w
   const b = K.floor(a.html, [{ k: 'lead', sel: 'h2', css: { 'line-height': '1.35' }, n: 1 }]); assert.equal(b.html.match(/kyber:floor \*\//g).length, 2, 'one block, not two'); assert.match(b.html, /\}\nh2 \{ line-height: 1\.35; \}\n\/\* \/kyber:floor/); assert.equal(K.floor(page, list, ['ring']), null); assert.equal(K.floor(page, []), null);
   assert.deepEqual(K.emoji('<p>ok</p>\n<b>🧺 ⭐⭐</b><!-- 😀 -->'), { v: '🧺 ⭐', times: 3, line: 2 }); assert.equal(K.emoji('✓ ☰ ★ → © ™ 1️⃣ /* 🧺 */'), null); assert.equal(K.emoji('<i>&#128512;</i>').times, 1);
 });
+test('emoji in pages: used only when the user asks; "no emoji" is not a request for emoji (page and server agree)', async () => {
+  const { wantsEmoji, emojiIn } = await import('../src/edits.js');
+  const yes = ['ใส่อิโมจิน่ารัก ๆ ด้วย', 'use emojis please', 'ทำเว็บ 🧺', 'อยากเอาอิโมจิมาใส่ในปุ่ม', 'อย่าลืมใส่อิโมจินะ', 'ไม่ต้องเยอะ แต่ใส่อิโมจิด้วย'], no = ['ทำเว็บร้านซัก', 'ทำเว็บร้านซัก ไม่ใช้อิโมจิ', 'ห้ามใส่ emoji', 'no emojis please', 'เอาอิโมจิออก', 'เปลี่ยนอิโมจิเป็นไอคอน', 'without emoji', "don't use any emoji", 'ไม่อยากให้มีอิโมจิ'];
+  for (const f of [wantsEmoji, K.wantsEmoji]) { for (const t of yes) assert.equal(f([t]), true, t); for (const t of no) assert.equal(f([t]), false, t); }
+  for (const t of ['<b>🧺 ⭐⭐</b>', '&#128512;', '✓ ☰ 1️⃣', "x='❤️'"]) assert.deepEqual(emojiIn(t), K.emoji(t), t);
+});

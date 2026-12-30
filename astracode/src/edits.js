@@ -140,8 +140,9 @@ export function emojiIn(text) {
   const s = String(text || '').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/&#(?:x([\da-f]{4,6})|(\d{4,7}));/gi, (m, h, d) => { const n = h ? parseInt(h, 16) : +d; return n > 0x2000 && n < 0x110000 ? String.fromCodePoint(n) : m; }), all = [...s.matchAll(EMO)]; if (!all.length) return null;
   return { v: [...new Set(all.map(m => m[0]))].slice(0, 8).join(' '), times: all.length, line: s.slice(0, all[0].index).split('\n').length };
 }
-/** ผู้ใช้พูดถึงหรือพิมพ์อิโมจิมาเอง = ใช้อิโมจิได้ */
-export const wantsEmoji = texts => texts.some(t => /อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i.test(String(t || '')) || emojiIn(t));
+/** ผู้ใช้พูดถึงหรือพิมพ์อิโมจิมาเอง = ใช้อิโมจิได้ · สั่งว่าไม่เอาอิโมจิ = ไม่ใช้ (คู่กับ KDK.wantsEmoji ใน public/designkit.js) */
+const EMO_ASK = /อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i, EMO_NOT = /(?:(?:ไม่|ห้าม|งด|เลี่ยง|เลิก|อย่า(?!ลืม))(?:\s|ต้อง|ให้|ควร|เอา|ใช้|ใส่|มี|อยาก|ได้|การ|แบบ|พวก|ตัว|เป็น|สัก)*|(?:\bno|\bnot|n't|\bnever|\bwithout|\bavoid|\bremove|\breplace|\binstead of)\b[^.\n]{0,24})(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker)|(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emojis?|emoticons?|stickers?)[^.\n]{0,16}(?:ออก|ทิ้ง|เป็น\s*(?:ไอคอน|icon))/i;
+export const wantsEmoji = texts => !texts.some(t => EMO_NOT.test(String(t || ''))) && texts.some(t => EMO_ASK.test(String(t || '')) || emojiIn(t));
 export const NO_EMOJI = e => `The page uses emoji (${e.v}, ${e.times} in all, from line ${e.line}). Pages made here use drawn icons only: replace every one with a small inline SVG icon from one set, with the same stroke width and currentColor, also in scripts and CSS content.`;
 /** ของพื้นฐานหลังหน้าที่โมเดลลืมบ่อย เติมให้เองโดยไม่เรียก AI: ภาษาของหน้า charset viewport (เอาการล็อกซูมออก เว้นหน้าเกมที่มี canvas) และชื่อหน้า · ชิ้นส่วนที่ไม่มี <html> กับ <head> ไม่แตะ */
 export function finishPage(html, title = '') {

@@ -14,7 +14,7 @@ import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, pageIn }
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
 import { allCode, askMend, programOf, putBack, selfTest, useFix } from './selftest.js';
-import { serious } from './seccheck.js';
+import { newHoles, serious } from './seccheck.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { openErrors } from './siteerrs.js';
@@ -1596,7 +1596,7 @@ export async function runChat(env, J, send, st) {
     // ไม่ได้แก้ไฟล์เลยแต่รายการงานยังค้าง (เช่น อ่านไฟล์เสร็จแล้วพิมพ์ "จะทำต่อ" แล้วหยุด) ก็ให้ทำต่อ · รอหน้าเว็บ (RUN / IMAGE) หรือรอผู้ใช้ตอบ = ยังไม่จบงาน ไม่ต้องตรวจ
     const wait = J.bg ? roundsOut : waitsForPage(part, !!pid), run = wait && !J.bg && !!(adv?.m || chk?.m) && touched.size > 0 && runsOnly(part); // เขียนเสร็จแล้วสั่งรันเทสต์: ให้ที่ปรึกษาอ่านก่อนรัน (คำตอบถัดไปที่ได้ผลรันแล้วมักไม่แก้ไฟล์ จึงไม่มีรอบให้ตรวจอีก)
     if ((!ws && !J.task && !J.bg) || (!touched.size && !open.length) || checks >= CHECK_MAX || st.gone || J.perm === 'plan' || st.late?.() || late() || (wait && !run)) { if (pid && open.length && late()) roundsOut = true; return ''; } // หมดเวลาทั้งที่รายการงานยังค้าง: หน้า Code สั่งทำต่อเองเป็นคำตอบใหม่
-    const probs = touched.size && ws ? verifyWork(ws, touched) : [];
+    const probs = touched.size && ws ? [...verifyWork(ws, touched), ...newHoles(ws.files, ws.orig, touched).map(x => 'Security: ' + x)] : [];
     if (run) return probs.every(minor) ? look() : '';
     if (!probs.length && touched.size && [...touched].some(f => /\.(?:html?|m?js|jsx|css)$/i.test(f)) && [...ws.files.keys()].some(f => /(^|\/)index\.html?$/i.test(f))) { // เปิดหน้าเว็บจริงบนเซิร์ฟเวอร์ ดู error ของ JavaScript (ถ้าตั้งค่า Browser Rendering ไว้)
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เปิดหน้าเว็บตรวจ error' }); const pg = [...touched].filter(f => /\.html?$/i.test(f) && ws.files.has(f)).at(-1) || null, S = await begin('test', pg || 'index.html'); // หน้าที่เพิ่งแก้ ไม่ใช่หน้าแรกเสมอ

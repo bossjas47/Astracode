@@ -53,7 +53,7 @@ const NO_TOOLS = ['screenshot_url', 'task']; // เครื่องมือ�
     messages.push({ role: 'user', content: text + (mode === 'plan' ? '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง เขียนแผนให้อนุมัติก่อน' : '') });
     ws.runFrom = ws.step + 1; ac = new AbortController(); ws.signal = ac.signal; let cost = 0;
     try {
-      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !NO_TOOLS.includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan',
+      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !NO_TOOLS.includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan', holes: () => ws.holes(),
         callTool: (n, a) => ws.call(n, a),
         onEvent: e => {
           if (e.type === 'delta') process.stdout.write(e.text);

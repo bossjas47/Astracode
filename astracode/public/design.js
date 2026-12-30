@@ -337,7 +337,7 @@ async function inspect({ shots, tap = true, html, step = () => {} }) {
   /** ผู้ใช้ให้รูปมาแล้วขอให้เหมือนรูป: สีมาจากรูปนั้น ห้ามวัดความจางแล้วเปลี่ยนสีให้ต่างจากรูป */
   const copying = () => { const u = H.msgs.filter(x => x.role === 'user' && !x.look && !HEAD.test(x.content || '')); return u.some(x => x.imgs?.length || attImgsOf(x.content || '').length) && /เหมือน|ตาม(?:ภาพ|รูป|แบบ|ต้นฉบับ)|ลอก|\b(?:like|match|same|copy|clone|recreate|replicate)\b/i.test(u.slice(-3).map(x => x.content || '').join(' ')); };
   /** หน้าเว็บของลูกค้าใช้ไอคอน ไม่ใช้อิโมจิ เว้นแต่เขาพูดถึงหรือพิมพ์อิโมจิมาเอง */
-  const plain = () => !H.msgs.some(x => x.role === 'user' && !x.look && !HEAD.test(x.content || '') && (/อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i.test(x.content || '') || KDK.emoji(x.content)));
+  const plain = () => !KDK.wantsEmoji(H.msgs.filter(x => x.role === 'user' && !x.look && !HEAD.test(x.content || '')).map(x => x.content));
   const kept = r => { if (r && copying()) r.list = r.list.filter(x => x.t !== 'contrast'); return r; };
   /** แชต: AI ทำหรือแก้ Artifact เสร็จ → เปิดดูและลองกดในกรอบแยก (ฟรี ไม่เรียกโมเดล) · เรียก AI แก้ต่อเฉพาะเมื่อเจอจุดผิดจริง ไม่เกิน 2 รอบ */
   async function checkMade(m, html, round, id) {

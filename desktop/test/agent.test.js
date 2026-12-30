@@ -257,3 +257,15 @@ test('mcp over a local link: http://127.0.0.1 server (JSON or SSE replies) lists
   assert.match(describe('s', { url, headers: { authorization: 'secret' } }), /^เชื่อมต่อ http:\/\/127\.0\.0\.1:\d+\/mcp \(ส่ง header: authorization\)$/); assert.equal(describe('b', { command: 'uvx', args: ['blender-mcp'] }), 'uvx blender-mcp');
   assert.throws(() => describe('x', { args: ['a'] }), /ต้องมี command หรือ url/); assert.throws(() => describe('x', { url: 'http://example.com' }), /ลิงก์ต้องเป็น/);
 });
+
+test('security scan before finishing: a hole this job added is told once, together with the verify gate; nothing found = no extra round', async () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), { Workspace } = require('../agenttools'), { runAgent } = require('../agent');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holes-')); fs.writeFileSync(path.join(dir, 'server.js'), "const express = require('express'), app = express();\n");
+  const ws = new Workspace(dir), say = [], play = async steps => { let i = 0; const asks = []; await runAgent({ base: 'http://x/v1', key: 'k', model: 'm', messages: [{ role: 'user', content: 'add a search route' }], tools: [{ type: 'function', function: { name: 'write_file', parameters: { type: 'object', properties: {} } } }], callTool: async (n, a) => { fs.writeFileSync(path.join(dir, a.path), a.content); return 'saved'; }, holes: () => ws.holes(), onEvent: e => say.push(e),
+    fetchImpl: async (u, o) => { asks.push(JSON.parse(o.body).messages.at(-1)); const s = steps[Math.min(i++, steps.length - 1)], d = s.call ? { tool_calls: [{ index: 0, id: 'c' + i, type: 'function', function: { name: 'write_file', arguments: JSON.stringify(s.call) } }] } : { content: s.say }; return new Response(`data: ${JSON.stringify({ choices: [{ delta: d }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: s.call ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } }); } }); return asks; };
+  const bad = "const express = require('express'), app = express();\napp.get('/s', (q, r) => db.query(`SELECT * FROM t WHERE name = '${q.query.q}'`));\n", good = bad.replace("`SELECT * FROM t WHERE name = '${q.query.q}'`", "'SELECT * FROM t WHERE name = ?', [q.query.q]");
+  ws.hist.push({ step: ws.runFrom, a: path.join(dir, 'server.js'), buf: fs.readFileSync(path.join(dir, 'server.js')) });
+  const a = await play([{ call: { path: 'server.js', content: bad } }, { say: 'done' }, { call: { path: 'server.js', content: good } }, { say: 'done, there is nothing to run here' }]);
+  const told = a.filter(m => /security scan/i.test(String(m.content))); assert.equal(told.length, 1); assert.match(told[0].content, /server\.js line 2: Text goes straight into a database query/); assert.ok(say.some(e => /ตรวจช่องโหว่/.test(e.text || ''))); assert.deepEqual(await ws.holes(), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

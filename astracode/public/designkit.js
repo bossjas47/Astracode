@@ -214,6 +214,9 @@ window.KDK = (() => {
     const s = String(text || '').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/&#(?:x([\da-f]{4,6})|(\d{4,7}));/gi, (m, h, d) => { const n = h ? parseInt(h, 16) : +d; return n > 0x2000 && n < 0x110000 ? String.fromCodePoint(n) : m; }), all = [...s.matchAll(EMO)]; if (!all.length) return null;
     return { v: [...new Set(all.map(m => m[0]))].slice(0, 8).join(' '), times: all.length, line: s.slice(0, all[0].index).split('\n').length };
   }
+  /** ผู้ใช้ขออิโมจิเอง (คู่กับ wantsEmoji ใน src/edits.js) */
+  const EMO_ASK = /อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i, EMO_NOT = /(?:(?:ไม่|ห้าม|งด|เลี่ยง|เลิก|อย่า(?!ลืม))(?:\s|ต้อง|ให้|ควร|เอา|ใช้|ใส่|มี|อยาก|ได้|การ|แบบ|พวก|ตัว|เป็น|สัก)*|(?:\bno|\bnot|n't|\bnever|\bwithout|\bavoid|\bremove|\breplace|\binstead of)\b[^.\n]{0,24})(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker)|(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emojis?|emoticons?|stickers?)[^.\n]{0,16}(?:ออก|ทิ้ง|เป็น\s*(?:ไอคอน|icon))/i;
+  const wantsEmoji = texts => !texts.some(t => EMO_NOT.test(String(t || ''))) && texts.some(t => EMO_ASK.test(String(t || '')) || emoji(t));
   /** ขนาดที่แตะได้และตัวหนังสือไทยที่อ่านได้: ต่อ CSS สั้น ๆ ท้ายหน้าจากที่ measure วัดมา (look.floor) · only = เฉพาะบางเรื่อง · คืน { html, n } หรือ null */
   function floor(html, list, only) {
     const all = new Map(), phone = new Map(); let n = 0; for (const x of list || []) { if (only && !only.includes(x.k)) continue; const css = Object.entries(x.css).map(([k, v]) => `${k}: ${v}`).join('; '), M = /^(?:tap|zoom)$/.test(x.k) ? phone : all; M.set(css, [...M.get(css) || [], x.sel]); n += x.n || 1; } if (!n) return null;
@@ -499,5 +502,5 @@ window.KDK = (() => {
     return html.reduce((a, p) => score(p) > score(a) ? p : a, cur);
   }
   const script = () => `<script>(${kdIn})()<\/script>`;
-  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, floor, emoji, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
+  return { tags, mark, addCss, texts, setText, setParts, setLoose, lineOf, parse, lch, rgb, hex, contrast, readable, recolor, flip, usage, font, round, space, onCss, cssOf, restyle, hint, pageFor, mend, floor, emoji, wantsEmoji, versions, FONTS, ROUND, SPACE, fontUrl, script, flat };
 })();
