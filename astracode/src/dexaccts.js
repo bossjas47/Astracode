@@ -124,6 +124,8 @@ ${x.mode === 'all' ? `- You work in the folder the user chose for you, or in a c
 - End your last message with one line that starts with "Summary:" and says in one or two plain sentences what the result is.`].filter(Boolean).join('\n\n');
 
 const baseName = s => String(s || '').split(/[\\/]/).pop().replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').replace(/^\.+/, '').trim().slice(0, 80) || 'file';
+/** ชื่อไฟล์ที่แอปส่งมา: เก็บโฟลเดอร์ย่อยไว้ (a/pic.png กับ b/pic.png คนละไฟล์) แต่ไม่มีทางออกไปนอกโฟลเดอร์งาน */
+const pathName = s => typeof s === 'string' ? s.replace(/\\/g, '/').split('/').map(p => p.replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').trim()).filter(p => p && !/^\.+$/.test(p)).join('/').slice(-120) : '';
 /** ของที่ไปกับงาน: จดเป็นที่อยู่ไว้ก่อน (แถวไม่บวม) แล้วเติมเนื้อหาตอนแอปมารับ · ชื่อไม่ซ้ำกัน ไม่เกิน 20 ไฟล์และ 6 MB */
 function bag() {
   const refs = [], left = []; let sum = 0;
@@ -249,12 +251,14 @@ export async function resend(env, open, desk, ids, now = Date.now()) {
   return dead;
 }
 export const SENT = "json_set(CASE WHEN json_valid(via) THEN via ELSE '{}' END,'$.sent',COALESCE(json_extract(via,'$.sent'),0)+1)";
+/** งานในคิวรอคอมได้กี่วัน: งานใหม่ 1 วันเหมือนงานบนคอมทั่วไป · งานที่พักแล้วไปต่อ 14 วัน (ลิมิตรีเซ็ตตอนคอมปิดอยู่ช่วงวันหยุดได้ และแอปเก็บไฟล์ค้างไว้เท่านี้) */
+export const daysOf = r => r.acct && parse(r.via, {}).past ? GIVE_UP / DAY : 1; // past มีเฉพาะงานที่ goOn สร้าง
 
 // ---------- ไฟล์ที่ไม่ใช่ข้อความ (/v1/dex/file) ----------
 const TYPES = { png: b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47, jpg: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, pdf: b => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46, zip: b => b[0] === 0x50 && b[1] === 0x4b, gif: b => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46, webp: b => b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 };
 Object.assign(TYPES, { jpeg: TYPES.jpg, docx: TYPES.zip, xlsx: TYPES.zip, pptx: TYPES.zip });
 export async function fileIn(req, env, k, out, fail) {
-  const q = new URL(req.url).searchParams, name = baseName(q.get('name')), ext = (/\.(\w+)$/.exec(name)?.[1] || '').toLowerCase(), DB = env.DB, id = Math.floor(+q.get('id')) || 0;
+  const q = new URL(req.url).searchParams, name = pathName(q.get('name')), ext = (/\.(\w+)$/.exec(name)?.[1] || '').toLowerCase(), DB = env.DB, id = Math.floor(+q.get('id')) || 0;
   const r = await DB.prepare("SELECT id, bin FROM dex_runs WHERE id=? AND user_id=? AND place='desktop' AND status='running' AND acct IS NOT NULL").bind(id, k.id).first(); if (!r) return fail('This job is not running any more.', 404);
   if (!Object.hasOwn(TYPES, ext)) return fail('This kind of file cannot be sent.', 415); if (!env.SLIPS) return fail('Files cannot be kept here.', 501);
   let u8; try { u8 = new Uint8Array(await (await bounded(req, BIN_MAX)).arrayBuffer()); } catch (e) { return e.studio ? fail(e.status === 413 ? 'The file is larger than 10 MB.' : 'The file is empty.', e.status) : fail('The file could not be read.', 400); }
@@ -272,8 +276,8 @@ export async function fileIn(req, env, k, out, fail) {
 export const madeOf = r => parse(r.bin, []).map(f => ({ name: f.name, url: f.u || `/api/dex/run/${r.id}/file?name=${encodeURIComponent(f.name)}` }));
 /** ดาวน์โหลดไฟล์ที่งานทำ: เจ้าของงานเท่านั้น ส่งเป็นไฟล์แนบเสมอ */
 export async function fileOut(env, u, id, name) {
-  const r = await env.DB.prepare('SELECT bin FROM dex_runs WHERE id=? AND user_id=? AND bin IS NOT NULL').bind(id, u.id).first(), f = r && parse(r.bin, []).find(x => x.name === name && x.z), o = f && await env.SLIPS?.get(`zip/${u.id}/${f.z}.zip`); if (!o) return err('This file is not here any more.', 404);
-  return new Response(o.body, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=300' } });
+  const r = await env.DB.prepare('SELECT bin FROM dex_runs WHERE id=? AND user_id=? AND bin IS NOT NULL').bind(id, u.id).first(), f = r && parse(r.bin, []).find(x => x.name === name && x.z), o = f && await env.SLIPS?.get(`zip/${u.id}/${f.z}.zip`), as = baseName(name); if (!o) return err('This file is not here any more.', 404);
+  return new Response(o.body, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${as.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(as)}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=300' } });
 }
 
 // ---------- รับผล ----------
@@ -286,7 +290,7 @@ export function splitSum(text) {
 export function textFiles(list) {
   const out = [], left = []; let sum = 0;
   for (const f of Array.isArray(list) ? list.slice(0, 200) : []) {
-    const name = typeof f?.name === 'string' ? f.name.replace(/\\/g, '/').split('/').map(p => p.replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').trim()).filter(p => p && !/^\.+$/.test(p)).join('/').slice(-120) : ''; if (!name || typeof f.content !== 'string' || out.some(o => o.name === name)) continue;
+    const name = pathName(f?.name); if (!name || typeof f.content !== 'string' || out.some(o => o.name === name)) continue;
     const n = bytes(f.content); if (out.length >= FILES || n > FILE_MAX || sum + n > FILES_ALL || bytes(JSON.stringify(out)) + bytes(JSON.stringify(f.content)) > ROW_MAX) { left.push(name); continue; }
     sum += n; out.push({ name, content: f.content, cut: false });
   }
@@ -330,7 +334,7 @@ export async function acctDone(env, run, ok, final, changed = [], x = {}, from =
 }
 /** หยุดงานบนบัญชี (รอคิว กำลังทำ หรือพักอยู่): งานที่ทำค้างไว้ บอกด้วยว่าไฟล์อยู่ไหน */
 export const endRun = (env, run, text) => { const ch = run.status === 'paused' ? parse(run.changed, []) : [], where = parse(run.via, {}).where; return acctDone(env, run, 'stopped', text, ch, where && ch.length ? { unfinished: 1, kept: ch, where } : {}, ['queued', 'running', 'paused']); };
-const logOf = l => { const a = (Array.isArray(l) ? l : []).slice(-40).map(s => plain(typeof s === 'string' ? s : '', 160)).filter(Boolean); return a.length ? JSON.stringify(a) : null; };
+const logOf = l => { const a = (Array.isArray(l) ? l : []).slice(-40).map(s => plain(hideMail(typeof s === 'string' ? s : ''), 160)).filter(Boolean); return a.length ? JSON.stringify(a) : null; };
 
 // ---------- ลิมิตเต็มหรือหลุดล็อกอิน: พัก ----------
 /** s: { why: 'limit'|'signin', until, known, k, name, st } · o = สิ่งที่แอปส่งมาตอนหยุด (ไม่มี = งานยังไม่ได้เริ่ม) · ทำตามค่าที่ลูกค้าตั้งไว้ให้ Dex ตัวนี้ ไม่ได้ตั้ง = ถาม */

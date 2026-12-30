@@ -29,7 +29,7 @@ export { spentToday };
 import { approvalRoutes } from './connectors.js';
 import { runConfiguredWatch, watchConfig, checkGithub, checkSite, get as netGet, safeUrl } from './dexwatch.js';
 import { unseal } from './projects.js';
-import { acctCard, acctDone, acctFor, acctView, accountsApi, book, cardGo, checkSetting, deskState, dropRuns, dueRuns, endRun, fileIn, fileOut, goApi, handOut, hello, leftOver, limOf, madeOf, park, resend, runOn, SENT, setOf, tidyRuns, viaOf, whoIs } from './dexaccts.js';
+import { acctCard, acctDone, acctFor, acctView, accountsApi, book, cardGo, checkSetting, daysOf, deskState, dropRuns, dueRuns, endRun, fileIn, fileOut, goApi, handOut, hello, leftOver, limOf, madeOf, park, resend, runOn, SENT, setOf, tidyRuns, viaOf, whoIs } from './dexaccts.js';
 
 export const PICS = 3, DEX_MAX = 8, DEX_CARDS = 5, DEX_STALE = 15 * 60e3, JOB_HOPS = 6, PLAN_MAX = 6, DRAIN_MAX = 10, RUN_MAX = 3, STEP_MAX = 10;
 const TABLES = [
@@ -728,7 +728,7 @@ export async function advance(env, jid, u) {
 
 // งานในทีมที่ตัวรันหายกลางทาง (Durable Object ถูกปิด) ค้าง 'working' ตลอด: คืนเข้าคิวแล้วปลุกตัวรันใหม่ · เรียกทุก 5 นาที (เดิมทุกชั่วโมง ทำให้งานค้างได้เกินชั่วโมง)
 export async function recoverTasks(env, now = Date.now(), userOk = null) {
-  await dueRuns(env, 0, now).catch(e => console.log('dex resume', e.message)); // งานที่รอลิมิตรีเซ็ต: ทำต่อเองแม้ไม่มีใครเปิดหน้าอยู่
+  await ensure(env).then(() => dueRuns(env, 0, now)).catch(e => console.log('dex resume', e.message)); // งานที่รอลิมิตรีเซ็ต: ทำต่อเองแม้ไม่มีใครเปิดหน้าอยู่
   await env.DB.prepare("UPDATE dex_items SET status='queued' WHERE kind='task' AND status='working' AND started_at<?").bind(now - DEX_STALE).run();
   const ok = userOk || (async uid => { const u = await env.DB.prepare('SELECT * FROM users WHERE id=? AND banned=0').bind(uid).first(); return u && await dexAllowed(env, u, await planOf(env, u)) ? u : null; });
   // งานทีมที่ไม่เหลือขั้นให้ทำแล้วแต่ยังไม่ปิด (ตัวรันหายก่อนปิด หรือ Dex ของขั้นสุดท้ายถูกลบ): เดินต่อให้จบ · เฉพาะที่เพิ่งจบใน 2 ชม. งานเก่าไม่เรียก Lead มาสรุปย้อนหลัง
@@ -905,7 +905,7 @@ export async function finishRun(env, run, ok, final, changed = [], extra = {}) {
 }
 // งานบนคลาวด์จบเมื่อ cloud_jobs จบ · งานบนเดสก์ท็อปที่ไม่มีใครรับ 1 วัน หรือวิ่งนานเกิน 3 ชม. = ล้มเหลว
 export async function syncRuns(env, uid = null) {
-  const now = Date.now(), rows = (await env.DB.prepare(`SELECT ${RUN_COLS} FROM dex_runs WHERE status IN ('queued','running') ${uid ? 'AND user_id=?' : 'AND ?=0'} ORDER BY id LIMIT 40`).bind(uid || 0).all()).results, tried = new Set();
+  const now = Date.now(), rows = (await env.DB.prepare(`SELECT ${RUN_COLS} FROM dex_runs WHERE status IN ('queued','running') AND (place<>'desktop' OR CASE status WHEN 'queued' THEN created_at<? ELSE started_at<? END) ${uid ? 'AND user_id=?' : 'AND ?=0'} ORDER BY id LIMIT 40`).bind(now - 864e5, now - 3 * 3600e3, uid || 0).all()).results, tried = new Set(); // งานที่รอคอมของลูกค้าเปิดอยู่เฉย ๆ ต้องไม่กินที่ของงานคลาวด์ที่จบแล้ว
   for (const r of rows) {
     if (r.place === 'cloud' && r.status === 'queued' && !r.cloud_job) { // รอเครื่องคลาวด์ว่าง: ลองเริ่มทีละงานต่อคน
       if (r.created_at < now - 864e5) { await finishRun(env, r, false, 'Kyber Cloud stayed busy for a day, so this run did not start.'); continue; }
@@ -917,7 +917,7 @@ export async function syncRuns(env, uid = null) {
       const j = await env.DB.prepare('SELECT status, final, changed, error FROM cloud_jobs WHERE id=?').bind(r.cloud_job).first().catch(() => null);
       if (!j) await finishRun(env, r, false, 'The cloud job is gone.');
       else if (j.status !== 'running') { let ch = []; try { ch = JSON.parse(j.changed || '[]').map(f => f.path || f); } catch { /* เสีย */ } await finishRun(env, r, j.status === 'done' || j.status === 'partial', [j.final, j.error].filter(Boolean).join('\n\n') || j.status, ch); }
-    } else if (r.place === 'desktop' && (r.status === 'queued' ? r.created_at < now - 864e5 : r.started_at < now - (r.acct ? 3.25 : 3) * 3600e3)) await finishRun(env, r, false, r.status !== 'queued' ? 'Timed out after 3 hours.' : r.acct && r.tools !== 'all' ? 'The Kyber app on your computer did not pick this up within a day. Open the app on the computer that has this account, then ask again.' : 'The desktop app did not pick this up within a day. Turn on "Let OpenDex use this computer" in the Kyber desktop app.');
+    } else if (r.place === 'desktop' && (r.status === 'queued' ? r.created_at < now - daysOf(r) * 864e5 : r.started_at < now - (r.acct ? 3.25 : 3) * 3600e3)) await finishRun(env, r, false, r.status !== 'queued' ? 'Timed out after 3 hours.' : daysOf(r) > 1 ? `The Kyber app on your computer did not pick this up within ${daysOf(r)} days. Open the app on the computer that has this account, then ask again.` : r.acct && r.tools !== 'all' ? 'The Kyber app on your computer did not pick this up within a day. Open the app on the computer that has this account, then ask again.' : 'The desktop app did not pick this up within a day. Turn on "Let OpenDex use this computer" in the Kyber desktop app.');
   }
   await dueRuns(env, uid || 0, now).catch(e => console.log('dex resume', e.message));
 }

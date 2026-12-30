@@ -272,7 +272,7 @@ async function version(env, uid, d, rev) {
   if (rev === d.rev) return configOf(d);
   const r = await env.DB.prepare('SELECT config_json FROM dex_versions WHERE user_id=? AND dex_id=? AND rev=?').bind(uid, d.id, rev).first();
   if (!r) fail('rev', 404);
-  const c = JSON.parse(r.config_json); return isWriter(c) ? c : { ...c, tools: listed(c), toolset: TOOLSET }; // ย้อนไปเวอร์ชันก่อนมีเครื่องมือใหม่ ไม่ทำให้เครื่องมือหาย
+  const c = { acct: null, ...JSON.parse(r.config_json) }; return isWriter(c) ? c : { ...c, tools: listed(c), toolset: TOOLSET }; // ย้อนไปเวอร์ชันก่อนมีเครื่องมือใหม่ ไม่ทำให้เครื่องมือหาย
 }
 function diff(old, next, path = '', result = []) {
   if (old === next) return result;
@@ -508,7 +508,7 @@ async function route(req, env, u, path) {
     const b = await read(req, ['baseRev','rev','confirm']);
     expect(b.baseRev, d.rev);
     const prev = await version(env, uid, d, b.rev);
-    prev.acct = prev.acct ? prev.acct.id === cfg.acct?.id ? prev.acct : await stillThere(env, uid, prev.acct) : null; // เวอร์ชันก่อนมีเรื่องนี้ = โมเดลของ Kyber
+    if (prev.acct && prev.acct.id !== cfg.acct?.id) prev.acct = await stillThere(env, uid, prev.acct); // เวอร์ชันก่อนมีเรื่องนี้ = โมเดลของ Kyber
     if (b.confirm !== true && ['alone','tools','connectors','operations','computer','rules','memoryEnabled','acct'].some(k => encode(prev[k]) !== encode(cfg[k]) && (Array.isArray(prev[k]) ? prev[k].length || k === 'rules' : prev[k]))) fail('confirm', 409);
     return json(await commit(env, u, id, b.baseRev, prev, 'rollback ' + b.rev));
   }
