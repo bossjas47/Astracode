@@ -198,7 +198,7 @@ ${SAFE}
 - Visual and creative work (a new page, game, animation): quality comes first; aim for a polished, finished piece in one go.
 - A question about what to do gets a short recommendation with the main trade-off, before anything is changed.` },
   { id: 'place.agent.craft', l: 'place', h: H.give, n: 'Agent: มาตรฐานงานที่สร้าง', at: ['agent'], need: ['edit_file'],
-    t: `- UI: icons are inline SVG from one set, never emoji, unless the user asks for emoji. Fits the real content (no lorem ipsum or invented numbers), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
+    t: `- UI: icons are inline SVG from one set, never emoji, unless the user asks for emoji. A page that presents something opens with a picture made for it, has everything a visitor comes for, and lays its sections out differently on one spacing scale. Fits the real content (no lorem ipsum or invented numbers), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
 - Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and what must always hold (no balance or stock below zero, totals that add up, also after a cancel, refund or delete), and run the ones that apply.
 ${SAFE}` },
   { id: 'place.agent.care', l: 'place', h: H.give, n: 'Agent: เรื่องที่ต้องระวัง', at: ['agent'], need: ['bash'],
@@ -473,4 +473,4 @@ const joined = parts => parts.map((p, i) => (i ? (p.h && p.h === parts[i - 1].h 
 const systemText = (place, c) => joined(compose(place, c));
 /** โหมดที่เปิดอยู่ตอนนี้ ต่อท้ายหลังส่วนของลูกค้า · ไม่มี = '' */
 const lateText = (place, c) => { const s = joined(compose(place, c, true)); return s && '\n\n' + s; };
-module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, PIECES, buildKind, kindOf, pieceOf, baseText, compose, joined, systemText, lateText };
+module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, COMPOSE, PIECES, buildKind, kindOf, pieceOf, baseText, compose, joined, systemText, lateText };
