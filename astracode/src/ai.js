@@ -1862,8 +1862,8 @@ export async function runChat(env, J, send, st) {
     }
     if ((!writeUp || writeUp < 2 && pen) && !st.gone && stuck < 0 && !part.trim() && !tcs.size && (dry || partTh.trim() && (overT || snapT || roundStop === 'length'))) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
       writeUp++; await event(env, 'overthink', model.id, `${overT ? 'time' : snapT ? 'cut' : dry ? 'hidden' : 'length'}${writeUp > 1 ? '2' : ''} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
-      if (writeUp < 2) pen = await quickPen(env, model, plan, pics || !!imgs?.length).catch(() => null);
-      else { await settle(); await logFallback(env, model, pen, 'overthink', pid ? 'code' : 'chat', u.id); model = pen; sigs = []; msgs = msgs.slice(0, -2); await send({ fallback: pen.name, slow: true }); await steps.end(await begin('pen', pen.name)); }
+      const again = writeUp > 1; if (!again) pen = await quickPen(env, model, plan, pics || !!imgs?.length).catch(() => null);
+      if (again || pen && !canHurry(model)) { writeUp = 2; await settle(); await logFallback(env, model, pen, 'overthink', pid ? 'code' : 'chat', u.id); model = pen; sigs = []; if (again) msgs = msgs.slice(0, -2); await send({ fallback: pen.name, slow: true }); await steps.end(await begin('pen', pen.name)); }
       thought0 += (thought0 ? '\n\n' : '') + partTh; holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: writeNow(thought0) }];
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
     }
@@ -2336,6 +2336,8 @@ async function quickPen(env, m, plan, vision) {
   for (const { f } of list.sort((a, b) => known(b.f) - known(a.f) || b.c - a.c)) if (!await modelDown(env, f.id)) return f;
   return null;
 }
+/** รุ่นที่เลือกความคิดระดับต่ำได้ · รุ่นที่มีระดับเดียว สั่งให้เขียนเลยแล้วก็ยังคิดต่ออีกเต็มเวลา (วัด 31 ธ.ค.: 150 วินาทีเปล่า ๆ 4 ใน 5 หน้า) จึงส่งต่อให้รุ่นที่เขียนไวตั้งแต่ครั้งแรก */
+const canHurry = m => /low|minimal|instant/.test(m.effort_levels || 'low');
 const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ
 /** คิดไว้ยาวแล้วก่อนได้กติกาของงาน: ใช้ที่คิดไว้ต่อ ไม่เริ่มคิดใหม่ทั้งหมด */
 const rulesCame = th => { const t = th.trim(), notes = t.length > 60000 ? t.slice(0, 8000) + '\n[…]\n' + t.slice(-50000) : t; return `[System] The rules for this kind of work have just been added to your instructions, and the user has not received anything yet. Your notes so far are below. Keep what agrees with the rules, change what does not, and then do the work. Do not mention the rules or this message.\n\nYour notes:\n${notes}`; };
