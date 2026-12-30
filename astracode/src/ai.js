@@ -2311,7 +2311,8 @@ async function quickPen(env, m, plan, vision) {
   const ids = (await allowedModels(env, plan._planIds || plan.id)).map(x => x.id).filter(id => id !== m.id).slice(0, 80); if (!ids.length) return null;
   const rows = (await env.DB.prepare(`SELECT * FROM models WHERE id IN (${ids.map(() => '?').join(',')}) AND active=1 AND (sys_prompt IS NULL OR TRIM(sys_prompt)='')`).bind(...ids).all()).results;
   for (const f of rows) { if (['image', 'embedding'].includes(f.provider) || !f.effort || f.effort === 'none' || RAW_THINK(f) || isUncen(f) || vision && !f.vision || !env[f.key_name] || flat(f)) continue; const p = await priceOf(env, f); if (p.in <= own.in && p.out <= own.out) list.push({ f, c: p.in + p.out }); }
-  for (const { f } of list.sort((a, b) => b.c - a.c)) if (!await modelDown(env, f.id)) return f;
+  const known = f => /haiku/i.test(f.name) ? 1 : 0; // วัดแล้วว่าเขียนโปรแกรมยาวจากบันทึกได้ดีและเร็ว
+  for (const { f } of list.sort((a, b) => known(b.f) - known(a.f) || b.c - a.c)) if (!await modelDown(env, f.id)) return f;
   return null;
 }
 const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ
