@@ -189,6 +189,16 @@ test('the pasted page is swapped for the card in the stream and in the saved cha
   const asked = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ขอโค้ด html หน้าเว็บร้านชา', model_id: m.id } })); assert.ok(!asked.some(e => e.cut), 'asked for code: the code stays'); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 1);
 });
 
+test('a web page made with create_file opens in the chat as an Artifact; a page that needs other files, or a plan without Artifacts, still gets the file', async () => {
+  const page = extra => `<!doctype html><html lang="th"><head><title>ร้านซักผ้า | สาขา 2</title>${extra}</head><body><h1>ร้านซักผ้า 🧺</h1></body></html>`; let html = page(''), last = null;
+  const plan = (fm, res, body) => { const tool = body.messages.at(-1).role === 'tool'; if (tool) last = body.messages.at(-1).content; tool ? fm.sse(res, 'เสร็จแล้ว') : toolSSE(res, 'create_file', { filename: '/out/laundry.html', content: html }); };
+  const { t, m, u } = await setup(299, plan), ask = async (t2, m2, u2, text) => { const ev = await readSSE(await t2.call('/api/chat', { method: 'POST', cookie: u2.cookie, body: { text, model_id: m2.id } })); return ev.filter(e => e.t).map(e => e.t).join(''); };
+  const said = await ask(t, m, u, 'ทำหน้าเว็บร้านซักผ้า'); assert.match(said, /\[\[art:1\|1\|ร้านซักผ้า\]\]/); assert.ok(!said.includes('[[dl:')); assert.match(last, /opens in the chat[\s\S]*Artifact 1 saved[\s\S]*emoji/i); assert.match(t.DB.raw.prepare('SELECT html FROM artifact_versions').get().html, /name="viewport"/);
+  await ask(t, m, u, 'ทำหน้าเว็บร้านซักผ้า ใส่อิโมจิน่ารัก ๆ'); assert.match(last, /Artifact 2 saved/); assert.doesNotMatch(last, /emoji/i, 'the user asked for emoji');
+  html = page('<link rel="stylesheet" href="style.css">'); assert.match(await ask(t, m, u, 'ทำหน้าเว็บร้านซักผ้า'), /\[\[dl:/); assert.equal(t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 2);
+  html = page(''); const f = await setup(0, plan); assert.match(await ask(f.t, f.m, f.u, 'ทำหน้าเว็บร้านซักผ้า'), /\[\[dl:/); assert.equal(f.t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 0);
+});
+
 test('a model that says it cannot change the page it made, without trying, is told once to do it, and the customer never sees that answer', async () => {
   const { artSkipped } = await import('../src/artifacts.js'), hist = [{ role: 'user', content: 'x' }, { role: 'assistant', content: '[artifact id=4 v1: A]\nDone' }, { role: 'assistant', content: '[artifact id=7 v2: B | saved page]' }];
   for (const said of ['I couldn’t update the page directly. If you paste or upload the HTML, I can rewrite every heading.', 'I haven’t changed the site yet. Please paste the page’s HTML.', 'ยังไม่ได้แก้หน้าเว็บเดิมครับ ถ้าส่งไฟล์ HTML มา ผมจะเปลี่ยนเฉพาะปุ่ม', 'ผมยังแก้หน้าเว็บเดิมให้ไม่ได้ครับ']) { assert.equal(artSkipped(said, hist), 7, said); assert.equal(artSkipped(said, [{ role: 'user', content: '[artifact id=7 v2: B]' }]), 0, 'no page in the chat: ' + said); }

@@ -10,7 +10,7 @@ import { readThread, shutSite, threadNote, threadOf, threadShut } from './thread
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
-import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, pageIn } from './artifacts.js';
+import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
 import { allCode, askMend, programOf, putBack, selfTest, useFix } from './selftest.js';
@@ -1473,7 +1473,7 @@ export async function runChat(env, J, send, st) {
   /** ถามโมเดลหลักต่อจากบทสนทนานี้โดยไม่ขึ้นจอ (ให้เขียนชุดทดสอบ แก้จุดที่ไม่ผ่าน) · system เครื่องมือ และต้นบทสนทนาเหมือนรอบปกติทุกตัว จึงอ่านจาก cache · นับเป็นอีกรอบของคำตอบ */
   const askOn = async (more, ms = 180e3) => {
     holdPics(); let txt = '', args = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500), tl = toolsNow();
-    try { for await (const e of callModel(env, model, [...msgs, ...more], { effort, cacheTtl: '1h', anchors: ['ask'], system: sysNow(), tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) txt += e.t; if (e.tc_delta) args += e.tc_delta.args || ''; if (e.tc) for (const d of e.tc) args += d.function?.arguments || ''; if (e.usage) us = e.usage; if (st.gone) break; } }
+    try { for await (const e of callModel(env, model, [...msgs, ...more], { effort: level(effort), cacheTtl: '1h', anchors: ['ask'], system: sysNow(), tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) txt += e.t; if (e.tc_delta) args += e.tc_delta.args || ''; if (e.tc) for (const d of e.tc) args += d.function?.arguments || ''; if (e.usage) us = e.usage; if (st.gone) break; } }
     catch (e) { if (!st.gone) console.log('ask on', model.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
     if (us) addUse(us); if (txt.includes('```') || !args) return txt; try { const c = JSON.parse(args).code; return c ? '```python\n' + c + '\n```' : txt; } catch { return txt; } // เรียก run_python แทนการพิมพ์: ใช้โค้ดในนั้น
   };
@@ -1714,11 +1714,12 @@ export async function runChat(env, J, send, st) {
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
+  let writeUp = 0; const level = e => writeUp && e ? 'low' : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
-    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false; const out0 = out.length, kind0 = lastKind, loopTh = stuckWatch(lastAsk); let loopT = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
+    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false, overT = false; const out0 = out.length, kind0 = lastKind, loopTh = stuckWatch(lastAsk); let loopT = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
     const tcs = new Map(), anthIdx = new Map(), wip = new Map(); let thS = null; // wip = เครื่องมือที่โมเดลกำลังพิมพ์คำสั่งยาวอยู่ (เขียนไฟล์) → ขั้นที่แสดงแล้ว · thS = ช่วงที่กำลังคิด
     const thought = async () => { if (!thS) return; const s = thS; thS = null; await steps.end(s, true, { q: topicOf(think.slice(think.lastIndexOf('\u0001') + 1)) }); };
     const drafting = async () => { await thought(); for (const c of tcs.values()) { const w = writing(c.function.name, c.function.arguments); if (!w) continue; const s = wip.get(c); if (s) await steps.grow(s, { q: w.q || s.q, n: w.n }); else wip.set(c, await begin(w.k, w.q, { n: w.n })); } };
@@ -1759,7 +1760,7 @@ export async function runChat(env, J, send, st) {
         const userIndex = effective?.uncen ? msgs.findLastIndex(y => y.role === 'user') : -1, append = studio?.append || '';
         const input = effective?.uncen && append ? msgs.map((x, i) => i === userIndex ? { ...x, content: Array.isArray(x.content) ? [...x.content, { type: 'text', text: append }] : x.content + '\n\n' + append } : x) : msgs;
         const sys = sysNow() + (append && !effective.uncen ? '\n\n' + append : '');
-        for await (const e of callModel(env, model, input, { effort: studio ? effective.effort : effort, extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', anchors: ['ask'], images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
+        for await (const e of callModel(env, model, input, { effort: level(studio ? effective.effort : effort), extra: effective?.temperature != null ? { temperature: effective.temperature } : {}, cacheTtl: '1h', anchors: ['ask'], images: imgs, audio: aud, system: sys, tools: tl.length ? tl : undefined, toolChoice: force && /gpt/i.test(model.api_model) && tl.some(x => x.function.name === force) ? { type: 'function', function: { name: force } } : undefined, userId: u.id, signal: ac.signal, maxTokens: wMax, imageOpts: J.img_size ? { size: J.img_size } : {} })) {
           arm(idleMs);
           if (st.gone) break;
           if (e.ka) continue; // สัญญาณว่ายังทำงาน (ช่วงคิด / keep-alive): แค่รีเซ็ตนาฬิกา
@@ -1771,7 +1772,8 @@ export async function runChat(env, J, send, st) {
             const lk = part, n = out.length - out0; if (!lk) continue;
             out = out.slice(0, out0); part = ''; loopT = stuckWatch(lastAsk); await send({ cut: n }); lastKind = partTh ? 'th' : kind0; e.th = (partTh ? '\n\n' : '') + lk;
           }
-          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; } }
+          if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; }
+            if (!writeUp && !J.bg && partTh.length > 12000 && !part.trim() && !tcs.size && Date.now() - t0 > (+env.THINK_MS || thinkFor(effort)) && RAW_THINK(model)) { overT = true; break; } } // คิดอย่างเดียวมานานเกินไป: เก็บเวลาไว้เขียนคำตอบ
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -1784,12 +1786,12 @@ export async function runChat(env, J, send, st) {
           if (e.stop_reason) stopR = roundStop = e.stop_reason;
           if (e.raw) rawT = e.raw;
         }
-        clearTimeout(wd); await thought(); if (stuck >= 0) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
+        clearTimeout(wd); await thought(); if (stuck >= 0 || overT) { ac.abort(); break; } // ปิดสายกับผู้ให้บริการทันที ไม่จ่ายค่าข้อความขยะต่อ
         // ต้นทางส่งคำตอบว่างกลับมาเร็ว ๆ (เจอเป็นช่วง ๆ กับหลายรุ่น): ส่งคำขอเดิมซ้ำที่ตัวเดิม 1 ครั้งก่อน · เร็วและถูกกว่ากระโดดไปตัวสำรอง · ถูกปฏิเสธเนื้อหาหรือความยาวเต็มไม่นับ · รอบหลังเครื่องมือ: เฉพาะเมื่อผู้ใช้ยังไม่เห็นข้อความใด
         if (!again && !part.trim() && !partTh && !tcs.size && !st.gone && !timeCut && (!stopR || stopR === 'stop') && Date.now() - t0 < 20e3 && !out.replace(/\[\[[^\]]*\]\]|\u2063/g, '').trim() && !(studio && round)) {
           again = true; if (ru) await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} round ${round + 1} · ${rawT || stopR || 'nothing'}`.slice(0, 300)).catch(() => {}); attempt--; continue;
         }
-        if (!out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
+        if (writeUp && !out.trim() && think && stopR === 'length' && !st.gone) { const t = NO_ROOM; out += t; part += t; await send({ t }); }
         const declined = stopR === 'content_filter' && !part.trim() && !tcs.size, blank = declined || !out.trim() && !think && !tcs.size; // declined = ตัวกรองของโมเดลไม่รับรอบนี้ (รอบไหนของงานก็โดนได้ แม้รอบก่อนทำไปแล้ว)
         if (blank && !st.gone && rawT && model.provider === 'anthropic') await event(env, 'empty', model.id, `${pid ? 'code' : 'chat'} ${round ? `round ${round + 1} ` : ''}gave up ${again ? 'after 2' : 'after 1'} · ${Math.round((Date.now() - t0) / 1000)}s · ${rawT}`.slice(0, 300)).catch(() => {}); // จดรูปคำตอบที่ว่าง (ไม่มีเนื้อหา) ไว้หาสาเหตุ
         if (blank && !st.gone && ru) { await logUsage(env, u.id, model, ru, { units: false, src: 'system' }).catch(() => {}); ru = null; } // เราออกเอง ลูกค้าไม่เสีย
@@ -1829,12 +1831,18 @@ export async function runChat(env, J, send, st) {
       const good = trimTail(out, part.length - (stuck >= STUCK_KEEP || stuckN >= 2 ? stuck : 0), out0, '\u2063\u2063'), cut = out.length - good.length;
       if (cut) { out = good; part = part.slice(0, -cut); await send({ cut }); } // cut = จำนวนตัวอักษรท้ายคำตอบที่หน้าเว็บต้องลบ
     }
+    if (overT) ru ||= { fresh: 0, read: fit.used, write: 0, out: estTokens(partTh), flag: 'est' }; // ปิดสายเองกลางทาง ผู้ให้บริการไม่ส่งยอดมา
     if (part.replace(/\u2063/g, '').trim()) { lastPart = glue ? lastPart + part : part; glue = false; }
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) addUse(ru);
     force = undefined; if (timeCut) break;
     if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
+    if (!writeUp && !st.gone && stuck < 0 && !part.trim() && !tcs.size && partTh.trim() && (overT || roundStop === 'length')) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
+      writeUp = 1; await event(env, 'overthink', model.id, `${overT ? 'time' : 'length'} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
+      holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: writeNow(partTh) }];
+      await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
+    }
     if (roundStop === 'content_filter' && part.trim() && !tcs.size && !st.gone && !studio) { const t = '\n\n' + (askTh ? CUT_BY_FILTER : 'The model\'s filter stopped this answer half way. Send it again or change the model.'); out += t; await send({ t }); break; } // เขียนไปแล้วบางส่วนแล้วตัวกรองตัดจบ: บอกตรง ๆ ไม่ปล่อยให้คำตอบขาดกลางทาง
     if (stuck >= 0 && !st.gone) {
       await event(env, 'stuck', model.id, JSON.stringify({ n: stuckN, kept: part.length, code: !!pid })).catch(() => {});
@@ -1931,7 +1939,7 @@ export async function runChat(env, J, send, st) {
             if (r.ok && tname === 'read_file' && p0) { H.read.add(p0); live?.others.delete(p0); }
           }
           else if (tname === 'run_python' && toolCalls.some(t => !PY_ALONE.has(t.function?.name || ''))) r = { held: true, forAI: 1, ok: true, label: 'รัน Python', result: 'Not run yet: Python ends this answer, and the results of the other calls of this turn would be lost. Read those results first. If something is still missing after that, call run_python on its own.' };
-          else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan });
+          else if (CHAT_TOOL_NAMES.has(tname)) r = await chatTool(env, u, cid, tname, args, { imgUsed, pyStop, image: !!imgPrompt, plan: J.plan, emoji: st.emoji, pages: artOn });
           else if (tname === 'web_search' && searchesLeft <= 0) r = { result: 'Search limit for this helper reached. Work with what you have.', ok: false, label: 'ครบจำนวนครั้งที่ผู้ช่วยค้นเว็บได้แล้ว' };
           else if (tname === 'web_search') {
             const q = String(args.query || '').slice(0, 400), pre = spec; spec = null; // ผลค้นล่วงหน้าใช้กับการค้นครั้งแรกเท่านั้น
@@ -2291,6 +2299,10 @@ export const floorIn = (u, body) => { const est = estInTokens(body), seen = (u.f
 export const estInTokens = body => Math.ceil(JSON.stringify({ s: body?.system, m: body?.messages, t: body?.tools }, function (k, v) { return typeof v === 'string' && v.length > 20000 && (v.startsWith('data:image/') || (k === 'data' && this?.type === 'base64')) ? 'x'.repeat(5600) : v; }).length / 3.5);
 // คำสั่งที่มีส่วน "แล้วเช็ก / วัดซ้ำ / ลองดู" ต่อท้าย: แก้ไฟล์อย่างเดียวยังไม่จบงาน
 const PROOF = /เช็[กค]|ตรวจ|ทดสอบ|เทสต?์?|ลอง|วัด|เทียบ|ให้แน่ใจ|\b(?:verify|check|test|try|measure|compare|make sure|confirm)\b/i;
+/** โมเดลที่ส่งความคิดดิบมาให้เห็น (DeepSeek, Qwen, GLM …): หยุดคิดแล้วส่งบันทึกนั้นกลับไปเขียนต่อได้ · ตัวที่ให้แค่บทสรุปความคิด หยุดกลางทางแล้วของจริงหาย จึงไม่ตัด */
+const RAW_THINK = m => m.provider !== 'anthropic' && !/gpt|claude|gemini|grok|\bo\d/i.test(m.api_model || '');
+const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ
+const writeNow = th => { const t = th.trim(), notes = t.length > 60000 ? t.slice(0, 8000) + '\n[…]\n' + t.slice(-50000) : t; return `[System] You thought until this turn ran out of room and the user has not received anything yet. Your notes so far are below. Do not think it all through again: settle what is still open with the simplest choice that is right, then write the complete answer to the user now, with every file it needs.\n\n<notes>\n${notes}\n</notes>`; };
 const CONTINUE_CUT = '[System] Your previous answer was cut off mid-way by the output length limit. Continue exactly from the last character you wrote: do not restart, do not repeat anything, do not add a preamble, and if you were inside a code block keep writing that same code without opening a new code fence. Close the code block and finish normally when done.';
 export const AGENT_ROUNDS = 20, AGENT_IN_MAX = 1.2e6; // โหมด Agent ในหน้า Code (แพลนชำระเงิน)
 // ---------- zip ที่แนบในแชต: เครื่องมืออ่านไฟล์ให้ AI ----------
@@ -2400,6 +2412,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     if (!content.trim()) return fail('content is empty', 'สร้างไฟล์ ' + fname);
     if (content.length > 200e3) return fail('content is over 200,000 characters; split it into smaller files', 'สร้างไฟล์ ' + fname);
     if (/\.(xlsx|docx|pptx|pdf)$/i.test(fname)) try { return await createAccountFile(env, u, cid, fname, content); } catch (x) { if (/ไม่เกิน|too large/.test(x.message)) return fail(x.message, 'สร้างไฟล์ ' + fname); } // เก็บไม่ได้: ให้ดาวน์โหลดแบบเดิม
+    if (/\.html?$/i.test(fname) && st.pages) { const r = await fileToPage(env, u, cid, content, { look: true, emoji: st.emoji }); if (r) return r; }
     return { result: `File ready: ${fname}. The user can download it from the button under your answer.`, emit: dlMarker(fname, content), ok: true, label: 'สร้างไฟล์ ' + fname };
   }
   if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') return fileTool(env, u, cid, name, a);

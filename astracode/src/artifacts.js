@@ -24,9 +24,17 @@ export function pageIn(text, ask = '', before = []) {
   if (ASKS_CODE.test(ask) || before.some(m => m.role === 'assistant' && /```html/i.test(String(m.content)))) return null;
   const all = [...String(text).matchAll(FENCE)]; if (all.length !== 1) return null;
   const [b, lang, , html] = all[0]; if (!/^(?:html?)?$/i.test(lang) || html.length < 1500 || !/^\s*(?:<!doctype html|<html[\s>])/i.test(html) || !/<\/html>\s*$/i.test(html)) return null;
-  if (/<(?:script|link|img)\b[^>]*\b(?:src|href)=["'](?!https?:|data:|\/\/|#)[^"']/i.test(html)) return null; // อ้างไฟล์อื่นในโปรเจกต์ = ไม่ใช่หน้าเดียวจบ
-  const title = (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1] || '').replace(/&amp;/g, '&').replace(/&(?:#\d+|[a-z]+);/gi, ' ').split(/\s[|·–—-]\s/)[0].replace(/\s+/g, ' ').trim().slice(0, 80) || 'หน้าเว็บ';
-  return { at: all[0].index, len: b.length, html, title };
+  if (!alone(html)) return null;
+  return { at: all[0].index, len: b.length, html, title: pageTitle(html) };
+}
+/** อ้างไฟล์อื่นในโปรเจกต์ = ไม่ใช่หน้าเดียวจบ */
+const alone = html => !/<(?:script|link|img)\b[^>]*\b(?:src|href)=["'](?!https?:|data:|\/\/|#)[^"']/i.test(html);
+const pageTitle = html => (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1] || '').replace(/&amp;/g, '&').replace(/&(?:#\d+|[a-z]+);/gi, ' ').split(/\s[|·–—-]\s/)[0].replace(/\s+/g, ' ').trim().slice(0, 80) || 'หน้าเว็บ';
+/** AI สั่งทำไฟล์ .html ที่จบในหน้าเดียว: เก็บเป็น Artifact ผู้ใช้เห็นหน้าเว็บทันที ระบบตรวจและแก้ต่อได้ (เดิมได้แค่ปุ่มดาวน์โหลด) · ไม่ใช่หน้าเดียวจบหรือเก็บไม่ได้ = null */
+export async function fileToPage(env, u, cid, html, o) {
+  if (!/^\s*(?:<!doctype html|<html[\s>])/i.test(html) || !/<\/body>|<\/html>/i.test(html) || !alone(html)) return null;
+  const r = await artifactTool(env, u, cid, { title: pageTitle(html), html }, o).catch(() => null);
+  return r?.ok ? { ...r, result: 'This is a web page, so it opens in the chat instead of being a file to download; the user can download it as a file from there. ' + r.result } : null;
 }
 
 // บางโมเดลบอกว่า "แก้หน้าให้ไม่ได้ ส่ง HTML มา" ทั้งที่ยังไม่ได้ลองเปิดหน้าที่ทำไว้ในแชตนี้: บอกไว้ข้างชื่อหน้า และถ้ายังตอบแบบนั้น ระบบให้ลงมือแก้จริง (ai.js)

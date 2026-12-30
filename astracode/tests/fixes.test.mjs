@@ -76,6 +76,25 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   fm.close();
 });
 
+test('chat: a model that thinks until the length or the time is used up writes its answer from its own notes, at a low level, and the user never sees "ran out of room"', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], got = [];
+  const fm = await fakeModel(async (req, res, body) => {
+    got.push(body); const how = plan.shift() || 'text', w = d => res.write('data: ' + JSON.stringify(d) + '\n\n'), th = t => w({ choices: [{ delta: { reasoning_content: t } }] }); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (how === 'length') th('The table needs a unique key on phone. ');
+    if (how === 'slow') { for (let i = 0; i < 40 && !res.destroyed; i++) { th(Array.from({ length: 60 }, (_, k) => `step ${i}.${k} weighs option ${i * 60 + k}; `).join('')); await new Promise(r => setTimeout(r, 20)); } if (!res.destroyed) w({ choices: [{ delta: { content: 'late answer' } }] }); }
+    if (how === 'text') w({ choices: [{ delta: { content: 'คำตอบจากบันทึก' } }] });
+    if (!res.destroyed) { w({ choices: [{ delta: {}, finish_reason: how === 'length' ? 'length' : 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }); res.write('data: [DONE]\n\n'); } res.end();
+  });
+  const t = await makeEnv({ K: 'k', THINK_MS: '150' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Deep', api_model: 'deepseek-x', effort: 'deepseek', base_url: fm.url }), g = addModel(t.DB, { name: 'Gpt', api_model: 'gpt-x', effort: 'openai', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id, g.id], limit_4h: 1e6, limit_week: 1e6 });
+  t.DB.raw.prepare("UPDATE models SET effort_levels='low,medium,high'").run(); const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (list, id = m.id) => { plan = list; got = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'เขียนโปรแกรมจองคิว', model_id: id, effort: 'high' } })); for (const x of t.ctx.pending) await x; return ev.filter(e => e.t).map(e => e.t).join('').replace(/\u2063/g, ''); };
+  assert.equal(await ask(['length', 'text']), 'คำตอบจากบันทึก'); assert.equal(got.length, 2); assert.deepEqual(got.map(b => b.reasoning_effort), ['high', 'low']); assert.match(JSON.stringify(got[1].messages.at(-1)), /Your notes so far[\s\S]*unique key on phone/);
+  assert.equal(await ask(['slow', 'text']), 'คำตอบจากบันทึก', 'thinking only for too long is stopped'); assert.equal(got.length, 2); assert.match(JSON.stringify(got[1].messages.at(-1)), /step 0\.0 weighs/);
+  assert.equal(await ask(['slow', 'text'], g.id), 'late answer', 'a model that only shows a summary of its thinking is never cut'); assert.equal(got.length, 1);
+  assert.match(await ask(['length', 'length', 'length', 'length']), /คิดจนเต็มความยาวสูงสุด/, 'twice without a word: say so'); assert.deepEqual(t.DB.raw.prepare("SELECT substr(detail,1,6) d FROM events WHERE kind='overthink' ORDER BY id").all().map(x => x.d), ['length', 'time ·', 'length']);
+  assert.ok(t.DB.raw.prepare('SELECT COUNT(*) n FROM usage WHERE tokens_out > 500').get().n >= 1, 'the thinking that was cut is counted'); fm.close();
+});
+
 test('chat: an empty answer is asked again once on the same model before the backup model, and what the provider sent is noted', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
   const fm = await fakeModel((req, res, body) => {
