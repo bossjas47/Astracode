@@ -36,9 +36,9 @@ test('a fix is taken as an edit or a whole file, never a scrap; the answer shows
 });
 
 const T1 = '```python\nfrom promo import price, many\ndef check(name, got, want):\n    print("ok " + name if got == want else "FAIL %s: got %r, expected %r" % (name, got, want))\ncheck("10% of 100", price(100, 10), 90)\ncheck("list", many([200, 50], 50), [100, 25])\n```';
-async function chat(answers, { price = 199, box = true, seen = [], text = 'เขียนฟังก์ชันคิดส่วนลด ชื่อไฟล์ promo.py' } = {}) {
+async function chat(answers, { price = 199, box = true, seen = [], off = false, text = 'เขียนฟังก์ชันคิดส่วนลด ชื่อไฟล์ promo.py' } = {}) {
   const t = await makeEnv({ K: 'k', ...(box && { AGENTBOX: realBox(seen) }) }), asks = [], fm = await fakeModel((req, res, b) => { asks.push(b); fm.sse(res, answers[Math.min(asks.length, answers.length) - 1], { prompt_tokens: 100, completion_tokens: 50 }); });
-  const m = addModel(t.DB, { name: 'GPT Test', base_url: fm.url, api_model: 'gpt-test' }), plan = addPlan(t.DB, { models: [m.id], price }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9e8, u.id);
+  const m = addModel(t.DB, { name: 'GPT Test', base_url: fm.url, api_model: 'gpt-test' }), plan = addPlan(t.DB, { models: [m.id], price }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9e8, u.id); if (off) t.DB.raw.prepare("INSERT INTO settings (key,value) VALUES ('code_try','0')").run();
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text } })); for (const p of t.ctx.pending) await p; if (process.env.DBG) console.log(JSON.stringify(ev).slice(0, 700)); let out = ''; for (const e of ev) { if (e.cut) out = out.slice(0, -e.cut); if (e.t) out += e.t; } await fm.close?.();
   return { out: out.replace(/\u2063/g, '').trim(), asks, seen, ev, saved: t.DB.raw.prepare("SELECT content FROM messages WHERE role='assistant'").get().content.replace(/\u2063/g, '').trim(), use: t.DB.raw.prepare('SELECT tokens_in i, tokens_out o FROM usage').get() };
 }
@@ -50,7 +50,7 @@ test('chat: the program is really run, a failing case is corrected in the same a
 });
 test('chat: everything passes = no more rounds; the free plan and a machine that is away use the re-read as before', async () => {
   const a = await chat([ANS(PY()), T1]); assert.equal(a.asks.length, 2); assert.equal(a.out, ANS(PY()));
-  const f = await chat([ANS(PY())], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.seen.length, 0); const n = await chat([ANS(PY())], { box: false }); assert.equal(n.asks.length, 1); assert.equal(n.out, ANS(PY()));
+  const f = await chat([ANS(PY())], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.seen.length, 0); const n = await chat([ANS(PY())], { box: false }); assert.equal(n.asks.length, 1); assert.equal(n.out, ANS(PY())); const o = await chat([ANS(PY())], { off: true }); assert.equal(o.asks.length, 1, 'switched off in the back office'); assert.equal(o.seen.length, 0);
 });
 test('chat: a file the model forgot to name is saved under the name the answer uses, without another round', async () => {
   const f = await chat([ANS(PY(), 'python')], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.out, ANS(PY()));
