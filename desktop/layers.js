@@ -321,7 +321,7 @@ ${FLOOR}
   { id: 'task.fix', l: 'task', h: H.task, n: 'โค้ดที่ใช้ไม่ได้ (error, บั๊ก)', at: ['chat', 'typed'], when: c => c.kind === 'fix',
     t: 'The user has code or a program that does not work. Read the error and the code they gave first, and name the cause in one sentence with the line it comes from; with several complaints, do this for every one. What they did not complain about stays exactly as it is, its odd sides too: a function that gave a negative number, null or an unsorted list still does, under the same name and with the same arguments. Give the smallest change that removes the cause: the changed lines with enough around them to find the place, or the whole file when it is short or the user asks for it. Then say how to check that it works now. When what you see does not settle the cause, give the two most likely ones and the one command or print line that tells them apart. Other faults you notice get one line each at the end.' },
   { id: 'task.program', l: 'task', h: H.task, n: 'เขียนโปรแกรมหรือสคริปต์', at: ['chat', 'typed'], when: c => c.kind === 'program',
-    t: `The user asked for a program or script. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.
+    t: `The user asked for a program or script. These rules are for making something new; for a question or an explanation, just answer it, and a change to something that exists leaves everything the user did not mention exactly as it is, its odd sides too.
 1. Settle in your thinking first: what goes in and what comes out, with every name, order, type, unit and error exactly as the user wrote it; the parts and how they fit; what must always hold (no balance or stock below zero, totals that add up), also after a cancel, refund or delete; then what the code does in the awkward cases: nothing given, a single item, duplicates and ties, zero and negative, exactly at a limit, very many or very long, the wrong type, midnight, month ends and leap years, rounding (count money in satang or cents), the same thing twice at once; and the largest size the user names, which has to finish within seconds: choose the method for that size, not for the small example. When the request leaves one open, take the reading a careful person would and name it in one line.
 2. The reply starts with one or two sentences on what the program does and how to run it. Then the COMPLETE runnable code: no placeholders, "..." or TODO.
 3. Before you finish, take the user's own examples and two or three awkward cases through the code line by line, estimate how many steps the largest size takes, and fix what comes out wrong, along with undefined names, missing imports, wrong signatures and unclosed blocks.
@@ -439,6 +439,7 @@ function asks(t) {
 const FILE_FIRST = new RegExp(`^[^\\n]{0,24}?(?:${MAKE})(?:(?!แก้)[^\\n?]){0,18}?(?<![\\w./-])(?!(?:index|app|main|script|scripts|page|next\\.config|vite\\.config|tailwind\\.config)\\.[jt]s\\b)[\\w-]+\\.(?:py|[cm]?js|ts|sql|sh|ps1|bat|php|go|rb|rs|java|cs|cpp|lua)(?![\\w.])`, 'i');
 // วางโค้ดของตัวเองมาแล้วบอกอาการ = งานแก้ ส่วนที่ไม่ได้พูดถึงต้องเหมือนเดิม
 const OWN_CODE = /```[^\n]*\n(?:[^\n]*\n){8}/, MEND_IT = /แก้|ซ่อม|บั๊ก|บัก(?!ส)|อาการ|ไม่ทำงาน|เพี้ยน|\b(?:fix|debug|wrong|broken|bugs?)\b/i, ANEW = /เขียนใหม่ทั้งหมด|เริ่มใหม่ทั้งหมด|\bfrom scratch\b|\brewrite\b/i;
+const adds = raw => { const s = String(raw || ''), t = typed(s); return OWN_CODE.test(s) && /```(?:python3?|py|js|javascript|mjs|cjs|ts|typescript|java|c|cpp|cs|csharp|go|rust|php|ruby|sql|bash|sh|kotlin|swift)\b/i.test(s) && BUILD.test(t) && !mends(s) && !(QUESTION.test(t) && !ORDER.test(t)); }; // "เพิ่มฟังก์ชันคืนสินค้าในไฟล์นี้" + โค้ดที่วางมา
 const mends = raw => { const s = String(raw || ''); return OWN_CODE.test(s) && MEND_IT.test(typed(s)) && !ANEW.test(s); };
 function buildKind(texts) {
   let kind = '';
@@ -469,7 +470,7 @@ const NAME_RE = /(?:คิด|ตั้ง|ช่วยเลือก|ขอไ
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 function kindOf(texts) {
-  const list = [].concat(texts), main = buildKind(list.filter(raw => !mends(raw)).map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
+  const list = [].concat(texts), main = buildKind(list.filter(raw => !mends(raw)).map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main; if (list.some(adds)) return 'program';
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;
