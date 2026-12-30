@@ -21,7 +21,7 @@ export const PROGS = { claude: ['Claude Code', 'Anthropic'], codex: ['Codex', 'O
 export const AGREE_VER = '2026-12-30', ACCTS_MAX = 60, FULL = ['ask', 'wait', 'kyber', 'other'];
 const ID = /^[0-9a-f]{12}$/, MODEL = /^(?!-)[\w.:/[\]-]{1,60}$/, HOUR = 3600e3, DAY = 24 * HOUR, LIVE = 90e3, KEEP = 60 * DAY, GIVE_UP = 14 * DAY;
 const WAITS = 12, SENDS = 5, FINAL_MAX = 60000, TEXT_MAX = 120000, INLINE = 12000, FILES = 12, FILE_MAX = 3e5, FILES_ALL = 1.2e6, ROW_MAX = 1.6e6, MADE_MAX = 1e6, BIN_MAX = 1e7, INP_FILES = 20, INP_ALL = 6e6;
-const TRY = 10 * 60e3, GIT = /\b(?:git|commit|push|branch|rebase|stash)/i; // TRY = หลังลูกค้ากดลองใหม่ ให้เวลาแอปอ่านลิมิตจริงก่อนพักซ้ำ · GIT = คำที่ทำให้แอปเลือกโฟลเดอร์จริงแทนสำเนา (desktop/dexjobs.js)
+const TRY = 10 * 60e3, SURE = 20e3, GIT = /\b(?:git|commit|push|branch|rebase|stash)/i; // TRY = หลังลูกค้ากดลองใหม่ ให้เวลาแอปลองจริงก่อนพักซ้ำ · SURE = คำถามของแอปที่ออกมาก่อนงานจบอาจมาถึงทีหลัง รอเท่านี้ก่อนเชื่อ · GIT = คำที่ทำให้แอปเลือกโฟลเดอร์จริงแทนสำเนา (desktop/dexjobs.js)
 const ASKED = "COALESCE(CASE WHEN json_valid(via) THEN json_extract(via,'$.ask') END,started_at,created_at)"; // นับ 14 วันตั้งแต่ถามลูกค้าครั้งล่าสุด
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } }, bytes = s => new TextEncoder().encode(String(s)).length;
 const prog = id => typeof id === 'string' && Object.hasOwn(PROGS, id) ? PROGS[id] : null, time = v => typeof v === 'number' && v > 1.6e12 && v < 4.1e12 ? Math.round(v) : null;
@@ -222,11 +222,13 @@ export async function hello(env, uid, b, slots, now = Date.now()) {
   const known = knows && Array.isArray(b.progs) ? JSON.stringify(Object.fromEntries(b.progs.slice(0, 40).filter(p => p && prog(p.id)).map(p => [p.id, p.has === true ? 1 : 0]))) : null;
   const row = await DB.prepare(`INSERT INTO dex_desk (user_id,seen,folder,ver,slots,desks,progs) VALUES (?1,?2,?3,?4,?5,CASE WHEN ?6<>'' THEN json_object(?6,json(?7)) END,?8) ON CONFLICT(user_id) DO UPDATE SET seen=excluded.seen, folder=COALESCE(excluded.folder, folder), ver=COALESCE(excluded.ver, ver), slots=excluded.slots,
     desks=CASE WHEN ?6<>'' THEN json_set(CASE WHEN json_valid(desks) THEN desks ELSE '{}' END,'$."'||?6||'"',json(?7)) ELSE desks END, progs=COALESCE(excluded.progs, progs)
-    RETURNING look, checks, desks, (SELECT MIN(COALESCE(resume_at,${ASKED}+${GIVE_UP})) FROM dex_runs WHERE user_id=?1 AND status='paused') due`).bind(uid, now, clip(b.folder, 80) || null, clip(b.version, 20) || null, slots, desk, me, known).first();
+    RETURNING look, checks, desks, (SELECT MIN(COALESCE(resume_at,${ASKED}+${GIVE_UP})) FROM dex_runs WHERE user_id=?1 AND status='paused') due, (SELECT json_group_array(DISTINCT acct) FROM dex_runs WHERE user_id=?1 AND status='queued' AND acct IS NOT NULL AND json_extract(CASE WHEN json_valid(via) THEN via END,'$.try')>?2-${TRY}) tries`).bind(uid, now, clip(b.folder, 80) || null, clip(b.version, 20) || null, slots, desk, me, known).first();
   const all = Object.entries(parse(row?.desks, {})); if (all.length > 8) await DB.prepare('UPDATE dex_desk SET desks=? WHERE user_id=?').bind(JSON.stringify(Object.fromEntries(all.sort((x, y) => (+y[1]?.s || 0) - (+x[1]?.s || 0)).slice(0, 6))), uid).run();
   const ids = knows && desk && Array.isArray(b.acct_ids) ? [...new Set(b.acct_ids.filter(i => typeof i === 'string' && ID.test(i)))].slice(0, ACCTS_MAX) : [], out = { ids, machine, desk, check: [], look: row?.look || 0, due: row?.due ?? null };
   if (!knows || !desk) return out;
   if (Array.isArray(b.accts)) { await saveAccts(env, uid, desk, mail(pc) ? '' : pc, b.accts, now); await parkQueued(env, uid, now); }
+  else if (ids.length && row?.due != null) { await ensureAccts(env); await DB.prepare("UPDATE ai_accounts SET state=json_remove(json_set(state,'$.st','in'),'$.rest','$.mark') WHERE user_id=?1 AND desk=?2 AND gone IS NULL AND id IN (SELECT value FROM json_each(?3)) AND json_extract(state,'$.mark')<?4").bind(uid, desk, JSON.stringify(ids), now - SURE).run(); } // เราจดเองจากผลของงานว่าใช้ไม่ได้ แต่แอปยืนยันว่ารับงานได้: เชื่อแอป (แอปส่งรายการใหม่เฉพาะตอนที่ของมันเปลี่ยน)
+  const tries = parse(row?.tries, []).filter(i => !ids.includes(i)); if (tries.length) { await ensureAccts(env); ids.push(...(await DB.prepare("SELECT id FROM ai_accounts WHERE user_id=? AND desk=? AND gone IS NULL AND COALESCE(json_extract(state,'$.st'),'in') NOT IN ('out','missing') AND id IN (SELECT value FROM json_each(?))").bind(uid, desk, JSON.stringify(tries)).all()).results.map(r => r.id)); } // ลูกค้ากดลองเลยทั้งที่แอปยังพักบัญชีนี้อยู่ (บางค่ายไม่บอกลิมิต อ่านใหม่ก็ไม่รู้): ส่งให้ลองจริง
   const want = parse(row?.checks, {}), mine = Object.keys(want).filter(i => ID.test(i)); if (!mine.length) return out;
   await ensureAccts(env); const here = new Set((await DB.prepare('SELECT id FROM ai_accounts WHERE user_id=? AND desk=? AND id IN (SELECT value FROM json_each(?))').bind(uid, desk, JSON.stringify(mine)).all()).results.map(r => r.id));
   const left = Object.fromEntries(mine.filter(i => !here.has(i) && now - want[i] < 10 * 60e3).map(i => [i, want[i]])); // ลูกค้ากดอ่านลิมิตใหม่บนเว็บ: บอกเครื่องที่มีบัญชีนั้นครั้งเดียว · เครื่องปิดอยู่เกิน 10 นาที = เลิก (แอปอ่านเองตอนเปิด)
@@ -345,8 +347,8 @@ async function pause(env, run, s, o = null) {
   const row = await DB.prepare(`UPDATE dex_runs SET status='paused', why=?, lim=?, resume_at=NULL, progress=NULL${o ? ", final=?, changed=?, log=?, made=?, via=json_set(CASE WHEN json_valid(via) THEN via ELSE '{}' END,'$.where',?)" : ''} WHERE id=? AND user_id=? AND status IN ('queued','running') RETURNING ${RUN_COLS}`)
     .bind(s.why, JSON.stringify(lim), ...(o ? [hideMail(String(o.final || '').replace(/\r/g, '').trim().slice(0, FINAL_MAX)), JSON.stringify(changed), logOf(o.log), made.length ? JSON.stringify(made) : null, (o.unfinished && clip(o.where, 80)) || null] : []), run.id, uid).first(); if (!row) return false;
   await env.SLIPS?.delete(shotKey(run)).catch(() => {}); await ensureAccts(env);
-  if (s.why === 'limit' && !lim.name && o) await DB.prepare("UPDATE ai_accounts SET state=json_set(COALESCE(state,'{}'),'$.rest',json(?)) WHERE user_id=? AND id=?").bind(JSON.stringify({ until: lim.until, known }), uid, run.acct).run(); // งานถัดไปของบัญชีนี้พักทันที ไม่ต้องรอแอปบอก
-  if (s.why === 'signin' && o) await DB.prepare("UPDATE ai_accounts SET state=json_set(COALESCE(state,'{}'),'$.st',?) WHERE user_id=? AND id=?").bind(s.st, uid, run.acct).run();
+  if (s.why === 'limit' && !lim.name && o) await DB.prepare("UPDATE ai_accounts SET state=json_set(COALESCE(state,'{}'),'$.rest',json(?),'$.mark',?) WHERE user_id=? AND id=?").bind(JSON.stringify({ until: lim.until, known }), now, uid, run.acct).run(); // งานถัดไปของบัญชีนี้พักทันที ไม่ต้องรอแอปบอก
+  if (s.why === 'signin' && o) await DB.prepare("UPDATE ai_accounts SET state=json_set(COALESCE(state,'{}'),'$.st',?,'$.mark',?) WHERE user_id=? AND id=?").bind(s.st, now, uid, run.acct).run();
   const d = await DB.prepare('SELECT * FROM dexes WHERE id=? AND user_id=?').bind(run.dex_id, uid).first(); if (!d) { await dropRuns(env, uid, { run: run.id }); return true; }
   await addLog(env, d, `${s.why === 'limit' ? `The limit of ${via.label} is full` : `${via.label} cannot be used`}: ${clip(run.task, 80)}`);
   const full = s.why !== 'limit' ? 'ask' : via.wait ? 'wait' : setOf(d)?.full || 'ask'; // via.wait = ลูกค้าเลือกให้งานนี้รอแล้ว ครั้งต่อไปไม่ถามซ้ำ
@@ -391,6 +393,7 @@ export async function goOn(env, uid, run, how, o = {}) {
   }
   if (!['again', 'acct', 'kyber'].includes(how)) return no('Choose how to go on.', 400);
   const b = how === 'kyber' ? null : await book(env, uid, now), id = how === 'acct' ? String(o.acct || '') : run.acct, a = b?.by.get(id), s = b && stuck(a, now);
+  if (s?.why === 'signin' && s.st !== 'gone' && !o.self) await wantCheck(env, uid, [id], now); // เพิ่งล็อกอินกลับแต่แอปยังไม่ทันบอก: ให้ดูใหม่เลย กดอีกครั้งก็ไปต่อได้
   if (s?.why === 'signin') return no(s.st === 'gone' ? `${a?.label || via.label} is not on your computer any more.` : s.st === 'missing' ? `${a.name} is not installed on your computer. Install it first.` : `${a.label} is still signed out. Sign in on your computer first.`, 409, { st: s.st });
   if (s && (how === 'acct' || o.self)) return no(`The limit of ${a.label} is full too.`, 409, { until: s.until });
   if (a && !b.agreed[a.by]) return no(`Read and accept the terms for ${a.by} accounts first.`, 409, { need_agree: a.by });
