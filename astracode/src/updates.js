@@ -18,7 +18,7 @@ export const UPDATES = [
     hi: [
       { i: 'expand', th: 'เปิดผลงานข้างแชต ชี้จุดแล้วสั่งแก้', en: 'Point at the result and ask for a fix' },
       { i: 'compare', th: 'เห็นบรรทัดหรือช่องที่ถูกแก้', en: 'See each line or cell that changed' },
-      { i: 'check', th: 'รู้ว่าเหลือกี่ขั้น และรออะไรจากคุณ', en: 'Know what is left and what needs you' },
+      { i: 'percent', th: 'Opus และ Sonnet คำขอยาวไม่คิดเพิ่มแล้ว', en: 'Long Opus and Sonnet requests cost less' },
     ],
     go: [
       { t: { th: 'ลองกับงานจริง', en: 'Try it on a real job' }, l: [
@@ -28,11 +28,11 @@ export const UPDATES = [
       ] },
     ],
     d: [
-      { th: 'หน้าแชตบนเว็บและแอปคอมมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูลของงานนั้น แท็บขึ้นเฉพาะที่งานใช้ บนมือถือเปิดจากปุ่มข้างปุ่มสามจุด แอป Android รุ่นทดลองยังไม่มี', en: 'Chat on the web and in the desktop app has a work panel with the result, files, plan and sources of the job. On a phone, open it with the button beside the three dots. Not in the Android beta yet.' },
+      { th: 'หน้าแชตบนเว็บและแอปคอมมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูล จอกว้างเปิดเองเมื่อ AI เริ่มทำงาน (ปิดได้ในแท็บแผน) มือถือกดปุ่มข้างปุ่มสามจุด แอป Android รุ่นทดลองยังไม่มี', en: 'Chat on the web and in the desktop app has a work panel. It opens by itself on wide screens (switch: end of the Plan tab). On a phone, use the button by the three dots. Not in the Android beta yet.' },
       { th: 'ผลงาน: หน้าเว็บ เอกสาร ตาราง และสไลด์เปิดข้างแชต ชี้จุดหรือช่องที่อยากแก้แล้วสั่ง AI ต่อได้ และกด Publish หน้าเว็บจากแถบได้ (แพลน Lite ขึ้นไป)', en: 'Result: pages, documents, sheets and slides open beside the chat. Point at a part or a cell and tell the AI what to change, or publish a page from the panel (Lite plan and up).' },
       { th: 'ไฟล์: เทียบของเดิมกับของที่แก้ เป็นบรรทัดในโค้ดและเอกสาร เป็นช่องใน Excel พร้อมผลทดสอบและข้อความที่โค้ดพิมพ์ออกมา', en: 'Files: the old and the new side by side, line by line in code and documents, cell by cell in Excel, with test results and what the code printed.' },
       { th: 'แผน: เสร็จกี่ขั้น กำลังทำอะไร และเรื่องไหนรอคุณ ตอบหรืออนุมัติได้ในแถบ · แหล่งข้อมูล: เว็บที่ AI อ่าน หน้าที่ใช้ในคำตอบ ไฟล์ที่แนบ และความจำที่ AI เห็น', en: 'Plan: steps done, the step in progress and what waits for you. Answer right there. Sources: the sites read, the pages used in the answer, your files and the memories the AI sees.' },
-      { th: 'บนจอกว้าง แถบเปิดเองเมื่อ AI เริ่มทำงาน มีสวิตช์ปิดการเปิดเองท้ายแท็บแผนหรือแท็บไฟล์ และลากขอบซ้ายเพื่อปรับความกว้างได้', en: 'On a wide screen the panel opens by itself when the AI starts working. The switch for that is at the end of the Plan or Files tab. Drag the left edge to set the width.' },
+      { th: 'ลิมิตแพลน: คำขอ Claude Opus และ Sonnet ที่ยาวเกิน 272K ไม่คิดเพิ่มแล้ว ใช้ไปครึ่งหนึ่งมีคำเตือนพร้อมโมเดลที่ใช้ลิมิตน้อยกว่า และหน้าแพลนบอกจำนวนข้อความจากการใช้จริง', en: 'Plan limit: Claude Opus and Sonnet requests over 272K no longer cost extra. From 50% used, you get a notice with a model that uses less. The plans page now shows message counts from real use.' },
       { th: 'แก้อาการที่บางหน้าขึ้นว่า "Worker threw exception" ต้นเหตุอยู่ที่เซิร์ฟเวอร์ของเรา ถ้ามีเรื่องไม่คาดคิดอีก จะเห็นหน้าที่กดลองใหม่ได้', en: 'Fixed: some pages could show "Worker threw exception". The cause was on our servers. If something unexpected happens now, you get a page with a Try again button.' },
     ] },
   { v: '1.3', at: Date.parse('2026-12-30T00:05:00+07:00'),
