@@ -96,7 +96,7 @@ PAGES.coding = async () => {
     [L('งบต่อเดือน', 'Monthly budget'), L('ใส่เป็นบาท ใช้ครบแล้ว key หยุดรับคำขอจนขึ้นเดือนใหม่', 'Set it in baht. The key stops when it is used up and starts again next month.')],
     [L('โมเดลที่เรียกได้', 'Allowed models'), L('เลือกเฉพาะตัวที่จะใช้ เครื่องมือเรียกตัวที่แพงกว่าเองไม่ได้', 'Choose the ones you want. A tool cannot call a dearer model on its own.')],
     [L('IP ที่ใช้ได้', 'Allowed IPs'), L('ใส่ IP ของเซิร์ฟเวอร์หรือออฟฟิศ key หลุดไปก็ใช้จากที่อื่นไม่ได้', 'Enter the IP of your server or office. A leaked key does not work from anywhere else.')],
-    [L('แจ้งเตือน', 'Alerts'), L('ลิมิตแพลนถึง 80% หรือเครดิตใกล้หมด ระบบเด้งบอกในเครื่องที่เปิดแจ้งเตือนไว้', 'You get a notification when the plan reaches 80% or your credit runs low, on devices with notifications on.')],
+    [L('แจ้งเตือน', 'Alerts'), L('ลิมิตแพลนถึง 50% และ 80% หรือเครดิตใกล้หมด ระบบเด้งบอกในเครื่องที่เปิดแจ้งเตือนไว้', 'You get a notification when the plan reaches 50% and 80%, or when your credit runs low, on devices with notifications on.')],
     [L('ประวัติคำขอ', 'Request history'), L('ดูโมเดล จำนวน token เวลาตอบ และเงินที่หักของคำขอล่าสุด', 'See the model, tokens, response time and cost of your latest requests.')],
   ];
   const QA = [

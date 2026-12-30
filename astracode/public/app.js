@@ -764,12 +764,12 @@ const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : 
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
 const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
 const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
-// แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~19', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่
+// แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~10–20', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่ · ตัวเลขมาจากการใช้จริง วิธีวัดอยู่ใน HANDOFF.md
 function planBuys(p) {
   const L = L4, out = [];
   for (const part of String(p.compare || '').split(' · ')) {
     let m = part.match(/^(?:แชต )?(.+?) ~([\d,.–-]+) ข้อความ\/วัน/); if (m) { out.push(['~' + m[2], L(`ข้อความ ${m[1]} ต่อวัน`, `${m[1]} messages a day`)]); continue; }
-    m = part.match(/^งาน Agent ~([\d,.–-]+) งาน(\/เดือน|ใน 7 วัน)/); if (m) out.push(['~' + m[1], m[2] === '/เดือน' ? L('งาน Agent ต่อเดือน', 'Agent jobs a month') : L('งาน Agent ใน 7 วัน', 'Agent jobs in 7 days')]);
+    m = part.match(/^โค้ดด้วย (.+?) ~([\d,.–-]+) ชม\.(\/เดือน| ใน 7 วัน)/); if (m) out.push(['~' + m[2], m[3] === '/เดือน' ? L(`ชม./เดือน เขียนโค้ดด้วย ${m[1]}`, `hrs/month coding with ${m[1]}`) : L(`ชม. ใน 7 วัน เขียนโค้ดด้วย ${m[1]}`, `hrs in 7 days coding with ${m[1]}`)]);
   }
   return out;
 }

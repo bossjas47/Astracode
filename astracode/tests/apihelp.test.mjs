@@ -208,6 +208,49 @@ test('warning at 80%, when full and when credit runs low: once per window, by em
   } finally { globalThis.fetch = real; }
 });
 
+// ครึ่งทางของลิมิตเดือน: โมเดลที่แนะนำเป็นชนิดเดียวกันเสมอ (ลูกค้าโมเดลปกติไม่เจอคำแนะนำ Uncen และกลับกัน)
+const LINEUP = [{ name: 'Claude Opus 5.6', cost_in: 10, cost_out: 50, cost_cache: 1 }, { name: 'ChatGPT 6.2 Sol', cost_in: 2, cost_out: 8, cost_cache: .2 }, { name: 'DeepSeek 4.1 Flash 1214', cost_in: 1, cost_out: 4, cost_cache: .03, set: { aka: 'deepseek-4.1-flash' } },
+  { name: 'ChatGPT 6.2 Astra Uncen', cost_in: 16, cost_out: 80, cost_cache: .8 }, { name: 'DeepSeek Uncen Pro', cost_in: 6, cost_out: 20, cost_cache: .3 }, { name: 'DeepSeek Uncen 1214', cost_in: 7, cost_out: 21, cost_cache: .3, set: { bill: 'request', req_cost: .03 } }, { name: 'Picture', provider: 'image', cost_in: 1 }];
+async function half(o = {}) { // used = [[ชื่อโมเดล, หน่วย, เมื่อกี่วันก่อน, src]]
+  const s = await setup({ models: LINEUP, plan: { set: { limit_week: 100 } }, ...o }), now = Date.now(); s.t.DB.raw.prepare('UPDATE users SET week_start=?, plan_expires=?').run(now - (o.days ?? 10) * DAY, now + (o.left ?? 25) * DAY);
+  for (const [n, units, ago, src] of o.used) s.t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_cache,tokens_out,units,cost,src,created_at) VALUES (?,?,20000,180000,2000,?,0,?,?)').run(s.u.id, s.M[n].id, units, src || 'api', now - ago * DAY - 1000);
+  s.fm.close(); s.tip = async () => (await s.t.json('/api/usage/tip', { cookie: s.u.cookie })).data; return { ...s, now };
+}
+test('half of the plan limit: what it went to, when it runs out, and a model of the same kind that uses less', async () => {
+  const s = await half({ used: [['Claude Opus 5.6', 44, 6], ['ChatGPT 6.2 Sol', 10, 5]] }), x = await s.tip(), dayOf = at => new Date(at + 7 * 36e5).getUTCDate();
+  assert.deepEqual(x.models, [{ id: s.M['Claude Opus 5.6'].id, name: 'Claude Opus 5.6', pct: 44 }, { id: s.M['ChatGPT 6.2 Sol'].id, name: 'ChatGPT 6.2 Sol', pct: 10 }]);
+  assert.ok(Math.abs(x.full - (s.now + 46 / 5.4 * DAY)) < 36e5, '54% in 10 days: the rest lasts 8.5 days more'); assert.ok(Math.abs(x.end - (s.now + 20 * DAY)) < 60e3, 'the round ends before the plan does');
+  assert.deepEqual(x.alt, { id: s.M['ChatGPT 6.2 Sol'].id, name: 'ChatGPT 6.2 Sol', part: 5 }); // งานเดิม 20K ใหม่ 180K แคช 2K ออก: 0.48 เทียบ 0.092
+  assert.equal(x.say.title[1], 'ใช้ลิมิตแพลนไป 54% แล้ว'); assert.match(x.say.pace[1], new RegExp(`^ถ้าใช้ต่อแบบนี้จะเต็มราว ${dayOf(x.full)} \\S+$`)); assert.match(x.say.pace[0], new RegExp(`^At this pace it runs out around ${dayOf(x.full)} [A-Z][a-z]{2}$`));
+  assert.equal(x.say.advice[1], 'Claude Opus 5.6 ใช้ไปมากที่สุด งานทั่วไปลองใช้ ChatGPT 6.2 Sol แทน ใช้ลิมิตราว 1 ใน 5'); assert.equal(x.say.advice[0], 'Claude Opus 5.6 used the most. For everyday work, ChatGPT 6.2 Sol uses about 1/5 of the limit');
+  const slow = await (await half({ used: [['Claude Opus 5.6', 55, 6]], days: 20, left: 25 })).tip(); assert.equal(slow.full, null, 'it lasts'); assert.match(slow.say.pace[1], /^ถ้าใช้ต่อแบบนี้ พอใช้ถึง \d+ /); assert.match(slow.say.pace[0], /lasts until/);
+  const burst = await (await half({ used: [['Claude Opus 5.6', 5, 8], ['Claude Opus 5.6', 50, .2]], days: 10 })).tip(); assert.match(burst.say.pace[1], /^ถ้าใช้ต่อแบบนี้จะเต็มในราว (21|22) ชั่วโมง$/, 'the last 24 hours count when they are faster than the average'); assert.match(burst.say.pace[0], /in about (21|22) hours$/);
+  const week = await half({ used: [['Claude Opus 5.6', 52, 1.5]], days: 3, left: 4 }), w = await week.tip(); assert.ok(Math.abs(w.end - (week.now + 4 * DAY)) < 60e3, 'a 7-day plan ends before the 30-day round'); assert.ok(w.full < w.end);
+});
+test('half of the plan limit: advice stays within the same kind of model, and only when it saves at least half', async () => {
+  const alt = async used => (await (await half({ used })).tip()).alt?.name || null;
+  assert.equal(await alt([['ChatGPT 6.2 Astra Uncen', 60, 3]]), 'DeepSeek Uncen Pro'); assert.equal(await alt([['DeepSeek Uncen Pro', 60, 3]]), 'DeepSeek Uncen 1214'); assert.equal(await alt([['DeepSeek Uncen 1214', 60, 3]]), null);
+  assert.equal(await alt([['ChatGPT 6.2 Sol', 60, 3]]), 'DeepSeek 4.1 Flash 1214', 'found by its former name'); assert.equal(await alt([['DeepSeek 4.1 Flash 1214', 60, 3]]), null, 'already the light one'); assert.equal(await alt([['Picture', 60, 3]]), null);
+  assert.equal(await alt([['Claude Opus 5.6', 40, 3]]), null, 'below half there is no advice');
+  const s = await half({ used: [['Claude Opus 5.6', 60, 3]] }); s.t.DB.raw.prepare('DELETE FROM plan_models WHERE model_id=?').run(s.M['ChatGPT 6.2 Sol'].id); assert.equal((await s.tip()).alt.name, 'DeepSeek 4.1 Flash 1214', 'only models of the plan');
+  const n = await setup({ balance: 5 }); assert.deepEqual((await n.t.json('/api/usage/tip', { cookie: n.u.cookie })).data, {}, 'no plan, nothing to say'); n.fm.close();
+});
+test('half of the plan limit is told once per round: mail, push and one line in the bell that keeps its time', async () => {
+  const sent = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => String(url).includes('api.resend.com') ? (sent.push(JSON.parse(o.body)), new Response('{}')) : real(url, o);
+  try {
+    const s = await setup({ models: LINEUP, plan: { set: { limit_week: 100 } }, env: { RESEND_KEY: 'x' } }), raw = s.t.DB.raw, add = (n, u) => raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_cache,tokens_out,units,cost,src,created_at) VALUES (?,?,20000,180000,2000,?,0,'api',?)").run(s.u.id, s.M[n].id, u, Date.now() - 2 * DAY);
+    const bell = async () => (await s.t.json('/api/notifications', { cookie: s.u.cookie })).data.filter(x => /ลิมิต/.test(x.text)), limits = () => sent.filter(m => /ลิมิตแพลน/.test(m.subject)), say = () => s.say('chatgpt-6.2-sol');
+    add('Claude Opus 5.6', 49); await say(); assert.equal(limits().length, 0); assert.deepEqual(await bell(), []);
+    add('Claude Opus 5.6', 4); await say(); await say(); assert.equal(limits().length, 1); assert.equal(limits()[0].subject, 'Kyber: ใช้ลิมิตแพลนไป 53% แล้ว'); assert.match(limits()[0].html, /Claude Opus 5\.6 ใช้ไปมากที่สุด งานทั่วไปลองใช้ ChatGPT 6\.2 Sol แทน/); assert.match(limits()[0].html, /https:\/\/kyber\.test\/account/); assert.doesNotMatch(limits()[0].html, /topup/);
+    const one = await bell(); assert.equal(one.length, 1); assert.match(one[0].text, /^ใช้ลิมิตแพลนไป 53% แล้ว · ถ้าใช้ต่อแบบนี้ .+ · Claude Opus 5\.6 ใช้ไปมากที่สุด/); assert.match(one[0].en, /^53% of your plan limit used · At this pace/); assert.equal(one[0].href, '/account'); assert.ok(Math.abs(one[0].t - Date.now()) < 60e3, 'the time it was told, not the start of the day');
+    raw.prepare('UPDATE rate SET reset=reset-? WHERE key LIKE ?').run(3 * DAY, '%:wk:50:%'); assert.ok(Math.abs((await bell())[0].t - (Date.now() - 3 * DAY)) < 60e3, 'three days later it still has the old time, so it is not new again');
+    add('Claude Opus 5.6', 30); await say(); assert.equal(limits().length, 2); assert.match(limits()[1].subject, /83%/); assert.match((await bell())[0].text, /ใช้ลิมิตเดือนไป 83% แล้ว/); s.fm.close();
+    const j = await setup({ models: LINEUP, plan: { used: 85, set: { limit_week: 100 } }, env: { RESEND_KEY: 'x' } }); sent.length = 0; await j.say('chatgpt-6.2-sol'); await j.say('chatgpt-6.2-sol'); assert.deepEqual(limits().map(m => m.subject), ['Kyber: ใช้ลิมิตแพลนไป 85% แล้ว'], 'past 80% there is one notice, not two'); j.fm.close();
+    const h = await setup({ models: LINEUP, plan: { used: 60, set: { limit_4h: 100, limit_week: 1000 } }, env: { RESEND_KEY: 'x' } }); sent.length = 0; await h.say('chatgpt-6.2-sol'); assert.equal(limits().length, 0); assert.equal(h.t.DB.raw.prepare("SELECT COUNT(*) n FROM rate WHERE key LIKE 'apilim:%'").get().n, 0, 'the 4-hour window has no half-way notice'); h.fm.close();
+  } finally { globalThis.fetch = real; }
+});
+
 test('Codex gets the used percentage so it can warn by itself, but not from 90% on (it would offer models we do not have)', async () => {
   const s = await setup({ plan: { used: 82 } }), r = await s.go('/v1/responses', { model: 'chat-one', input: 'hi' }, CODEX);
   assert.equal(r.status, 200); assert.equal(r.h.get('x-codex-primary-used-percent'), '82'); assert.equal(r.h.get('x-codex-primary-window-minutes'), '43200');
