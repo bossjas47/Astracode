@@ -194,8 +194,8 @@ test('Agent on the computer and in the cloud: the preview is what the app itself
   const q = model({ name: 'Quiet Name' }); R.prepare("UPDATE models SET cats='uncen' WHERE id=?").run(q.id); await same(q, 'quiet-name', LINE + LANG); assert.match((await ask('/preview', { place: 'agent', model_id: q.id })).data.note, /ไม่มีคำว่า Uncen/);
 });
 test('every situation in the preview changes the text wherever it is offered', async () => {
-  const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id, text = async (id, place, sit) => (await ask('/preview', { place, model_id: id, tools: A.USUAL[place] || [], sit })).data.now.text;
-  for (const s of A.SITS) for (const place of s.at) for (const id of s.plain ? [n] : [n, x]) assert.notEqual(await text(id, place, { [s.id]: true }), await text(id, place, {}), `${s.id} at ${place}`);
+  const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id, text = async (id, place, sit, kind) => (await ask('/preview', { place, model_id: id, tools: A.USUAL[place] || [], sit, kind })).data.now.text, KIND = { srv: 'visual' };
+  for (const s of A.SITS) for (const place of s.at) for (const id of s.plain ? [n] : [n, x]) assert.notEqual(await text(id, place, { [s.id]: true }, KIND[s.id]), await text(id, place, {}, KIND[s.id]), `${s.id} at ${place}`);
 });
 test('team lead, background Agent, writing and the computer Agent have a preview too', async () => {
   const { ask, model } = await setup(), n = model({ name: 'GLM 5.4' }).id, x = model({ name: 'X Uncen' }).id;

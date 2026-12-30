@@ -28,7 +28,7 @@ import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './d
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
-import { buildKind, jobKind, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
+import { buildKind, jobKind, hasServer, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
 import { loadPrompts, pieceNow } from './promptstore.js';
 import { once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
@@ -1412,7 +1412,7 @@ export async function runChat(env, J, send, st) {
   const canGrow = layered && !pid && !dexRun && !studio; let grown = canGrow ? madeKind(hist) : ''; const work = () => pid || dexRun ? '' : jobKind(kindOf(asked), grown);
   const spot = native => { // ที่ที่กำลังทำงาน และทุกอย่างที่ชิ้นข้อความใช้ตัดสิน
     const own = native && (!!pid || !J.local), have = new Set(own ? toolsNow().map(t => t.function.name) : []), place = studio?.write ? (studio.write === 'talk' ? 'talk' : 'write') : pid ? (own ? 'code' : 'codetyped') : dexRun ? 'dex' : own ? 'chat' : 'typed';
-    return [place, { uncen: isU, m, day: dayLine(Date.now()), have, edits: P.edits, own: pid ? m.code_prompt : m.sys_prompt, kind: work(), three: !!pid && THREE_RE.test(asked.map(t => t.slice(0, 3000)).join('\n')), pics: !!pid && !!imgPrompt, picBlock: !!imgPrompt && !have.has('generate_image') && (dexRun ? !!studio?.tools.includes('generate_image') : true), linked: !own && (!!J.local || mcpSrvs.tools.length > 0) }];
+    return [place, { uncen: isU, m, day: dayLine(Date.now()), have, edits: P.edits, own: pid ? m.code_prompt : m.sys_prompt, kind: work(), srv: hasServer(asked), three: !!pid && THREE_RE.test(asked.map(t => t.slice(0, 3000)).join('\n')), pics: !!pid && !!imgPrompt, picBlock: !!imgPrompt && !have.has('generate_image') && (dexRun ? !!studio?.tools.includes('generate_image') : true), linked: !own && (!!J.local || mcpSrvs.tools.length > 0) }];
   };
   const custom = () => systemBase + (J.summary ? `\n\nSummary of the earlier part of this conversation (older messages are not shown):\n${J.summary}` : '') + (J.folder_ins ? `\n\nInstructions for every chat in this folder (follow them):\n${J.folder_ins}` : '') + folderDocs(J.folder_docs, String(hist.at(-1)?.content || '').slice(0, 4000)) + (J.chat_ins ? `\n\nInstructions the user set for this conversation (follow them):\n${J.chat_ins}` : '');
   const project = () => memoryBlockWeb(projMem) + (projIns ? '\n\nProject-specific instructions (follow them):\n' + projIns.slice(0, 3000) : '');

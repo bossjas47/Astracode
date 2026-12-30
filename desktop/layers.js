@@ -328,6 +328,10 @@ ${FLOOR}
 - Quality: input that would make the result wrong is refused with a message that names it, never passed over in silence; odd input that does no harm is simply handled (a blank last line, spaces, "1,200" for a number, a day off outside the month). What the caller handed in is not changed; small functions, no dead code.
 ${THAI_DATA}
 ${SAFE}` },
+  { id: 'task.page.server', l: 'task', h: H.task, n: 'หน้าเว็บที่มีเซิร์ฟเวอร์หรือฐานข้อมูล', at: ['chat', 'typed'], when: c => c.kind === 'visual' && !!c.srv,
+    t: `This page comes with a server or a database of its own. For that code:
+${THAI_DATA}
+${SAFE}` },
   { id: 'task.three', l: 'task', h: H.three, n: 'งาน 3D ในหน้า Code (Three.js)', at: CODES, when: c => !!c.three,
     t: `- Load three.js as ES modules with an import map on ONE pinned version:
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -468,6 +472,9 @@ const TEXT_FIRST = new RegExp(`(?:เขียน|แต่ง|ร่าง|เ�
 const CODED = near(PROGRAM, 14), AT_WEB = /(?:จาก|ใน|บน|ผ่าน|เข้า|ลง|ขึ้น|ไปที่|ไปยัง)\s*(?:หน้า)?(?:เว็บ(?:ไซต์|ไซท์|เพจ)?|แอป|แอพ|เกม)|\b(?:from|on|in|into|for) (?:a|an|the|our|my|this|that|your) (?:web ?(?:site|page)|home ?page|app|game)s?\b/gi;
 const NAME_RE = /(?:คิด|ตั้ง|ช่วยเลือก|ขอไอเดีย)\s?ชื่อ|\b(?:name ideas?|come up with (?:a |some |\w+ )?names?)\b/i;
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
+const SERVER_JOB = /\b(?:node(?:\.?js)?|express|fastify|hono|nest\.?js|next\.?js|flask|django|fastapi|laravel|php|sqlite|postgres(?:ql)?|mysql|mongodb|supabase|back-?end|server|database|rest api)\b|เซิร์ฟเวอร์|เซิฟเวอร์|เซิร์ฟเวอร|ฐานข้อมูล/i;
+/** งานหน้าเว็บที่ผู้ใช้พูดถึงเซิร์ฟเวอร์หรือฐานข้อมูลด้วย: ส่งกติกาความปลอดภัยของฝั่งเซิร์ฟเวอร์ตามไป */
+const hasServer = texts => [].concat(texts).some(t => SERVER_JOB.test(typed(t)));
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 function kindOf(texts) {
   const list = [].concat(texts), main = buildKind(list.filter(raw => !mends(raw)).map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main; if (list.some(adds)) return 'program';
@@ -531,4 +538,4 @@ const joined = parts => parts.map((p, i) => (i ? (p.h && p.h === parts[i - 1].h 
 const systemText = (place, c) => joined(compose(place, c));
 /** โหมดที่เปิดอยู่ตอนนี้ ต่อท้ายหลังส่วนของลูกค้า · ไม่มี = '' */
 const lateText = (place, c) => { const s = joined(compose(place, c, true)); return s && '\n\n' + s; };
-module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, COMPOSE, PIECES, buildKind, kindOf, workKind, planKind, madeKind, jobKind, pieceOf, baseText, compose, joined, systemText, lateText };
+module.exports = { HARD_LINE, UNCEN, LAYERS, PLACES, familyOf, ICONS, COMPOSE, PIECES, buildKind, hasServer, kindOf, workKind, planKind, madeKind, jobKind, pieceOf, baseText, compose, joined, systemText, lateText };
