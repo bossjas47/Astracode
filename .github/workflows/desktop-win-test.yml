@@ -42,6 +42,16 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: desktop
         run: node --test --test-force-exit --test-timeout=200000 test/win/dex.app.test.js
+      - name: The real app with AI accounts of a customer (fake programs)
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: node --test --test-force-exit --test-timeout=220000 test/win/accts.app.test.js
+      - name: Claude Code and Codex themselves on a customer account (fake model, no sign-in)
+        if: ${{ !cancelled() }}
+        working-directory: desktop
+        run: |
+          npm install -g @anthropic-ai/claude-code @openai/codex --no-audit --no-fund
+          node --test --test-concurrency=1 --test-force-exit --test-timeout=200000 test/real/cli.real.test.js
       - name: Unit tests
         if: ${{ !cancelled() }}
         working-directory: desktop

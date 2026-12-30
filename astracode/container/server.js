@@ -6,7 +6,8 @@ const path = require('path');
 const lib = process.env.AGENT_LIB || path.join(__dirname, 'app');
 const { runAgent } = require(path.join(lib, 'agent'));
 const { parseSwarm, runSwarm } = require(path.join(lib, 'swarm'));
-const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, projectRules, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, projectMap, makeReviewer, makeChecker, rulesText } = require(path.join(lib, 'agenttools'));
+const { promptSync } = require(path.join(lib, 'promptsync'));
+const { oldRules, SUB_ROLE, AGENT_TOOLS, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, projectMap, makeReviewer, makeChecker, rulesText } = require(path.join(lib, 'agenttools'));
 const { scanFolder } = require(path.join(lib, 'localfs'));
 const { CONNECTORS_TOOL, makeHub } = require(path.join(lib, 'hub'));
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginPrompt, pluginSummary } = require(path.join(lib, 'plugmake'));
@@ -47,6 +48,8 @@ const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetm
 const mimeOf = p => MIME[String(p).split('.').pop().toLowerCase()] || 'application/octet-stream';
 // ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400): เก็บตัวหลังสุด (เครื่องมือเฉพาะของเครื่องนี้มาทีหลัง)
 const uniqueTools = list => [...new Map(list.map(t => [t.function.name, t])).values()];
+const TEXTS = { site: '', key: '', get: null }; // ข้อความระบบที่แก้จากหลังบ้าน (promptsync.js): เครื่องเดียวรับได้หลายงาน แต่ละงานมี key ของตัวเอง
+const prompts = o => { if (TEXTS.site !== o.site) Object.assign(TEXTS, { site: o.site, get: promptSync({ site: o.site, key: () => TEXTS.key }) }); TEXTS.key = o.key; return TEXTS.get(); };
 let session = null; // Kyber Harness: บทสนทนาต่อเนื่องหลายข้อความในเครื่องเดียว { messages, ws, cowork }
 
 let job = null; // { status: running|done|error, events, final, error, ac, before: Map }
@@ -85,7 +88,7 @@ async function turn(o, before) {
   let helperId = null, strongId = null, hasConn = false; const hub = makeHub({ site: o.site, key: o.key }); // โมเดลประหยัดสำหรับงานเสริม (ผู้ช่วยค้น, ย่อบทสนทนา, บทเรียนโปรเจกต์)
   const subagent = o.cowork ? async (title, prompt, type = 'explore') => {
     events.push({ type: 'info', text: 'ผู้ช่วย: ' + title, t: Date.now() });
-    const sub = [{ role: 'system', content: agentSystem({ root: ROOT, os: 'Linux cloud sandbox', rules: '', old: oldRules(helperId || o.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt.slice(0, 20000) }];
+    const sub = [{ role: 'system', content: agentSystem({ helper: true, cloud: true, prompts: await prompts(o), root: ROOT, os: 'Linux cloud sandbox', rules: '', old: oldRules(helperId || o.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt.slice(0, 20000) }];
     const sws = new Workspace(ROOT, { ask: async () => true, search: async q => { const r = await fetch(o.site + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + o.key }, body: JSON.stringify({ query: q }) }); return (await r.json()).results || []; } });
     await runAgent({ base: o.site + '/v1', key: o.key, model: helperId || o.model, agent: { id: 'helper-' + ++helperSeq, name: title, role: 'helper' }, onEvent: e => { if (e.type === 'usage') onEvent(e); }, messages: sub, tools: AGENT_TOOLS.filter(x => SUB_TOOLS.has(x.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? sws.call(n, x) : 'Error: read-only helper', signal: ac.signal, maxRounds: 25, depth: 1, spill: (t, i) => sws.spill(t, i) }).catch(e => sub.push({ role: 'assistant', content: 'ผู้ช่วยหยุด: ' + e.message }));
     return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
@@ -99,10 +102,11 @@ async function turn(o, before) {
   }
   let pmap = { text: '', checks: [] }; // แผนที่โปรเจกต์ (โหมดโค้ด) + คำสั่งตรวจงาน
   const deps = await fs.readFile(path.join(ROOT, 'package.json'), 'utf8').catch(() => ''), mem = o.cowork ? '' : await memoryRead(ROOT);
-  const skillText = builtinSkills({ text: String(o.prompt || ''), deps, code: !o.cowork || THREE_RE.test(String(o.prompt || '')) }) + '\n\n' + skillIndex() + memoryBlock(mem); // วินัยโค้ด + Three.js (งาน 3D) + ความจำโปรเจกต์
+  const P = o.follow && session?.messages ? null : await prompts(o), code = !o.cowork || THREE_RE.test(String(o.prompt || '')), table = layered(o.model, P); // คุยต่อ = ใช้ข้อความระบบเดิมของบทสนทนา
+  const skillText = builtinSkills({ text: String(o.prompt || ''), deps, code, table }) + '\n\n' + skillIndex(table) + memoryBlock(mem); // วินัยโค้ด + Three.js (งาน 3D) + ความจำโปรเจกต์
   const cwMem = o.cowork && o.memory ? `\n\nWHAT YOU KNOW ABOUT THIS USER (saved from earlier Harness tasks; follow it unless the user says otherwise, and use remember to add new lasting facts):\n${String(o.memory).slice(0, 4000)}` : '';
-  const sys = o.cowork ? agentSystem({ model: o.model, extra: skillText + cwMem, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + DRIVE_NOTE + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
-    : agentSystem({ model: o.model, extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
+  const sys = o.cowork ? agentSystem({ model: o.model, prompts: P, cloud: true, code, extra: skillText + cwMem, root: ROOT, os: 'Linux cloud sandbox (node, npm, python3 + pip, git, Chromium). This is the user\'s Kyber Harness task folder: put every deliverable (reports, spreadsheets, slides, PDFs, charts) as real files in this folder; the user sees and downloads them from the Artifacts panel', rules: '' }) + COWORK_SYS + DRIVE_NOTE + (o.skills ? '\n\nThe user\'s Skills (follow them whenever they apply):\n' + String(o.skills).slice(0, 30000) : '')
+    : agentSystem({ model: o.model, prompts: P, cloud: true, code, without: ['task'], extra: skillText, root: ROOT, os: 'Linux (cloud sandbox: node, npm, python3, pip, git available; changes to files under the working folder are saved back to the user\'s project)', rules: await projectRules(ROOT), map: (pmap = await projectMap(ROOT).catch(() => ({ text: '', checks: [] }))).text });
   const messages = o.follow && session?.messages ? session.messages : (o.history?.length ? [{ role: 'system', content: sys }, ...o.history.slice(-40)] : [{ role: 'system', content: sys }]);
   const sysText = String(messages[0]?.content || '');
   const ways = waysOf(o.prompt), fit = await toolFit(ROOT, String(o.prompt || ''), session?.fit).catch(() => session?.fit || {}); // /ways <งาน>: ลองหลายทางแล้วเก็บทางที่ผ่าน

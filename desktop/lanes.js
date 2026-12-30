@@ -110,6 +110,8 @@ async function clear(lane, id, keep = []) {
 async function aside(lane, id, hist = []) {
   const { list } = await changed(lane, hist.map(h => fwd(path.relative(lane.dir, h.a)))), out = []; for (const { p, buf } of list) if (buf) await put(path.join(beside(lane, id), p), buf).then(() => out.push(p), () => {}); return out;
 }
+/** ทำต่อจากงานที่ไม่จบ: เอาไฟล์ที่เก็บไว้ข้าง ๆ (aside) มาวางในสำเนาใหม่ · นับเป็นของที่งานนี้แก้ จึงเข้าโฟลเดอร์จริงพร้อมกันตอนเสร็จ */
+async function pickUp(lane, from) { const box = beside(lane, +from); await fs.cp(box, lane.dir, { recursive: true, filter: s => { const p = fwd(path.relative(box, s)); return !p || own(p); } }).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
 /** ลบสำเนา: ถอดลิงก์แพ็กเกจก่อนเสมอ ของจริงต้องไม่หายตาม */
 async function drop(lane) {
   for (const p of lane.links) await fs.unlink(path.join(lane.dir, p)).catch(() => fs.rmdir(path.join(lane.dir, p)).catch(() => {}));
@@ -120,4 +122,4 @@ async function sweepLanes(dir) { for (const n of await fs.readdir(dir).catch(() 
 /** คำสั่งติดตั้งแพ็กเกจของโฟลเดอร์จริง หลังงานในสำเนาเพิ่มแพ็กเกจ */
 async function installer(root) { for (const [f, c] of [['pnpm-lock.yaml', 'pnpm install'], ['yarn.lock', 'yarn install'], ['bun.lock', 'bun install'], ['bun.lockb', 'bun install'], ['package.json', 'npm install --no-audit --no-fund']]) if (await fs.access(path.join(root, f)).then(() => true, () => false)) return c; return ''; }
 
-module.exports = { howMany, needsFolder, openLane, bring, refresh, clear, aside, drop, merge3, installer, sweepLanes, changed, fwd };
+module.exports = { howMany, needsFolder, openLane, bring, refresh, clear, aside, pickUp, drop, merge3, installer, sweepLanes, changed, fwd };

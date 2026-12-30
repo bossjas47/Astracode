@@ -8,6 +8,7 @@ const os = require('os');
 const fs = require('fs');
 const { runAgent } = require('./agent');
 const { formatUsage, fetchUsage } = require('./usagecli');
+const { promptSync } = require('./promptsync');
 const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap, toolsFor, toolFit, waysOf, WAYS_NOTE } = require('./agenttools');
 
 const SITE = process.env.KYBER_SITE || process.env.ASTRA_SITE || 'https://kyber.hypatir.dev'; // โดเมนเดิม astracode.panderx.xyz ยังใช้ได้
@@ -20,9 +21,11 @@ const flags = new Set(['--mode', '--model', '--dir', '--key']), task = process.a
 const c = (n, s) => process.stdout.isTTY ? `\x1b[${n}m${s}\x1b[0m` : s, dim = s => c(2, s), red = s => c(31, s), green = s => c(32, s), yellow = s => c(33, s);
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const q = s => new Promise(ok => rl.question(s, ok));
+const NO_TOOLS = ['screenshot_url', 'task']; // เครื่องมือที่ต้องมีหน้าต่างแอป
 
 (async () => {
   if (!key) { key = (await q('ใส่ API key (สร้างที่ ' + SITE + '/developers): ')).trim(); if (!/^sk-(astra|kyber)-/.test(key)) { console.log(red('key ไม่ถูกต้อง')); process.exit(1); } fs.mkdirSync(path.dirname(keyFile), { recursive: true }); fs.writeFileSync(keyFile, key, { mode: 0o600 }); }
+  const texts = promptSync({ site: SITE, key, file: path.join(path.dirname(keyFile), 'agent-prompts.json') })(); // ข้อความระบบที่แก้จากหลังบ้าน (โหลดไปพร้อมกับอ่านโปรเจกต์)
   const allow = new Set();
   const ask = async r => {
     if (mode === 'yolo') return true; // --mode yolo: ไม่ถามอะไรเลย
@@ -39,7 +42,7 @@ const q = s => new Promise(ok => rl.question(s, ok));
     search: async query => { const r = await fetch(SITE + '/v1/web_search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ query }) }); return (await r.json()).results || []; } });
   if (ws.hooks) { const a = (await q(yellow(`โปรเจกต์นี้มี hook: ${[ws.hooks.after_edit && 'หลังแก้ไฟล์ ' + ws.hooks.after_edit, ws.hooks.before_bash && 'ก่อนรันคำสั่ง ' + ws.hooks.before_bash].filter(Boolean).join(' · ')}\nอนุญาตให้รันเอง? [y/n]: `))).trim(); if (a !== 'y') ws.hooks = null; }
   const pmap = await projectMap(root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน
-  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text, old: oldRules(model), extra: await require('./deeptools').readNote(ws).then(n => n.text ? 'Notebook of this project (project_notes):\n' + n.text : '').catch(() => '') }) }]; let fit = {};
+  const messages = [{ role: 'system', content: agentSystem({ root, os: `${process.platform} ${os.release()}`, rules: await projectRules(root), map: pmap.text, ...(oldRules(model) ? { old: true } : { model }), without: NO_TOOLS, prompts: await texts, extra: await require('./deeptools').readNote(ws).then(n => n.text ? 'Notebook of this project (project_notes):\n' + n.text : '').catch(() => '') }) }]; let fit = {};
   let ac = null; process.on('SIGINT', () => { if (ac) { ac.abort(); ws.stopAll(); console.log(red('\n(หยุดแล้ว)')); } else process.exit(0); });
   const run = async text => {
     if (/^\/mode\s+(ask|edits|auto|plan|yolo)$/.test(text)) { mode = text.split(/\s+/)[1]; return console.log(dim('โหมด: ' + mode)); }
@@ -50,7 +53,7 @@ const q = s => new Promise(ok => rl.question(s, ok));
     messages.push({ role: 'user', content: text + (mode === 'plan' ? '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง เขียนแผนให้อนุมัติก่อน' : '') });
     ws.runFrom = ws.step + 1; ac = new AbortController(); ws.signal = ac.signal; let cost = 0;
     try {
-      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !['screenshot_url', 'task'].includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan',
+      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !NO_TOOLS.includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan',
         callTool: (n, a) => ws.call(n, a),
         onEvent: e => {
           if (e.type === 'delta') process.stdout.write(e.text);

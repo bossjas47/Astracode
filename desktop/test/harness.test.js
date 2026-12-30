@@ -253,7 +253,7 @@ test('tools: android_tools is offered only for Android work; tool registry and s
   assert.equal(me.kind, 'edit'); assert.match(me.validate({ path: 'a' }), /missing "edits"/); assert.equal(me.validate({ path: 'a', edits: [{ old_string: 'a', new_string: 'b' }] }), null);
   assert.equal(reg.get('grep').formatPreview({ pattern: 'TODO' }), 'grep TODO');
   assert.match(await reg.get('list_dir').execute({ path: '.' }), /\[dir\] app/);
-  assert.match(agentSystem({ root: d, os: "x" }), /Verify before you finish[\s\S]*git_inspect/);
+  assert.match(agentSystem({ root: d, os: "x" }), /# Before you finish\n[\s\S]*git_inspect/);
 });
 
 test('harness: a model that sends nothing is cut after firstByteMs and retried once, then the run ends instead of hanging', async () => {
@@ -411,7 +411,7 @@ test('skills: coding discipline always for code work, Three.js only for 3D work 
   assert.match(builtinSkills({ text: 'สรุปรายงานยอดขายเป็น Excel', code: false }), /spreadsheets and reports/);
   assert.match(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /slide decks/); assert.doesNotMatch(builtinSkills({ text: 'ทำสไลด์นำเสนอ', code: false }), /spreadsheets and reports/);
   assert.match(builtinSkills({ text: 'ตัดคลิปเด็ดจากไลฟ์', code: false }), /video_clip/);
-  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /work fast and direct/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek-v4' }), /valid JSON/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gpt-5.5' }), /keep going/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gemini-3-pro' }), /drive-by/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'kyber-x' }), /Model note/);
+  const { agentSystem } = require('../agenttools'); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-opus-5.5' }), /strongest model/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'claude-sonnet-5.5' }), /Work fast and direct/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'deepseek-v4' }), /valid JSON/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gpt-5.5' }), /Keep going/); assert.match(agentSystem({ root: '/p', os: 'x', rules: '', model: 'gemini-3-pro' }), /drive-by/); assert.doesNotMatch(agentSystem({ root: '/p', os: 'x', rules: '', model: 'kyber-x' }), /# This model/);
 });
 
 test('tools: check_page reports console errors and a blank screen with the screenshot; notes survive and are pinned', async () => {
@@ -511,7 +511,7 @@ test('helper model: cheapest text model by plan multiplier for side jobs; none c
   const ms = [{ id: 'opus', multiplier: 8, cost: 30 }, { id: 'flash', multiplier: 1, cost: 2 }, { id: 'luna', multiplier: 0.3, cost: 1.2 }, { id: 'pic', owned_by: 'image', multiplier: 0.1 }];
   assert.equal(pickHelper(ms, 'opus'), 'luna'); assert.equal(pickHelper(ms, 'luna'), null); assert.equal(pickHelper([], 'x'), null);
   assert.equal(pickHelper([...ms, { id: 'haiku-eco', multiplier: 0.1, cost: 0.1, ok: 69 }, { id: 'x-uncen', multiplier: 0.05, cost: 0.1 }], 'opus'), 'luna', 'skips unstable (ok < 95) and uncen helpers');
-  assert.match(agentSystem({ root: '/p', os: 'x', rules: '' }), /start 2-3 helpers in ONE reply/);
+  assert.match(agentSystem({ root: '/p', os: 'x', rules: '' }), /start 2-3 helpers \(task\) in one reply/);
 });
 
 test('system prompt: the new code tools are named, and the text for Uncen models keeps every letter', () => {
