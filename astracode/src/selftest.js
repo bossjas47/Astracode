@@ -34,7 +34,7 @@ function sqlOf(all, part, said) {
 /** โค้ดเดิมของผู้ใช้ก่อนให้แก้ (อยู่ในข้อความก่อนหน้า): เก็บไว้ข้างกันชื่อ before_… ชุดทดสอบเทียบได้ว่าส่วนที่ไม่ได้ขอให้แก้ยังให้ผลเท่าเดิม · texts = ข้อความในแชตเรียงจากเก่าไปใหม่ */
 export function withBefore(P, texts = []) {
   if (P.sql || P.own.length !== 1) return P; const now = P.files.get(P.main), re = P.js ? JSL : PYL; let was = null;
-  for (const t of [].concat(texts)) { const l = blocks(inFences(t)).filter(b => re.test(b.lang) && !isEditBody(b.code) && linesOf(b.code) >= 8), hit = l.find(b => b.name === P.main) || (l.length === 1 && (!l[0].name || !blocksNamed(P.main)) ? l[0] : null); if (hit) was = hit.code; }
+  for (const t of [].concat(texts)) { const l = blocks(inFences(t)).filter(b => re.test(b.lang) && !isEditBody(b.code) && linesOf(b.code) >= 8), hit = l.find(b => b.name === P.main) || (l.length === 1 && (!l[0].name || !blocksNamed(P.main)) ? l[0] : null); if (hit) was = hit.code; else if (String(t).includes('file=' + P.main) && !blocks(t).some(b => b.name === P.main)) was = null; } // ฉบับล่าสุดในประวัติถูกตัดกลางทาง: ไม่เอาฉบับเก่ากว่ามาเทียบ
   if (!was || was.trim() === now.trim() || !/\bdef\s|\bfunction\b|=>|\bclass\s/.test(was) || !shares(was, now)) return P; const name = 'before_' + P.main.split('/').pop().replace(/-(?=[^.]*\.py$)/g, '_');
   return { ...P, files: new Map([...P.files, [name, was]]), before: name };
 }
