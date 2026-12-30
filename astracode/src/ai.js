@@ -705,10 +705,11 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
     if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
     if (!res.ok) throw upErr(res.status, await res.text());
-    let usage = null, inThink = false, tagBuf = '', said = false, seen = ''; // said = มีข้อความจริงออกไปแล้ว · seen = ข้อความที่ส่งออกไปแล้ว (ใช้ดูว่า </think> ที่โผล่มาอยู่ในประโยค หรือปิดความคิดที่หลุดมา)
+    let usage = null, inThink = false, tagBuf = '', said = false, seen = '', marked = false; // said = มีข้อความจริงออกไปแล้ว · seen = ข้อความที่ส่งออกไปแล้ว (ใช้ดูว่า </think> ที่โผล่มาอยู่ในประโยค หรือปิดความคิดที่หลุดมา)
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
       const out = [];
+      if (abl && !inThink && !said && !seen.trim()) { if (!final && /^\s*\[L?$/.test(tagBuf)) return out; if (/^\s*\[L\]/.test(tagBuf)) marked = true; if (marked) tagBuf = tagBuf.replace(/^\s*(?:\[L\]\s*)?/, ''); } // บางรุ่นของกลุ่มที่ถอดตัวกรองขึ้นต้นทุกคำตอบด้วยเครื่องหมาย [L] ของมันเอง
       for (;;) {
         const tags = inThink ? CLOSE_T : [...OPEN_T, ...CLOSE_T]; // ต้นคำตอบมีแต่ </think> (ต้นทางแยกความคิดออกแล้วแต่ลืมแท็กปิด): ทิ้งแท็ก
         let hit = -1, hitTag = '';
@@ -883,7 +884,7 @@ export const modelDown = async (env, id) => (await downCheck(env))(id);
 // 1) ตัวที่แอดมินตั้งไว้ (fallback_id) · 2) ไม่มี/ใช้ไม่ได้ = รุ่นเดียวกัน (api_model เดียวกัน) จากช่องอื่น ที่ราคาขายไม่แพงกว่าตัวที่ลูกค้าเลือก (ไม่เก็บเงินเพิ่มโดยไม่บอก)
 // ข้าม: ตัวที่ลองแล้วในคำขอนี้ (กันวนแบบ 35↔70), ไม่มี key, ไม่อ่านรูปแต่มีรูป · รุ่นเดียวกันข้ามเพิ่ม: ล่มอยู่ (ตัวตัดวงจร), มีบุคลิกเฉพาะ (sys_prompt), สลับสาย Uncen ↔ ปกติ, คิดเหมาต่อ request
 // ไล่ได้ FB_HOPS ชั้น (เดิม 1 ชั้น: ตัวสำรองล่มด้วย = ลูกค้าเห็น error ทันที)
-export const FB_HOPS = 2;
+export const FB_HOPS = 3; // 3 ชั้น: ผู้ให้บริการเคยล่มพร้อมกันสองตัว ตัวที่สามต้องยังมีตัวรองรับ
 export async function fallbackFor(env, cur, { base = cur, tried = new Set(), vision = false } = {}) {
   tried.add(cur.id); tried.add(base.id);
   const bk = await brokeKeys(env); // ตัวสำรองที่ใช้ key ที่เงินหมดอยู่ = ล่มซ้ำแน่นอน ข้ามไปเลย

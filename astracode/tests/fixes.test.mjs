@@ -128,6 +128,23 @@ test('chat: an empty answer is asked again once on the same model before the bac
   fm.close();
 });
 
+test('a provider outage that takes three models down at once still leaves the customer a fourth one, in Chat and on the API', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let hits = []; // 31 ธ.ค.: รุ่น Uncen สองตัวล่มพร้อมกัน ตัวรองลำดับสามต้องมีตัวรับต่อ
+  const fm = await fakeModel((req, res, body) => { hits.push(body.model); if (body.model !== 'four') { res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{"type":"error","error":{"type":"service_unavailable","message":"This Channel is currently disabled by the administrator."}}'); } if (body.stream) return fm.sse(res, 'from four'); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'from four' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 2 } })); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); let next = null; const L = ['four', 'three', 'two', 'one'].map(n => (next = addModel(t.DB, { name: 'Row ' + n, api_model: n, base_url: fm.url, fallback_id: next?.id ?? null }))), main = L.at(-1), p = addPlan(t.DB, { price: 100, models: L.map(m => m.id), limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: main.id } })); assert.ok(!ev.some(e => e.error)); assert.match(ev.filter(e => e.t).map(e => e.t).join(''), /from four/); assert.deepEqual([...new Set(hits)], ['one', 'two', 'three', 'four']); assert.deepEqual(ev.filter(e => e.fallback).map(e => e.fallback), ['Row two', 'Row three', 'Row four']);
+  fm.close();
+});
+
+test('the marker some unfiltered models put in front of every answer never reaches the customer; an answer that really begins with a bracket stays whole', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let parts = [];
+  const fm = await fakeModel((req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const c of parts) res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: c } }] })}\n\n`); res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })}\n\n`); res.end('data: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Story Uncen', base_url: fm.url }), n = addModel(t.DB, { name: 'Plain', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id, n.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  t.DB.raw.prepare("UPDATE models SET cats='uncen' WHERE id=?").run(m.id); const ask = async (id, ...x) => { parts = x; return (await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: id } }))).filter(e => typeof e.t === 'string').map(e => e.t).join(''); };
+  assert.equal(await ask(m.id, '[', 'L]', '\n\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[L]\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[', '1, 2, 3] is the list.'), '[1, 2, 3] is the list.'); assert.equal(await ask(m.id, 'The key [L] turns the light on.'), 'The key [L] turns the light on.'); assert.equal(await ask(n.id, '[L] is the key for light.'), '[L] is the key for light.');
+  fm.close();
+});
+
 test('chat: a model that declines in the middle of a job hands the job to the backup, and each model is billed for its own rounds', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
   const am = await fakeModel((req, res, body) => {
