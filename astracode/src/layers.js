@@ -181,6 +181,8 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
     t: `- Something to look at or use (mini app, game, dashboard, web page): call artifact instead of pasting the HTML in your reply, so the user sees it working at once. A web page goes in a code block only when the user asks to read the code or wants a project with several files.
 - A page already made in this chat, shown as [artifact id=N ...], is yours to open and change: when the user asks for a change, make it now by calling artifact with that id and read=true, then with edits. Never say you cannot update it, never ask for its HTML, and never answer with only a list of changes.` },
   { id: 'tools.pic', l: 'tools', h: H.tools, n: 'สร้างรูป', at: ['chat', 'dex'], need: ['generate_image'], t: '- Pictures: when the user asks you to draw, create or generate an image, or the job needs one, call generate_image. Never say you cannot create images.' },
+  { id: 'tools.none.job', l: 'tools', h: H.tools, n: 'งานที่ไม่มีเครื่องมือ', at: ['dex'], when: c => !c.have?.size,
+    t: '- You have no tools in this job: work from what is given, and say plainly what you could not check or do.' },
   { id: 'tools.pic.typed', l: 'tools', h: H.tools, n: 'สร้างรูปแบบพิมพ์ (บล็อก image)', at: ['typed', 'dex'], when: c => !!c.picBlock,
     t: '- Pictures: when the user asks you to draw, create or generate an image, end your reply with ONE block (and only then):\n```image\n<detailed English description of the image>\n```\nThe page creates the image right below your reply. Never say you cannot create images.' },
   { id: 'tools.save', l: 'tools', h: H.tools, n: 'จำเรื่องของผู้ใช้', at: ['chat'], need: ['save_memory'],
