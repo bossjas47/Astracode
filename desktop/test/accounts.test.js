@@ -51,8 +51,8 @@ test('a second person who signs in to Kyber on this computer does not see the ac
 
 test('sign-in opens the real program in a window; the card turns to signed in by itself', { skip: WIN }, async t => {
   const w = computer(t, { claude: 'claude', 'x-terminal-emulator': 'said' }); w.say({ in: false }); const a = w.A.add('claude', "It's mine"); w.A.login(a.id); const f = path.join(w.d, 'accounts', 'windows', `signin-${a.id}.sh`), s = fs.readFileSync(f, 'utf8');
-  assert.match(s, /unset ANTHROPIC_API_KEY\nunset CLAUDE_CODE_OAUTH_TOKEN/); assert.match(s, /export CLAUDE_CONFIG_DIR='/); assert.match(s, /'auth' 'login'/); assert.match(s, /does not see your password/);
-  const run = await new Promise(ok => execFile('bash', [f], { env: { PATH: '/usr/bin:/bin', ANTHROPIC_API_KEY: 'x', KY_SAY: path.join(w.d, 'say.json'), KY_LOG: path.join(w.d, 'calls.txt') } }, (e, o) => ok(o)).stdin.end('q')); assert.match(run, /Sign in with your own account/); const c = w.calls().find(x => x.args.join(' ') === 'auth login'); assert.deepEqual(c.keys, []); assert.equal(c.home, w.A.homeOf(a));
+  for (const k of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'XAI_API_KEY']) assert.match(s, new RegExp(`^unset ${k}$`, 'm'), 'also a key this app cannot see: the shell of the window may set it'); assert.match(s, /export CLAUDE_CONFIG_DIR='/); assert.match(s, /'auth' 'login'/); assert.match(s, /does not see your password/);
+  const run = await new Promise(ok => execFile('bash', [f], { env: { PATH: '/usr/bin:/bin', ANTHROPIC_API_KEY: 'x', ANTHROPIC_AUTH_TOKEN: 'x', OPENAI_API_KEY: 'x', KY_SAY: path.join(w.d, 'say.json'), KY_LOG: path.join(w.d, 'calls.txt') } }, (e, o) => ok(o)).stdin.end('q')); assert.match(run, /Sign in with your own account/); const c = w.calls().find(x => x.args.join(' ') === 'auth login'); assert.deepEqual(c.keys, []); assert.equal(c.home, w.A.homeOf(a));
   await until(() => w.A.list()[0].st === 'out'); w.say({}); await until(() => w.A.list()[0].st === 'in'); await until(() => w.list[0].in === true);
 });
 

@@ -37,7 +37,7 @@ test('Codex: commands, files, limits after the job; a full limit gives the reset
 
 test('programs of the open protocol: text between tools, files from differences, permission once and never for always', async t => {
   const x = world(t, 'kimi', { acts: [{ kind: 'edit', path: 'src.js', content: 'x\n', say: 'First I write the file.' }, { kind: 'execute', command: 'npm publish', ask: 1 }, { kind: 'execute', command: 'npm test', ask: 1 }, { kind: 'edit', path: '../out.js', content: 'no', ask: 1 }, { kind: 'think', title: 'Thinking' }], final: 'Finished.\n\nSummary: src.js' }), o = await x.go();
-  assert.deepEqual([o.ok, o.final, o.files], [true, 'Finished.\n\nSummary: src.js', ['src.js']]); assert.deepEqual(x.w.calls().filter(k => k.act).map(k => [k.act, k.got]), [['execute', 'no'], ['execute', 'yes'], ['edit', 'no']]); assert.ok(!fs.existsSync(path.join(x.w.d, 'out.js'))); assert.deepEqual(o.log, ['edit_file src.js', 'bash npm publish', 'bash npm test', `edit_file ${path.join(x.w.d, 'out.js')}`]);
+  assert.deepEqual([o.ok, o.final, o.files], [true, 'Finished.\n\nSummary: src.js', ['src.js']]); assert.deepEqual(x.w.calls().filter(k => k.act).map(k => [k.act, k.got]), [['execute', 'no'], ['execute', 'yes'], ['edit', 'no']]); assert.ok(!fs.existsSync(path.join(x.w.d, 'out.js'))); assert.deepEqual(o.log, ['edit_file src.js', 'bash npm publish', 'bash npm test', `edit_file ${path.join(fs.realpathSync.native(x.w.d), 'out.js')}`]);
   assert.deepEqual(x.agents.get('dex1').messages.filter(m => m.content).map(m => m.content), ['First I write the file.', 'Finished.\n\nSummary: src.js']); assert.equal(x.w.calls().find(k => k.text).text, 'งานทดสอบ 100% "quoted"');
 });
 
@@ -48,8 +48,9 @@ test('open protocol: signed out, limit in an error and limit as an ordinary answ
 });
 
 test('a folder reached through a link is given to the program by its real place', async t => {
-  const x = world(t, 'claude', { final: 'Done.' }), link = path.join(x.w.d, 'link'); fs.symlinkSync(x.cwd, link, 'junction'); x.w.say({ final: 'Done.', acts: [['Write', { file_path: path.join(x.cwd, 'a.txt'), content: 'x' }, 1]] }); const o = await x.go({ cwd: link });
-  assert.deepEqual([o.ok, o.files], [true, ['a.txt']]); assert.equal(x.w.calls().find(k => k.text).cwd, fs.realpathSync.native(x.cwd)); assert.deepEqual(x.asks.map(k => k[2]), [false], 'a file in the folder is not taken for one outside');
+  const x = world(t, 'claude', { final: 'Done.' }), link = path.join(x.w.d, 'link'); fs.symlinkSync(x.cwd, link, 'junction'); fs.mkdirSync(path.join(x.w.d, 'other')); fs.symlinkSync(path.join(x.w.d, 'other'), path.join(x.cwd, 'way'), 'junction');
+  x.w.say({ final: 'Done.', acts: [['Write', { file_path: path.join(x.cwd, 'a.txt'), content: 'x' }, 1], ['Write', { file_path: path.join(link, 'new', 'b.txt'), content: 'x' }, 1], ['Write', { file_path: path.join(link, 'way', 'c.txt'), content: 'x' }, 1]] }); const o = await x.go({ cwd: link });
+  assert.deepEqual([o.ok, o.files], [true, ['a.txt', 'new/b.txt']]); assert.equal(x.w.calls().find(k => k.text).cwd, fs.realpathSync.native(x.cwd)); assert.deepEqual(x.asks.map(k => k[2]), [false, false, true], 'a file in the folder is not taken for one outside, whatever name is used; a link that leads out of it is'); assert.ok(!fs.existsSync(path.join(x.w.d, 'other', 'c.txt')));
 });
 
 test('stop ends the program; one that gives no sign of life is stopped', async t => {

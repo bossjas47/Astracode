@@ -9,8 +9,10 @@ const { lastCodex, codexLimits } = require('./accounts');
 
 const HOURS = 3, QUIET = 45 * 60e3, FULL = /usage limit|rate.?limit|quota|limit (?:was |has been )?(?:reached|exceeded|hit)|hit your .{0,24}limit|resource.?exhausted|too many requests|insufficient (?:credit|balance|quota)|credit balance is too low|\b429\b/i, SIGNIN = /not (?:logged|signed) in|(?:please |need to |must )(?:log|sign) ?in|authentication (?:required|failed)|\b401\b|unauthorized|(?:refresh|access) token (?:is |has |was )?(?:expired|revoked|invalid)|login (?:has )?expired/i;
 /** ที่อยู่จริงของโฟลเดอร์งาน (คลายชื่อย่อแบบ RUNNER~1, junction, symlink): กล่องทรายของ Codex เทียบที่อยู่ตรงตัว ถ้าไม่ตรงจะไม่ยอมรันคำสั่งเลย · โฟลเดอร์บนเครือข่ายใช้ชื่อเดิม เพราะ cmd.exe เปิดใน \\server\share ไม่ได้ */
-const realDir = d => { const p = path.resolve(d); try { const q = fs.realpathSync.native(p); return /^\\\\/.test(q) ? p : q; } catch { return p; } };
-const inside = (root, p) => { const r = path.relative(path.resolve(root), path.resolve(root, String(p))); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const real = p => { const q = fs.realpathSync.native(p); return /^\\\\/.test(q) ? p : q; }, realDir = d => { const p = path.resolve(d); try { return real(p); } catch { return p; } };
+/** ที่อยู่จริงของไฟล์ที่อาจยังไม่มี: คลายเฉพาะโฟลเดอร์ที่มีอยู่แล้ว · โปรแกรมเรียกไฟล์เดียวกันได้หลายชื่อ และลิงก์ในโฟลเดอร์งานอาจพาออกไปข้างนอก */
+const realFile = f => { const p = path.resolve(f); for (let a = p, rest = []; ; rest.unshift(path.basename(a)), a = path.dirname(a)) { try { return path.join(real(a), ...rest); } catch { if (path.dirname(a) === a) return p; } } };
+const inside = (root, p) => { const r = path.relative(realFile(root), realFile(path.resolve(root, String(p)))); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); };
 // ลบ/ย้ายไฟล์ด้วยชื่อที่อยู่ในสำเนาของงานเอง = แค่ทำงาน ไม่ต้องเรียกเจ้าของเครื่องมากด · มีพาธเต็ม ~ .. หรือตัวแปรอยู่ในคำสั่ง = ไม่รู้ว่าไปถึงไหน ถามเหมือนเดิม
 const FILES_ONLY = /(?<![\w.\\/-])(rm|rmdir|rd|del|erase|move|mv|chmod|truncate)(?![\w.\\/-])|remove-item|move-item|rename-item|clear-content|clear-item/gi, REACH = /(?:^|[\s"'=(<>|;&])(?:\/(?!dev\/null\b)|~|[A-Za-z]:[\\/]|\\[\\\w]|\.\.(?:[\\/]|\s|$))|\$[\w{(]|%\w+%/;
 const risky = (cmd, copy) => { const c = String(cmd || '').replace(/(?<![\w.\\/-])(del|erase|rd|rmdir)((?:\s+\/[sqfap]\b(?![\\/]))+)/gi, '$1'); return isDanger(c) && (!copy || REACH.test(c) || isDanger(c.replace(FILES_ONLY, 'x'))); };
@@ -43,7 +45,7 @@ function createCliRuns(x) {
   /** บันทึกลงรูปเดียวกับ Agent ของเรา · text = สิ่งที่มันพูด · did = สิ่งที่มันทำ (เส้นทางบอกแบบสั้นในโฟลเดอร์งาน) */
   // ชื่อเดียวกับเครื่องมือของ Agent เรา: หน้าเว็บมีคำแปลของชื่อชุดนี้อยู่แล้ว (RUN_DO ใน dex.js)
   const OURS = { bash: 'bash', powershell: 'bash', write: 'write_file', edit: 'edit_file', multiedit: 'edit_file', notebookedit: 'edit_file', read: 'read_file', ls: 'list_dir', glob: 'glob', grep: 'grep', search: 'grep', websearch: 'web_search', webfetch: 'web_fetch', todowrite: 'todo_write', delete: 'delete_file', move: 'move_file' };
-  const short = (r, p) => { const s = String(p || ''); if (!s || !path.isAbsolute(s)) return s; return inside(r.cwd, s) ? path.relative(r.cwd, s) || '.' : s; };
+  const short = (r, p) => { const s = String(p || ''); if (!s || !path.isAbsolute(s)) return s; return inside(r.cwd, s) ? path.relative(realFile(r.cwd), realFile(s)) || '.' : s; };
   function saw(r) {
     const a = r.agent; return {
       text(t) { r.at = Date.now(); if (String(t || '').trim()) a.messages.push({ role: 'assistant', content: String(t).trim() }); },
@@ -124,7 +126,7 @@ function createCliRuns(x) {
     if (out.limit && !out.limit.until && !late) { const l = await x.accounts.limitsOf(acct).catch(() => null), w = (l || []).filter(v => v.used >= 99.5 && v.reset > Date.now()).sort((a, b) => b.reset - a.reset)[0]; if (l?.length) out.seen = l; if (w) out.limit = { until: w.reset, k: w.k, ...(w.name ? { name: w.name } : {}) }; } // โปรแกรมไม่บอกเวลารีเซ็ตมากับข้อผิดพลาด: ถามจากหน้าลิมิตของมันเอง (ไม่เรียกโมเดล)
     if (late) out = { failed: late, seen: out.seen }; if (out.seen?.length) x.accounts.seen(acct.id, out.seen); if (out.limit) x.accounts.full(acct.id, out.limit.until); else if (out.signedOut) x.accounts.out(acct.id); else if (out.ok) x.accounts.ok(acct.id);
     const final = lastSaid(r); if (!out.ok) agent.failed = out.failed || 'The program stopped.'; else if (!final) { out.ok = false; agent.failed = out.failed = 'The program ended without an answer.'; } agent.ac = null;
-    return { ok: !!out.ok, final, failed: out.ok ? '' : String(out.failed || '').split(r.cwd).join('.').slice(0, 1500), limit: out.limit || null, signedOut: !!out.signedOut, log: r.log.slice(-40), files: [...r.files] };
+    return { ok: !!out.ok, final, failed: out.ok ? '' : String(out.failed || '').split(r.cwd).join('.').split(path.resolve(o.cwd)).join('.').slice(0, 1500), limit: out.limit || null, signedOut: !!out.signedOut, log: r.log.slice(-40), files: [...r.files] };
   }
   return { run, decide, size: () => runs.size, stop: () => { for (const r of runs.values()) r.stop(); } };
 }
