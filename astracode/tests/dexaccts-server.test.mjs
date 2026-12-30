@@ -109,6 +109,13 @@ test('pictures and other files of a job: checked, kept for their owner, in the r
   await u.type(id, 'Make it blue'); const y = await u.take(); assert.ok(y.inp.some(z => z.name === 'offer.pdf' && Buffer.from(z.b64, 'base64').toString() === '%PDF-1.7 hello world')); assert.ok(y.inp.some(z => /\.png$/.test(z.name) && z.b64)); assert.doesNotMatch(String(last().inp), /JVBER/, 'the row keeps where the files are, not the files');
 });
 
+test('the page hears what the program did, and which model a full limit belongs to', async () => {
+  const { u } = await setup(); await u.link([acc(A1, 'claude', 'Work'), acc(B1, 'codex', 'Side')], 'Anthropic', 'OpenAI'); const id = await u.dex(); await u.type(id, 'Make a shop page'); const x = await u.take(), seen = async () => (await u.api('/computer')).runs.find(r => r.id === x.id);
+  assert.equal('log' in await seen(), false, 'nothing to show while it runs'); await u.done(x.id, { ...full({ k: 'week', name: 'Opus' }), log: ['Read index.html', 'Write style.css'] });
+  const r = await seen(); assert.deepEqual([r.status, r.log, r.lim.name], ['paused', ['Read index.html', 'Write style.css'], 'Opus']); const f = (await u.cards()).find(c => c.full).full; assert.deepEqual([f.k, f.name], ['week', 'Opus']);
+  const other = await u.dex({ name: 'Writer', acct: { id: B1 } }); await u.type(other, 'Write a note'); const y = await u.take({ acct_ids: [A1, B1] }); await u.done(y.id, { ...full(), acct: B1 }); assert.equal('name' in (await u.cards()).find(c => c.full?.run === y.id).full, false, 'the whole account: no model named');
+});
+
 test('files with the same name in two folders both arrive; a name never points outside the job', async () => {
   const { t, u, r2, said } = await setup(); await u.link([acc(A1, 'claude', 'Work')], 'Anthropic'); const id = await u.dex(); await u.type(id, 'Draw two logos'); const x = await u.take(), png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 1, 2, 3]), pdf = new TextEncoder().encode('%PDF-1.7 hello world');
   for (const [name, body] of [['red/logo.png', png], ['blue/logo.png', png], ['..\\..\\etc/offer.pdf', pdf]]) assert.equal((await t.json(`/v1/dex/file?id=${x.id}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: u.auth, rawBody: body })).status, 200, name); assert.equal(r2.size, 3);

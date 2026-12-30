@@ -841,8 +841,10 @@ async function askComputer(env, d, u, mc, task, thread, taskId = null, step = nu
   });
 }
 export const RUN_COLS = 'id,user_id,dex_id,thread,item_id,place,project_id,task,status,cloud_job,substr(final,1,8000) final,changed,created_at,started_at,done_at,task_id,progress,shot_at,desk,acct,tools,amodel,from_run,resume_at,lim,why,via,bin,went'; // ไม่รวมก้อนใหญ่ของงานบนบัญชี (prompt inp made log)
-const runOut = r => ({ id: r.id, dex_id: r.dex_id, place: r.place, project_id: r.project_id, task: r.task, status: r.status, final: r.final, progress: r.status === 'running' ? r.progress || null : null, changed: (() => { try { return JSON.parse(r.changed || '[]'); } catch { return []; } })(), at: r.created_at, started_at: r.started_at, done_at: r.done_at,
-  task_id: r.task_id || null, acct: viaOf(r), why: r.why || null, resume_at: r.resume_at || null, lim: limOf(r), from_run: r.from_run || null, went: r.went || null, made: madeOf(r) });
+const RUN_VIEW = `${RUN_COLS}, CASE WHEN acct IS NOT NULL AND status NOT IN ('queued','running') THEN log END log`; // หน้าเว็บ: ขั้นที่โปรแกรมบนบัญชีทำไปแล้วมาด้วย (ไม่เกิน 40 บรรทัด)
+const listOf = t => { try { const l = JSON.parse(t || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+const runOut = r => ({ id: r.id, dex_id: r.dex_id, place: r.place, project_id: r.project_id, task: r.task, status: r.status, final: r.final, progress: r.status === 'running' ? r.progress || null : null, changed: listOf(r.changed), at: r.created_at, started_at: r.started_at, done_at: r.done_at,
+  task_id: r.task_id || null, acct: viaOf(r), why: r.why || null, resume_at: r.resume_at || null, lim: limOf(r), from_run: r.from_run || null, went: r.went || null, made: madeOf(r), ...(r.log && { log: listOf(r.log) }) });
 // งานคลาวด์ที่กำลังวิ่ง: ขั้นล่าสุดจาก cloud_jobs.events (งานบนเดสก์ท็อปส่ง progress มาเองตอนเช็กหยุด)
 async function withProgress(env, rows) {
   for (const r of rows) if (r.status === 'running' && r.place === 'cloud' && r.cloud_job) {
@@ -1203,7 +1205,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
     const busy = await DB.prepare(`SELECT dex_id FROM dex_items WHERE user_id=? AND kind='task' AND status IN ('queued','working') AND COALESCE(hold_until,0)<=${now} ${id ? 'AND thread=?' : 'AND ?=0'} ORDER BY status='working' DESC, id LIMIT 1`).bind(u.id, id).first();
     if (busy) ctx?.waitUntil(nudge(env, u.id).catch(e => console.log('nudge', e.message)));
     const rids = [...new Set(msgs.map(x => x.data?.run_id).filter(Boolean))];
-    const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT ${RUN_COLS} FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
+    const runs = rids.length ? (await withProgress(env, (await DB.prepare(`SELECT ${RUN_VIEW} FROM dex_runs WHERE user_id=? AND id IN (${rids.map(() => '?').join(',')})`).bind(u.id, ...rids).all()).results)).map(runOut) : [];
     return json({ msgs, runs, connections: await threadConnections(env, u.id, msgs), busy: !!busy, busy_dex: busy?.dex_id || null });
   }
   if (path === '/api/dex/create' && M === 'GET') { // งานที่ทีมทำ: Artifact ในแชตของ Dex · รายงานของงานที่เสร็จ · Kyber Site
@@ -1219,7 +1221,7 @@ export async function dexApi(req, env, u, path, M, full = false, ctx = null) { /
   if (path === '/api/dex/computer' && M === 'GET') { // เครื่องที่ Dex ใช้ได้ · งานบนเครื่องล่าสุด
     await syncRuns(env, u.id);
     const desk = await DB.prepare('SELECT seen, folder, ver, slots, desks FROM dex_desk WHERE user_id=?').bind(u.id).first(), ds = deskState(desk, now);
-    const runs = (await withProgress(env, (await DB.prepare(`SELECT ${RUN_COLS} FROM dex_runs WHERE user_id=? AND status<>? ORDER BY id DESC LIMIT 20`).bind(u.id, 'ask').all()).results)).map(runOut);
+    const runs = (await withProgress(env, (await DB.prepare(`SELECT ${RUN_VIEW} FROM dex_runs WHERE user_id=? AND status<>? ORDER BY id DESC LIMIT 20`).bind(u.id, 'ask').all()).results)).map(runOut);
     const projects = (await DB.prepare('SELECT id, name FROM projects WHERE user_id=? ORDER BY updated_at DESC LIMIT 50').bind(u.id).all().catch(() => ({ results: [] }))).results;
     return json({ desktop: desk ? { seen: desk.seen, folder: desk.folder, ver: desk.ver, slots: desk.slots, machine: ds.machine, online: ds.online && ds.machine } : null, cloud: !!env.AGENTBOX, projects, runs });
   }

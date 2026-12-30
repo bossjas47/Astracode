@@ -462,7 +462,7 @@ export async function acctCard(env, u, i, base) {
   if (r.why !== 'limit') return { ...out, tool: 'Try again', next: 'Try again', signin: { run: r.id, acct, st: lim.st || 'out' } };
   const d = await env.DB.prepare('SELECT model FROM dexes WHERE id=? AND user_id=?').bind(r.dex_id, u.id).first(), brain = await brainOf(env, d?.model || 'auto'), m = +brain > 0 ? await env.DB.prepare('SELECT name FROM models WHERE id=? AND active=1').bind(+brain).first() : null;
   const tool = lim.until > now ? 'Wait for the reset' : 'Try again'; // ปุ่มเดียวของกล่องรวมในแอปมือถือ: เลยเวลารีเซ็ตแล้ว = ลองเลย (cardGo)
-  return { ...out, tool, next: tool, full: { run: r.id, acct, until: lim.until || null, known: !!lim.known, k: lim.k || null, started: !!r.started_at, others: others(await book(env, u.id, now), r, now).map(({ load, ...a }) => a), kyber: m?.name || 'Auto' } };
+  return { ...out, tool, next: tool, full: { run: r.id, acct, until: lim.until || null, known: !!lim.known, k: lim.k || null, ...(lim.name && { name: lim.name }), started: !!r.started_at, others: others(await book(env, u.id, now), r, now).map(({ load, ...a }) => a), kyber: m?.name || 'Auto' } };
 }
 async function wantCheck(env, uid, ids, now) { const row = await env.DB.prepare('SELECT checks FROM dex_desk WHERE user_id=?').bind(uid).first(); if (!row) return; const c = Object.fromEntries(Object.entries(parse(row.checks, {})).filter(([, at]) => now - at < 10 * 60e3)); for (const id of ids) c[id] = now; await env.DB.prepare('UPDATE dex_desk SET checks=? WHERE user_id=?').bind(JSON.stringify(c), uid).run(); }
 export async function accountsApi(req, env, u, path, M) {
