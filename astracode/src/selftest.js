@@ -1,0 +1,100 @@
+// AI ทดสอบโปรแกรมที่ตัวเองเพิ่งเขียนในแชต ก่อนลูกค้าเอาไปรัน: เขียนชุดทดสอบสั้น ๆ → รันจริงบนเครื่องคลาวด์ของลูกค้าคนนั้น → ข้อที่ไม่ผ่านแก้ในคำตอบเดิม (เห็นโค้ดฉบับเดียว คือฉบับที่แก้แล้ว)
+// ทำไม่ได้ (เครื่องไม่พร้อม · โค้ดต้องมีหน้าจอหรือบริการของคนอื่น) = คืน null แล้วแชตใช้การอ่านทวนแบบเดิม · ข้อความระหว่างทดสอบไม่ขึ้นจอและไม่เก็บในบทสนทนา
+import { applyEdits, isEditBody } from './edits.js';
+
+const PYL = /^(?:python3?|py)$/i, JSL = /^(?:js|javascript|mjs|cjs|node|ts|typescript)$/i, FENCE = /```([\w+#-]*)([^\n]*)\n([\s\S]*?)\n?```/g;
+const MIN_LINES = 12, MAX_LINES = 1500, MAX_CHARS = 120e3, FIXES = 2;
+// ต้องมีหน้าจอ อุปกรณ์ หรือบริการข้างนอก: รันในเครื่องเปล่าแล้วได้แต่ error ที่ไม่ใช่บั๊กของโค้ด
+const OUTSIDE = /\b(?:tkinter|pygame|turtle|PyQt\d|PySide\d|kivy|customtkinter|flet|streamlit|gradio|discord|telebot|telegram|linebot|selenium|playwright|puppeteer|pyautogui|pynput|serial\.Serial|RPi\.GPIO|machine\.Pin|electron)\b|\b(?:document|window|localStorage|navigator)\.\w|\b(?:SpreadsheetApp|GmailApp|DriveApp|DocumentApp|UrlFetchApp|CalendarApp)\b|from\s+['"](?:react|vue|svelte|next|@angular)\b|cv2\.(?:imshow|VideoCapture)/;
+const NODE = /^(?:node:.*|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|dns|events|fs|http|http2|https|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|timers|tls|tty|url|util|v8|vm|worker_threads|zlib)(?:\/\w+)?$/;
+const ESM = /^\s*(?:import\s*[\w*{"']|export\s+(?:default|const|let|function|async|class|\{|\*))/m;
+const blocks = t => [...String(t || '').matchAll(FENCE)].map(m => ({ at: m.index, all: m[0], lang: m[1], info: m[2], code: m[3], name: (/\b(?:file|path)=["']?([\w][\w./-]{0,120})/.exec(m[2])?.[1] || '').replace(/^\.\//, '') }));
+const linesOf = s => s.split('\n').filter(x => x.trim()).length;
+
+/** โปรแกรมในคำตอบ → { files: Map ชื่อ → โค้ด, main, js, own: [ชื่อไฟล์ของแต่ละบล็อก], sure } หรือ null = ไม่ต้องทดสอบ · said = ข้อความของผู้ใช้ (หาชื่อไฟล์ที่เขาตั้งไว้) */
+export function programOf(part, said = '') {
+  const all = blocks(part), code = all.filter(b => (PYL.test(b.lang) || JSL.test(b.lang)) && !isEditBody(b.code)); if (!code.length) return null;
+  const named = code.filter(b => b.name), big = code.reduce((a, b) => (b.code.length > a.code.length ? b : a)), js = JSL.test((named.length ? named.reduce((a, b) => (b.code.length > a.code.length ? b : a)) : big).lang), use = (named.length ? named : [big]).filter(b => (js ? JSL : PYL).test(b.lang)), text = use.map(b => b.code).join('\n');
+  const n = linesOf(text); if (n < MIN_LINES || n > MAX_LINES || text.length > MAX_CHARS || OUTSIDE.test(text)) return null;
+  if (!/\bdef\s+\w+|\bclass\s+\w+|\bfunction\b|=>|^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*\{/m.test(text) && n < 25) return null;
+  const want = [...String(said).matchAll(/(?<![\w./-])[\w-]+\.(py|[cm]?js|ts)\b(?!\.)/g)].map(m => m[0]).filter(x => /\.py$/.test(x) !== js && !/^(?:node|next|vue|three|express|react)\.js$/i.test(x)), files = new Map(), own = new Map();
+  for (const b of use) { const name = b.name || want[0] || (js ? (/^t/i.test(b.lang) ? 'program.ts' : ESM.test(b.code) ? 'program.mjs' : 'program.cjs') : 'program.py'); files.set(name, b.code); own.set(b, name); }
+  for (const b of all) if (b.name && !files.has(b.name) && !own.has(b) && b.code.length < 60e3 && !/(?:^|\/)\.env/.test(b.name) && !isEditBody(b.code)) files.set(b.name, b.code);
+  const main = [...own.values()].reduce((a, x) => (files.get(x).length > files.get(a).length ? x : a)); return { files, main, js, own: [...own.values()], sure: named.length > 0 && n >= 25 };
+}
+
+export const testName = js => (js ? 'selftest.mjs' : 'selftest.py');
+/** ข้อความที่ให้โมเดลเขียนชุดทดสอบ */
+export function askTest(P) {
+  const names = P.own.join(', '), mod = P.main.replace(/\.\w+$/, ''), esm = ESM.test(P.files.get(P.main));
+  const how = P.js ? `import it in an ES module with ${esm ? `import { … } from './${P.main}'` : `import it from './${P.main}'`}, and use top-level await` : /^[A-Za-z_]\w*$/.test(mod) ? `import it with "from ${mod} import …"` : 'load it with importlib';
+  return `[Automatic check] Your program is saved as ${names} and is tried now, before the user runs it. Write one short test script for it: ${how}. A command-line program is started as its own process, with sample files made in a temporary folder.
+- Try what the request says first, with the user's own examples. Then the awkward cases: nothing given, one item, duplicates and ties, exactly at a limit, wrong input, very many, rounding, month ends, the same thing twice at once; and where a stranger can reach the program, what an attacker would send.
+- Work out every expected value from the user's request, never from what the code does.
+- Each check prints one line, "ok <what>" or "FAIL <what>: got <value>, expected <value>". A check that throws counts as FAIL and does not stop the others. At most 40 checks and 20 seconds, no internet, no package the program does not use; end the process at the end.
+Reply with only the script in one \`\`\`${P.js ? 'js' : 'python'} block and no other words. The user does not see it.`;
+}
+/** ผลรัน + ให้ตัดสินว่าโปรแกรมหรือชุดทดสอบผิด */
+export function askFix(P, v) {
+  const l = P.js ? 'js' : 'python';
+  return `[Automatic check] I ran your script. ${v.crash && !v.ok && !v.fails.length ? 'It stopped before any check finished.' : `${v.ok} passed, ${v.fails.length} failed${v.crash ? ', and it stopped with an error' : ''}.`}
+<output>
+${v.show}
+</output>
+For each point, go back to the user's request and decide which side is wrong.
+- The program is wrong: correct the cause for every input of that kind, not only for this example. One block per file, with one SEARCH/REPLACE pair per change; SEARCH copies the lines exactly as they are now:
+\`\`\`${l} file=${P.main}
+<<<<<<< SEARCH
+old lines
+=======
+new lines
+>>>>>>> REPLACE
+\`\`\`
+- The script is wrong: send the whole corrected script in one block with file=${testName(P.js)}.
+- The program needs no change: reply with exactly ✓
+Reply with only the blocks and no other words. The user does not see this message.`;
+}
+/** อ่านผลรัน → { ok, fails: [บรรทัด], crash, show } */
+export function readRun(r) {
+  const out = String(r?.out || '').replace(/\r/g, ''), L = out.split('\n'), fails = L.filter(x => /^\s*(?:FAIL(?:ED)?|not ok|✗|✘)\b/i.test(x)).map(x => x.trim().slice(0, 400)), ok = L.filter(x => /^\s*(?:ok|pass(?:ed)?|✓|✔)\b/i.test(x) && !/^\s*pass(?:ed)?\s*[:=]?\s*\d+\s*$/i.test(x)).length;
+  const late = /\[(?:stopped|หยุด)[^\]\n]*\]\s*$/.test(out.trim()), crash = !fails.length && !ok ? 'none' : +r?.code && !fails.length && !(late && ok) ? 'error' : '', rest = L.filter(x => x.trim() && !/^\s*(?:ok|pass(?:ed)?|✓|✔)\b/i.test(x) && !/^\s*(?:FAIL(?:ED)?|not ok|✗|✘)\b/i.test(x)).join('\n');
+  return { ok, fails, crash, show: (fails.join('\n').slice(0, 5000) + (rest ? '\n' + (rest.length > 2500 ? rest.slice(0, 700) + '\n…\n' + rest.slice(-1700) : rest) : '')).trim() || '(no output)' };
+}
+const npmOf = files => [...new Set([...files.values()].flatMap(t => [...String(t).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"'./][^"'\n]*)["']/g)].map(m => m[1]).filter(x => !NODE.test(x)).map(x => /^(@[\w.-]+\/[\w.-]+|[\w.-]+)/.exec(x)?.[1]).filter(Boolean)))].slice(0, 8);
+/** ไฟล์ที่ส่งเข้าเครื่อง: Python รันตรง ๆ (ขาดแพ็กเกจ เครื่องติดตั้งให้เอง) · JavaScript เรียก node ผ่าน main.py */
+export function boxFiles(P, test) {
+  const files = [...P.files].map(([path, content]) => ({ path, content })), name = testName(P.js); files.push({ path: name, content: test }); if (!P.js) return { files, main: name };
+  if (!P.files.has('package.json')) files.push({ path: 'package.json', content: JSON.stringify({ private: true, type: P.own.some(n => /\.[jt]s$/.test(n) && ESM.test(P.files.get(n))) ? 'module' : 'commonjs' }) });
+  const need = npmOf(new Map([...P.own.map(n => [n, P.files.get(n)]), [name, test]]));
+  files.push({ path: 'run_selftest.py', content: `import subprocess, sys\nneed = ${JSON.stringify(need)}\nif need:\n    subprocess.run(['npm', 'install', '--no-audit', '--no-fund', '--ignore-scripts', '--silent', *need], timeout=60)\ntry:\n    r = subprocess.run(['node', '--no-warnings', '${name}'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=25)\n    sys.stdout.write(r.stdout.decode('utf8', 'replace')); sys.stdout.flush(); sys.exit(1 if r.returncode else 0)\nexcept subprocess.TimeoutExpired as e:\n    print((e.stdout or b'').decode('utf8', 'replace')); print('[stopped after 25 seconds]'); sys.exit(1)\n` });
+  return { files, main: 'run_selftest.py' };
+}
+/** ใช้คำตอบของรอบแก้ → { P, test, n } หรือ null = โมเดลบอกว่าโปรแกรมไม่ต้องแก้ หรือใช้ไม่ได้ */
+export function useFix(P, test, text) {
+  const files = new Map(P.files); let n = 0, script = test; const tn = testName(P.js);
+  for (const b of blocks(text)) {
+    const name = b.name || (P.own.length === 1 ? P.main : ''); if (name === tn || /selftest\.(?:py|mjs)$/.test(name)) { if (isEditBody(b.code)) { const r = applyEdits(script, b.code); if (!r.error) script = r.content; } else if (b.code.trim()) script = b.code; continue; }
+    const cur = files.get(name); if (cur == null || !P.own.includes(name)) continue; let next = b.code;
+    if (isEditBody(b.code)) { const r = applyEdits(cur, b.code); if (r.error) continue; next = r.content.replace(/\n$/, ''); } else if (linesOf(next) < linesOf(cur) * .6 || /^\s*(?:#|\/\/)?\s*(?:\.\.\.|…)\s*(?:$|\()/m.test(next)) continue; // ส่งมาแค่ท่อนเดียว: ไม่เอาไปแทนทั้งไฟล์
+    if (next.trim() && next !== cur) { files.set(name, next); n++; }
+  }
+  return n || script !== test ? { P: { ...P, files }, test: script, n } : null;
+}
+/** ใส่โค้ดฉบับล่าสุดแทนบล็อกเดิมในคำตอบ */
+export function putBack(part, P0, P) {
+  let out = part; const code = blocks(part).filter(b => (P0.js ? JSL : PYL).test(b.lang)); // ไล่จากท้าย ตำแหน่งของบล็อกก่อนหน้าไม่ขยับ
+  for (const name of P0.own) { const was = P0.files.get(name), now = P.files.get(name); if (was === now) continue; const b = code.find(x => x.code === was); if (b) { const i = out.indexOf(b.all); if (i >= 0) out = out.slice(0, i) + b.all.slice(0, b.all.indexOf('\n') + 1) + now + '\n```' + out.slice(i + b.all.length); } }
+  return out;
+}
+/** ทั้งขั้น: ask(ข้อความต่อท้ายบทสนทนา) → คำตอบของโมเดล · run(ไฟล์, ไฟล์หลัก) → { out, code } · คืน { part, ok, left, fixed, log } หรือ null = ไม่ได้ทดสอบ */
+export async function selfTest(part, P0, { ask, run, stop = () => false }) {
+  const more = [{ role: 'assistant', content: part }, { role: 'user', content: askTest(P0) }], a = await ask(more); if (!a || stop()) return null;
+  const made = blocks(a).filter(b => (P0.js ? JSL : PYL).test(b.lang) || !b.lang), first = made.length ? made.reduce((x, b) => (b.code.length > x.code.length ? b : x)).code : ''; if (linesOf(first) < 3) return null; more.push({ role: 'assistant', content: a });
+  const go = async (P, test) => { const x = boxFiles(P, test), r = await run(x.files, x.main); return r && readRun(r); }; let P = P0, test = first, v = await go(P, test); if (!v) return null; let fixed = 0, calm = false; const log = [v.show];
+  for (let k = 0; k < FIXES && (v.fails.length || v.crash) && !stop(); k++) {
+    more.push({ role: 'user', content: askFix(P, v) }); const b = await ask(more); if (!b) break; more.push({ role: 'assistant', content: b }); const x = useFix(P, test, b); if (!x) { calm = /✓/.test(b); break; }
+    const w = await go(x.P, x.test); if (!w) break; if (w.crash === 'none' && v.ok || (x.n && x.test === test && w.fails.length > v.fails.length)) break; // แก้แล้วแย่ลง: ใช้ฉบับเดิม
+    P = x.P; test = x.test; v = w; fixed += x.n; log.push(w.show);
+  }
+  return { part: putBack(part, P0, P), ok: v.ok, left: calm ? 0 : v.fails.length + (v.crash ? 1 : 0), fixed, log: log.at(-1), test };
+}

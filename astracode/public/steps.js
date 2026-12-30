@@ -22,6 +22,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   bg: ['layers', 'กำลังส่งงานไปทำเบื้องหลัง', 'งานเบื้องหลัง', 'Starting background work', 'Background work'],
   app: ['server', 'กำลังใช้แอป', 'ใช้แอป', 'Using an app', 'Used an app', 'ใช้แอป # ครั้ง', 'used apps # times'],
   test: ['monitor', 'กำลังเปิดหน้าเว็บหาจุดผิด', 'เปิดหน้าเว็บหาจุดผิด', 'Opening the page to look for errors', 'Opened the page to look for errors'],
+  try: ['play', 'กำลังลองรันโปรแกรม', 'ลองรันโปรแกรม', 'Trying the program', 'Tried the program'],
   check: ['check', 'กำลังอ่านทวนโค้ด', 'อ่านทวนโค้ด', 'Reading the code again', 'Read the code again'],
   plan: ['bulb', 'กำลังวางแผน', 'วางแผน', 'Planning', 'Planned'],
   ask: ['users', 'กำลังถามหลายโมเดลพร้อมกัน', 'ถามหลายโมเดลพร้อมกัน', 'Asking several models', 'Asked several models'],
@@ -105,6 +106,7 @@ function wkInfo(m, s) {
   if (s.st === 'ask') o.push(L4('รอคุณอนุญาต', 'Waiting for your permission')); else if (s.st === 'off') o.push(L4('หยุดก่อนเสร็จ', 'Stopped before it finished'));
   if (s.k === 'search') { if (run) o.push(s.hosts?.length ? L4('กำลังเปิด', 'Opening') : L4('กำลังหาเว็บที่ตรงกับคำถาม', 'Looking for pages that match')); else if (s.st === 'bad') o.push(L4('ไม่เจอหน้าที่ตรงกับคำถาม', 'No page matched')); else if (s.st === 'ok') o.push(L4(`เจอ ${s.n} หน้า`, `${s.n} ${s.n === 1 ? 'page' : 'pages'}`)); }
   else if (s.k === 'test' && !run) o.push(s.n ? L4(`เจอจุดผิด ${s.n} จุด`, `${s.n} ${s.n === 1 ? 'error' : 'errors'} found`) : s.st === 'ok' ? L4('ไม่เจอจุดผิด', 'No errors') : '');
+  else if (s.k === 'try' && !run && s.st !== 'off') o.push(!s.of ? L4('ลองรันไม่ได้ในรอบนี้', 'Could not run it this time') : s.n ? L4(`ทดสอบ ${s.of} กรณี ยังไม่ผ่าน ${s.n}`, `${s.of} cases tried, ${s.n} still failing`) : L4(`ทดสอบ ${s.of} กรณี ผ่านหมด`, `${s.of} cases tried, all passed`), s.fixed ? L4('แก้โค้ดในคำตอบให้แล้ว', 'Code in the answer corrected') : '');
   else if (s.k === 'adv' && !run) o.push(s.full ? L4('ถามครบจำนวนที่ตั้งไว้แล้ว โมเดลตัดสินใจเอง', 'All questions used, so the model decided alone') : s.st === 'bad' ? L4('ไม่ได้คำแนะนำ โมเดลทำต่อเอง', 'No advice this time, the model went on alone') : '', typeof advMoney === 'function' ? advMoney(s) : '');
   else if (s.k === 'chk' && !run && s.st !== 'off') o.push(s.st === 'bad' ? L4('ตรวจไม่สำเร็จ', 'The check did not work') : s.n ? L4(`พบ ${s.n} จุด`, `Found ${s.n} ${s.n === 1 ? 'fault' : 'faults'}`) : L4('ไม่พบจุดผิด', 'No faults found'), typeof advMoney === 'function' ? advMoney(s) : '');
   else if (s.k === 'mend' && s.st === 'ok') o.push(s.n ? L4(`แก้ ${s.n} แห่ง`, `${s.n} ${s.n === 1 ? 'place' : 'places'} changed`) : L4('ยังแก้ไม่ได้', 'Could not fix it'), s.app ? L4(`โดย ${s.app}`, `By ${s.app}`) : '', s.app && typeof advMoney === 'function' ? advMoney(s) : '');

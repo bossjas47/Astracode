@@ -71,7 +71,7 @@ test('plain chat code: a build request gets the plan-first prompt, and a long co
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Coder', base_url: fm.url });
   addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'ช่วยเขียนโปรแกรม python คำนวณภาษี' } }));
-  assert.equal(seen.length, 2, 'one extra round for the re-read'); assert.match(JSON.stringify(seen[0].messages), /Settle the parts, how they fit and the tricky details in your thinking first/);
+  assert.equal(seen.length, 2, 'one extra round for the re-read'); assert.match(JSON.stringify(seen[0].messages), /Settle in your thinking first: what goes in and what comes out/);
   assert.match(JSON.stringify(seen[1].messages), /Automatic check/);
   assert.match(ev.map(e => e.t || '').join(''), /ตรวจโค้ดซ้ำแล้ว/);
   fm.close();

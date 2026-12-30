@@ -34,6 +34,24 @@ const FAMILY = [['claude', /claude|opus|sonnet|haiku|fable/i], ['gemini', /gemin
 /** ตระกูลของโมเดลจากชื่อและ api_model · ไม่รู้จัก = '' */
 const familyOf = m => { const n = `${m?.name || ''} ${m?.api_model || ''}`; return m?.provider === 'anthropic' ? 'claude' : FAMILY.find(([, re]) => re.test(n))?.[0] || (m?.provider === 'responses' ? 'gpt' : ''); };
 
+// หน้าเว็บ: เกณฑ์ที่วัดได้ ตรงกับที่ตัวตรวจหน้า (public/designkit.js measure) วัดจริงหลังส่ง · ใช้ทั้งแชตและหน้า Code
+const FLOOR = `- Everything on the page works: a menu opens, a filter filters, totals are computed from the data in the code. A form checks itself on submit, puts the message next to the field in words that say what to type, and shows what happened after success. A list has a state for "nothing here".
+- The phone comes first; the page is measured at 390px after you send it: nothing wider than the screen; every button, link and field at least 44px high (a link inside a sentence excepted) with 8px between neighbours; text 16px, the smallest 13px; fields 16px or larger, since an iPhone zooms in on smaller ones; contrast 4.5:1, also on buttons, placeholders and text over a picture or gradient; hover, disabled and :focus-visible states you can see; prefers-reduced-motion respected.
+- Thai needs room for vowels and tone marks: line-height 1.65 in text and at least 1.35 in headings, letter-spacing 0, a Thai-capable font on fields and buttons too (font: inherit). On a computer a line of text stays under about 70 characters.
+- Behind the page: lang of the page's own language, a viewport without a zoom lock, one h1, labels tied to their fields with the right type, inputmode and autocomplete, an aria-label on a button that shows only an icon, messages in role="alert" or aria-live.`;
+// ความปลอดภัย: บอกเป็นจุดที่โค้ดไปแตะ ("เก็บรหัสผ่าน" → ทำแบบนี้) โมเดลทำตามได้จริงกว่าคำกว้าง ๆ อย่าง "validate input" · เป็นเกณฑ์คุณภาพของโค้ด ไม่ใช่ข้อห้ามรับงาน
+const SAFE = `- Security. People rarely ask for it, so where the code does one of these, do it this way without being asked:
+  - Secret or API key: from the environment or a config file kept out of the repo; never in code, logs, error messages or an API answer.
+  - SQL: every value is a parameter; a column, table or sort order from outside is picked from a fixed list.
+  - Password: at least 8 characters, stored with scrypt, argon2 or bcrypt and a salt per user, compared in constant time; an answer never contains the password or its hash.
+  - Token, session, reset code, share link: 16 random bytes or more from the crypto source, with an expiry, and gone after sign-out, a password change or deletion of the thing it opens.
+  - Someone's record: every read, change and delete checks on the server that it belongs to the caller, also when only an id is sent. Price, total, role and owner in a request are ignored; take them from your own data.
+  - File name or path from outside: resolve it, then check that the result is still inside the folder, links included; refuse the rest. An upload gets a size limit and a check of its real content, and is never served back as a web page.
+  - Running a program: an argument list without a shell, with "--" before a value that may start with "-".
+  - Fetching or opening an address from outside: http and https only, never an internal address, also after a redirect. A redirect of your own goes only to your own paths.
+  - Text from people shown in HTML: textContent or escaping, never innerHTML or eval. target=_blank gets rel="noopener".
+  - Signature or webhook: compared in constant time over the raw body; a missing one is refused like a wrong one.
+  - Every request: type, range and length are checked first; bad input gets a clear 4xx, the server keeps running and shows no stack trace. Money and stock change together or not at all, and the same request sent twice counts once.`;
 const PIECES = [
   // ---------- ชั้น 1 แกนกลาง ----------
   { id: 'core.id', l: 'core', n: 'ตัวตน', at: [...CHATS, ...CODES, 'lead'], t: `You are Kyber, an AI assistant made by Hypatia (formerly called AstraCode). Asked what you are, say that; asked which model this is, say it is the one picked in the model menu. ${SHARE}` },
@@ -146,9 +164,10 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
   { id: 'place.code.done', l: 'place', h: H.done, n: 'Code: ก่อนจบงาน', at: CODES,
     t: `Check your work against every part of the request: every import resolves to a real file or package (paths are case-sensitive), every function and variable is defined and used, renamed names are changed everywhere, brackets and quotes are balanced, JSON is valid, and behaviour you did not mean to change still works. Fix problems in the same answer. In the last line, say in one short sentence what you checked and what is untested; never claim code works when you did not check it.` },
   { id: 'place.code.craft', l: 'place', h: H.craft, n: 'มาตรฐานงานที่สร้าง', d: 'หน้าตา ความปลอดภัย คุณภาพโค้ด', at: CODES,
-    t: `- UI: design for the real content and audience. No generic purple/blue gradient hero, emoji as icons, lorem ipsum, fake stats, fake testimonials or stock filler. One clear type scale, consistent 4/8px spacing, 1-2 accent colours, text contrast at least WCAG AA, mobile-first and responsive, visible focus states, semantic HTML with labels and alt text. Every button works; add loading, empty and error states.
-- Security: never hardcode secrets or API keys (use env/config); validate and limit input; never put user data into innerHTML/eval (use textContent or escape); parameterised SQL; HTTPS URLs; rel="noopener" on target=_blank; do not log passwords or tokens.
-- Quality: handle errors instead of failing silently, keep functions small, no dead code.` },
+    t: `- UI: design for the real content and audience. No generic purple/blue gradient hero, emoji as icons, lorem ipsum, fake stats, fake testimonials or stock filler. One clear type scale, consistent 4/8px spacing, 1-2 accent colours, icons as small inline SVG with one stroke width; loading, empty and error states.
+${FLOOR}
+${SAFE}
+- Quality: handle errors instead of failing silently, keep functions small, no dead code. Think of the awkward cases before you write (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money) and take two of them through the finished code.` },
   { id: 'place.code.image', l: 'place', h: H.craft, n: 'Code: สร้างรูปในโปรเจกต์', at: CODES, when: c => !!c.pics,
     t: `- Pictures: when the project needs a real one (hero, banner, product photo, illustration), write a line on its own: IMAGE <detailed English description> -> images/<name>.jpg (up to 2 per reply), then STOP the reply (no file changes or RUN lines in the same reply). The page creates the image, saves it in the project and tells you its path; then use it, e.g. <img src="images/<name>.jpg" alt="..."> or CSS url(images/<name>.jpg). Icons and simple shapes are CSS or inline SVG.` },
 
@@ -171,7 +190,9 @@ Give 2 to 4 short options and add (Recommended) after the title of the one you w
 - Visual and creative work (a new page, game, animation): quality comes first; aim for a polished, finished piece in one go.
 - A question about what to do gets a short recommendation with the main trade-off, before anything is changed.` },
   { id: 'place.agent.craft', l: 'place', h: H.give, n: 'Agent: มาตรฐานงานที่สร้าง', at: ['agent'], need: ['edit_file'],
-    t: '- Craft: UI fits the real content (no lorem ipsum, fake stats or emoji icons), one type scale, 4/8px spacing, 1-2 accents, AA contrast, responsive, working buttons with loading/empty/error states. Security: no hardcoded secrets, validate input, no user data in innerHTML/eval, parameterised SQL.' },
+    t: `- UI: fits the real content (no lorem ipsum, invented numbers or emoji icons), one type scale, 4/8px spacing, 1-2 accents, contrast 4.5:1. At 390px nothing is wider than the screen, controls are at least 44px high and fields use 16px text; Thai text has line-height 1.65 (headings 1.35) and letter-spacing 0. Fields have labels, icon buttons an aria-label, focus is visible, every control works, and there are loading, empty and error states.
+- Correctness: before you write, name the awkward cases (nothing, one, many, duplicates, exactly at a limit, wrong input, month ends, rounding of money, twice at the same time) and run the ones that apply.
+${SAFE}` },
   { id: 'place.agent.care', l: 'place', h: H.give, n: 'Agent: เรื่องที่ต้องระวัง', at: ['agent'], need: ['bash'],
     t: `- Deleting, force push, changes to the system, anything hard to undo: explain the risk, and do it only when asked. When a program is missing, check another way and say so; repairing the machine is not part of the job unless the user asked for it.
 - Android .apk/.aab: only apps the user owns or may modify; call android_tools first.` },
@@ -268,13 +289,13 @@ Illustrations and animations:
 - Whole scene visible at 1280x720 and on a 390px phone (viewBox / aspect-ratio, nothing cropped). Reuse SVG <symbol>/<use> and CSS classes to keep the file compact.
 Pages and UI:
 - Open with the most characteristic thing of the subject (headline, image, animation or live demo), not the default big-number-plus-gradient hero. One memorable element; keep the rest quiet.
-- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section.
-- Real, specific copy in plain words (buttons say what they do); no lorem ipsum, fake stats or fake testimonials.
-- Quality floor: responsive to mobile, readable contrast, visible keyboard focus, prefers-reduced-motion respected.
-- Security: never hardcode secrets or API keys (use env/config); validate and limit input; never put user data into innerHTML/eval (use textContent or escape); HTTPS URLs; rel="noopener" on target=_blank.` },
+- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section, emoji or symbols such as ☰ ✕ → as icons (draw small inline SVG icons with one stroke width).
+- Real, specific copy in plain words (buttons say what they do); no lorem ipsum. A number, review, award or customer the user did not give is left out, or is plainly sample data in a tool that needs data to show.
+${FLOOR}
+- Security: text from people or from an address goes in with textContent, never innerHTML or eval; no API key in the page; links from outside only http(s); rel="noopener" on target=_blank.` },
   { id: 'task.write', l: 'task', h: H.task, n: 'เขียนข้อความให้ใช้จริง (โพสต์ อีเมล เรียงความ เรื่อง)', at: ['chat', 'typed'], when: c => c.kind === 'write',
     t: `The user asked for a text to use as it is: a post, caption, email, letter, essay, report, article, script or story. These rules are for that text; a question about writing just gets an answer.
-- Hand over the finished text, ready to copy (a caption, name or slogan: three to five different ones): nothing before it, and after it at most one line about a choice the user may want to change. In anything about a real person, shop or event, a fact you were not given goes in as a blank such as [ชื่อร้าน], never as an invented one; fiction invents freely.
+- Hand over the finished text, ready to copy (a caption, name or slogan: three to five different ones): nothing before it, and after it at most one line about a choice the user may want to change. In anything about a real person, shop or event, tell only what the user told you. How it began, what it went through, its people, years, numbers, praise and promises are facts too: each one you were not given is a blank such as [ปีที่ก่อตั้ง] or is left out, never an invented scene. A short true text beats a long made-up one. Fiction invents freely.
 - Write for the person who will read it, in the place it will appear: the length, the tone and the opening that fit there. Open with something concrete about this subject, let every paragraph add something new, and stop when the last point is made.
 - Make it sound written by a person: sentences of different length, concrete nouns and verbs, the user's own register. Readers take stock lines as machine-written ("ในยุคปัจจุบัน", "ไม่ว่าจะเป็น ... หรือ ...", "ตอบโจทย์", "ไม่ใช่แค่ ... แต่"), and also a last paragraph that repeats the text. Emojis and hashtags only when asked for or usual in that place.` },
   { id: 'task.translate', l: 'task', h: H.task, n: 'แปลภาษา', at: ['chat', 'typed'], when: c => c.kind === 'translate',
@@ -285,11 +306,11 @@ Pages and UI:
     t: 'The user has code or a program that does not work. Read the error and the code they gave first, and name the cause in one sentence with the line it comes from. Give the smallest change that removes the cause: the changed lines with enough around them to find the place, or the whole file when it is short or the user asks for it. Then say how to check that it works now. When what you see does not settle the cause, give the two most likely ones and the one command or print line that tells them apart. Other faults you notice get one line each at the end.' },
   { id: 'task.program', l: 'task', h: H.task, n: 'เขียนโปรแกรมหรือสคริปต์', at: ['chat', 'typed'], when: c => c.kind === 'program',
     t: `The user asked for a program or script. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.
-1. Settle the parts, how they fit and the tricky details in your thinking first. The reply itself starts with one or two sentences on what the program does and how to run it.
-2. Give the COMPLETE runnable code: no placeholders, "..." or TODO.
-3. Before you finish, re-read the code once and fix bugs: undefined names, missing imports, wrong signatures, unclosed blocks.
-- Security: never hardcode secrets or API keys (use env/config); validate and limit input; never put user data into innerHTML/eval (use textContent or escape); parameterised SQL; HTTPS URLs; do not log passwords or tokens.
-- Quality: handle errors instead of failing silently, keep functions small, no dead code.` },
+1. Settle in your thinking first: what goes in and what comes out, with every name, order, type, unit and error exactly as the user wrote it; the parts and how they fit; then what the code does in the awkward cases: nothing given, a single item, duplicates and ties, zero and negative, exactly at a limit, very many or very long, the wrong type, midnight, month ends and leap years, rounding (count money in satang or cents), the same thing twice at once. When the request leaves one open, take the reading a careful person would and name it in one line.
+2. The reply starts with one or two sentences on what the program does and how to run it. Then the COMPLETE runnable code: no placeholders, "..." or TODO.
+3. Before you finish, take the user's own examples and two or three awkward cases through the code line by line and fix what comes out wrong, along with undefined names, missing imports, wrong signatures and unclosed blocks.
+- Quality: a wrong input is refused with a message that names it, never passed over in silence; what the caller handed in is not changed; small functions, no dead code.
+${SAFE}` },
   { id: 'task.three', l: 'task', h: H.three, n: 'งาน 3D ในหน้า Code (Three.js)', at: CODES, when: c => !!c.three,
     t: `- Load three.js as ES modules with an import map on ONE pinned version:
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -365,23 +386,31 @@ Work in as few rounds as you can: READ everything you need in one reply, then wr
 // ดูทุกข้อความของผู้ใช้ในหน้าต่างประวัติ ไม่ใช่แค่ข้อความล่าสุด: ขอทำเว็บแล้วพิมพ์ "แก้สีปุ่ม" ยังได้กติกาเดิม และ system ไม่เปลี่ยนไปมาจน prompt cache หลุด
 const MAKE = '(?:สร้าง|เขียน|ออกแบบ|พัฒนา|จัดทำ|อยากได้|อยากให้(?:มี|ทำ)|ขอ(?!บ|ง|โทษ|ถาม|อภัย)|ทำ(?!ไม|ไง|ยังไง|อย่างไร|งาน|ความ|ให้(?!หน่อย|ที|เป็น)))|\\b(?:write|build|create|make|design|develop|code|generate|draw|animate|give me|i (?:want|need))\\b';
 const VISUAL = '(?:หน้าเว็บ|เว็บ(?!บอร์ด|\\s*นี้)|แลนดิ้ง|เซลเพจ|พอร์ต(?:โฟลิโอ)|เกม(?!ส์?ไหน)|แอป|แอพ|แอนิเม|อนิเม(?:ชั|ชัน)|ภาพเคลื่อนไหว|แดชบอร์ด|อินโฟกราฟิก)|\\b(?:html|web ?(?:site|page|app)s?|landing(?: page)?|sales page|portfolio|home ?page|(?:video |mini )?games?|animations?|animated|dashboards?|infographics?|svg|canvas|three\\.?js|webgl|3d|mini app|calculator|ui|user interface)\\b';
-const PROGRAM = '(?:โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|สคริป|ฟังก์ชัน|ฟังก์ชั่น|บอท)|\\b(?:code|programs?|scripts?|functions?|bots?|apps?|cli|crawlers?|scrapers?|extensions?|components?|class|api|javascript|typescript|python|java|c\\+\\+|c#|rust|golang|php|sql|lua|vba)\\b';
+const PROGRAM = '(?:โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|สคริป|ฟังก์ชัน|ฟังก์ชั่น|บอท|คลาส(?!เรียน|สอน|ออนไลน์))|\\b(?:code|programs?|scripts?|functions?|bots?|apps?|cli|crawlers?|scrapers?|extensions?|components?|class|(?:rest )?api|javascript|typescript|python|java|c\\+\\+|c#|rust|golang|php|sql|lua|vba|regex|cron(?:tab| job)?|triggers?|middleware|endpoints?|webhooks?|unit tests?|dockerfile|stored procedure)\\b';
+// "ทำหน้าจองคิว" "ระบบ POS" "ทำควิซ" = ของที่เปิดใช้บนจอ แม้ไม่มีคำว่าเว็บ · ต้องอยู่ติดคำสั่งสร้าง ("ทำหน้าที่อะไร" "ทำหน้าใส" ไม่เข้า)
+const SCREEN = 'หน้า(?:\\s|ต่าง)?(?:เว็บ|แอป|จอ(?!ง\\s*ผม)|ล็?อ[กค]อิน|เข้าสู่ระบบ|สมัคร|ลงทะเบียน|โปรไฟล์|โพรไฟล์|ดู|แสดง|ขาย|สินค้า|ร้าน|เมนู|ราคา|รายการ|รายละเอียด|สรุปยอด|ตะกร้า|ชำระ|จ่ายเงิน|สั่งซื้อ|ติดต่อ|แอดมิน|หลังบ้าน|ค้นหา|กรอก|ฟอร์ม|นับถอยหลัง|แนะนำ|รีวิว|แกลเลอรี|เช็[คก]|ติดตาม|จัดการ|ตั้งค่า|แดชบอร์ด|ปฏิทิน|ตาราง)|(?:แบบ)?ฟอร์ม[^\\n?]{0,20}ออนไลน์|ระบบ\\s?(?:จอง|คิว|นัด|สมาชิก|สต็?[อ๊]?[กค]|POS|ขาย(?!ฝาก)|ร้าน|หลังบ้าน|สั่ง(?:อาหาร|ของ|ซื้อ)|เช็[คก]ชื่อ|ลงเวลา|ลาออนไลน์|ลางาน|แจ้งซ่อม|แต้ม|สะสมแต้ม|บันทึก|จัดการ)|เครื่องคิดเลข|เครื่องคำนวณ|วงล้อ|ตัวจับเวลา|นาฬิกาจับเวลา|ควิซ|(?:login|log-?in|sign-?up|sign-?in|register|pricing|checkout|profile|booking|contact|admin|settings|landing|product|about|status) (?:page|screen|form)|(?:web|mobile|todo|to-do|chat|notes?|tracker|booking|quiz|timer) apps?\\b';
 const near = (what, gap) => new RegExp(`(?:${MAKE})[^\\n?]{0,${gap}}?(?:${what})`, 'i');
-const VISUAL_RE = near(VISUAL, 40), PROGRAM_RE = near(PROGRAM, 40), WHOLE_RE = /^\s*(?:<!doctype|<html)/i;
+const VISUAL_RE = near(VISUAL, 40), SCREEN_RE = near(SCREEN, 12), PROGRAM_RE = near(PROGRAM, 40), WHOLE_RE = /^\s*(?:<!doctype|<html)/i;
 const ASKING = /ยังไง|อย่างไร|ทำไง|คืออะไร|หมายถึง|หมายความว่า|เท่าไหร่|เท่าไร|กี่บาท|ทำไม|แปลว่า|สรุป|แปล(?:เป็น|ประโยค|ข้อความ)|\bhow (?:do|does|did|can|could|should|to|much|many|long)\b|\bwhat(?:'s| is| are| does)\b|\bwhy\b|\bsummar(?:y|ise|ize)\b|\btranslate\b|\bexplain\b/i;
 const ORDER = /(?:ให้|มา)(?:หน่อย|ที|ฉัน|ผม|หนู|เรา|ด้วย|ดู)|เขียนโค้ด|\bplease\b|\bfor me\b/i; // "สอนวิธีทำเว็บยังไง" = ถาม · "ทำเว็บให้หน่อย บอกด้วยว่าใช้ยังไง" = สั่ง
 // ข้อความที่ผู้ใช้พิมพ์เอง: ตัดไฟล์แนบ บล็อกโค้ด และข้อความที่ระบบส่งแทนผู้ใช้ ([ผลรัน Python] …) ออก · คำสั่งมักอยู่ต้นหรือท้ายข้อความ
 const typed = t => { const s = String(t || '').replace(/\n*\[\[file:[\s\S]*?(?:\[\[\/file\]\]|$)/g, '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/https?:\/\/\S+/g, ' '); return /^\s*\[(?:ผล|Automatic|System|ระบบ)/.test(s) || WHOLE_RE.test(s) ? '' : s.length > 2000 ? s.slice(0, 1500) + '\n' + s.slice(-500) : s; };
+// ชื่อไฟล์โค้ด หัวฟังก์ชัน หรือเครื่องมือของนักพัฒนา = งานโค้ดแน่ ("เขียน users.js" "ระบบกระเป๋าเงินของแอปด้วย Node.js") เว้นแต่สั่งหน้าเว็บตรง ๆ
+const LIB = /\b(?:node|next|vue|nuxt|three|chart|react|angular|express|nest|d3|p5|alpine|socket|discord|anime|phaser|pixi|matter|moment|electron|ember|babylon|tone|solid|astro|svelte)\.js\b/gi, CODE_FILE = /(?:^|[^\w./-])[\w-]+\.(?:[cm]?[jt]sx?|py|sql|php|rb|go|rs|java|kt|cs?|cpp|sh|bat|ps1|lua|swift|dart|vue|svelte)(?!\.?\w)/i, SIGN = /\b(?:export (?:default |async )*(?:function|class|const)|async function|def|function|class)\s+\w+\s*[({:=]|\bCREATE (?:TABLE|TRIGGER|VIEW|INDEX)\b/, STACK = /\b(?:node(?:\.?js)?|express|nest\.?js|fastapi|flask|django|laravel|sqlite|postgres(?:ql)?|mysql|mongodb|docker(?:file)?|powershell|bash|apps? script|vba)\b/i;
+const BUILD = new RegExp(`(?:${MAKE})|เพิ่ม|ปรับ|เปลี่ยน|\\b(?:add|refactor|implement|port)\\b`, 'i'), PAGE = /หน้าเว็บ|เว็บไซ[ตท]์|แลนดิ้ง|เซลเพจ|แดชบอร์ด|\.html?\b|\b(?:html|website|web ?page|landing|frontend|dashboard)\b/i, WRONG = /แก้|ผิด|ไม่ถูก|ไม่ตรง|เพี้ยน|พัง|ค้าง|ไม่ทำงาน|\b(?:fix|debug|wrong|broken|bug)\b/i;
+const inCode = t => { const s = t.replace(LIB, m => m.slice(0, -3)); return BUILD.test(s) && !PAGE.test(s) && (CODE_FILE.test(s) || SIGN.test(s) || (STACK.test(s) && !/เว็บ|เกม|\bgame\b/i.test(s))) && !new RegExp(`^.{0,60}(?:${WRONG.source})`, 'is').test(s); };
 function buildKind(texts) {
   let kind = '';
   for (const raw of [].concat(texts)) {
-    const t = typed(raw); if (!t || (ASKING.test(t) && !ORDER.test(t))) continue;
-    if (VISUAL_RE.test(t)) return 'visual'; if (PROGRAM_RE.test(t)) kind = 'program';
+    const t = typed(raw), code = !!t && inCode(t); if (code && !QUESTION.test(t)) { kind = 'program'; continue; } if (!t || (ASKING.test(t) && !ORDER.test(t))) continue;
+    if (code) { kind = 'program'; continue; } if (VISUAL_RE.test(t) || SCREEN_RE.test(t)) return 'visual'; if (PROGRAM_RE.test(t) && !FAULT_RE.test(t)) kind = 'program';
   }
   return kind;
 }
 // งานที่เบากว่า: แก้โค้ด เขียน แปล เรียน · ดูแค่ 8 ข้อความแรกของผู้ใช้ และเปลี่ยนได้ทางเดียว (เรียน → แปล → เขียน → แก้โค้ด): แชตยาวไม่ถูกเปลี่ยน system กลางทางจน prompt cache หลุด
 const ERROR_RE = /Traceback \(most recent call last\)|\b(?:Type|Reference|Syntax|Value|Key|Name|Import|ModuleNotFound|Attribute|Index|ZeroDivision|Range|Unicode\w*|FileNotFound|Permission|Runtime|NullPointer)(?:Error|Exception)\b|Cannot (?:read propert|find module)|is not (?:defined|a function)|undefined reference|[Ss]egmentation fault|npm ERR!|\bat .+:\d+:\d+\)?/;
+const THING = 'โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|ฟังก์ชัน|ฟังก์ชั่น|\\b(?:code|scripts?|functions?|query)\\b|[\\w-]+\\.(?:[cm]?[jt]sx?|py|sql|php|html?|css)\\b', FAULT = 'ผิด(?!กฎ|สัญญา|พลาด(?:ให้|ตอบ|คืน))|ไม่ถูก(?!ต้องให้)|ไม่ตรง|เพี้ยน|มั่ว|พัง|ค้าง|ไม่ทำงาน|ไม่ขึ้น|รันไม่|ใช้ไม่ได้|\\b(?:wrong|broken|fails?|crash\\w*|not work\\w*)\\b';
+const FAULT_RE = new RegExp(`^(?=[\\s\\S]{0,160}$)(?=[\\s\\S]*(?:${THING}))(?=[\\s\\S]*(?:${FAULT}))(?![\\s\\S]*(?:เขียน|สร้าง|\\b(?:write|create|build)\\b))|^[^\\n]{0,20}แก้[^\\n]{0,12}(?:${THING})|\\b(?:fix|debug)\\b[^\\n]{0,24}(?:${THING})`, 'i'); // ข้อความสั้นที่พูดถึงโค้ดแล้วบอกว่าผิดหรือให้แก้
 const FIX_RE = /(?:แก้|เจอ|ขึ้น|ติด|เกิด|มี)[^\n]{0,12}(?:บั๊ก|บัก|bug|เออ?เร่อ|เออเรอร์|\berror\b)|(?:โค้ด|โค๊ด|โปรแกรม|สคริปต์|สคริปท์|ฟังก์ชัน|ฟังก์ชั่น|\bcode\b|\bscript\b)[^\n]{0,40}(?:ไม่ทำงาน|พัง|รันไม่|ใช้ไม่ได้|ผิดตรงไหน|\berror\b|not work|fails?\b|crash)|\b(?:fix|debug)\b[^\n]{0,40}\b(?:bugs?|errors?|code|function|script)\b/i;
 const TEXTS = 'แคปชั่น|แคปชัน|โพสต์|โพส(?!ต)|บทความ|เรียงความ|อี?เมล|จดหมาย|รายงาน|นิยาย|นิทาน|เรื่องสั้น|เรื่องเล่า|บทพูด|บทละคร|บทสนทนา|สุนทรพจน์|สปีช|(?:สคริปต์|สคริป|บท)(?:วิดีโอ|คลิป|พูด|ขาย|ไลฟ์|พอดแคสต์)|โฆษณา|คำโปรย|สโลแกน|กลอน|กาพย์|โคลง|เนื้อเพลง|ประกาศ|ใบลา|หนังสือ(?:ราชการ|ขอ|เชิญ|รับรอง)|เรซูเม่|คำนำ|บทนำ|บทคัดย่อ|รีวิว|คำอวยพร|คำขอบคุณ|ข้อความ(?:ขาย|ทัก|ตอบ|ขอ|เชิญ|ส่ง|โปรโมท)';
 // เขียน/ร่าง + คำพวกนี้ = งานเขียนแน่ · ใช้กับ "ขอ/ทำ" ไม่ได้ ("ขอประวัติบริษัท" = ถามข้อมูล)
@@ -398,11 +427,11 @@ const CODED = near(PROGRAM, 14), AT_WEB = /(?:จาก|ใน|บน|ผ่า�
 const LIGHT = ['learn', 'translate', 'write', 'fix'];
 /** ชนิดงานของแชตนี้ → 'visual' | 'program' | 'fix' | 'write' | 'translate' | 'learn' | '' · texts = ข้อความของผู้ใช้ตั้งแต่ต้น */
 function kindOf(texts) {
-  const list = [].concat(texts), main = buildKind(list.map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
+  const list = [].concat(texts), main = buildKind(list.map(typed).filter(t => !TEXT_FIRST.test(t) || IN_CODE.test(t) || CODE_FILE.test(t)).map(t => CODED.test(t) ? t.replace(AT_WEB, ' ') : t)); if (main) return main;
   let at = -1;
   for (const raw of list.slice(0, 8)) {
     const t = typed(raw), ask = QUESTION.test(t) && !ORDER.test(t); if (!t) continue;
-    const k = FIX_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && WRITE_RE.test(t) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
+    const k = FIX_RE.test(t) || FAULT_RE.test(t) || ERROR_RE.test(String(raw).slice(0, 20000)) ? 'fix' : !ask && WRITE_RE.test(t) ? 'write' : TRANSLATE_RE.test(t) ? 'translate' : !ask && WANT_RE.test(t) ? 'write' : LEARN_RE.test(t) ? 'learn' : '';
     at = Math.max(at, LIGHT.indexOf(k));
   }
   return LIGHT[at] || '';

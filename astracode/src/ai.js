@@ -13,6 +13,7 @@ import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCred
 import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { codeWarning, htmlWarning } from './edits.js';
+import { programOf, selfTest } from './selftest.js';
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { openErrors } from './siteerrs.js';
@@ -1467,6 +1468,13 @@ export async function runChat(env, J, send, st) {
     if (imgs?.length) { const x = msgs.at(-1), im = imgs.map(url => ({ type: 'image_url', image_url: { url } })), tx = Array.isArray(x.content) ? x.content : [{ type: 'text', text: String(x.content || '') }]; pics = true; msgs = [...msgs.slice(0, -1), { ...x, content: model.provider === 'anthropic' ? [...im, ...tx] : [...tx, ...im] }]; }
     imgs = []; aud = [];
   };
+  /** ถามโมเดลหลักต่อจากบทสนทนานี้โดยไม่ขึ้นจอ (ให้เขียนชุดทดสอบ แก้จุดที่ไม่ผ่าน) · system เครื่องมือ และต้นบทสนทนาเหมือนรอบปกติทุกตัว จึงอ่านจาก cache · นับเป็นอีกรอบของคำตอบ */
+  const askOn = async (more, ms = 180e3) => {
+    holdPics(); let txt = '', args = '', us = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms), watch = setInterval(() => { if (st.gone) ac.abort(); }, 500), tl = toolsNow();
+    try { for await (const e of callModel(env, model, [...msgs, ...more], { effort, cacheTtl: '1h', anchors: ['ask'], system: sysNow(), tools: tl.length ? tl : undefined, userId: u.id, signal: ac.signal })) { if (e.back) txt = ''; if (e.t) txt += e.t; if (e.tc_delta) args += e.tc_delta.args || ''; if (e.tc) for (const d of e.tc) args += d.function?.arguments || ''; if (e.usage) us = e.usage; if (st.gone) break; } }
+    catch (e) { if (!st.gone) console.log('ask on', model.name, e.message); } finally { clearTimeout(timer); clearInterval(watch); }
+    if (us) addUse(us); if (txt.includes('```') || !args) return txt; try { const c = JSON.parse(args).code; return c ? '```python\n' + c + '\n```' : txt; } catch { return txt; } // เรียก run_python แทนการพิมพ์: ใช้โค้ดในนั้น
+  };
   // เครื่องมือหนึ่งครั้งจากในโปรแกรมของ run_steps (OpenDex): กฎ บันทึกการตัดสิน และเพดานเดียวกับเรียกตรง · โยน error = โปรแกรมหยุดพร้อมบอกว่าครั้งไหนไม่ได้
   const lookUp = async (name, given) => {
     if (st.gone || timeCut) throw new Error('the run was stopped');
@@ -1604,7 +1612,7 @@ export async function runChat(env, J, send, st) {
     return checkNote(probs, open, touched.size > 0);
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
-  let chatChecked = 0;
+  let chatChecked = 0, madeOver = null; // madeOver = คำตอบรอบนี้หลังแก้จุดที่ทดสอบไม่ผ่าน
   const matchNow = async (files, first) => { // เทียบหน้าที่ทำกับรูปของผู้ใช้ ขึ้นเป็นขั้นในหน้าเว็บ · ไม่เรียกโมเดล
     await send({ round: 1, of: 4, doing: 'เทียบกับรูปต้นแบบ' }); const S = await begin('match', '');
     const r = await runDevTool('match_picture', {}, { env, who: 'u' + u.id, uid: u.id, paid: plan?.price > 0, sees: true, near: first && !ruled, files, pictures: await picturesOf(env, u.id, J.picRefs, J.images) }), p = []; usedDev = true;
@@ -1661,7 +1669,15 @@ export async function runChat(env, J, send, st) {
       chatChecked++; await event(env, 'chatcheck', model.id, 'html:' + errs.length).catch(() => {});
       return `[Automatic check] I opened the HTML from your answer in a real browser and it throws JavaScript errors:\n${errs.slice(0, 6).map(e => '- ' + String(e).slice(0, 300)).join('\n')}\nFix them now: one short line saying what was wrong, then the COMPLETE corrected file in one \`\`\`html block (no placeholders).`;
     }
-    const code = blocks.filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
+    const said = asked.join('\n'), prog = plan?.price > 0 && env.AGENTBOX && !overflow && !J.mc && !J.cc && !chatChecked && programOf(part, said); let tried = null;
+    if (prog && (prog.sure || /^(?:program|fix)$/.test(kindOf(asked))) && !await limited(env, 'selftest:' + u.id, 150, 864e5)) { // ลองรันโปรแกรมที่เพิ่งเขียนกับชุดทดสอบของ AI เอง (selftest.js)
+      await send({ round: round + 2, of: round + 3, doing: 'ลองรันโปรแกรมที่เขียน' }); const S = await begin('try', prog.main), { boxPy } = await import('./cloud.js');
+      tried = await selfTest(part, prog, { ask: askOn, run: (files, main) => boxPy(env, u.id, files, main), stop: () => st.gone || late() }).catch(e => { console.log('self test', e.message); return null; });
+      await steps.end(S, !!tried && !tried.left, tried ? { n: tried.left, of: tried.ok + tried.left, fixed: tried.fixed, r: tried.log } : {}); await event(env, 'chatcheck', model.id, tried ? `try ok:${tried.ok} left:${tried.left} fixed:${tried.fixed}` : 'try none').catch(() => {});
+      if (tried?.fixed) { const at = out.lastIndexOf(part); if (at >= 0 && tried.part !== part) { await swap(out.slice(0, at) + tried.part + out.slice(at + part.length)); lastPart = lastPart.replace(part, () => tried.part); madeOver = tried.part; } }
+      if (tried) chatChecked = 2; if (st.gone) return '';
+    }
+    const code = (madeOver ? [...madeOver.matchAll(/```([\w+-]*)[^\n]*\n([\s\S]*?)```/g)].map(b => [0, b[1], b[2]]) : blocks).filter(b => CHAT_CODE_LANG.test(b[1])).map(b => b[2]).join('\n');
     const a = await advCode(code); if (a || chatChecked || code.split('\n').length < 80 || adv?.m && advN || chk?.m) return a; // ที่ปรึกษาตรวจให้แล้ว ไม่ต้องให้โมเดลอ่านทวนเองอีก
     chatChecked = 2; await event(env, 'chatcheck', model.id, 'review').catch(() => {});
     await send({ round: round + 2, of: round + 3, doing: 'อ่านทวนโค้ดหาบั๊ก' }); await steps.end(await begin('check'));
@@ -2031,7 +2047,7 @@ export async function runChat(env, J, send, st) {
     }
     if (!reqs.length) { // โมเดลตอบจบ: ตรวจไฟล์ที่แก้ในคำตอบนี้ก่อน ถ้าเจอปัญหา/งานค้างให้แก้ต่ออีกรอบ
       let note = round < maxRounds + 2 ? '' : null, eyes = null;
-      if (dexEye?.waiting) await swap(dexEye.take(out, part)); else if (note === '') note = await reviewNote(round, part) || await chatCheck(part, round);
+      if (dexEye?.waiting) await swap(dexEye.take(out, part)); else if (note === '') { note = await reviewNote(round, part) || await chatCheck(part, round); if (madeOver) { part = madeOver; madeOver = null; } }
       if (note === '' && dexEye && !st.gone && !late()) { eyes = await dexEye.look(out, !!model.vision); if (eyes?.out) await swap(eyes.out); note = eyes?.note || ''; if (eyes?.force) force = eyes.force; } // Dex ที่ทำหน้าเว็บดูงานตัวเองก่อนส่ง (dextools.js)
       if (!note) { // วางหน้าเว็บทั้งหน้าเป็นโค้ดทั้งที่มีเครื่องมือ Artifact: เก็บเป็น Artifact ให้ แล้วแทนบล็อกโค้ดในคำตอบด้วยการ์ด
         const page = !pid && !ws && !J.local && !dexRun && !st.gone && toolsNow().some(t => t.function.name === 'artifact') ? pageIn(lastPart, qText, hist.slice(0, -1)) : null, from = page ? out.lastIndexOf(lastPart) : -1;

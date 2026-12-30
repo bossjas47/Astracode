@@ -1,0 +1,50 @@
+// AI ทดสอบโปรแกรมที่ตัวเองเพิ่งเขียนในแชตก่อนส่ง (src/selftest.js + chatCheck ใน src/ai.js)
+import test from 'node:test'; import assert from 'node:assert/strict'; import { spawnSync } from 'node:child_process'; import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path';
+import { makeEnv, addModel, addPlan, fakeModel, readSSE } from './helpers.mjs';
+const S = await import('../src/selftest.js');
+const PY = (body = 'return round(total * (1 - percent / 100), 2)') => `import math\n\nRATE = 1\n\n\ndef price(total, percent):\n    """ราคาหลังหักส่วนลด"""\n    if total < 0:\n        raise ValueError("total")\n    ${body}\n\n\ndef many(items, percent):\n    out = []\n    for x in items:\n        out.append(price(x, percent))\n    return out\n\n\nif __name__ == "__main__":\n    print(price(100, 10))`;
+const ANS = (code, info = 'python file=promo.py') => `โปรแกรมคิดส่วนลด รันด้วย python promo.py\n\n\`\`\`${info}\n${code}\n\`\`\`\nใช้ได้เลยครับ`;
+/** เครื่องคลาวด์จำลอง: เขียนไฟล์ลงโฟลเดอร์ชั่วคราวแล้วรันจริง */
+const realBox = (seen = []) => ({ idFromName: x => x, get: () => ({ fetch: async (url, o) => { const b = JSON.parse(o.body), d = mkdtempSync(join(tmpdir(), 'st-')); seen.push(b); try { for (const f of b.files) { mkdirSync(dirname(join(d, f.path)), { recursive: true }); writeFileSync(join(d, f.path), f.content); } const r = spawnSync('python3', ['-u', b.main], { cwd: d, encoding: 'utf8', timeout: 20e3, env: { PATH: process.env.PATH, HOME: d, PYTHONIOENCODING: 'utf-8' } }); return new Response(JSON.stringify({ out: r.stdout + r.stderr, code: r.status, ms: 5 })); } finally { rmSync(d, { recursive: true, force: true }); } } }) });
+
+test('which answers are tried: a program with logic, under the name the user gave; not pages, bots, scraps or edits', () => {
+  const P = S.programOf(ANS(PY())); assert.equal(P.main, 'promo.py'); assert.equal(P.js, false); assert.equal(P.files.get('promo.py'), PY());
+  assert.equal(S.programOf(ANS(PY(), 'python'), 'เขียน promo_calc.py คิดส่วนลด').main, 'promo_calc.py'); assert.equal(S.programOf(ANS(PY(), 'python')).main, 'program.py');
+  assert.equal(S.programOf(ANS('print("hi")')), null, 'too short'); assert.equal(S.programOf(ANS('import tkinter as tk\n' + PY())), null, 'needs a screen'); assert.equal(S.programOf('ไม่มีโค้ด'), null);
+  assert.equal(S.programOf(ANS(PY().replace('import math', 'import discord'))), null); assert.equal(S.programOf(ANS(`<<<<<<< SEARCH\n${PY()}\n=======\n${PY()}\n>>>>>>> REPLACE`)), null);
+  const js = 'export function add(a, b) {\n  if (typeof a !== "number") throw new TypeError("a");\n  return a + b;\n}\nexport function sum(list) {\n  let s = 0;\n  for (const x of list) s = add(s, x);\n  return s;\n}\nexport const twice = x => add(x, x);\nexport const LIMIT = 5;\nexport default sum;\n';
+  const J = S.programOf(ANS(js, 'js file=sum.js') + '\n```js\nimport { sum } from "./sum.js";\nconsole.log(sum([1]));\n```'); assert.deepEqual([J.main, J.js, J.own], ['sum.js', true, ['sum.js']]); assert.match(S.askTest(J), /from '\.\/sum\.js'/);
+  const x = S.boxFiles(J, 'console.log("ok a")'); assert.equal(x.main, 'run_selftest.py'); assert.match(x.files.find(f => f.path === 'package.json').content, /"module"/); assert.match(x.files.find(f => f.path === 'run_selftest.py').content, /need = \[\]/);
+  assert.match(S.boxFiles(S.programOf(ANS(`const express = require('express');\nconst fs = require('node:fs');\n${js.replace(/export (default )?/g, (m, d) => d ? 'module.exports = ' : '')}`, 'js file=a.js')), 'x').files.at(-1).content, /need = \["express"\]/);
+});
+test('reading a run: passed, failed, stopped with an error, and nothing at all', () => {
+  const v = S.readRun({ out: 'ok one\nok two\nFAIL three: got 1, expected 2\nnote', code: 1 }); assert.deepEqual([v.ok, v.fails.length, v.crash], [2, 1, '']); assert.match(v.show, /^FAIL three[\s\S]*note$/);
+  assert.equal(S.readRun({ out: 'ok a', code: 0 }).crash, ''); assert.equal(S.readRun({ out: 'ok a\nTraceback …\nKeyError', code: 1 }).crash, 'error'); assert.equal(S.readRun({ out: '', code: 0 }).crash, 'none'); assert.equal(S.readRun({ out: 'ok a\n[stopped after 25 seconds]', code: 1 }).crash, '', 'a server left open is not a fault');
+});
+test('a fix is taken as an edit or a whole file, never a scrap; the answer shows only the corrected code', () => {
+  const P = S.programOf(ANS(PY('return total'))), old = 'return total', edit = '```python file=promo.py\n<<<<<<< SEARCH\n    return total\n=======\n    return round(total * (1 - percent / 100), 2)\n>>>>>>> REPLACE\n```';
+  const x = S.useFix(P, 't', edit); assert.equal(x.n, 1); assert.match(x.P.files.get('promo.py'), /percent \/ 100/); const part = S.putBack(ANS(PY(old)), P, x.P); assert.equal(part, ANS(PY())); assert.equal(S.useFix(P, 't', '✓'), null);
+  assert.equal(S.useFix(P, 't', '```python file=promo.py\ndef price(t, p):\n    return 1\n```'), null, 'a scrap does not replace the file'); assert.equal(S.useFix(P, 't', '```python file=selftest.py\nprint("ok")\n```').test, 'print("ok")');
+});
+
+const T1 = '```python\nfrom promo import price, many\ndef check(name, got, want):\n    print("ok " + name if got == want else "FAIL %s: got %r, expected %r" % (name, got, want))\ncheck("10% of 100", price(100, 10), 90)\ncheck("list", many([200, 50], 50), [100, 25])\n```';
+async function chat(answers, { price = 199, box = true, seen = [], text = 'เขียนฟังก์ชันคิดส่วนลด ชื่อไฟล์ promo.py' } = {}) {
+  const t = await makeEnv({ K: 'k', ...(box && { AGENTBOX: realBox(seen) }) }), asks = [], fm = await fakeModel((req, res, b) => { asks.push(b); fm.sse(res, answers[Math.min(asks.length, answers.length) - 1], { prompt_tokens: 100, completion_tokens: 50 }); });
+  const m = addModel(t.DB, { name: 'GPT Test', base_url: fm.url, api_model: 'gpt-test' }), plan = addPlan(t.DB, { models: [m.id], price }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plan.id, Date.now() + 9e8, u.id);
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text } })); for (const p of t.ctx.pending) await p; if (process.env.DBG) console.log(JSON.stringify(ev).slice(0, 700)); let out = ''; for (const e of ev) { if (e.cut) out = out.slice(0, -e.cut); if (e.t) out += e.t; } await fm.close?.();
+  return { out: out.replace(/\u2063/g, '').trim(), asks, seen, ev, saved: t.DB.raw.prepare("SELECT content FROM messages WHERE role='assistant'").get().content.replace(/\u2063/g, '').trim(), use: t.DB.raw.prepare('SELECT tokens_in i, tokens_out o FROM usage').get() };
+}
+test('chat: the program is really run, a failing case is corrected in the same answer, and the test talk is never shown', async () => {
+  const fix = '```python file=promo.py\n<<<<<<< SEARCH\n    return total\n=======\n    return round(total * (1 - percent / 100), 2)\n>>>>>>> REPLACE\n```', r = await chat([ANS(PY('return total')), T1, fix]);
+  assert.equal(r.asks.length, 3); assert.equal(r.seen.length, 2, 'run again after the fix'); assert.equal(r.out, ANS(PY())); assert.equal(r.saved, r.out); assert.equal(r.use.o, 150, 'the extra rounds are counted in the answer');
+  assert.match(JSON.stringify(r.asks[2]), /FAIL 10% of 100: got 100, expected 90/); assert.deepEqual(r.asks[1].tools, r.asks[0].tools, 'same tools, so the cache still fits'); const head = b => JSON.stringify((b.messages || b.input)[0]) + (b.instructions || ''); assert.equal(head(r.asks[1]), head(r.asks[0]));
+  const st = r.ev.map(e => e.step).filter(x => x?.k === 'try').at(-1); assert.deepEqual([st.st, st.n, st.of, st.fixed], ['ok', 0, 2, 1]); assert.doesNotMatch(r.saved, /Automatic check|FAIL/);
+});
+test('chat: everything passes = no more rounds; the free plan and a machine that is away use the re-read as before', async () => {
+  const a = await chat([ANS(PY()), T1]); assert.equal(a.asks.length, 2); assert.equal(a.out, ANS(PY()));
+  const f = await chat([ANS(PY())], { price: 0 }); assert.equal(f.asks.length, 1); assert.equal(f.seen.length, 0); const n = await chat([ANS(PY())], { box: false }); assert.equal(n.asks.length, 1); assert.equal(n.out, ANS(PY()));
+});
+test('chat: a "fix" that makes more cases fail is thrown away', async () => {
+  const worse = '```python file=promo.py\n<<<<<<< SEARCH\n    out = []\n=======\n    out = [0]\n>>>>>>> REPLACE\n```', bad = PY('return round(total * (1 - percent / 100), 2) if total != 100 else 91'), r = await chat([ANS(bad), T1, worse]);
+  assert.equal(r.out, ANS(bad)); assert.equal(r.seen.length, 2);
+});
