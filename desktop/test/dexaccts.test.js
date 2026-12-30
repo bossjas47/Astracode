@@ -29,7 +29,7 @@ test('a files job: own folder, input files, texts in the report, pictures sent a
 test('limit in the middle of a files job: the files wait on the computer and the next account goes on with them', async t => {
   const x = world(t, { on: false }), a = x.w.A.add('codex', 'One'), b = x.w.A.add('codex', 'Two'), at = Math.floor(Date.now() / 1e3) + 900; await x.jobs.poll();
   x.w.say({ acts: [['', 'part1.md', 'one']], failed: 'You’ve hit your usage limit. try again at 2:35 PM.', rate: { primary: { used_percent: 100, window_minutes: 300, resets_at: at } } }); x.S.queue = [{ id: 7, dex: 'Ann', acct: a.id, tools: 'files', prompt: 'Go' }]; await x.jobs.poll(); await until(() => x.done(7)); const d = x.done(7);
-  assert.deepEqual([d.ok, d.limit, 'files' in d, d.changed], [false, { until: at * 1e3, k: '5h' }, false, []]); assert.match(d.final, /usage limit/); assert.equal(read(x.work(7), 'part1.md'), 'one'); assert.deepEqual(x.said, [[7, false, 'limit']]); await x.jobs.poll(); assert.ok(!x.next().acct_ids.includes(a.id));
+  assert.deepEqual([d.ok, d.limit, d.files, d.changed], [false, { until: at * 1e3, k: '5h' }, [{ name: 'part1.md', content: 'one' }], []]); assert.match(d.final, /usage limit/); assert.equal(read(x.work(7), 'part1.md'), 'one'); assert.deepEqual(x.said, [[7, false, 'limit']]); await x.jobs.poll(); assert.ok(!x.next().acct_ids.includes(a.id));
   x.w.say({ acts: [['', 'part2.md', 'two']] }); x.S.queue = [{ id: 8, dex: 'Ann', acct: b.id, tools: 'files', prompt: 'Go on', from: 7 }]; await x.jobs.poll(); await until(() => x.done(8)); assert.deepEqual(x.done(8).files, [{ name: 'part1.md', content: 'one' }, { name: 'part2.md', content: 'two' }]); assert.equal(fs.existsSync(x.work(7)), false);
 });
 

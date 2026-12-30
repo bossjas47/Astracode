@@ -74,6 +74,7 @@ function createDexJobs(x) {
       final = final.split(lane.dir).join(root); await L.drop(lane); if (extra.kept) extra.where = `.kyber/dex-${job.id}`; if (ok && +run.from) await L.clear({ root }, run.from);
     } else if (box) {
       job.place = 'putting'; final = final.split(box + path.sep).join('').split(box).join('.'); const made = await collect(box).catch(e => { x.report(e); return { files: [], bins: [], left: [] }; }), lost = [];
+      if (!ok && !job.stopped && (res?.limit || res?.signedOut)) extra.files = made.files; // หยุดกลางทาง: โมเดลของ Kyber หรือคอมเครื่องอื่นต้องทำต่อจากของที่ทำไว้ได้ · โฟลเดอร์ยังอยู่ที่เครื่องนี้
       if (ok) { extra.files = made.files; for (const [name, buf] of made.bins) if ((await x.upload(job.id, name, buf).catch(() => ({ error: 'net' })))?.error) lost.push(name); files = [...made.files.map(f => f.name), ...made.bins.map(([n]) => n)]; if (lost.length || made.left.length) final += `\n\nThese files could not be sent and stay on the computer in ${box}: ${[...lost, ...made.left].slice(0, 12).join(', ')}`; else await fs.promises.rm(box, { recursive: true, force: true }).catch(() => {}); }
     } else { files = ws?.changed?.() || []; leave(job); }
     if (own && !ok && !job.stopped && res?.limit) extra.limit = res.limit; if (own) { extra.acct = run.acct; extra.log = res?.log || []; if (!ok && res?.signedOut) extra.signedOut = true; }
@@ -88,7 +89,7 @@ function createDexJobs(x) {
   async function sendPics() { for (const j of jobs.values()) { const img = await x.shot('dex' + j.id).catch(() => null); if (!img || pics.get(j.id) === img) continue; pics.set(j.id, img); await x.api('shot', { id: j.id, img }); } }
 
   async function poll() {
-    const on = x.on() && !!home(), acc = x.accts?.list() || []; if (busy || (!on && !x.accts?.any() && !jobs.size)) return; busy = true; let again = false;
+    const on = x.on() && !!home(), acc = x.accts?.list() || []; if (busy || (!on && !x.accts?.any() && !jobs.size && (!told || told === '[]'))) return; busy = true; let again = false;
     try {
       const list = [...jobs.values()], there = on && fs.existsSync(home()), free = there || (acc.length && knows) ? Math.max(0, slots() - jobs.size) : 0; // knows = เซิร์ฟเวอร์รู้จักบัญชี จึงไม่ส่งงานที่ต้องใช้โฟลเดอร์มาให้เครื่องที่ยังไม่เปิดให้ใช้
       const tell = x.accts && JSON.stringify(acc.map(({ busy, ...a }) => a)), news = x.accts && (tell !== told || Date.now() - toldAt > 5 * 60e3);
