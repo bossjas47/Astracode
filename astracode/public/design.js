@@ -353,7 +353,8 @@ async function inspect({ shots, tap = true, html, step = () => {}, who }) {
     if (only) r.list = r.list.filter(x => ([x.sel, x.by?.sel].some(k => k && only.sels.some(s => k === s || k.startsWith(s + ' ') || s.startsWith(k + ' ')))) || (/^(?:error|clickerr|wide|junk|image)$/.test(x.t) && !only.base.has(idOf(x))));
     const must = r.list.filter(hard), key = must.map(idOf).sort().join('|'), stuck = round > 1 && key === S.key; S.key = key;
     // หน้าที่เพิ่งทำใหม่และโมเดลดูรูปได้: ให้ดูภาพหน้าของตัวเองหนึ่งรอบก่อนถือว่าเสร็จ เรื่องที่วัดเป็นตัวเลขไม่ได้ (ที่ว่างโหว่ บรรทัดตัดแปลก ส่วนที่ดูไม่เสร็จ) เห็นได้จากภาพเท่านั้น
-    const glance = see && round === 1 && +ownKey.split(':')[1] === 1 && !only && r.done && r.pics.length > 0 && !copying(), list = glance ? r.list : must;
+    const long = m._w0 && Date.now() - m._w0 > 36e4; // ผู้ใช้รอเกิน 6 นาทีแล้ว: ส่งกลับให้แก้เฉพาะเมื่อเจอจุดผิดจริง
+    const glance = see && !long && round === 1 && +ownKey.split(':')[1] === 1 && !only && r.done && r.pics.length > 0 && !copying(), list = glance ? r.list : must;
     Object.assign(look, { step: '', steps: ['phone', 'tap', 'wide'], n: r.n, list, pics: r.pics, first: glance && !list.length ? 1 : 0 });
     if ((!must.length && !glance) || stuck || round > 2 || !r.done || H.busy) { S.src = null; look.end = must.length ? 'left' : r.done ? 'ok' : ''; H.redraw(); return; }
     const text = report({ ...r, list }, { round, id, tap: true, only, glance, pics: see ? r.pics : [], ref: see && round === 1 && [...H.msgs].reverse().find(x => x.role === 'user')?.imgs?.length }), j = chat.artJob; S.src = null; delete m.look; H.list?.querySelector('.ak .kd-card:has(.kd-now)')?.remove();

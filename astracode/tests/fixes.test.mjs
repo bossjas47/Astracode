@@ -59,6 +59,22 @@ test('anthropicToChat + callModel: preserves system blocks and places up to 4 ca
   assert.equal(sent.messages[4].content.length, 1, 'whitespace-only text block is dropped (upstream rejects it)');
 });
 
+test('chat: a stream that breaks in the middle of thinking never ends in "cannot answer": the model writes from its notes, another model takes over when it breaks again, and a model that shows no notes goes to its backup', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], got = []; // 31 ธ.ค.: รอมา 9 นาทีแล้วได้ "โมเดลตอบไม่ได้ตอนนี้"
+  const fm = await fakeModel(async (req, res, body) => {
+    got.push(body); const how = plan.shift() || 'text', w = d => res.write('data: ' + JSON.stringify(d) + '\n\n'); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (how !== 'text') { w({ choices: [{ delta: { reasoning_content: how === 'short' ? 'Let me see.' : Array.from({ length: 160 }, (_, k) => `note ${got.length}.${k} keeps the unique key; `).join('') } }] }); w({ error: { message: 'stream interrupted' } }); return res.end(); }
+    w({ choices: [{ delta: { content: 'answer of ' + body.model } }] }); w({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }); res.write('data: [DONE]\n\n'); res.end();
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Spare', api_model: 'gpt-y', effort: 'openai', base_url: fm.url, cost_in: 9, cost_out: 9 }), m = addModel(t.DB, { name: 'Deep', api_model: 'deepseek-x', effort: 'deepseek', base_url: fm.url, cost_in: 9, cost_out: 9 }), g = addModel(t.DB, { name: 'Gpt', api_model: 'gpt-x', effort: 'openai', base_url: fm.url, fallback_id: b.id }), p = addPlan(t.DB, { models: [m.id, g.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user();
+  t.DB.raw.prepare("UPDATE models SET effort_levels='low,medium,high'").run(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (list, id) => { plan = list; got = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'เขียนโปรแกรมจองคิว', model_id: id, effort: 'high' } })); for (const x of t.ctx.pending) await x; assert.ok(!ev.some(e => e.error), JSON.stringify(ev.find(e => e.error))); return ev.filter(e => e.t).map(e => e.t).join('').replace(/\u2063/g, ''); };
+  assert.equal(await ask(['cut'], m.id), 'answer of deepseek-x'); assert.equal(got.length, 2); assert.match(JSON.stringify(got[1].messages.at(-1)), /Your notes so far[\s\S]*note 1\.0 keeps/); assert.match(t.DB.raw.prepare("SELECT detail FROM events WHERE kind='overthink' ORDER BY id DESC").get().detail, /^cut · /);
+  assert.equal(await ask(['cut', 'cut'], m.id), 'answer of gpt-x'); assert.deepEqual(got.map(x => x.model), ['deepseek-x', 'deepseek-x', 'gpt-x']);
+  assert.equal(await ask(['short'], g.id), 'answer of gpt-y', 'a few words of thinking do not keep the backup away'); assert.deepEqual(got.map(x => x.model), ['gpt-x', 'gpt-y']);
+  assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM usage WHERE src='chat'").get().n, 3, 'the broken rounds are not charged'); fm.close();
+});
+
 test('chat: a model that ends its turn with thinking only gets one nudge and the user sees a real answer (Uncen Abliterated empty replies)', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs');
   let n = 0;
@@ -141,7 +157,7 @@ test('the marker some unfiltered models put in front of every answer never reach
   const fm = await fakeModel((req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const c of parts) res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: c } }] })}\n\n`); res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })}\n\n`); res.end('data: [DONE]\n\n'); });
   const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Story Uncen', base_url: fm.url }), n = addModel(t.DB, { name: 'Plain', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id, n.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
   t.DB.raw.prepare("UPDATE models SET cats='uncen' WHERE id=?").run(m.id); const ask = async (id, ...x) => { parts = x; return (await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hello there', model_id: id } }))).filter(e => typeof e.t === 'string').map(e => e.t).join(''); };
-  assert.equal(await ask(m.id, '[', 'L]', '\n\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[L]\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[', '1, 2, 3] is the list.'), '[1, 2, 3] is the list.'); assert.equal(await ask(m.id, 'The key [L] turns the light on.'), 'The key [L] turns the light on.'); assert.equal(await ask(n.id, '[L] is the key for light.'), '[L] is the key for light.');
+  assert.equal(await ask(m.id, '[', 'L]', '\n\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[L]\nOnce upon a time.'), 'Once upon a time.'); assert.equal(await ask(m.id, '[', '1, 2, 3] is the list.'), '[1, 2, 3] is the list.'); assert.equal(await ask(m.id, '**', '[L]', '**\n\n**4,000 baht** a month.'), '**4,000 baht** a month.'); assert.equal(await ask(m.id, '**', 'Bold** first.'), '**Bold** first.'); assert.equal(await ask(m.id, 'The key [L] turns the light on.'), 'The key [L] turns the light on.'); assert.equal(await ask(n.id, '[L] is the key for light.'), '[L] is the key for light.');
   fm.close();
 });
 

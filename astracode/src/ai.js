@@ -709,7 +709,10 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];
     const flushBuf = (final = false) => {
       const out = [];
-      if (abl && !inThink && !said && !seen.trim()) { if (!final && /^\s*\[L?$/.test(tagBuf)) return out; if (/^\s*\[L\]/.test(tagBuf)) marked = true; if (marked) tagBuf = tagBuf.replace(/^\s*(?:\[L\]\s*)?/, ''); } // บางรุ่นของกลุ่มที่ถอดตัวกรองขึ้นต้นทุกคำตอบด้วยเครื่องหมาย [L] ของมันเอง
+      if (abl && !inThink && !said && !seen.trim()) { // บางรุ่นของกลุ่มที่ถอดตัวกรองขึ้นต้นคำตอบด้วยเครื่องหมาย [L] ของมันเอง: เอาออกก่อนถึงลูกค้า
+        const s0 = tagBuf.trimStart(); if (!final && s0 && ['[L]', '**[L]**'].some(x => x.length > s0.length && x.startsWith(s0))) return out; // ยังมาไม่ครบ
+        const cut = tagBuf.replace(/^\s*(?:\[L\]|\*\*\[L\]\*\*)\s*/, ''); if (cut !== tagBuf) marked = true; tagBuf = marked ? cut.trimStart() : cut;
+      }
       for (;;) {
         const tags = inThink ? CLOSE_T : [...OPEN_T, ...CLOSE_T]; // ต้นคำตอบมีแต่ </think> (ต้นทางแยกความคิดออกแล้วแต่ลืมแท็กปิด): ทิ้งแท็ก
         let hit = -1, hitTag = '';
@@ -1727,7 +1730,7 @@ export async function runChat(env, J, send, st) {
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
     if (!round && rhRedirect) { out = rhRedirect; await send({ t: rhRedirect }); break; }
-    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false, overT = false, regrow = '', cutN = 0, dry = false; const out0 = out.length, kind0 = lastKind, loopTh = stuckWatch(lastAsk); let loopT = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
+    let part = '', partTh = '', sigs = [], ru = null, roundStop = '', stuck = -1, again = false, overT = false, snapT = false, regrow = '', cutN = 0, dry = false; const out0 = out.length, kind0 = lastKind, loopTh = stuckWatch(lastAsk); let loopT = stuckWatch(lastAsk); // stuck = ตำแหน่งใน part ที่ข้อความเริ่มวนซ้ำ
     const tcs = new Map(), anthIdx = new Map(), wip = new Map(); let thS = null; // wip = เครื่องมือที่โมเดลกำลังพิมพ์คำสั่งยาวอยู่ (เขียนไฟล์) → ขั้นที่แสดงแล้ว · thS = ช่วงที่กำลังคิด
     const thought = async () => { if (!thS) return; const s = thS; thS = null; await steps.end(s, true, { q: topicOf(think.slice(think.lastIndexOf('\u0001') + 1)) }); };
     const drafting = async () => { await thought(); for (const c of tcs.values()) { const w = writing(c.function.name, c.function.arguments); if (!w) continue; const s = wip.get(c); if (s) await steps.grow(s, { q: w.q || s.q, n: w.n }); else wip.set(c, await begin(w.k, w.q, { n: w.n })); } };
@@ -1824,7 +1827,9 @@ export async function runChat(env, J, send, st) {
         if (broke && attempt === 0 && /other requests .* running/i.test(e.message) && !part.trim() && !partTh && !tcs.size) { await new Promise(r => setTimeout(r, 4000)); continue; } // เครดิตถูกจองโดยคำขออื่นที่กำลังรัน: รอแล้วลองใหม่ 1 ครั้ง
         if (broke && !await guardOn(env) && !await limited(env, 'broke:' + (model.key_name || model.id), 1, 3600e3)) await notify(env, `🚨 เครดิตผู้ให้บริการหมด: ${model.name} (${model.key_name || model.base_url}) · ลูกค้าใช้โมเดลนี้ไม่ได้ เติมเงินที่ผู้ให้บริการ หรือตั้งโมเดลสำรองในหลังบ้าน\n${e.message.slice(0, 200)}`).catch(() => {});
         await event(env, refused ? 'refused' : e.message.includes(CODE_SAID) ? 'empty' : 'error', model.id, e.message.slice(0, 300));
-        const fb = !part.trim() && (!partTh || refused) && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
+        // สายขาดกลางความคิดยาว ผู้ใช้ยังไม่ได้อะไร: เขียนจากที่คิดไว้ต่อ (ทางเดียวกับคิดนานเกินเวลา) · เดิมขึ้น "โมเดลตอบไม่ได้" ทั้งที่รอมาแล้ว 9 นาที
+        if (!refused && !broke && !part.trim() && !tcs.size && partTh.trim().length > 3000 && (!writeUp || writeUp < 2 && pen) && RAW_THINK(model)) { snapT = true; break; }
+        const fb = !part.trim() && !tcs.size && attempt < FB_HOPS && await fallbackFor(env, model, { base: model0, tried: fbTried, vision: pics || !!imgs?.length });
         if (fb) await settle();
         if (fb) { partTh = ''; sigs = []; await logFallback(env, model, fb, 'error: ' + e.message.slice(0, 120), pid ? 'code' : 'chat', u.id); model = fb; await send({ fallback: fb.name, ...(refused ? { declined: true } : {}) }); await steps.end(await begin(refused ? 'pass' : 'swap', fb.name)); continue; } // โมเดลหลักล่ม: สลับไปโมเดลสำรอง
         await send({ error: u.role === 'admin' ? (busy ? 'ผู้ให้บริการคนเยอะ ลองใหม่ให้ 3 ครั้งแล้วยังไม่ได้ · ' : '') + 'เห็นเฉพาะแอดมิน: ' + e.message + (rawT && e.message.startsWith('โมเดลส่งคำตอบว่าง') ? ' · ข้อมูลดิบท้ายสุด: ' + rawT.slice(0, 900) : '') : e.message.startsWith('โมเดลส่งคำตอบว่าง') && !refused ? e.message + ' · มักเกิดจากระบบกรองของผู้ให้บริการ ลองเปลี่ยนคำถามหรือโมเดล'
@@ -1855,8 +1860,8 @@ export async function runChat(env, J, send, st) {
       if (RAW_THINK(model) && partTh.trim().length > 6000) { holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: rulesCame(partTh) }]; }
       await send({ round: round + 2, of: maxRounds + 3, doing: regrow === 'visual' ? 'วางแบบก่อนเขียน' : 'วางแผนก่อนเขียน' }); continue;
     }
-    if ((!writeUp || writeUp < 2 && pen) && !st.gone && stuck < 0 && !part.trim() && !tcs.size && (dry || partTh.trim() && (overT || roundStop === 'length'))) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
-      writeUp++; await event(env, 'overthink', model.id, `${overT ? 'time' : dry ? 'hidden' : 'length'}${writeUp > 1 ? '2' : ''} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
+    if ((!writeUp || writeUp < 2 && pen) && !st.gone && stuck < 0 && !part.trim() && !tcs.size && (dry || partTh.trim() && (overT || snapT || roundStop === 'length'))) { // คิดจนเต็มความยาวหรือเกินเวลาโดยยังไม่เขียนอะไรให้ผู้ใช้: หยุดคิด แล้วเขียนจากที่คิดไว้ · เดิมบอกว่า "คิดจนเต็มความยาว" แล้วเริ่มคิดใหม่ทั้งหมดจนครบ 14 นาที
+      writeUp++; await event(env, 'overthink', model.id, `${overT ? 'time' : snapT ? 'cut' : dry ? 'hidden' : 'length'}${writeUp > 1 ? '2' : ''} · ${partTh.length} · ${Math.round(ranFor() / 1000)}s`).catch(() => {});
       if (writeUp < 2) pen = await quickPen(env, model, plan, pics || !!imgs?.length).catch(() => null);
       else { await settle(); await logFallback(env, model, pen, 'overthink', pid ? 'code' : 'chat', u.id); model = pen; sigs = []; msgs = msgs.slice(0, -2); await send({ fallback: pen.name, slow: true }); await steps.end(await begin('pen', pen.name)); }
       thought0 += (thought0 ? '\n\n' : '') + partTh; holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: writeNow(thought0) }];
