@@ -141,7 +141,10 @@ test('setupTool: Codex config keeps other settings, replaces the astra provider 
   await setupTool('Claude Code', { site: 'https://a.b', key: 'k', model: 'm', home });
   const j = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
   assert.deepEqual(j.permissions, { allow: ['Bash'] }); assert.equal(j.env.X, '1'); assert.equal(j.env.ANTHROPIC_AUTH_TOKEN, 'k');
-  assert.ok(fs.existsSync(path.join(home, '.claude', 'settings.json.bak')));
+  const bak = path.join(home, '.claude', 'settings.json.bak'); assert.match(fs.readFileSync(bak, 'utf8'), /^\{"permissions"/); assert.equal(j.autoCompactWindow, 200000, 'long work is shortened at 200K');
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ ...j, autoCompactWindow: 500000 })); await setupTool('Claude Code', { site: 'https://a.b', key: 'k2', model: 'm', home });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).autoCompactWindow, 500000, 'the user\'s own size stays'); assert.match(fs.readFileSync(bak, 'utf8'), /^\{"permissions"/, 'the first backup stays');
+  await setupTool('OpenCode', { site: 'https://a.b', key: 'k', model: 'm', home }); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')).provider.astra.models, { m: { limit: { context: 160000, output: 32000 } } });
   await setupTool('Codex', { site: 'https://a.b', key: 'k', model: 'm', home }); assert.match(fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8'), /model_provider = "astra"/);
 });
 

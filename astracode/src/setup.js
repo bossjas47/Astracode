@@ -63,7 +63,8 @@ export function setupPlan(p) {
       table: '^\\s*\\[\\[?[^\\[\\],]+\\]\\]?\\s*(#.*)?$', cut: '^\\s*\\[(model_providers\\.astra(\\.[^\\]]+)?|mcp_servers\\.kyber(\\.[^\\]]+)?|profiles\\.astra-[^\\]]+)\\]\\s*(#.*)?$', top: '^\\s*(model|model_provider)\\s*=' };
   }
   const claude = p.tool === 'Claude Code', set = claude
-    ? [{ p: ['env', 'ANTHROPIC_BASE_URL'], v: p.site }, { p: ['env', 'ANTHROPIC_AUTH_TOKEN'], v: p.key }, { p: ['env', 'ANTHROPIC_MODEL'], v: p.model }]
+    ? [{ p: ['env', 'ANTHROPIC_BASE_URL'], v: p.site }, { p: ['env', 'ANTHROPIC_AUTH_TOKEN'], v: p.key }, { p: ['env', 'ANTHROPIC_MODEL'], v: p.model },
+      { p: ['autoCompactWindow'], v: 200000, keep: 1 }] // ย่อบทสนทนาเองที่ 200K token: ทุกคำขอส่งของเก่าไปด้วย ยิ่งยาวลิมิตยิ่งหมดไว (จุดเดียวกับแอปคอมของเรา: desktop/agent.js) · keep = ผู้ใช้ตั้งไว้แล้วไม่แก้
     : [{ p: ['provider', 'astra'], v: { npm: '@ai-sdk/openai-compatible', name: 'Kyber', options: { baseURL: p.site + '/v1', apiKey: p.key }, models: Object.fromEntries(p.models.map(m => [m, { limit: { context: 160000, output: 32000 } }])) } }, { p: ['model'], v: 'astra/' + p.model },
       { p: ['mcp', 'kyber'], v: { type: 'remote', url: p.site + '/v1/mcp', oauth: false, codemode: false, headers: { Authorization: 'Bearer ' + p.key } } }]; // ค้นเว็บของ Kyber · รูปแบบนี้ใช้ได้ทั้ง OpenCode 1 และ 2 (ลองกับตัวจริงแล้ว) · codemode: false = โมเดลเห็นเป็นเครื่องมือตรง ๆ
   const j = {}; for (const s of set) { let x = j; for (const k of s.p.slice(0, -1)) x = x[k] ||= {}; x[s.p.at(-1)] = s.v; }
@@ -86,7 +87,7 @@ if (P.kind === 'toml') {
 } else {
   let j = {}; if (old.trim()) try { j = JSON.parse(P.rx.reduce((s, r) => s.replace(new RegExp(r, 'g'), (m, a) => a || ''), old)); } catch (e) { lost = true; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) j = {};
-  for (const s of P.set) { let o = j; for (const k of s.p.slice(0, -1)) { if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {}; o = o[k]; } o[s.p[s.p.length - 1]] = s.v; }
+  for (const s of P.set) { let o = j; for (const k of s.p.slice(0, -1)) { if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {}; o = o[k]; } const k = s.p[s.p.length - 1]; if (!s.keep || !(k in o)) o[k] = s.v; }
   text = JSON.stringify(j, null, 2) + '\\n';
 }
 fs.mkdirSync(path.dirname(file), { recursive: true }); if (had && !old.includes(P.site)) fs.copyFileSync(file, file + '.bak'); fs.writeFileSync(file, text, { mode: 0o600 });
@@ -117,7 +118,7 @@ else:
         for k in s['p'][:-1]:
             if not isinstance(o.get(k), dict): o[k] = {}
             o = o[k]
-        o[s['p'][-1]] = s['v']
+        if not s.get('keep') or s['p'][-1] not in o: o[s['p'][-1]] = s['v']
     text = json.dumps(j, indent=2, ensure_ascii=False) + '\\n'
 os.makedirs(os.path.dirname(f), exist_ok=True)
 if had and P['site'] not in old: shutil.copyfile(f, f + '.bak')
@@ -192,7 +193,7 @@ if ($P.kind -eq 'toml') {
   foreach ($s in @($P.set)) {
     $o = $j; $keys = @($s.p); $n = $keys.Count - 1
     for ($i = 0; $i -lt $n; $i++) { $k = $keys[$i]; if (-not ($o.$k -is $obj)) { $o | Add-Member -NotePropertyName $k -NotePropertyValue (New-Object psobject) -Force }; $o = $o.$k }
-    if ($o.PSObject.Properties[$keys[$n]]) { $o.($keys[$n]) = $s.v } else { $o | Add-Member -NotePropertyName $keys[$n] -NotePropertyValue $s.v }
+    if ($o.PSObject.Properties[$keys[$n]]) { if (-not $s.keep) { $o.($keys[$n]) = $s.v } } else { $o | Add-Member -NotePropertyName $keys[$n] -NotePropertyValue $s.v }
   }
   $text = (ConvertTo-Json $j -Depth 50) + "\`n"
 }
