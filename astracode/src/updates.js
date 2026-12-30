@@ -10,6 +10,31 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.4', at: Date.parse('2026-12-31T00:05:00+07:00'),
+    t: { th: 'แถบงานข้างแชต เห็นผลงาน ไฟล์ที่ถูกแก้ แผน และแหล่งข้อมูลในที่เดียว', en: 'A work panel beside the chat: the result, the changed files, the plan and the sources in one place' },
+    h: { th: 'เห็นงานของ AI ข้างแชต', en: 'puts the work beside the chat' },
+    s: { th: 'ดูผลงาน ไฟล์ที่ถูกแก้ แผน และแหล่งข้อมูลของงานได้จากแถบด้านขวา', en: 'One panel on the right holds the result, the changed files, the plan and the sources.' },
+    art: [['plan', 'fixed', 'live', 'found'], ['side', 'live', 'diff', 'plan'], ['diff', 'found', 'plan', 'fixed']],
+    hi: [
+      { i: 'expand', th: 'เปิดผลงานข้างแชต ชี้จุดแล้วสั่งแก้', en: 'Point at the result and ask for a fix' },
+      { i: 'compare', th: 'เห็นบรรทัดหรือช่องที่ถูกแก้', en: 'See each line or cell that changed' },
+      { i: 'check', th: 'รู้ว่าเหลือกี่ขั้น และรออะไรจากคุณ', en: 'Know what is left and what needs you' },
+    ],
+    go: [
+      { t: { th: 'ลองกับงานจริง', en: 'Try it on a real job' }, l: [
+        { i: 'globe', th: 'ทำหน้าเว็บจองโต๊ะร้าน', en: 'Build a table booking page', tool: 'web_search', say: { th: 'ค้นเว็บหาวันหยุดราชการไทยปี 2570 แล้วทำหน้าเว็บให้ลูกค้าจองโต๊ะร้านกาแฟ ปิดวันหยุดไว้ พร้อมอ้างอิง', en: 'Search the web for Thailand\u2019s public holidays in 2027, then build a page where customers book a caf\u00e9 table, with holidays closed and sources given.' } },
+        { i: 'sheet', th: 'ตรวจสูตรและตัวเลขใน Excel', en: 'Check formulas and numbers in Excel', file: '.xlsx', tool: 'check_sheet', say: { th: 'ตรวจไฟล์ Excel ที่แนบ หาสูตรที่ผิด แถวที่ตกหล่นจากยอดรวม และข้อมูลซ้ำ', en: 'Check the attached Excel file for wrong formulas, rows left out of the totals, and duplicates.' } },
+        { i: 'dash', th: 'ทำแดชบอร์ดจาก Excel', en: 'Dashboard from an Excel file', file: '.xlsx', tool: 'make_dashboard', say: { th: 'ทำแดชบอร์ดจากไฟล์ Excel ที่แนบ ให้แตะกราฟแล้วกรองข้อมูลได้ และบอกตัวเลขที่ผิดปกติ', en: 'Make a dashboard from the attached Excel file. Let me tap a chart to filter it, and point out unusual numbers.' } },
+      ] },
+    ],
+    d: [
+      { th: 'หน้าแชตบนเว็บและแอปคอมมีแถบงานด้านขวา รวมผลงาน ไฟล์ แผน และแหล่งข้อมูลของงานนั้น แท็บขึ้นเฉพาะที่งานใช้ บนมือถือเปิดจากปุ่มข้างปุ่มสามจุด แอป Android รุ่นทดลองยังไม่มี', en: 'Chat on the web and in the desktop app has a work panel with the result, files, plan and sources of the job. On a phone, open it with the button beside the three dots. Not in the Android beta yet.' },
+      { th: 'ผลงาน: หน้าเว็บ เอกสาร ตาราง และสไลด์เปิดข้างแชต ชี้จุดหรือช่องที่อยากแก้แล้วสั่ง AI ต่อได้ และกด Publish หน้าเว็บจากแถบได้ (แพลน Lite ขึ้นไป)', en: 'Result: pages, documents, sheets and slides open beside the chat. Point at a part or a cell and tell the AI what to change, or publish a page from the panel (Lite plan and up).' },
+      { th: 'ไฟล์: เทียบของเดิมกับของที่แก้ เป็นบรรทัดในโค้ดและเอกสาร เป็นช่องใน Excel พร้อมผลทดสอบและข้อความที่โค้ดพิมพ์ออกมา', en: 'Files: the old and the new side by side, line by line in code and documents, cell by cell in Excel, with test results and what the code printed.' },
+      { th: 'แผน: ดูได้ว่าเสร็จกี่ขั้น กำลังทำอะไร และมีเรื่องไหนรอคุณ ตอบหรืออนุมัติได้ในแถบ', en: 'Plan: how many steps are done, what is being worked on and what is waiting for you. Answer or approve right there.' },
+      { th: 'แหล่งข้อมูล: เว็บที่ AI อ่านและหน้าที่ใช้ในคำตอบ ไฟล์ที่แนบ และความจำที่ AI เห็น', en: 'Sources: the sites the AI read, the pages used in the answer, your attached files and the memories the AI sees.' },
+      { th: 'บนจอกว้าง แถบเปิดเองเมื่อ AI เริ่มทำงาน มีสวิตช์ปิดการเปิดเองท้ายแท็บแผนหรือแท็บไฟล์ และลากขอบซ้ายเพื่อปรับความกว้างได้', en: 'On a wide screen the panel opens by itself when the AI starts working. The switch for that is at the end of the Plan or Files tab. Drag the left edge to set the width.' },
+    ] },
   { v: '1.3', at: Date.parse('2026-12-30T00:05:00+07:00'),
     t: { th: 'โลโก้เว็บในผลค้นหา กดเลขอ้างอิงเปิดหน้าต้นทางได้ และ Wallet เปลี่ยนชื่อเป็นเครดิต', en: 'Website logos in search results, citations that open the source, and Wallet is now called credit' },
     h: { th: 'เห็นว่าคำตอบมาจากเว็บไหน', en: 'shows where answers come from' },

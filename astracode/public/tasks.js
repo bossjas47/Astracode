@@ -111,7 +111,7 @@ window.BGW = (() => {
       put(s, run ? doing(run) || run.title : wait ? L4('ส่งข้อความเพื่อให้ AI ทำต่อจากผล', 'Send a message and the AI goes on from the results') : '');
     }
     for (const b of document.querySelectorAll('.bgw-chip')) { const t = bgChipIn(+b.dataset.bgw, b.dataset.t); if (b._h !== t) { b._h = b.innerHTML = t; b.dataset.st = of(+b.dataset.bgw)?.status || ''; } }
-    draw();
+    draw(); window.WP?.soon(); // แถบงาน: แท็บแผนมีรายการงานเบื้องหลังด้วย
   }
 
   // ---------- แผ่นรายการงาน ----------
@@ -173,5 +173,5 @@ window.BGW = (() => {
   // กลับมาที่แท็บ เน็ตกลับมา หรือสลับ Chat กับ Code: แชตที่เปิดอยู่มีงานเบื้องหลังก็ถามใหม่
   const back = () => { paint(); if (!document.hidden && W.has(cur()?.cid)) watch(); };
   document.addEventListener('visibilitychange', back); addEventListener('online', back); new MutationObserver(back).observe(document.body, { attributeFilter: ['data-page'] });
-  return { watch, of, open, paint, files, done };
+  return { watch, of, open, paint, files, done, list: cid => list(W.get(+cid || 0)) };
 })();

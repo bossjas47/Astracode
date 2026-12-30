@@ -512,7 +512,7 @@ ${it('settings', 'gear', T('ตั้งค่า', 'Settings'))}${it('memory', 
     const bm = q('#bms span', side); if (bm) bm.textContent = T('ที่บันทึกไว้', 'Saved'); const ac = q('#acct'); ac.innerHTML = meRow().replace(/^<button[^>]*>|<\/button>$/g, ''); ac.classList.add('v-me');
     // แคปซูลบน: โมเดล + ระดับความคิด · วงลิมิต
     const pk = Object.assign(document.createElement('div'), { id: 'vPick', className: 'v-isle v-pickc' }); pk.innerHTML = PLATE(); pk.append(q('#mdl'), q('#eff')); mn.after(pk);
-    const lim = q('#lim'); lim.className = 'lim v-isle v-rnd v-ring'; bar.append(lim); const tools = Object.assign(document.createElement('div'), { id: 'vInfo', className: 'v-info' }); tools.append(q('#envb'), q('#mpill')); pk.after(tools);
+    const lim = q('#lim'), wp = window.WP?.btn(); lim.className = 'lim v-isle v-rnd v-ring'; if (wp) bar.append(wp); bar.append(lim); const tools = Object.assign(document.createElement('div'), { id: 'vInfo', className: 'v-info' }); tools.append(q('#envb'), q('#mpill')); pk.after(tools);
     // ช่องพิมพ์: ทุกอย่างที่เกี่ยวกับข้อความนี้อยู่ในแคปซูลเดียว
     f.classList.add('v-isle'); f.insertAdjacentHTML('afterbegin', `${PLATE()}<canvas id="vRim" class="v-rim" aria-hidden="true"></canvas><div id="vTop" class="v-top"></div>`); const top = q('#vTop'); for (const s of ['#notice', '#mwarn', '#queue', '#thumbs', '#e', '#est']) { const x = q(s); if (x) top.append(x); } f.after(q('#lanes'));
     f.addEventListener('submit', ev => { if (ev.submitter && top.contains(ev.submitter)) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true); // ปุ่มในกล่องบนไม่ใช่ปุ่มส่ง
