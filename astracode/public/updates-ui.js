@@ -53,6 +53,12 @@ const UPDW = (() => {
     diff: () => `<b>wage.py</b><p><del>hours - 8</del><ins>max(hours - 8, 0)</ins></p><small>${L('เห็นบรรทัดที่ถูกแก้', 'See the line that changed')}</small>`,
     fixed: () => `<b>${L('ยอดขาย.xlsx', 'Sales.xlsx')}</b>${rows([['', 'C3', '<del>19</del> 91'], ['', 'E7', L('รวมครบ', 'Full sum')]])}<small>${L('บอกทุกช่องที่ถูกแก้', 'Every changed cell')}</small>`,
     live: () => `<div>${dots(['1111111', '0110111', '1111111', '1101111'], 15)}<s></s></div><span class="yes">${V1.icon('rocket', 16)}Publish</span>`,
+    acct: () => { const on = (n, k) => `<circle cx="48" cy="48" r="41" pathLength="24" class="${k}" stroke-dasharray="${'.62 .38 '.repeat(n)}0 99"/>`;
+      return `<b>${L('บัญชีงาน', 'Work account')}</b><div><svg viewBox="0 0 96 96">${on(24, '')}${on(15, 'on')}</svg><p><strong>64%</strong><small>${L('รีเซ็ต 17:30', 'Resets 17:30')}</small></p></div>`; },
+    accts: () => `<b>${L('บัญชี AI ของคุณ', 'Your AI accounts')}</b>${rows([['', L('งาน', 'Work'), '64%'], ['', L('ส่วนตัว', 'Personal'), '100%'], ['no', L('ร้าน', 'Shop'), L('เต็ม', 'Full')]])}<small>${L('มีกี่บัญชีก็เพิ่มได้', 'Add as many as you have')}</small>`,
+    full: () => `<b>${L('ลิมิตเต็ม งานหยุดรอ', 'Limit full, job waits')}</b>${rows([['', L('ใช้บัญชีค่ายอื่น', 'Another company')], ['', L('ใช้โมเดล Kyber', 'A Kyber model')]])}<span class="yes">${L('รอแล้วทำต่อเอง', 'Wait, then go on')}</span>`,
+    math: () => `<b>${L('ค่างวดต่อเดือน', 'Monthly payment')}</b><p><i>A</i> = <span><u><i>P</i> · <i>r</i></u><u>1 − (1 + <i>r</i>)<sup>−<i>n</i></sup></u></span></p><small>${L('สูตรแสดงครบทุกบรรทัด', 'Every line of a formula')}</small>`,
+    mend: () => `<b>${L('คำที่หลุดภาษา', 'A slip of language')}</b><p>${L('ลูกค้า<del>關心</del> <ins>สนใจ</ins> รุ่นใหม่', 'Customers <del>關心</del> <ins>like</ins> the new model')}</p><span class="yes">${ok}${L('แก้ก่อนถึงคุณ', 'Fixed for you')}</span>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };

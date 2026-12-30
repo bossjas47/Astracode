@@ -10,6 +10,33 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.5', at: Date.parse('2027-01-01T00:05:00+07:00'),
+    t: { th: 'ให้ Dex ทำงานบนบัญชี AI ของคุณเองได้ กี่บัญชีก็ได้ และคำตอบภาษาไทยเรียบร้อยขึ้น', en: 'A Dex can work on your own AI accounts, as many as you have, and Thai answers read better' },
+    h: { th: 'ใช้บัญชี AI ของคุณเองได้', en: 'works with your own AI accounts' },
+    s: { th: 'Dex ทำงานผ่าน Claude Code, Codex และโปรแกรมอื่นในคอมของคุณได้ กี่บัญชีก็ได้', en: 'A Dex can work through Claude Code, Codex and other programs on your computer, with any number of accounts.' },
+    art: [['accts', 'mend', 'full', 'math'], ['math', 'acct', 'accts', 'mend'], ['full', 'accts', 'mend', 'acct']],
+    hi: [
+      { i: 'user', th: 'ต่อได้หลายค่าย ไม่จำกัดจำนวนบัญชี', en: 'Many companies, any number of accounts' },
+      { i: 'clock', th: 'ลิมิตเต็มแล้วถามก่อน งานไม่หาย', en: 'Limit full? It asks, no work is lost' },
+      { i: 'pen', th: 'คำที่หลุดภาษาถูกแก้ก่อนถึงคุณ', en: 'Slips of language fixed before you see' },
+    ],
+    go: [
+      { t: { th: 'ใช้บัญชี AI ของคุณ', en: 'Use your AI accounts' }, l: [
+        { i: 'user', th: 'เพิ่มบัญชี AI ใน OpenDex', en: 'Add AI accounts in OpenDex', href: '/dex?tab=Accounts' },
+        { i: 'download', th: 'โหลดแอปคอมรุ่นล่าสุด', en: 'Get the latest desktop app', href: '/download' },
+      ] },
+      { t: { th: 'ลองกับงานจริง', en: 'Try it on a real job' }, l: [
+        { i: 'bank', th: 'คิดค่างวดกู้บ้านพร้อมสูตร', en: 'Home loan payment with the formula', tool: 'thai_money', say: { th: 'กู้บ้าน 3 ล้านบาท ดอกเบี้ย 4.5% ต่อปี ผ่อน 30 ปี ค่างวดเดือนละเท่าไร และดอกเบี้ยรวมเท่าไร ขอสูตรด้วย', en: 'What is the monthly payment on a 3 million baht home loan at 4.5% a year over 30 years, and the total interest? Show the formula.' } },
+      ] },
+    ],
+    d: [
+      { th: 'OpenDex (แพลน Lite ขึ้นไป) ให้ Dex ทำงานบนบัญชี AI ของคุณได้ ผ่านโปรแกรมในคอม เช่น Claude Code, Codex, Gemini CLI, Grok Build, Copilot CLI, Qwen Code, Kimi Code และ OpenCode', en: 'OpenDex (Lite plan and up): a Dex can work on your own AI account, through Claude Code, Codex, Gemini CLI, Grok Build, Copilot CLI, Qwen Code, Kimi Code or OpenCode on your computer.' },
+      { th: 'ใช้แอปคอมรุ่น 0.25 ขึ้นไป คุณล็อกอินในโปรแกรมนั้นเอง Kyber ไม่เห็นรหัสผ่าน และงานส่วนนี้ไม่หักลิมิต Kyber การใช้บัญชีต้องเป็นไปตามเงื่อนไขของแต่ละค่าย ซึ่งคุณเป็นผู้รับผิดชอบ', en: 'Needs desktop app 0.25 or later. You sign in inside each program, so Kyber never sees your password, and no Kyber limit is used. Each company\u2019s terms apply, and following them is up to you.' },
+      { th: 'เห็นลิมิตที่เหลือและเวลารีเซ็ตของบัญชีที่โปรแกรมบอกไว้ ลิมิตเต็มกลางงานแล้ว Dex หยุดถามก่อน จะรอแล้วทำต่อเอง ใช้บัญชีค่ายอื่น หรือใช้โมเดล Kyber ก็ได้ งานที่ทำแล้วไม่หาย', en: 'See what is left and when it resets, where the program reports it. When a limit fills up mid-job, the Dex asks: wait and go on, another company, or a Kyber model. Finished work is kept.' },
+      { th: 'คำสั่งที่กำกับ AI ของ Kyber เขียนใหม่ทั้งชุด คำตอบกระชับขึ้น และเว้นช่องให้เติมเมื่อคุณไม่ได้บอกชื่อหรือตัวเลข แทนการเดาขึ้นมา', en: 'The instructions behind every Kyber answer are rewritten: shorter replies, and a blank to fill in where you gave no name or number, instead of a guess.' },
+      { th: 'คำภาษาอื่นหรือตัวอักษรอังกฤษที่หลุดเข้ามากลางคำไทย ถูกแก้ก่อนบันทึกคำตอบ ไม่หักลิมิตเพิ่ม', en: 'Foreign words or stray Latin letters that slip into a Thai answer are fixed before it is saved, at no cost to your limit.' },
+      { th: 'สูตรคณิตศาสตร์ที่ยาวหลายบรรทัดแสดงเป็นสูตรครบ และเครื่องคิดเงินกู้บอกค่างวดที่แน่นอนก่อนค่างวดที่ปัดเศษ', en: 'Formulas that run over several lines are drawn in full, and the loan calculator gives the exact payment before the rounded one.' },
+    ] },
   { v: '1.4', at: Date.parse('2026-12-31T00:05:00+07:00'),
     t: { th: 'แถบงานข้างแชต เห็นผลงาน ไฟล์ที่ถูกแก้ แผน และแหล่งข้อมูลในที่เดียว', en: 'A work panel beside the chat: the result, the changed files, the plan and the sources in one place' },
     h: { th: 'เห็นงานของ AI ข้างแชต', en: 'puts the work beside the chat' },

@@ -97,6 +97,12 @@ test('small Latin letters stuck to a Thai word are a slip; file names, code name
   assert.deepEqual(find('ตัวfunctionที่ถาม', { mine: 'function นี้ผิดตรงไหน' }), []); assert.deepEqual(find('ตัวละคร kidsมองฟ้า', { fiction: true }), ['kids'], 'a story keeps its own rule, once');
 });
 
+test('chat: one foreign word left at the end of a long Thai sentence is a slip; translations, word lists and table cells are not', () => {
+  const S = 'ตอนนี้ฉันจะเลือกงานหนึ่งอย่างในตอนเช้า และจะไม่เปิดกล่องข้อความจนกว่างานนั้นจะเสร็จ', hit = (t, mine = 'แปลเป็นไทยให้อ่านลื่น: Now I pick one job in the morning.') => slips(t, { mine, chat: true }).map(({ i, j }) => t.slice(i, j));
+  assert.deepEqual(hit(S + ' тамам'), ['тамам']); assert.deepEqual(hit(S + ' 完了\n\nแล้วค่อยเปิดทีหลัง'), ['完了']);
+  for (const [t, m] of [[S + '\nคำขอบคุณที่คนรัสเซียใช้กันทุกวันกับคนที่ไม่สนิทคือ спасибо'], [S + ' спасибо', 'ช่วยแปลเป็นภาษารัสเซีย'], [S + ' 你好', 'คำทักทายของแต่ละชาติ'], [S + ' (тамам)'], ['| ' + S + ' | ' + S + ' тамам |'], [S + '\nขอบคุณ спасибо'], [`${S} 谢谢\n${S} 再见\n${S} 你好`]]) assert.deepEqual(hit(t, m), [], t);
+});
+
 test('chat: gambling words that one model family adds after a sentence are cut, and never when the talk is about them', () => {
   const s = 'ดอกเบี้ยรวมทั้งสัญญา 2,900 บาท ยังไม่รวมค่าธรรมเนียมของร้าน'; assert.equal(junk(s + ' เครดิตฟรี'), s); assert.equal(junk(`${s} สล็อตออนไลน์\n\nข้อสอง\u2063จบ`), `${s}\n\nข้อสอง\u2063จบ`); assert.equal(junk(`${s}\nบาคาร่า\n${s}`), `${s}\n\n${s}`);
   for (const [t, mine] of [[s + ' เครดิตฟรี', 'เว็บไหนแจกเครดิตฟรี'], ['สมัครวันนี้ได้ฟรีทันที และเมื่อครบเดือนแรกจะได้รับ เครดิตฟรี', ''], ['- AWS ให้ เครดิตฟรี', ''], ['ผู้ให้บริการสามรายให้ใช้ก่อนจ่าย คือรายแรก เครดิตฟรี\nรายที่สองก็มี เครดิตฟรี', ''], [s + ' เครดิตฟรีหมดแล้ว', ''], [s, '']]) assert.equal(junk(t, mine), t, t);

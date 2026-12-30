@@ -19,26 +19,31 @@ const count = (s, re) => (s.match(re) || []).length, blank = s => s.replace(/[^\
 // แชต: คนถามเรื่องภาษาอื่นได้ทุกเมื่อ · ติดกับตัวหนังสือของภาษาหลัก (规ระเบียบ) = หลุดแน่ · เว้นวรรคอยู่ = หลุดเมื่ออยู่กลางประโยค ไม่ใช่คำที่ยกมาบอก (มีคำอ่านในวงเล็บตามหลัง, "เขียนว่า …", อยู่ลำพังในช่องตาราง)
 const meant = (a, z, own) => { if (own.test(a.slice(-1)) || own.test(z[0] || '')) return false; const l = a.replace(/[ *_]+$/, ''), r = z.replace(/^[ *_]+/, ''); return /(?:ว่า|คือ|means|called)$/.test(l) || !own.test(l.slice(-1)) || !own.test(r[0] || ''); };
 
+// คำเดียวหลุดมาท้ายประโยคไทยยาว ๆ ("… จนกว่างานนั้นจะเสร็จ тамам"): ไม่มีอะไรตามหลังให้เทียบ จึงนับเฉพาะเมื่อทั้งคำตอบมีไม่เกินสองที่ และคนถามไม่ได้พูดถึงภาษาอื่น (รายการคำแปลจึงไม่โดน)
+const loose = (a, z) => { const l = a.replace(/[ *_]+$/, ''); return /[\u0e01-\u0e4e]$/.test(l) && !/(?:ว่า|คือ|คำ|อักษร|ตัว)$/.test(l) && count(l, /[\u0e01-\u0e4e]/g) >= 25 && !/^[ *_]*[|)\]}”"’»」=:/]/.test(z); };
+const OTHER = /ภาษา(?!ไทย|คน|พูด|กาย|เขียน|ราชการ|ง่าย|ชาวบ้าน|โปรแกรม)|พูดว่า|เขียนว่า|แปลเป็น(?! ?(?:ภาษา)?ไทย)|คำอ่าน|คำทักทาย|languages?\b|translate (?:it |this )?(?:in)?to (?!thai)/i;
+
 // ตำแหน่งของคำที่หลุด [{ i, j }] · fiction = เรื่องแต่ง (คำอังกฤษตัวเล็กกลางเนื้อไทยนับด้วย) · glossary = ความจำเป็นคู่คำสองภาษา ไม่ตรวจ · mine = ข้อความของผู้ใช้ · chat = คำตอบในแชต · given = ของที่โมเดลได้อ่าน (ไฟล์แนบ ผลค้น · ข้อความหรือฟังก์ชันที่คืนข้อความ): คำที่มาจากตรงนั้นไม่ใช่คำหลุด
 export function slips(text, { mine = '', given = '', fiction = false, glossary = false, speech = false, chat = false } = {}) {
   const t = String(text || '').replace(/\u2063/g, '\n'), seen = t.replace(/```(\w*)[^\n]*\n[\s\S]*?(?:```|$)/g, (m, lang) => lang === 'dex' || (lang === 'notes' && !glossary) || (chat && lang === 'followups') ? m : blank(m)).replace(/`[^`\n]+`|https?:\/\/[^\s)]+|\[\[[^\]\n]*\]\]/g, blank);
   const prose = seen.replace(/```[\s\S]*?(?:```|$)/g, blank), thai = count(prose, /[\u0e01-\u0e5b]/g), latin = count(prose, /[A-Za-z]/g), th = thai >= latin, main = Math.max(thai, latin);
   if (main < 60) return [];
-  const odd = th || chat ? SCRIPTS : SCRIPTS + THAI, near = th ? /[\u0e01-\u0e4e]/ : /[a-z]/i, out = []; let own = null; const known = w => (own ??= `${mine}\n${typeof given === 'function' ? given() : given}`.toLowerCase()).includes(w.toLowerCase().replace(/[，。、！？：；… ]+$/, ''));
+  const odd = th || chat ? SCRIPTS : SCRIPTS + THAI, near = th ? /[\u0e01-\u0e4e]/ : /[a-z]/i, out = [], tails = []; let own = null; const known = w => (own ??= `${mine}\n${typeof given === 'function' ? given() : given}`.toLowerCase()).includes(w.toLowerCase().replace(/[，。、！？：；… ]+$/, ''));
   const add = (body, re, want = () => true) => {
     for (const m of body.matchAll(re)) {
       const i = m.index, j = i + m[0].length, line = t.slice(t.lastIndexOf('\n', i - 1) + 1, i);
       if (!want(line, t[j] || '', m[0]) || known(m[0]) || (OPEN.test(line) && CLOSE.test(t.slice(j, j + 6)))) continue;
-      if (chat && meant(line, t.slice(j, j + 12), near)) continue;
+      const end = chat && meant(line, t.slice(j, j + 12), near); if (end && !(th && loose(line, t.slice(j, j + 12)))) continue;
       const said = speech || chat || count(line, /"/g) % 2 === 1 || line.lastIndexOf('“') > line.lastIndexOf('”');
       if (said && TONGUES.some(([name, script]) => script.test(m[0]) && name.test(mine))) continue;
-      out.push({ i, j });
+      (end ? tails : out).push({ i, j });
     }
   };
   if (count(prose, new RegExp(`[${odd}]`, 'g')) <= Math.max(6, main * .03)) add(seen, new RegExp(`[${odd}]+(?:[ ,.…·，。、！？：；-]{0,4}[${odd}]+)*[，。、！？：；…]*`, 'g')); // มากกว่านี้ = ตั้งใจเขียนสองภาษา
   if (th && !fiction) add(prose, GLUED, (line, next, w) => !(UNIT.test(w) && /\d *$/.test(line)) && (/[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next)));
   // ตัวละครพูดไทยปนอังกฤษเป็นปกติ: นับเฉพาะที่ติดกับตัวไทย (สองfinger) หรืออยู่ในบทบรรยาย *...*
   if (fiction && th) add(prose, /(?<![\w@./-])[a-z]{4,}(?: [a-z]{2,})*(?![\w@/-]|\.\w)/g, (line, next) => !speech || count(line, /\*/g) % 2 === 1 || /[\u0e01-\u0e4e]$/.test(line) || /[\u0e01-\u0e4e]/.test(next));
+  if (tails.length <= 2 && !OTHER.test(mine)) out.push(...tails);
   return out.sort((a, b) => a.i - b.i);
 }
 // คำโฆษณาพนันที่โมเดลบางตระกูลหลุดออกมาท้ายประโยคภาษาไทย (เป็นคำเดียวในคลังคำของมัน): โผล่ลำพังท้ายบรรทัดทั้งที่ไม่มีใครพูดเรื่องนี้ = ตัดทิ้ง ไม่ต้องถามโมเดล
