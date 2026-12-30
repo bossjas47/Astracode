@@ -222,6 +222,13 @@ test('tools: spill writes under .kyber-tmp with a .gitignore and returns a relat
   const hits = await ws.call('glob', { pattern: '**/*.txt' }); assert.doesNotMatch(hits, /kyber-tmp/); // ไม่ถูกสแกนเป็นไฟล์งาน
 });
 
+test('tools: temporary outputs go after a day, the full text of a shortened conversation stays two weeks', async () => {
+  const d = tmp(), dir = path.join(d, '.kyber-tmp'), ago = days => new Date(Date.now() - days * 864e5); fs.mkdirSync(dir);
+  for (const [f, days] of [['out-a1.txt', 2], ['out-history-new.txt', 3], ['out-history-old.txt', 15]]) { fs.writeFileSync(path.join(dir, f), 'x'); fs.utimesSync(path.join(dir, f), ago(days), ago(days)); }
+  await new Workspace(d).spill('y', { id: 'history-now' });
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith('out-')).sort(), ['out-history-new.txt', 'out-history-now.txt']);
+});
+
 test('tools: permission prompts are shown one at a time even when reads run in parallel', async () => {
   const d = tmp(), out = tmp(); fs.writeFileSync(path.join(out, 'a.txt'), 'a'); fs.writeFileSync(path.join(out, 'b.txt'), 'b');
   let open = 0, peak = 0;
