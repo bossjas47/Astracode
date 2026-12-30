@@ -47,6 +47,11 @@ test('open protocol: signed out, limit in an error and limit as an ordinary answ
   x.w.say({ final: 'Half of it', stop: 'max_tokens' }); o = await x.go(); assert.deepEqual([o.ok, o.failed], [false, 'Half of it\n\nThe program stopped before the end (max tokens).']); x.w.say({ final: '' }); assert.match((await x.go()).failed, /without an answer/);
 });
 
+test('a folder reached through a link is given to the program by its real place', async t => {
+  const x = world(t, 'claude', { final: 'Done.' }), link = path.join(x.w.d, 'link'); fs.symlinkSync(x.cwd, link, 'junction'); x.w.say({ final: 'Done.', acts: [['Write', { file_path: path.join(x.cwd, 'a.txt'), content: 'x' }, 1]] }); const o = await x.go({ cwd: link });
+  assert.deepEqual([o.ok, o.files], [true, ['a.txt']]); assert.equal(x.w.calls().find(k => k.text).cwd, fs.realpathSync.native(x.cwd)); assert.deepEqual(x.asks.map(k => k[2]), [false], 'a file in the folder is not taken for one outside');
+});
+
 test('stop ends the program; one that gives no sign of life is stopped', async t => {
   for (const prog of ['claude', 'kimi']) { const x = world(t, prog, { hang: 1 }), p = x.go(); await until(() => x.agents.get('dex1')?.messages.length || x.w.calls().some(k => k.text)); await new Promise(ok => setTimeout(ok, 150)); x.agents.get('dex1').ac.abort(); const o = await p; assert.deepEqual([o.ok, o.failed], [false, 'Stopped.']); assert.equal(x.R.size(), 0); if (prog === 'kimi') assert.ok(x.w.calls().some(k => k.cancel), 'the program is asked first'); }
   const q = world(t, 'claude', { hang: 1 }, { quiet: 500 }), o = await q.go(); assert.match(o.failed, /No sign of life from Claude Code/); assert.equal(o.final, 'Working on it');
