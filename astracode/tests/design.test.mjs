@@ -111,3 +111,8 @@ test('emoji in pages: used only when the user asks; "no emoji" is not a request 
   for (const f of [wantsEmoji, K.wantsEmoji]) { for (const t of yes) assert.equal(f([t]), true, t); for (const t of no) assert.equal(f([t]), false, t); }
   for (const t of ['<b>🧺 ⭐⭐</b>', '&#128512;', '✓ ☰ 1️⃣', "x='❤️'"]) assert.deepEqual(emojiIn(t), K.emoji(t), t);
 });
+test('page check: a field without a label gets the words next to it, a label that hides the words on a button goes; only where the place is certain', () => {
+  const h = '<p>วันที่</p><input type="date" id="date" name="d"><a class="brand" href="#" aria-label="หน้าแรก">สะอาดดี</a>', list = [{ k: 'name', sel: '#date', id: 'date', tag: 'input', say: 'วันที่', css: {}, n: 1 }, { k: 'label', sel: 'หน้าแรก', css: {}, n: 1 }];
+  assert.deepEqual(K.floor(h, list), { html: '<p>วันที่</p><input type="date" id="date" aria-label="วันที่" name="d"><a class="brand" href="#">สะอาดดี</a>', n: 2 });
+  assert.equal(K.floor(h + h, list), null, 'found twice = left alone'); assert.equal(K.floor(h, list, ['tap']), null); assert.equal(K.floor('<input id=date>', list), null, 'no quotes to follow');
+});
