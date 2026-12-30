@@ -17,7 +17,7 @@ import { changesOf, codeWarning, problemOf } from './edits.js';
 import { intoHead } from './pagefiles.js';
 
 export const AGENT_MAX_ROUNDS = 20, AGENT_MAX_IN = 1.5e6, AGENT_MAX_MS = 12 * 60e3;
-const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
+export const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
 You cannot run code, open a browser or see the page, so RUN lines are ignored. Verify your work by re-reading the files you changed.
 Work in as few rounds as you can: READ everything you need in one reply, then write all the file changes together. When the task is complete, reply with a short summary (what you changed, what the user should test, any assumption) and NO READ/GREP/LIST lines and no file blocks.`;
 
@@ -98,7 +98,7 @@ export async function reapAgentJobs(env) {
 
 // ---------- ทีม Agent: หัวหน้าแบ่งงาน → ลูกทีมทำพร้อมกัน (ไฟล์ไม่ทับกัน) → ผู้ตรวจรวมผล ----------
 export const TEAM_MAX = 5;
-const LEAD_NOTE = `You lead a small team of coding agents working on the user's project on the server. Do NOT write code yourself. Split the task into 1-${TEAM_MAX} independent sub-tasks that cheaper agents can do in parallel.
+export const LEAD_NOTE = `You lead a small team of coding agents working on the user's project on the server. Do NOT write code yourself. Split the task into 1-${TEAM_MAX} independent sub-tasks that cheaper agents can do in parallel.
 You may first look at files with READ/GREP/LIST lines (then stop your reply). When ready, reply with ONLY one JSON object, no prose:
 {"tasks":[{"title":"short title","prompt":"detailed instructions for this sub-task: what to build, which existing names/ids/classes to use, how it connects to the other parts","files":["paths this sub-task may create or change"]}]}
 Rules: each file belongs to at most one sub-task when possible (sub-tasks that share a file run one after another); every sub-task lists at least one file; keep sub-tasks small and concrete; write prompts in the user's language.`;

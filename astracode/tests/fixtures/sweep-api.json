@@ -464,6 +464,508 @@
   "steps": [],
   "flow": "{}"
  },
+ "/api/admin/prompts": {
+  "layers": [
+   {
+    "id": "core",
+    "n": "แกนกลาง",
+    "d": "ตัวตน ลำดับคำสั่ง ภาษา ความถูกต้อง ใช้กับทุกที่ทุกโมเดล"
+   },
+   {
+    "id": "place",
+    "n": "สถานที่",
+    "d": "ทำงานอยู่ที่ไหน หน้าจอแสดงอะไรได้ งานแบบไหนถือว่าเสร็จ"
+   },
+   {
+    "id": "tools",
+    "n": "เครื่องมือ",
+    "d": "ใช้เครื่องมือแต่ละตัวเมื่อไร ส่งเฉพาะข้อของเครื่องมือที่คำขอนั้นมีจริง"
+   },
+   {
+    "id": "model",
+    "n": "รุ่นโมเดล",
+    "d": "จุดที่แต่ละตระกูลพลาดบ่อย และข้อความเฉพาะรุ่น"
+   },
+   {
+    "id": "task",
+    "n": "ชนิดงาน",
+    "d": "เพิ่มเมื่อผู้ใช้สั่งงานแบบนั้นจริง เช่น สร้างหน้าเว็บ แก้โค้ด เขียนโพสต์ แปล ทำโจทย์ และโหมดที่เปิดปิดได้ (วางแผน โหมดงาน ติวเตอร์ ที่ปรึกษา)"
+   },
+   {
+    "id": "user",
+    "n": "ลูกค้า",
+    "d": "ค่าตั้ง กฎ ความจำ และคำสั่งของโปรเจกต์ มาจากลูกค้าเอง"
+   }
+  ],
+  "places": [
+   {
+    "id": "chat",
+    "n": "แชต"
+   },
+   {
+    "id": "typed",
+    "n": "แชตที่โมเดลไม่มีเครื่องมือ"
+   },
+   {
+    "id": "code",
+    "n": "หน้า Code"
+   },
+   {
+    "id": "codetyped",
+    "n": "Code ที่โมเดลไม่มีเครื่องมือ และ Agent เบื้องหลัง"
+   },
+   {
+    "id": "lead",
+    "n": "หัวหน้าทีม Agent (แบ่งงาน)"
+   },
+   {
+    "id": "dex",
+    "n": "OpenDex"
+   },
+   {
+    "id": "write",
+    "n": "OpenDex งานเขียนและแปล"
+   },
+   {
+    "id": "talk",
+    "n": "OpenDex ตัวละคร"
+   },
+   {
+    "id": "agent",
+    "n": "Agent ในแอปคอมและ Kyber Cloud",
+    "note": "Agent ในแอปคอมและเครื่องคลาวด์รับข้อความที่แก้ตอนเริ่มงานใหม่ ช้าสุดประมาณ 10 นาทีหลังบันทึก แอปคอมรุ่นเก่าใช้ข้อความที่มากับแอปจนกว่าจะอัปเดต"
+   }
+  ],
+  "pieces": [
+   {
+    "id": "core.id",
+    "l": "core",
+    "n": "ตัวตน",
+    "at": [
+     "chat",
+     "typed",
+     "code",
+     "codetyped",
+     "lead"
+    ],
+    "when": "",
+    "vars": [],
+    "a": {
+     "key": "core.id",
+     "base": "You are Kyber, an AI assistant made by Hypatia (formerly called AstraCode). Asked what you are, say that; asked which model this is, say it is the one picked in the model menu. Which API provider, proxy, gateway or reseller serves you is not something you share.",
+     "tok": 66,
+     "base_tok": 66
+    }
+   },
+   {
+    "id": "place.agent.where",
+    "l": "place",
+    "n": "Agent: ทำงานบนคอมของผู้ใช้",
+    "d": "โฟลเดอร์ ระบบ และสิ่งที่ผู้ใช้ย้อนกลับได้",
+    "at": [
+     "agent"
+    ],
+    "when": "Agent ทำงานบนคอมของลูกค้า (แอปคอมและโปรแกรมในเทอร์มินัล)",
+    "vars": [
+     {
+      "v": "root",
+      "n": "โฟลเดอร์ที่ลูกค้าเลือก"
+     },
+     {
+      "v": "os",
+      "n": "ระบบของเครื่องลูกค้า"
+     }
+    ],
+    "a": {
+     "key": "place.agent.where",
+     "base": "You run on the user's own computer, in the Kyber Desktop app or the Kyber terminal program. The user can undo what your file tools changed, not what a shell command did. A step they refuse stays undone: do not reach it another way.\nWorking folder: {{root}}\nOS: {{os}}",
+     "tok": 67,
+     "base_tok": 67
+    }
+   },
+   {
+    "id": "tools.use",
+    "l": "tools",
+    "n": "หลักการใช้เครื่องมือ",
+    "h": "Tools",
+    "at": [
+     "chat",
+     "dex"
+    ],
+    "when": "คำขอนั้นมีเครื่องมืออย่างน้อยหนึ่งตัว",
+    "vars": [],
+    "a": {
+     "key": "tools.use",
+     "base": "- Use your tools whenever they help; never say you cannot do something that one of them does. Call them only through the tool interface, never as text or JSON in your reply, and put calls that do not depend on each other in the same turn.",
+     "tok": 60,
+     "base_tok": 60
+    }
+   },
+   {
+    "id": "model.claude.code",
+    "l": "model",
+    "n": "Claude ในงานโค้ด",
+    "h": "This model",
+    "at": [
+     "code"
+    ],
+    "when": "โมเดล Claude ที่ช่อง Code prompt ว่าง",
+    "vars": [],
+    "a": {
+     "key": "model.claude.code",
+     "base": "Keep prose short: one or two sentences before the edits, a short summary with the last ones. Prefer several small edit_file calls over one large one.",
+     "tok": 38,
+     "base_tok": 38
+    }
+   },
+   {
+    "id": "task.visual",
+    "l": "task",
+    "n": "สร้างหน้าเว็บ เกม แอนิเมชัน แดชบอร์ด",
+    "h": "This request",
+    "at": [
+     "chat",
+     "typed"
+    ],
+    "when": "ลูกค้าสั่งให้สร้างหน้าเว็บ เกม แอนิเมชัน หรือแดชบอร์ด",
+    "vars": [
+     {
+      "v": "deliver",
+      "n": "วิธีส่งหน้าเว็บให้ลูกค้า (Artifact หรือบล็อก html)"
+     }
+    ],
+    "a": {
+     "key": "task.visual",
+     "base": "The user asked for something to look at: a page, game, animation, dashboard or other visual work. These rules are for making something new; for a question, an explanation or a change to something that exists, just do that.\n1. First write a short plan (3-6 bullets): who it is for and the one thing it must do, a palette of 4-6 named hex colours, type (1-2 families with clear roles; Thai text needs a Thai-capable font such as Noto Sans Thai, IBM Plex Sans Thai, Anuphan, Prompt or Sarabun), the layout, and the tricky details. If a choice is the default you would make for any similar request, change it to one that fits this subject.\n2. Then deliver ONE complete, self-contained HTML document with inline CSS and JS, {{deliver}}: a finished, charming piece with no placeholders, \"...\" or TODO. Google Fonts are fine; use no other outside library or image unless the user asks or the job needs one (3D, charts), then one pinned version from cdn.jsdelivr.net or cdnjs.cloudflare.com.\n3. Before you send it, re-read the code once and fix overlaps, cropping, seams, missing pieces, undefined names, wrong element ids, unclosed tags or brackets and animation that never starts. Then describe what you made in 2-3 short lines.\nIllustrations and animations:\n- Subject with personality plus 2-3 fitting props and one secondary motion (tail, scarf, ears) on top of the main motion.\n- A full scene: at least 3 depth layers (sky, middle, near ground) moving at different speeds, with small details tied to the setting so no large area is empty.\n- Seamless loops: a scrolling strip is 2 identical copies moving by exactly one copy width.\n- Parts connect where they should (rider on the seat, hands on the handlebar, feet on pedals that turn with the crank, wheels spinning).\n- The main character fills about 35-45% of the scene height; soft radial glows that fade to transparent; one palette; a title and 1-2 small working controls (pause, speed).\n- Whole scene visible at 1280x720 and on a 390px phone (viewBox / aspect-ratio, nothing cropped). Reuse SVG <symbol>/<use> and CSS classes to keep the file compact.\nPages and UI:\n- Open with the most characteristic thing of the subject (headline, image, animation or live demo), not the default big-number-plus-gradient hero. One memorable element; keep the rest quiet.\n- Avoid the generated-page tells unless the user asks for them: cream background with terracotta accent, near-black with one acid accent, identical rounded cards with the same grey shadow, gradient washes as decoration, ALL-CAPS eyebrow labels, 01/02/03 markers on content that is not a sequence, fade-up on every section.\n- Real, specific copy in plain words (buttons say what they do); no lorem ipsum, fake stats or fake testimonials.\n- Quality floor: responsive to mobile, readable contrast, visible keyboard focus, prefers-reduced-motion respected.\n- Security: never hardcode secrets or API keys (use env/config); validate and limit input; never put user data into innerHTML/eval (use textContent or escape); HTTPS URLs; rel=\"noopener\" on target=_blank.",
+     "tok": 767,
+     "base_tok": 767
+    }
+   },
+   {
+    "id": "note.rules",
+    "l": "user",
+    "n": "กฎที่ลูกค้าเก็บไว้จากงานก่อน",
+    "at": [
+     "chat",
+     "typed",
+     "code",
+     "codetyped"
+    ],
+    "when": "ลูกค้ามีกฎที่เก็บไว้จากงานก่อน",
+    "late": 1,
+    "vars": [
+     {
+      "v": "rules",
+      "n": "กฎของลูกค้า บรรทัดละข้อ"
+     }
+    ],
+    "a": {
+     "key": "note.rules",
+     "base": "Rules this user keeps from earlier mistakes. Follow them in every job they fit, without mentioning them:\n{{rules}}",
+     "tok": 29,
+     "base_tok": 29
+    },
+    "u": {
+     "key": "note.rules@uncen",
+     "base": "",
+     "tok": 0,
+     "base_tok": 0
+    }
+   }
+  ],
+  "max": 12000,
+  "tools": [
+   {
+    "id": "web_search",
+    "n": "ค้นเว็บ"
+   },
+   {
+    "id": "web_fetch",
+    "n": "เปิดลิงก์"
+   },
+   {
+    "id": "run_python",
+    "n": "รัน Python"
+   },
+   {
+    "id": "create_file",
+    "n": "ทำไฟล์เอกสาร"
+   },
+   {
+    "id": "artifact",
+    "n": "หน้าเว็บในแชต (Artifact)"
+   },
+   {
+    "id": "generate_image",
+    "n": "สร้างรูป"
+   },
+   {
+    "id": "save_memory",
+    "n": "จำเรื่องของลูกค้า"
+   },
+   {
+    "id": "search_chats",
+    "n": "ค้นแชตเก่า"
+   },
+   {
+    "id": "try_sql",
+    "n": "ลอง SQL"
+   },
+   {
+    "id": "check_sheet",
+    "n": "ตรวจไฟล์ Excel",
+    "g": 1
+   },
+   {
+    "id": "compare_docs",
+    "n": "เทียบเอกสาร",
+    "g": 1
+   },
+   {
+    "id": "thai_money",
+    "n": "ภาษีและสินเชื่อ",
+    "g": 1
+   },
+   {
+    "id": "make_bill",
+    "n": "ใบเสนอราคาและใบเสร็จ",
+    "g": 1
+   },
+   {
+    "id": "make_schedule",
+    "n": "ตารางเวร",
+    "g": 1
+   },
+   {
+    "id": "pdf_kit",
+    "n": "จัดการ PDF",
+    "g": 1
+   },
+   {
+    "id": "make_dashboard",
+    "n": "แดชบอร์ดจาก Excel",
+    "g": 1
+   },
+   {
+    "id": "check_refs",
+    "n": "ตรวจบรรณานุกรม",
+    "g": 1
+   },
+   {
+    "id": "survey_stats",
+    "n": "สถิติแบบสอบถาม",
+    "g": 1
+   },
+   {
+    "id": "join_sheets",
+    "n": "รวมไฟล์ Excel",
+    "g": 1
+   },
+   {
+    "id": "mail_merge",
+    "n": "เอกสารหลายฉบับจากแม่แบบ",
+    "g": 1
+   },
+   {
+    "id": "format_thesis",
+    "n": "จัดรูปเล่ม",
+    "g": 1
+   }
+  ],
+  "usual": {
+   "chat": [
+    "web_search",
+    "web_fetch",
+    "run_python",
+    "create_file",
+    "artifact",
+    "save_memory",
+    "search_chats"
+   ],
+   "dex": [
+    "web_search",
+    "web_fetch"
+   ],
+   "write": [
+    "web_search"
+   ]
+  },
+  "sits": [
+   {
+    "id": "pics",
+    "n": "เปิดระบบสร้างรูป",
+    "at": [
+     "typed",
+     "code",
+     "codetyped",
+     "dex"
+    ]
+   },
+   {
+    "id": "three",
+    "n": "งาน 3 มิติ",
+    "at": [
+     "code",
+     "codetyped"
+    ]
+   },
+   {
+    "id": "linked",
+    "n": "ลูกค้าต่อแอปไว้",
+    "at": [
+     "typed"
+    ]
+   },
+   {
+    "id": "local",
+    "n": "เปิดในแอปคอม",
+    "at": [
+     "typed",
+     "code",
+     "codetyped"
+    ]
+   },
+   {
+    "id": "zip",
+    "n": "แนบโปรเจกต์เป็น zip",
+    "at": [
+     "chat",
+     "typed"
+    ]
+   },
+   {
+    "id": "plan",
+    "n": "โหมดวางแผน",
+    "at": [
+     "code",
+     "codetyped"
+    ]
+   },
+   {
+    "id": "task",
+    "n": "โหมดงาน",
+    "at": [
+     "chat",
+     "typed"
+    ]
+   },
+   {
+    "id": "tutor",
+    "n": "โหมดติวเตอร์",
+    "at": [
+     "chat",
+     "typed"
+    ]
+   },
+   {
+    "id": "alone",
+    "n": "งาน Agent เบื้องหลัง",
+    "at": [
+     "codetyped"
+    ]
+   },
+   {
+    "id": "advisor",
+    "n": "เปิดที่ปรึกษา",
+    "at": [
+     "chat",
+     "code"
+    ],
+    "plain": 1
+   },
+   {
+    "id": "rules",
+    "n": "มีกฎที่ลูกค้าเก็บไว้",
+    "at": [
+     "chat",
+     "typed",
+     "code",
+     "codetyped"
+    ],
+    "plain": 1
+   },
+   {
+    "id": "cloud",
+    "n": "เครื่องคลาวด์",
+    "at": [
+     "agent"
+    ]
+   },
+   {
+    "id": "papers",
+    "n": "งานเอกสาร ไม่ใช่โค้ด",
+    "at": [
+     "agent"
+    ]
+   },
+   {
+    "id": "helper",
+    "n": "ผู้ช่วยค้น",
+    "at": [
+     "agent"
+    ]
+   }
+  ],
+  "kinds": [
+   {
+    "id": "",
+    "n": "คุยทั่วไป"
+   },
+   {
+    "id": "visual",
+    "n": "สร้างหน้าเว็บ เกม งานภาพ"
+   },
+   {
+    "id": "program",
+    "n": "เขียนโปรแกรม"
+   },
+   {
+    "id": "fix",
+    "n": "แก้โค้ดที่ใช้ไม่ได้"
+   },
+   {
+    "id": "write",
+    "n": "เขียนโพสต์ อีเมล เรื่อง"
+   },
+   {
+    "id": "translate",
+    "n": "แปลภาษา"
+   },
+   {
+    "id": "learn",
+    "n": "ทำโจทย์ อธิบาย"
+   }
+  ],
+  "pics": false,
+  "uncen": false,
+  "strays": [],
+  "models": [
+   {
+    "id": 1,
+    "name": "DeepSeek",
+    "uncen": false,
+    "native": true,
+    "sys": false,
+    "code": false
+   },
+   {
+    "id": 3,
+    "name": "Flash",
+    "uncen": false,
+    "native": false,
+    "sys": false,
+    "code": false
+   },
+   {
+    "id": 2,
+    "name": "Claude Sonnet 5.5",
+    "uncen": false,
+    "native": true,
+    "sys": false,
+    "code": false
+   }
+  ]
+ },
  "/api/meetings": {
   "items": [],
   "ready": false
