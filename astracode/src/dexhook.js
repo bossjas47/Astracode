@@ -7,6 +7,7 @@ import { err, json, limitedInfo, planOf, sha, schemaOnce } from './core.js';
 import { seal, unseal } from './projects.js';
 import { safeUrl } from './dexwatch.js';
 import { dexAllowed, ensure, kick, spentToday, addCard } from './dex.js';
+import { setOf } from './dexaccts.js';
 
 export const HOOK_MAX = 64 * 1024, PAYLOAD_MAX = 8000, PURGE_MS = 7 * 864e5, SKEW_S = 300;
 export const EVENTS = ['task.done', 'task.failed', 'job.planned', 'job.done', 'job.stopped', 'card.created', 'card.decided', 'watch.changed'];
@@ -109,7 +110,7 @@ export async function hookInbound(req, env, ctx, token, now = Date.now()) {
     return x.digest === digest ? reply(200, { duplicate: true, runId: x.id }) : reply(409, { error: 'This event id was already used with a different body' });
   };
   const seen = await dup(); if (seen) return seen;
-  const stopped = !d.active ? 'The Dex is paused.' : await spentToday(env, d.id, d.user_id) >= d.budget ? "The Dex reached today's budget." : h.mode === 'task' && !h.instruction ? 'No instruction is set.' : null;
+  const stopped = !d.active ? 'The Dex is paused.' : !setOf(d) && await spentToday(env, d.id, d.user_id) >= d.budget ? "The Dex reached today's budget." : h.mode === 'task' && !h.instruction ? 'No instruction is set.' : null;
   const id = uuid(), payload = await seal(env, JSON.stringify({ ctype, body }));
   const ins = await DB.prepare(`INSERT INTO dex_inputs (id,user_id,dex_id,generation,event_id,digest,payload_enc,ctype,status,reason,at)
     SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM dex_hooks WHERE dex_id=? AND generation=? AND enabled=1) ON CONFLICT DO NOTHING RETURNING id`)

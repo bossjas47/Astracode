@@ -79,7 +79,7 @@ function sqlGaps(text) {
   return out;
 }
 /** ตรวจทั้งโปรเจกต์ · files = Map หรือ [[path, text]] · คืน [{ sev, id, file, line, code, t, th, why, fix, n }] เรียงจากหนักไปเบา */
-export function scan(files) {
+export function scan(files, raw = false) {
   const out = [], all = [...files].filter(([p, t]) => typeof t === 'string' && t && t.length < 1e6 && !SKIP.test(p)), whole = all.map(([, t]) => t).join('\n').slice(0, 4e6);
   const add = (x, file, line, code) => { const s = String(code || '').trim(); out.push({ id: x.id, sev: x.sev, file, line, code: s.length > 160 ? s.slice(0, 160) + '…' : s, t: x.t, th: x.th, why: x.why, fix: x.fix }); };
   for (const [file, text] of all) {
@@ -128,11 +128,19 @@ export function scan(files) {
     // 6) รับไฟล์โดยไม่จำกัด
     { const m = /\bmulter\((?:\s*\)|\s*\{(?:(?!limits)[^}])*\}\s*\))/.exec(text); if (m) { const n = lineAt(text, m.index); add({ id: 'upload', sev: LOW, t: 'Uploads have no size or type limit', th: 'อัปโหลดไฟล์ได้ไม่จำกัดขนาดและชนิด', why: 'someone can fill the disk, or upload a page that runs on your address', fix: 'multer({ limits: { fileSize: 5e6 }, fileFilter }) and accept only the types you need' }, file, n, ls[n - 1]); } }
   }
-  const seen = new Map(); for (const x of out) { const k = x.id + '\n' + x.file, y = seen.get(k); if (!y || /^(?:key|service-role|firebase)$/.test(x.id)) seen.set(y ? k + x.line : k, { ...x, n: 1 }); else y.n++; } // เรื่องเดียวกันในไฟล์เดียวกัน: บอกจุดแรก + จำนวน
+  if (raw) return out; const seen = new Map(); for (const x of out) { const k = x.id + '\n' + x.file, y = seen.get(k); if (!y || /^(?:key|service-role|firebase)$/.test(x.id)) seen.set(y ? k + x.line : k, { ...x, n: 1 }); else y.n++; } // เรื่องเดียวกันในไฟล์เดียวกัน: บอกจุดแรก + จำนวน
   return [...seen.values()].sort((a, b) => b.sev - a.sev || a.file.localeCompare(b.file) || a.line - b.line);
 }
 
 /** เครื่องมือของ AI · a = { path } · ctx.files = Map ไฟล์ของโปรเจกต์ */
+/** เรื่องหนักในโค้ดที่ AI เพิ่งเขียน เป็นบรรทัดสั้น ๆ ให้ AI อ่านแล้วแก้ก่อนส่งงาน (ใช้กฎล้วน ไม่เรียกโมเดล) · only = Set ของไฟล์ที่เพิ่งแก้ */
+const told = x => `${x.file} line ${x.line}: ${x.t} (${x.why}). ${x.fix}`.replace(/\s+/g, ' ').slice(0, 420);
+export const serious = (files, only = null, max = 4) => scan(files).filter(x => x.sev === HI && (!only || only.has(x.file))).slice(0, max).map(told);
+/** เฉพาะเรื่องหนักที่งานนี้เพิ่งเพิ่มเข้าไป: บรรทัดที่เป็นอยู่ก่อนแล้วใน orig ไม่นับ (ไม่ไปรื้อโค้ดเดิมของลูกค้าโดยเขาไม่ได้ขอ) · เรื่องเดียวกันในไฟล์เดียวกันบอกครั้งเดียว */
+export function newHoles(files, orig, touched, max = 4) {
+  const key = x => `${x.id}|${x.file}|${x.code}`, had = new Set(scan([...(orig || [])].filter(([p]) => touched.has(p)), true).map(key)), once = new Set();
+  return scan(files, true).filter(x => x.sev === HI && touched.has(x.file) && !had.has(key(x)) && !once.has(x.id + x.file) && once.add(x.id + x.file)).slice(0, max).map(told);
+}
 export async function checkSecurity(a, ctx) {
   const files = ctx.files?.size ? [...ctx.files] : null; if (!files) return { ok: false, result: 'Error: there are no project files here to check. Put the code in files first, or paste the file content.', label: 'no files', q: a.path || '' };
   const want = String(a.path || '').replace(/^\.?\//, '').trim(), part = want ? files.filter(([p]) => p === want || p.startsWith(want.replace(/\/?$/, '/')) || p.endsWith('/' + want)) : files;

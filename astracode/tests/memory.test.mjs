@@ -38,7 +38,7 @@ test('on by default: the AI saves a fact, the note can be undone, and the next c
   w.next = [['save_memory', { text: 'ชื่อบอส ทำร้านกาแฟ', kind: 'you' }]];
   const a = await w.say('ผมชื่อบอส ทำร้านกาแฟครับ'), [x] = w.facts();
   assert.deepEqual([x.text, x.kind, x.src, x.chat_id], ['ชื่อบอส ทำร้านกาแฟ', 'you', 'chat', a.cid]); assert.match(a.text, new RegExp(`\\[\\[mem:${x.id}\\|ชื่อบอส ทำร้านกาแฟ\\]\\]`));
-  assert.match(sysOf(a.body), /call save_memory in the same turn/);
+  assert.match(sysOf(a.body), /call save_memory first, then answer/);
   // แชตเดิม: ข้อความระบบไม่ขยับ เรื่องที่เพิ่งจำอยู่ในบทสนทนาอยู่แล้ว ไม่ส่งซ้ำ
   const b = await w.say('ร้านเปิดกี่โมงดี', { chat_id: a.cid });
   assert.equal(sysOf(b.body), sysOf(a.body), 'same bytes, so the provider cache still hits'); assert.match(JSON.stringify(b.body.messages), /\[remembered: ชื่อบอส ทำร้านกาแฟ\]/); assert.equal(lastOf(b.body), 'ร้านเปิดกี่โมงดี');

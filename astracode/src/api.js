@@ -141,8 +141,9 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (!k || k.banned) return fail('API key ไม่ถูกต้อง', 401, 'invalid_api_key');
     lg.kid = k.kid; lg.uid = k.id;
     if (k.ip_allow && !ipAllowed(k.ip_allow, ip(req, env))) return fail('This IP address is not allowed for this API key.', 403, 'permission_error');
-    if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done' && path !== '/v1/dex/shot') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
+    if ((path === '/v1/dex' || path.startsWith('/v1/dex/')) && path !== '/v1/dex/next' && path !== '/v1/dex/done' && path !== '/v1/dex/shot' && path !== '/v1/dex/file') return (await import('./dexpublic.js')).dexPublic(req, env, k, path, out, fail); // OpenDex Public API (สิทธิ์เท่าเจ้าของ key)
     if (path.startsWith('/v1/cut/')) { const { cutV1 } = await import('./cut.js'); return cutV1(req, env, k, path, out, fail); } // Kyber Cut (Premiere): ก่อนเช็ก Wallet เพราะคนทดลองอาจไม่มีเครดิต
+    if (path === '/v1/agent/prompts' && req.method === 'GET') return (await import('./agentprompts.js')).agentPrompts(req, env, out); // ข้อความระบบที่แก้จากหลังบ้าน: ใช้ได้แม้ไม่มีแพลนหรือเครดิต
     // คำขอเรียกโมเดล: อ่านแพลน, นับ rate limit (คำสั่งเดียวได้ทั้งตัวนับและเวลารีเซ็ต), อ่าน body, แพ็ก Agent, เพดาน Wallet ต่อวัน, เครดิตเฉพาะโมเดล พร้อมกัน · เดิมรอทีละคำสั่ง
     const isAgentKey = /^(Desktop|Cloud) Agent/.test(k.kname || '');
     let [plan, packUsed, rate, b0, dayCapped, credits] = await Promise.all([planOf(env, k, P),
@@ -166,7 +167,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     if (path.startsWith('/v1/models/')) { const m = models.find(x => slugIs(x, decodeURIComponent(path.slice(11)))); return m ? out({ id: slug(m), object: 'model', created: 0, owned_by: m.provider }) : fail(`ไม่พบโมเดล "${decodeURIComponent(path.slice(11)).slice(0, 80)}" ดูรายชื่อที่ /v1/models`, 404); }
     // สั่ง Agent จากมือถือ: แอป Desktop ส่งความคืบหน้า/คำถามขออนุญาตของแชตนี้ขึ้นมา แล้วรับคำตอบ/ข้อความที่พิมพ์จากมือถือกลับไป
     if (path === '/v1/cowork/file' || path === '/v1/cowork/memory' || path === '/v1/cowork/usage' || path === '/v1/transcribe') { const { coworkV1 } = await import('./cowork.js'); return coworkV1(req, env, k, path, new URL(req.url), out, fail); } // Kyber Harness: ไฟล์ใหญ่ (วิดีโอ) ตรงกับ R2 · ถอดเสียงพร้อมเวลา (ตัดคลิป)
-    if ((path === '/v1/dex/next' || path === '/v1/dex/done' || path === '/v1/dex/shot') && req.method === 'POST') { // OpenDex ใช้เครื่องผู้ใช้: แอปเดสก์ท็อปรับงานที่ผู้ใช้อนุมัติแล้ว
+    if ((path === '/v1/dex/next' || path === '/v1/dex/done' || path === '/v1/dex/shot' || path === '/v1/dex/file') && req.method === 'POST') { // OpenDex ใช้เครื่องผู้ใช้: แอปเดสก์ท็อปรับงานที่ผู้ใช้อนุมัติแล้ว
       if (!/^Desktop Agent/.test(k.kname || '')) return fail('This endpoint is only for the Kyber desktop app.', 403, 'permission_error');
       return (await import('./dex.js')).dexV1(req, env, k, path, out, fail);
     }
@@ -431,7 +432,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     const memSummarize = async prompt => { // โมเดลที่ถูกที่สุดที่มีคีย์สรุปโน้ตโปรเจกต์ · ต้นทุนของเรา ไม่หักลิมิตลูกค้า
       const cm = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') AND (req_cost IS NULL OR req_cost=0) ORDER BY cost_in+cost_out LIMIT 5").all()).results.find(x => env[x.key_name]);
       if (!cm) return ''; let s0 = '', us = null;
-      for await (const e of callModel(env, cm, [{ role: 'user', content: prompt }], { system: MEM_SYS, maxTokens: 700 })) { if (e.t) s0 += e.t; if (e.usage) us = e.usage; }
+      for await (const e of callModel(env, cm, [{ role: 'user', content: prompt }], { system: MEM_SYS, maxTokens: 700 })) { if (e.back) s0 = ''; if (e.t) s0 += e.t; if (e.usage) us = e.usage; }
       if (us) await logUsage(env, k.id, cm, us, { units: false, src: 'system' }).catch(() => {});
       return s0;
     };
@@ -521,6 +522,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
+            if (e.back) { reasoning += (reasoning && '\n\n') + content; content = ''; } // ความคิดที่หลุดมาเป็นคำตอบ (ai.js)
             if (e.t) content += e.t;
             if (e.th) reasoning += e.th;
             if (e.sig) reasoningSig += e.sig;
@@ -589,6 +591,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
+              if (e.back) { streamText = ''; await chunk({ content: '\n\n' }); } // ส่งออกไปแล้วดึงกลับไม่ได้: เว้นบรรทัดก่อนคำตอบจริงแทนแท็ก </think>
               if (e.t) { outChars += e.t.length; streamText += e.t; await chunk({ content: e.t }); guard(e.t); }
               if (e.th) { outChars += e.th.length; await chunk({ reasoning_content: e.th }); guard(e.th); }
               if (e.sig) await chunk({ reasoning_signature: e.sig });

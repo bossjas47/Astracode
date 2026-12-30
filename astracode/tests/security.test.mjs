@@ -54,12 +54,12 @@ test('web chat paid from the wallet cannot spend more than the balance', async (
   const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: pro.id, text: 'x'.repeat(8000) } }));
   assert.ok(ev.some(e => /เครดิตไม่พอ/.test(e.error || '')), JSON.stringify(ev).slice(0, 300));
   assert.equal(fm.hits.length, 0, 'model not called'); assert.equal(bal(), 2);
-  // ข้อความสั้น (รวม system ~600 token = ~฿60): ส่งได้ แต่เพดาน output ถูกจำกัดตามยอดที่เหลือ ~฿140
-  t.DB.raw.exec('DELETE FROM rate'); t.DB.raw.prepare('UPDATE users SET balance=400 WHERE id=?').run(u.id); // ช่องแรกใช้ได้ครึ่งยอด = ฿200
+  // ข้อความสั้น (รวม system ~2,200 token = ~฿220): ส่งได้ แต่เพดาน output ถูกจำกัดตามยอดที่เหลือ ~฿180
+  t.DB.raw.exec('DELETE FROM rate'); t.DB.raw.prepare('UPDATE users SET balance=1000 WHERE id=?').run(u.id); // ช่องแรกใช้ได้ครึ่งยอดที่เหลือหลังหักค่าข้อความ
   const ev2 = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: pro.id, text: 'hi' } }));
   assert.ok(ev2.some(e => e.done), JSON.stringify(ev2).slice(0, 300));
   const mt = fm.hits[0].body.max_tokens ?? fm.hits[0].body.max_completion_tokens;
-  assert.ok(mt > 0 && mt < 2000, 'max tokens capped by the ฿200 balance: ' + mt);
+  assert.ok(mt > 0 && mt < 5000, 'max tokens capped by what is left of ฿1000: ' + mt);
   fm.close();
 });
 

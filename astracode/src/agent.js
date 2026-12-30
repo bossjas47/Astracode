@@ -1,9 +1,11 @@
 // Agent เบื้องหลัง: ทำงานแก้โค้ดบนเซิร์ฟเวอร์ทั้งชุดโดยผู้ใช้ไม่ต้องเปิดหน้าค้างไว้ (รันใน Durable Object ของ ChatRun)
 // วนรอบ: ให้โมเดลคิด → อ่านไฟล์ที่ขอ (READ/GREP/LIST) → เขียนไฟล์ที่แก้ลงโปรเจกต์ → ส่งผลกลับให้โมเดล จนไม่มีอะไรต้องทำ
 // ข้อจำกัด: เซิร์ฟเวอร์รันโค้ดและจับภาพหน้าจอไม่ได้ Agent จึงตรวจงานด้วยการอ่านไฟล์กลับ ผู้ใช้ควรเปิดดูผลเองตอนจบ
-import { webSkills, memoryBlockWeb, MEM_PATH } from './skills.js';
+import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
+import { lateText, systemText } from './layers.js';
+import { loadPrompts } from './promptstore.js';
 import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
-import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
+import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, isUncenAny, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { b64 } from './projects.js';
 import { sendPush } from './push.js';
@@ -15,7 +17,7 @@ import { changesOf, codeWarning, problemOf } from './edits.js';
 import { intoHead } from './pagefiles.js';
 
 export const AGENT_MAX_ROUNDS = 20, AGENT_MAX_IN = 1.5e6, AGENT_MAX_MS = 12 * 60e3;
-const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
+export const AGENT_NOTE = `You are running as an unattended background agent on the server. The user is not watching and cannot answer questions, so never ask: choose sensible defaults and state them in your summary.
 You cannot run code, open a browser or see the page, so RUN lines are ignored. Verify your work by re-reading the files you changed.
 Work in as few rounds as you can: READ everything you need in one reply, then write all the file changes together. When the task is complete, reply with a short summary (what you changed, what the user should test, any assumption) and NO READ/GREP/LIST lines and no file blocks.`;
 
@@ -96,7 +98,7 @@ export async function reapAgentJobs(env) {
 
 // ---------- ทีม Agent: หัวหน้าแบ่งงาน → ลูกทีมทำพร้อมกัน (ไฟล์ไม่ทับกัน) → ผู้ตรวจรวมผล ----------
 export const TEAM_MAX = 5;
-const LEAD_NOTE = `You lead a small team of coding agents working on the user's project on the server. Do NOT write code yourself. Split the task into 1-${TEAM_MAX} independent sub-tasks that cheaper agents can do in parallel.
+export const LEAD_NOTE = `You lead a small team of coding agents working on the user's project on the server. Do NOT write code yourself. Split the task into 1-${TEAM_MAX} independent sub-tasks that cheaper agents can do in parallel.
 You may first look at files with READ/GREP/LIST lines (then stop your reply). When ready, reply with ONLY one JSON object, no prose:
 {"tasks":[{"title":"short title","prompt":"detailed instructions for this sub-task: what to build, which existing names/ids/classes to use, how it connects to the other parts","files":["paths this sub-task may create or change"]}]}
 Rules: each file belongs to at most one sub-task when possible (sub-tasks that share a file run one after another); every sub-task lists at least one file; keep sub-tasks small and concrete; write prompts in the user's language.`;
@@ -145,11 +147,12 @@ const workerPrompt = (t, goal) => `${t.title || t.prompt.slice(0, 60)}\n\n${t.pr
 async function runLead(env, J, u, plan, m) {
   const DB = env.DB, files = (await DB.prepare('SELECT path,length(content) n FROM project_files WHERE project_id=? ORDER BY path').bind(J.project_id).all()).results;
   let msgs = [{ role: 'user', content: `${J.prompt}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${files.map(f => `${f.path} (${f.n})`).join('\n').slice(0, 15000)}` }], tasks = null, note = '';
+  const uncen = isUncenAny(m), P = await loadPrompts(env), system = uncen && !P.uncen ? SYSTEM_CODE + '\n\n' + LEAD_NOTE : systemText('lead', { uncen, m, edits: P.edits, own: m.code_prompt, vars: { max: TEAM_MAX } });
   for (let round = 1; round <= 4 && !tasks; round++) {
     if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(J.id).first())?.status === 'stopping') return { status: 'stopped', note: 'หยุดก่อนแบ่งงาน' };
     let part = '', usage = null; await setJob(env, J.id, { doing: round === 1 ? 'หัวหน้ากำลังอ่านโปรเจกต์' : 'หัวหน้ากำลังวางแผน' });
-    try { for await (const e of callModel(env, m, fitContext(LEAD_NOTE, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system: SYSTEM_CODE + '\n\n' + LEAD_NOTE, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
-    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(LEAD_NOTE), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
+    try { for await (const e of callModel(env, m, fitContext(system, msgs, ctxMax(m)).msgs, { effort: J.effort || null, system, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.back) part = ''; if (e.t) part += e.t; if (e.usage) usage = e.usage; } }
+    catch (x) { note = 'หัวหน้าตอบไม่ได้: ' + plainErr(x); await sideErr(env, m.id, 'lead', x); if (part) await logUsage(env, u.id, m, { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }, { units: true, plan, job: J.id }).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); continue; } // ตอบมาบางส่วนแล้วถูกตัด: ผู้ให้บริการคิดเงินแล้ว
     if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: J.id }); }
     await setJob(env, J.id, { rounds: round, doing: 'กำลังแบ่งงานให้ลูกทีม' });
     tasks = parsePlan(part); if (tasks) break;
@@ -173,7 +176,7 @@ const RESEARCH_NOTES = 'You are a research assistant. From the numbered web resu
 const RESEARCH_REPORT = 'Write a well-structured research report in the user\'s language from the team\'s notes: a short summary first, then sections with headings, then a short conclusion. Keep every citation number [n] exactly as in the notes; never invent sources or numbers. Point out where sources disagree or information is missing.';
 async function ask(env, u, plan, m, jobId, system, content, maxTokens, effort = null) { // เรียกโมเดลครั้งเดียว (ไม่สตรีมให้ใคร) + บันทึกการใช้
   let out = '', usage = null;
-  for await (const e of callModel(env, m, [{ role: 'user', content }], { effort, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; }
+  for await (const e of callModel(env, m, [{ role: 'user', content }], { effort, system, maxTokens, userId: u.id, signal: AbortSignal.timeout(150e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; }
   if (usage) { await touchWindows(env, u.id, Date.now(), plan); await logUsage(env, u.id, m, usage, { units: true, plan, job: jobId }); }
   return out.trim();
 }
@@ -265,7 +268,10 @@ export async function runAgent(env, jobId, st = { gone: false }) {
     const astra = (await DB.prepare("SELECT content FROM project_files WHERE project_id=? AND path IN ('ASTRA.md','AGENTS.md') ORDER BY path LIMIT 1").bind(J.project_id).first())?.content?.slice(0, 3000) || '';
     const projMem = (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, MEM_PATH).first().catch(() => null))?.content || '';
     const chk = await checkRun(env, u, plan, m, J.chk == null ? null : { id: +J.chk }, J.project_id).catch(() => ({ checker: null, rules: [] })); // ตรวจงานก่อนส่ง (ผู้ใช้เปิดไว้) + กฎที่เก็บไว้
-    const system = SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '') + (await imagePrompt(env, true)) + '\n\n' + AGENT_NOTE + rulesText(chk.rules);
+    // ข้อความจากตารางชั้น (layers.js) · สาย Uncen ยังใช้ชุดเดิมจนกว่าจะเปิด settings.uncen_layers
+    const uncen = isUncenAny(m), [P, pics] = await Promise.all([loadPrompts(env), imagePrompt(env, true)]), theirs = memoryBlockWeb(projMem) + (proj.instructions ? '\n\nProject-specific instructions (follow them):\n' + proj.instructions.slice(0, 3000) : '') + (astra ? '\n\nFrom the project file ASTRA.md:\n' + astra : '');
+    const lay = { uncen, m, edits: P.edits, own: m.code_prompt, alone: true, three: THREE_RE.test(J.prompt), pics: !!pics, rules: chk.rules.length, vars: { rules: chk.rules.map(t => '- ' + t).join('\n') } };
+    const system = uncen && !P.uncen ? SYSTEM_CODE + '\n\n' + (m.code_prompt?.trim() || familyHint(m)) + webSkills(J.prompt) + theirs + pics + '\n\n' + AGENT_NOTE + rulesText(chk.rules) : systemText('codetyped', lay) + theirs + lateText('codetyped', lay);
     let msgs = [{ role: 'user', content: `${J.prompt}\n\n[ไฟล์ทั้งหมดในโปรเจกต์]\n${(await files()).map(f => `${f.path} (${f.n})`).join('\n').slice(0, 15000)}` }];
     // ผู้ตรวจทีม: ถ่ายภาพหน้าเว็บจริงแนบไปรอบแรก (ต้องตั้ง CF_ACCOUNT_ID + CF_BR_TOKEN และโมเดลอ่านรูปได้)
     let shot = J.role === 'review' && m.vision ? await pageShot(env, J.project_id) : null;
@@ -282,7 +288,7 @@ export async function runAgent(env, jobId, st = { gone: false }) {
       msgs = fitContext(system, msgs, ctxMax(m)).msgs;
       let part = '', usage = null; const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 150e3);
       let lastDo = 0; const fileOf = async f => (fcache[f] ??= (await DB.prepare('SELECT content FROM project_files WHERE project_id=? AND path=?').bind(J.project_id, f).first())?.content || '');
-      try { for await (const e of callModel(env, m, msgs, { effort: J.effort || null, system, userId: u.id, signal: ac.signal, images: shot && round === 1 ? [shot] : [] })) { if (e.t) { part += e.t; if (Date.now() - lastDo > 2500) { lastDo = Date.now(); const d = doingNow(part); setJob(env, jobId, { doing: d.file && d.search ? doingLine(d, await fileOf(d.file)) : d.text }).catch(() => {}); } } if (e.usage) usage = e.usage; } }
+      try { for await (const e of callModel(env, m, msgs, { effort: J.effort || null, system, userId: u.id, signal: ac.signal, images: shot && round === 1 ? [shot] : [] })) { if (e.back) part = ''; if (e.t) { part += e.t; if (Date.now() - lastDo > 2500) { lastDo = Date.now(); const d = doingNow(part); setJob(env, jobId, { doing: d.file && d.search ? doingLine(d, await fileOf(d.file)) : d.text }).catch(() => {}); } } if (e.usage) usage = e.usage; } }
       catch (x) { clearTimeout(timer); log.push(`รอบ ${round}: โมเดลตอบไม่ได้ (${plainErr(x)})`); await event(env, 'error', m.id, 'agent: ' + String(x.message).slice(0, 280)).catch(() => {}); if (lead && !part) await new Promise(r => setTimeout(r, 4000 * round)); /* ทีมยิงพร้อมกันหลายตัว: รอแล้วลองใหม่ (มักโดน rate limit) */ if (round >= 2 && !part) { status = 'failed'; usageNote = 'โมเดลตอบไม่ได้ตอนนี้'; break; } if (!part) continue; }
       clearTimeout(timer);
       if (!usage && part) usage = { fresh: histTokens(msgs) + estTokens(system), read: 0, write: 0, out: Math.ceil(part.length / 2), flag: 'est' }; // รอบที่ถูกตัดที่ 150 วิ: ผู้ให้บริการคิดเงินแล้วแต่ไม่ส่ง usage และงานส่วนที่ได้ยังถูกนำไปใช้ → ประมาณ (เดิมรอบนี้ไม่ถูกคิด)

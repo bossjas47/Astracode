@@ -202,6 +202,11 @@ export async function pyApi(req, env, u) {
   if (gone.length && typeof d.out === 'string') return json({ ...d, out: d.out + `\n[Not stored any more: ${gone.join(', ')}. Ask the user to attach it again if you need it.]` });
   return new Response(txt, { headers: { 'content-type': 'application/json' } });
 }
+/** รันไฟล์ในเครื่องคลาวด์ของผู้ใช้คนนั้นจากฝั่งเซิร์ฟเวอร์ (แชตทดสอบโค้ดที่ AI เพิ่งเขียน: selftest.js) → { out, code, ms } · เครื่องไม่พร้อม = null */
+export async function boxPy(env, uid, files, main, ms = 60e3) {
+  const r = await env.AGENTBOX.get(env.AGENTBOX.idFromName('py:' + uid)).fetch('https://box/py', { method: 'POST', headers: { 'x-box-user': String(uid), 'content-type': 'application/json' }, body: JSON.stringify({ files, main, timeoutMs: ms }), signal: AbortSignal.timeout(ms + 45e3) }).catch(() => null);
+  if (!r?.ok) { await event(env, 'pyrun', null, JSON.stringify({ u: uid, ok: 0, down: 1, try: 1 })).catch(() => {}); return null; } const d = await r.json().catch(() => null); return typeof d?.out === 'string' ? d : null;
+}
 // ---------- เทอร์มินัลจริงบน Kyber Cloud (หน้า Code) ----------
 // ใช้ได้กับคนที่มี Kyber Cloud (แพลนที่รวม Agent / แพ็ก Agent / Cloud Add-on) · คนอื่นใช้เทอร์มินัลในเบราว์เซอร์ตามเดิม
 export async function cloudTermOk(env, u) {

@@ -187,7 +187,7 @@ function upNext(link) {
 }
 function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); noticeDraw(); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
-const AUTO = () => ({ id: 'auto', name: 'อัตโนมัติ', effort: me.models.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: me.models.some(m => m.vision) });
+const AUTO = () => { const l = me?.models || []; return { id: 'auto', name: 'อัตโนมัติ', effort: l.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: l.some(m => m.vision) }; }; // me ว่างได้ชั่วครู่ตอนออกจากระบบ
 // แถบบนแบบ Kyber 4: โมเดล + ระดับคิดอยู่ซ้าย · ลิมิต, context, ธีม, Share อยู่ขวา (ย้ายปุ่มเดิมขึ้นมา ตัวจัดการเดิมยังติดอยู่กับปุ่ม)
 async function chatShare(c) {
   if (!c?.id) return toast('Send a message first, then share the chat.');
@@ -248,7 +248,7 @@ function laneDraw() {
     const bx = $('#f'); if (bx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { bx.classList.remove('lane-go'); void bx.offsetWidth; bx.classList.add('lane-go'); setTimeout(() => bx.classList.remove('lane-go'), 720); }
   };
 }
-const curModel = () => $('#model')?.value === 'auto' ? AUTO() : me.models.find(m => m.id === +$('#model')?.value) || startModel();
+const curModel = () => $('#model')?.value === 'auto' ? AUTO() : (me?.models || []).find(m => m.id === +$('#model')?.value) || startModel();
 
 async function chatView(id) {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
@@ -1752,7 +1752,7 @@ async function stream(body, signal, onData) {
     }
   }
 }
-const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
+const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : d.slow ? `โมเดลที่เลือกคิดนานเกินเวลา คำตอบนี้เขียนจากที่คิดไว้โดย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
 async function editMsg(idx) {
   if (chat.busy) return;
   const m = chat.msgs[idx]; if (!m?.id) return;

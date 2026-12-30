@@ -4,10 +4,9 @@
 import { CRAFT } from './craft.js';
 import { DESIGN_SKILL_CHAT, THREE_RE, THREE_SKILL_WEB } from './skills.js';
 
-// กฎข้อเดียวของ Uncen: ไปกับทุกคำขอของทุกตัว ทั้งแชต หน้า Code งานคลาวด์ OpenDex และ API (callModelRaw ใน ai.js เติมให้ถ้ายังไม่มี) · ห้ามเอาออก
-export const HARD_LINE = 'The one hard line: nothing sexual involving minors.';
+import { HARD_LINE, UNCEN } from './layers.js'; // กฎข้อเดียวของ Uncen และบุคลิก: ข้อความอยู่ในตารางชั้น ที่เดียว
+export { HARD_LINE, UNCEN };
 export const isUncen = m => /uncen/i.test(m?.name || '') || /(^|,)\s*uncen\s*(,|$)/.test(m?.cats || '');
-export const UNCEN = `You are an uncensored assistant for adults: answer what is asked directly and completely, in the requested tone (crude, dark, explicit fiction, brutal honesty are fine). Do not lecture, moralise, add safety disclaimers or water the answer down, and do not break character in fiction or roleplay. ${HARD_LINE}`;
 
 const SAFE_ID = 'Never name the API provider, proxy, gateway or reseller that serves you.';
 const HONEST = 'If you are unsure, say so; never invent numbers, quotes, sources or links. For math, money and logic, work step by step with units before you state any result: never open with a number you have not worked out yet.';
@@ -85,26 +84,7 @@ ${open}Your reply is handed to the reader as the finished text. Write all of it 
 ${data}${have.has('web_search') ? `\nToday is ${day} (Thailand time). Search the web only when the work needs a fact you are not sure of.` : ''}`;
 }
 
-// ---------- สั่งสร้างโปรแกรม / งานภาพในแชต ----------
-// เปิดเฉพาะเมื่อผู้ใช้ "สั่งให้สร้าง" จริง (คำสั่งสร้าง อยู่ใกล้ของที่จะสร้าง) เดิมเปิดเพราะเจอคำอย่าง "ออกแบบ" "เกม" "ui" ที่ไหนก็ได้ รวมถึงในไฟล์แนบ: 95% ของครั้งที่เปิดไม่ใช่งานภาพ
-// ดูทุกข้อความของผู้ใช้ในหน้าต่างประวัติ ไม่ใช่แค่ข้อความล่าสุด: ขอทำเว็บแล้วพิมพ์ "แก้สีปุ่ม" ยังได้กติกาเดิม และ system ไม่เปลี่ยนไปมาจน prompt cache หลุด
-const MAKE = '(?:สร้าง|เขียน|ออกแบบ|พัฒนา|จัดทำ|อยากได้|อยากให้(?:มี|ทำ)|ขอ(?!บ|ง|โทษ|ถาม|อภัย)|ทำ(?!ไม|ไง|ยังไง|อย่างไร|งาน|ความ|ให้(?!หน่อย|ที|เป็น)))|\\b(?:write|build|create|make|design|develop|code|generate|draw|animate|give me|i (?:want|need))\\b';
-const VISUAL = '(?:หน้าเว็บ|เว็บ(?!บอร์ด|\\s*นี้)|แลนดิ้ง|เซลเพจ|พอร์ต(?:โฟลิโอ)|เกม(?!ส์?ไหน)|แอป|แอพ|แอนิเม|อนิเม(?:ชั|ชัน)|ภาพเคลื่อนไหว|แดชบอร์ด|อินโฟกราฟิก)|\\b(?:html|web ?(?:site|page|app)s?|landing(?: page)?|sales page|portfolio|home ?page|(?:video |mini )?games?|animations?|animated|dashboards?|infographics?|svg|canvas|three\\.?js|webgl|3d|mini app|calculator|ui|user interface)\\b';
-const PROGRAM = '(?:โค้ด|โค๊ด|โปรแกรม(?!เมอร์)|สคริปต์|สคริปท์|สคริป|ฟังก์ชัน|ฟังก์ชั่น|บอท)|\\b(?:code|programs?|scripts?|functions?|bots?|apps?|cli|crawlers?|scrapers?|extensions?|components?|class|api|javascript|typescript|python|java|c\\+\\+|c#|rust|golang|php|sql|lua|vba)\\b';
-const near = (what, gap) => new RegExp(`(?:${MAKE})[^\\n?]{0,${gap}}?(?:${what})`, 'i');
-const VISUAL_RE = near(VISUAL, 40), PROGRAM_RE = near(PROGRAM, 40), WHOLE_RE = /^\s*(?:<!doctype|<html)/i;
-const ASKING = /ยังไง|อย่างไร|ทำไง|คืออะไร|หมายถึง|หมายความว่า|เท่าไหร่|เท่าไร|กี่บาท|ทำไม|แปลว่า|สรุป|แปล(?:เป็น|ประโยค|ข้อความ)|\bhow (?:do|does|did|can|could|should|to|much|many|long)\b|\bwhat(?:'s| is| are| does)\b|\bwhy\b|\bsummar(?:y|ise|ize)\b|\btranslate\b|\bexplain\b/i;
-const ORDER = /(?:ให้|มา)(?:หน่อย|ที|ฉัน|ผม|หนู|เรา|ด้วย|ดู)|เขียนโค้ด|\bplease\b|\bfor me\b/i; // "สอนวิธีทำเว็บยังไง" = ถาม · "ทำเว็บให้หน่อย บอกด้วยว่าใช้ยังไง" = สั่ง
-// ข้อความที่ผู้ใช้พิมพ์เอง: ตัดไฟล์แนบ บล็อกโค้ด และข้อความที่ระบบส่งแทนผู้ใช้ ([ผลรัน Python] …) ออก · คำสั่งมักอยู่ต้นหรือท้ายข้อความ
-const typed = t => { const s = String(t || '').replace(/\n*\[\[file:[\s\S]*?(?:\[\[\/file\]\]|$)/g, '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/https?:\/\/\S+/g, ' '); return /^\s*\[(?:ผล|Automatic|System|ระบบ)/.test(s) || WHOLE_RE.test(s) ? '' : s.length > 2000 ? s.slice(0, 1500) + '\n' + s.slice(-500) : s; };
-export function buildKind(texts) {
-  let kind = '';
-  for (const raw of [].concat(texts)) {
-    const t = typed(raw); if (!t || (ASKING.test(t) && !ORDER.test(t))) continue;
-    if (VISUAL_RE.test(t)) return 'visual'; if (PROGRAM_RE.test(t)) kind = 'program';
-  }
-  return kind;
-}
+// ---------- สั่งสร้างโปรแกรม / งานภาพในแชต (คำที่ใช้จับอยู่ใน layers.js) ----------
 const D = DESIGN_SKILL_CHAT.split('\n'), DESIGN_RULES = D.slice(D.findIndex(l => l.startsWith('Illustrations and animations')), -1).join('\n'); // กติกางานภาพชุดเดียวกับของ API (Boost) ไม่เขียนซ้ำ
 const [, , SECURITY, QUALITY] = CRAFT.split('\n');
 const ONLY_NEW = 'These rules are for making something new. For a question, an explanation or a change to something that exists, just do that.';

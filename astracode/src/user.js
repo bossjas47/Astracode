@@ -378,7 +378,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
+    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
       'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM work_data WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
@@ -553,7 +553,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const m = await DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first();
     const msg = [{ role: 'user', content: (text || 'Create an image inspired by the attached picture.') + (imgs.length ? '\n\n(Attached picture(s) are inspiration only.)' : '') }];
     // effort ต่ำ: ถ้าไม่ส่ง โมเดลคิดได้จะคิดนานตามค่าเริ่มต้น ทำให้ผู้ใช้รอค้าง
-    const run = async (mm, ms2, im) => { let o = '', us = null; for await (const e of callModel(env, mm, msg, { effort: mm.effort && mm.effort !== 'none' ? 'low' : null, images: im, maxTokens: 500, userId: u.id, signal: AbortSignal.timeout(ms2), system: IMG_PROMPT_SYS })) { if (e.t) o += e.t; if (e.usage) us = e.usage; } if (us) await logUsage(env, u.id, mm, us, { plan }); return o; };
+    const run = async (mm, ms2, im) => { let o = '', us = null; for await (const e of callModel(env, mm, msg, { effort: mm.effort && mm.effort !== 'none' ? 'low' : null, images: im, maxTokens: 500, userId: u.id, signal: AbortSignal.timeout(ms2), system: IMG_PROMPT_SYS })) { if (e.back) o = ''; if (e.t) o += e.t; if (e.usage) us = e.usage; } if (us) await logUsage(env, u.id, mm, us, { plan }); return o; };
     let out = '', used = m.name;
     try { out = await run(m, 25e3, imgs); }
     catch (x) { // ช้าหรือพัง → ลองโมเดลเร็ว/ถูกสุดอีกรอบ (ไม่ส่งรูป)
@@ -877,7 +877,7 @@ export async function complete(req, env, u) {
   let text = '', usage = null;
   try {
     for await (const e of callModel(env, m, [{ role: 'user', content: `File: ${String(b.path || '').slice(0, 200)}\n<code>${prefix}<CURSOR>${suffix}</code>\nReturn ONLY the code to insert at <CURSOR> (at most a few lines). No explanations, no markdown fences. If nothing fits, return nothing.` }],
-      { system: 'You are a code completion engine.', maxTokens: 96, effort: null })) { if (e.t) text += e.t; if (e.usage) usage = e.usage; }
+      { system: 'You are a code completion engine.', maxTokens: 96, effort: null })) { if (e.back) text = ''; if (e.t) text += e.t; if (e.usage) usage = e.usage; }
   } catch { return json({ text: '' }); }
   if (usage) await logUsage(env, u.id, m, usage, { plan, src: 'complete' });
   return json({ text: text.replace(/^```\w*\n?|```$/g, '').replace(/<\/?code>|<CURSOR>/g, '').split('\n').slice(0, 8).join('\n').slice(0, 400) }); // เดาแค่ไม่กี่บรรทัด

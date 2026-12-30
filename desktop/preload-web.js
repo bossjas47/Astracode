@@ -2,13 +2,14 @@
 // หน้าเว็บอ้างโฟลเดอร์ด้วยชื่อช่อง (p:<id> / chat) ที่ผู้ใช้เลือกเองผ่านหน้าต่าง Windows · รันคำสั่ง, ตั้งค่า MCP, ให้ AI คุมจอ ต้องกดอนุญาตในหน้าต่าง Windows
 const { contextBridge, ipcRenderer } = require('electron');
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const outs = new Map(), subs = { changed: new Set(), serve: new Set(), agent: new Set(), tt: new Set(), quick: new Set() };
+const outs = new Map(), subs = { changed: new Set(), serve: new Set(), agent: new Set(), tt: new Set(), quick: new Set(), accts: new Set() };
 ipcRenderer.on('desk:out', (_, d) => outs.get(d.id)?.(d));
 ipcRenderer.on('desk:changed', (_, k) => subs.changed.forEach(f => f(k)));
 ipcRenderer.on('desk:serveOut', (_, d) => subs.serve.forEach(f => f(d)));
 ipcRenderer.on('desk:agentEv', (_, d) => subs.agent.forEach(f => f(d)));
 ipcRenderer.on('desk:ttEv', (_, d) => subs.tt.forEach(f => f(d)));
 ipcRenderer.on('desk:quick', () => subs.quick.forEach(f => f()));
+ipcRenderer.on('desk:acctsEv', (_, d) => subs.accts.forEach(f => f(d)));
 const on = (set, f) => { set.add(f); return () => set.delete(f); };
 contextBridge.exposeInMainWorld('astraDesktop', {
   version: () => inv('desk:version'),
@@ -39,6 +40,8 @@ contextBridge.exposeInMainWorld('astraDesktop', {
   quick: { ctx: () => inv('desk:quickCtx'), shot: () => inv('desk:quickShot'), size: h => inv('desk:quickSize', +h || 0), close: () => inv('desk:quickClose'), open: id => inv('desk:quickOpen', +id || 0), paste: t => inv('desk:quickPaste', String(t || '')), onShow: f => on(subs.quick, f) },
   // OpenDex ใช้เครื่องนี้: เปิด/ปิดได้จากหน้า /dex (เปิด = หน้าต่างยืนยัน + เลือกโฟลเดอร์ของแอป)
   dex: { state: () => inv('desk:dexState'), setup: on => inv('desk:dexSetup', !!on), slots: n => inv('desk:dexSlots', +n || 0) },
+  // บัญชี AI ของลูกค้าเอง (Claude Code, Codex …): ล็อกอินและรันด้วยโปรแกรมของค่ายนั้นในเครื่องนี้ · ทุกคำสั่งตอบกลับเสมอ พลาด = { error }
+  accts: { state: () => inv('desk:accts'), add: (prog, label) => inv('desk:acctAdd', String(prog), String(label || '')), login: id => inv('desk:acctLogin', String(id)), key: id => inv('desk:acctKey', String(id)), openProgram: id => inv('desk:acctOpen', String(id)), rename: (id, label) => inv('desk:acctRename', String(id), String(label || '')), remove: id => inv('desk:acctRemove', String(id)), check: id => inv('desk:acctCheck', id == null ? null : String(id)), install: prog => inv('desk:acctInstall', String(prog)), on: f => on(subs.accts, f) },
   mcp: { get: () => inv('desk:mcpGet'), set: t => inv('desk:mcpSet', String(t ?? '')), tools: () => inv('desk:mcpTools'), call: (n, a) => inv('desk:mcpCall', n, a) },
 });
 

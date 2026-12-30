@@ -9,7 +9,8 @@ for (let i = 0; i < 6; i++) t.DB.raw.prepare("INSERT INTO usage (user_id,model_i
 const pid = t.DB.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,created_at,approved_at) VALUES (?,1,349,'slip/x','approved',?,?) RETURNING id").get(u.id, now - 864e5, now - 864e5).id;
 const out = {};
 const grab = async (key, path, who = a) => { const r = await t.json(path, { cookie: who.cookie }); out[key] = r.status === 200 ? r.data : null; console.log(r.status, key); };
-for (const p of ['stats?days=30', 'apistats?days=7', 'agents', 'fraud', 'token-packs', 'tiktok']) await grab('/api/admin/' + p.split('?')[0], '/api/admin/' + p);
+for (const p of ['stats?days=30', 'apistats?days=7', 'agents', 'fraud', 'token-packs', 'tiktok', 'prompts']) await grab('/api/admin/' + p.split('?')[0], '/api/admin/' + p);
+const P = out['/api/admin/prompts']; P.pieces = P.pieces.filter((x, i) => P.pieces.findIndex(y => y.l === x.l) === i); // ชั้นละหนึ่งชิ้นพอสำหรับเปิดหน้า ไม่เก็บข้อความทั้งหมดซ้ำในไฟล์ตัวอย่าง
 await grab('/api/meetings', '/api/meetings', u); await grab('/api/extract', '/api/extract', u); await grab('/api/receipt/' + pid, '/api/receipt/' + pid, u); await grab('/api/translate', '/api/translate', u);
 out._receipt_id = pid;
 writeFileSync(new URL('./fixtures/sweep-api.json', import.meta.url), JSON.stringify(out, null, 1));

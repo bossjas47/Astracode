@@ -30,7 +30,7 @@ async function setup(tt, reply) {
   const seen = [], fm = await fakeModel((q, res, body) => {
     seen.push(body);
     const response = reply();
-    if (typeof response === 'string') return fm.sse(res, response);
+    if (typeof response === 'string') return fm.sse(res, response, { prompt_tokens: 1500, completion_tokens: 200 });
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta: response, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n');
   }); tt.after(() => fm.close());

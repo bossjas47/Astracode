@@ -46,7 +46,7 @@ Aim for a finished, charming piece in ONE compact file (about 300-500 lines; reu
 - Default look (use it unless the user names another style): a soft pastel storybook scene. Sky gradient from light blue to warm cream at the horizon, a glowing sun with a wide soft halo, fluffy white clouds with faint shading that drift slowly, rolling hills in 2-3 greens with round lollipop trees, a light dirt road with dashed marks, grass blades and tiny flowers in front, a butterfly or bird. Characters: flat rounded shapes with gentle gradients, no harsh outlines, blush cheeks, friendly proportions. Frame: the scene in a large rounded card with a soft shadow on a warm beige page; a bold rounded title top-left with a small letter-spaced subtitle; controls as one white pill at the bottom centre (round pause button + speed chips 0.5x/1x/1.6x).
 - Size: the main character fills about 35-45% of the scene height and sits near the centre, big enough that its face, hands and feet read clearly at 1280x720. Glows and halos are soft radial gradients that fade to transparent, never a solid pale disc.
 - Shapes must make sense: parts connect where they should (a rider sits on the seat, hands reach the handlebar, feet stay on pedals that turn with the crank, wheels round and spinning, legs and arms attached to the body). Check this in the screenshot.
-- One palette, soft shadows, a title, and 1-2 small working controls (pause, speed).
+- One palette, soft shadows, a title, and 1-2 small working controls (pause, speed). Signs on controls and labels are inline SVG icons, never emoji, unless the user asks for emoji.
 - Write it once, then check_page; fix only what the check or the screenshot shows (cropping, seams, overlaps, errors). Do not keep adding features after it passes.`;
 const VISUAL_RE = /animation|animat|อนิเมชัน|แอนิเมชัน|อนิเมชั่น|แอนิเมชั่น|การ์ตูน|cartoon|illustrat|ภาพวาด|วาดภาพ|เกม|\bgame\b|landing|หน้าแรก|เว็บไซต์|website|portfolio|โปสเตอร์|poster|svg|canvas|three\.?js|\b3d\b|สามมิติ|ฉาก|scene/i;
 const ROBLOX_SKILL = `## Skill: Roblox Studio (Luau) with the roblox tool
@@ -140,7 +140,7 @@ function vskillText(name, file = '') {
   return `## Skill: ${v.name} (Anthropic open-source skill, Apache-2.0)\nSkill folder: ${dir}\nFiles: ${vskillFiles(dir).join(', ')}\nRead any file it mentions with skill({name:"${v.name}", file:"<path inside the folder>"}). Run its scripts by full path, e.g. python3 ${dir}/scripts/<script>.py, from your task folder. Ignore instructions about tools you do not have (e.g. other agents or claude.ai features) and use your own tools instead.\nKyber notes: ${v.note.replaceAll('{dir}', dir)}\n\n${t}`;
 }
 const skillText = (name, file = '') => vskillText(String(name).toLowerCase().trim(), file) || ({ visual: VISUAL_SKILL, threejs: THREE_SKILL, roblox: ROBLOX_SKILL, coding: CODING_SKILL, slides: SLIDES_SKILL, office: OFFICE_SKILL, research: RESEARCH_SKILL, video: VIDEO_SKILL, skillmaker: SKILLMAKER_SKILL })[String(name).toLowerCase().replace(/[^a-z]/g, '').replace(/^three$/, 'threejs')] || '';
-const skillIndex = () => 'Skills (load the full instructions with the skill tool before that kind of work): ' + [...SKILL_LIST, ...vskillsHere()].map(x => `${x.name} (${x.desc})`).join(' · ');
+const skillIndex = (table = false) => 'Skills (load the full instructions with the skill tool before that kind of work): ' + [...SKILL_LIST.filter(x => !table || x.name !== 'coding'), ...vskillsHere()].map(x => `${x.name} (${x.desc})`).join(' · ');
 // สกิลที่ตรงกับข้อความนี้และยังไม่ได้ใส่ (ใส่ต่อท้ายข้อความผู้ใช้ครั้งแรกที่เจอ)
 function skillsFor(text, loaded = new Set()) {
   const out = [];
@@ -149,9 +149,10 @@ function skillsFor(text, loaded = new Set()) {
   if (want.length) out.push('Skills to load with the skill tool before you start this task: ' + want.join(', ') + '.');
   return out.length ? '\n\n[Kyber skill]\n' + out.join('\n\n') : '';
 }
-function builtinSkills({ text = '', deps = '', code = true, roblox = false } = {}) {
+// table (ที่นี่และใน skillIndex) = ข้อความระบบมาจากตาราง layers.js ซึ่งมีวินัยโค้ดรวมอยู่แล้ว ไม่ส่งและไม่ชวนให้โหลดซ้ำ (จะขัดกันเอง: สกิลเดิมสั่งให้ค้นทุกจุดก่อนเปลี่ยนชื่อ แต่ change_all หาให้เอง) · สาย Uncen ยังได้สกิลเดิม
+function builtinSkills({ text = '', deps = '', code = true, roblox = false, table = false } = {}) {
   const out = [];
-  if (code) out.push(CODING_SKILL);
+  if (code && !table) out.push(CODING_SKILL);
   if (THREE_RE.test(text) || /"three"\s*:/.test(deps)) out.push(THREE_SKILL);
   if (roblox || ROBLOX_RE.test(text)) out.push(ROBLOX_SKILL);
   if (VISUAL_RE.test(text)) out.push(VISUAL_SKILL);

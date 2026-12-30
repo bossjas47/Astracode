@@ -112,7 +112,7 @@ export async function widgetServe(req, env, url, path, M) {
   if (st.pct4h >= 100 || st.pctWeek >= 100) return cj({ reply: 'ขออภัย ตอนนี้ระบบตอบอัตโนมัติไม่ว่าง ทิ้งเบอร์ไว้ให้ร้านติดต่อกลับได้ค่ะ', handoff: true });
   const hist = conv ? JSON.parse(conv.msgs || '[]') : [];
   let out = '', usage = null;
-  try { for await (const e of callModel(env, model, [...hist.slice(-12).map(x => ({ role: x.role, content: x.content })), { role: 'user', content: text }], { effort: null, system: sysOf(bot), maxTokens: 700, userId: owner.id, signal: AbortSignal.timeout(45e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } }
+  try { for await (const e of callModel(env, model, [...hist.slice(-12).map(x => ({ role: x.role, content: x.content })), { role: 'user', content: text }], { effort: null, system: sysOf(bot), maxTokens: 700, userId: owner.id, signal: AbortSignal.timeout(45e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } }
   catch { return cj({ reply: 'ขออภัย ระบบขัดข้องชั่วคราว ลองใหม่ หรือทิ้งเบอร์ไว้ให้ร้านติดต่อกลับได้ค่ะ', handoff: true }); }
   if (usage) await logUsage(env, owner.id, model, usage, { plan, src: 'bot' });
   const handoff = out.includes(HANDOFF), reply = out.replaceAll(HANDOFF, '').trim() || 'ขอส่งเรื่องให้พนักงานติดต่อกลับนะคะ';

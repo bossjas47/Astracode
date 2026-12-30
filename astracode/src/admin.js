@@ -60,7 +60,7 @@ export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref
   'tool_cost_search', 'tool_cost_extract', 'tool_cost_container_hour', 'dex_sub_search_max',
   'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'm3d_kind', 'm3d_key_name', 'm3d_price', 'm3d_cost', 'm3d_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'search_bots', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'dex_uncen_model', 'dex_uncen_talk', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret', 'fcm_service_account',
-  'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'ui_v1', 'official_prices', 'block_words', 'api2_guard', 'api2_fast', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
+  'code_try', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'ui_v1', 'official_prices', 'block_words', 'api2_guard', 'api2_fast', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
 
 // ---------- รหัสผ่านชั้นที่สองของหน้าแอดมิน (ตั้งครั้งแรกเอง · ปลดล็อกต่อ session 12 ชม.) ----------
 const GATE_MS = 12 * 36e5;
@@ -356,12 +356,13 @@ export async function admin(req, env, path, url, me) {
     if (M === 'PUT') { const b = await req.json(); if (Object.keys(b).some(k => /key_name$/.test(k) && SYS_SECRET.test(String(b[k] || '')))) return err('key_name นี้เป็น secret ของระบบ ใช้เป็น key ของโมเดลไม่ได้'); const q = SETTINGS.filter(k => k in b && (!['google_client_secret', 'box_vps_token', 'fcm_service_account'].includes(k) || b[k])).map(k => DB.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').bind(k, String(b[k]))); if (q.length) await DB.batch(q); } // ช่อง secret ว่าง = คงค่าเดิม
     const rows = (await DB.prepare('SELECT * FROM settings').all()).results;
     const machines = await ensureToolCost(env).then(async () => (await DB.prepare("SELECT src, SUM(qty)/3600.0 hours, SUM(cost) cost FROM tool_usage WHERE kind='container' AND created_at>=? GROUP BY src ORDER BY src").bind(Date.now() - 7 * DAY).all()).results).catch(() => null);
-    const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds|key_wallets|search_credit)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
+    const hide = k => ['google_client_secret', 'admin_gate', 'box_vps_token', 'fcm_service_account', 'vapid_jwk', 'prompt_edits'].includes(k) || (me.role !== 'admin' && /^(alert_discord|alert_line_to|key_funds|key_wallets|search_credit)$|secret|_token$|webhook|jwk/.test(k)); // vapid_jwk = กุญแจลับ Web Push · ทีมงานที่ไม่ใช่แอดมินไม่เห็นปลายทางแจ้งเตือนและยอดเงิน key
     return json({ ...Object.fromEntries(rows.filter(x => !hide(x.key)).map(x => [x.key, x.value])), machines, google_secret_set: rows.some(x => x.key === 'google_client_secret' && x.value), fcm_set: rows.some(x => x.key === 'fcm_service_account' && x.value), box_vps_token_set: !!env.BOX_VPS_TOKEN || rows.some(x => x.key === 'box_vps_token' && x.value), slip_key_set: !!env.SLIP_API_KEY, slip2go_key_set: !!env.SLIP2GO_KEY, easyslip_key_set: !!env.EASYSLIP_KEY, checkslip_key_set: !!env.CHECKSLIP_KEY,
       env: Object.fromEntries(['RESEND_KEY', 'TAVILY_KEY', 'TURNSTILE_SECRET', 'SECRET_KEY', 'GOOGLE_CLIENT_ID', 'LINE_CHANNEL_ID', 'LINE_ALERT_TOKEN', 'PUBLIC_URL'].map(k => [k, !!env[k]])), r2: !!env.SLIPS });
   }
   if (path.startsWith('/api/admin/tiktok')) { const { tiktokAdmin } = await import('./tiktok.js'); const r = await tiktokAdmin(req, env, path, ctxAudit); if (r) return r; }
   if (path === '/api/admin/links' || path.startsWith('/api/admin/links/')) return (await import('./links.js')).linksAdmin(req, env, M, path, url, ctxAudit);
+  if (path === '/api/admin/prompts' || path.startsWith('/api/admin/prompts/')) return (await import('./promptadmin.js')).promptAdmin(req, env, path, url, M, me, ctxAudit); // เฉพาะแอดมินหลัก (staffMay ใน worker.js)
   if (path === '/api/admin/search') return (await import('./searchadmin.js')).searchAdmin(req, env, M, me, ctxAudit);
   if (path === '/api/admin/token-packs') { const { packsAdmin } = await import('./packs.js'); return packsAdmin(req, env, M, ctxAudit); }
   if (path === '/api/admin/coupons') {
@@ -676,7 +677,7 @@ export async function admin(req, env, path, url, me) {
     await ctxAudit('bench model', { model: m.id });
     const res = await Promise.all(BENCH.map(async ([cat, q, ok]) => {
       const t0 = Date.now(); let out = '', usage = null, er = null;
-      try { for await (const e of callModel(env, m, [{ role: 'user', content: q }], { effort: null, maxTokens: 900, signal: AbortSignal.timeout(90e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch (e) { er = e.message; }
+      try { for await (const e of callModel(env, m, [{ role: 'user', content: q }], { effort: null, maxTokens: 900, signal: AbortSignal.timeout(90e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch (e) { er = e.message; }
       if (usage) await logUsage(env, me.id, m, usage, { units: false, src: 'system' });
       const cost = usage ? (usage.fresh * m.cost_in + usage.read * m.cost_cache + usage.write * m.cost_cache_write + usage.out * m.cost_out) / 1e6 : 0;
       return { cat, q, pass: !er && ok.test(out), ms: Date.now() - t0, cost, answer: (er ? 'ERROR: ' + er : out).slice(0, 600) };
@@ -850,7 +851,7 @@ async function agentBench(env, me, m) {
       for (let round = 0; round < 8; round++) {
         let part = '', usage = null; const tcs = new Map(), idx = new Map();
         for await (const e of callModel(env, m, msgs, { system: 'You are a coding agent working in a small JavaScript project. Use the tools to look at files before answering or editing. Be brief.', tools: BENCH_TOOLS, maxTokens: 2000, signal: AbortSignal.timeout(60e3) })) {
-          if (e.t) part += e.t; if (e.usage) usage = e.usage;
+          if (e.back) part = ''; if (e.t) part += e.t; if (e.usage) usage = e.usage;
           if (e.tc_start) { const i = tcs.size; idx.set(e.tc_start.index, i); tcs.set(i, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const i = idx.get(e.tc_delta.index); if (i != null) tcs.get(i).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) { const i = d.index ?? 0; if (!tcs.has(i)) tcs.set(i, { id: d.id || 'call_' + rand(8), type: 'function', function: { name: '', arguments: '' } }); const c = tcs.get(i); if (d.id) c.id = d.id; if (d.function?.name) c.function.name += d.function.name; if (d.function?.arguments) c.function.arguments += d.function.arguments; }

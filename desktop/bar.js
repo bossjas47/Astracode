@@ -15,7 +15,9 @@ const barModels = (ms = []) => ms.filter(m => m.vision && !/image|embed/i.test(m
 function pickBar(ms = []) { const ok = barModels(ms), up = ok.filter(m => m.ok == null || m.ok >= 90); for (const re of PREFER) { const m = up.find(x => re.test(x.id)); if (m) return m.id; } return (up[0] || ok[0])?.id || null; }
 // Windows รับคำสั่ง "ไม่ติดในภาพหน้าจอ" เฉพาะหน้าต่างที่แสดงอยู่แล้ว (วัดจริงด้วย test/win/protect.probe.js): ต้องสั่งใหม่ทุกครั้งที่แสดง
 const hideFromShots = w => { const on = () => { if (!w.isDestroyed()) { w.setContentProtection?.(false); w.setContentProtection?.(true); } }; on(); w.on('show', on); };
-function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => null, setPos = () => {}, prefs = async () => ({}), on = {} }) {
+// เลขหน้าต่างในแบบเดียวกับที่ตัวช่วย (screenhost.js) ตอบ · ใช้เฉพาะ Windows
+const winId = w => { try { const b = w.getNativeWindowHandle(); return String(b.length >= 8 ? b.readBigInt64LE(0) : b.readInt32LE(0)); } catch { return ''; } };
+function makeBar({ BrowserWindow, screen, ipcMain, host = null, idOf = process.platform === 'win32' ? winId : () => '', getPos = () => null, setPos = () => {}, prefs = async () => ({}), on = {} }) {
   let win = null, ready = null, ask = null, keys = false, prev = null, height = MIN_H, moving = null, passing = 0, hid = false;
   let st = { phase: 'idle', line: ['', ''], answer: '', ask: null, question: null };
   let queue = Promise.resolve(), lang = 'en';
@@ -41,9 +43,19 @@ function makeBar({ BrowserWindow, screen, ipcMain, host = null, getPos = () => n
   const show = async () => { await open(); hid = false; if (live() && !win.isVisible()) win.showInactive(); };
   // รับคีย์บอร์ดเฉพาะตอนผู้ใช้จะพิมพ์ · จำโปรแกรมที่ใช้อยู่ไว้คืนให้ตอนส่งคำสั่ง
   const typing = async () => {
-    await show(); if (!live() || keys) { if (live()) { win.focus(); send('bar:focus'); } return; }
+    await show(); if (!live() || keys) { if (live()) { win.focus(); send('bar:focus'); await inFront(); } return; }
     prev = await host?.()?.fg().catch(() => null) || null; if (!live()) return;
     keys = true; win.setFocusable(true); win.setSkipTaskbar(true); win.show(); win.focus(); win.webContents.focus(); send('bar:focus');
+    await inFront();
+  };
+  // Windows ปฏิเสธการขึ้นหน้าสุดได้โดยไม่บอก: แถบดูเหมือนพร้อมพิมพ์ แต่ตัวหนังสือไปลงโปรแกรมที่เปิดอยู่ข้างหลัง → ถามระบบว่าใครอยู่หน้าสุดจริง ไม่ใช่แถบก็ให้ตัวช่วยดันขึ้น
+  const inFront = async () => {
+    const w = win, h = host?.(), id = idOf(w); if (!h || !id) return;
+    for (let i = 0; i < 4; i++) {
+      const f = await h.fg().catch(() => null); if (!f?.id || f.id === id || win !== w || w.isDestroyed() || !keys) return;
+      await h.front(id).catch(() => {}); if (win !== w || w.isDestroyed() || !keys) return;
+      w.focus(); w.webContents.focus(); send('bar:focus'); await new Promise(ok => setTimeout(ok, 40));
+    }
   };
   function relax() { keys = false; if (live()) { win.setFocusable(false); win.setAlwaysOnTop(true, 'screen-saver'); } }
   // setFocusable(false) ของ Electron บน Windows ดันหน้าต่างถัดไป (เช่นแถบงาน) ขึ้นมาหน้าสุด: ต้องคืนโปรแกรมเดิมหลังจากนั้นเสมอ

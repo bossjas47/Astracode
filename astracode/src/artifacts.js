@@ -3,7 +3,8 @@
 import { err, esc, json, limited, planOf, rand } from './core.js';
 import { notify } from './billing.js';
 import { dashSpec } from './dashpage.js';
-import { htmlWarning } from './edits.js';
+import { NO_EMOJI, emojiIn, finishPage, htmlWarning } from './edits.js';
+import { serious } from './seccheck.js';
 import { intoHead, storeShim } from './pagefiles.js';
 
 export const ART_MAX = 2e6, ART_VERS = 30, ART_SHARES = 20, ART_REPORT_OFF = 5;
@@ -23,9 +24,17 @@ export function pageIn(text, ask = '', before = []) {
   if (ASKS_CODE.test(ask) || before.some(m => m.role === 'assistant' && /```html/i.test(String(m.content)))) return null;
   const all = [...String(text).matchAll(FENCE)]; if (all.length !== 1) return null;
   const [b, lang, , html] = all[0]; if (!/^(?:html?)?$/i.test(lang) || html.length < 1500 || !/^\s*(?:<!doctype html|<html[\s>])/i.test(html) || !/<\/html>\s*$/i.test(html)) return null;
-  if (/<(?:script|link|img)\b[^>]*\b(?:src|href)=["'](?!https?:|data:|\/\/|#)[^"']/i.test(html)) return null; // อ้างไฟล์อื่นในโปรเจกต์ = ไม่ใช่หน้าเดียวจบ
-  const title = (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1] || '').replace(/&amp;/g, '&').replace(/&(?:#\d+|[a-z]+);/gi, ' ').split(/\s[|·–—-]\s/)[0].replace(/\s+/g, ' ').trim().slice(0, 80) || 'หน้าเว็บ';
-  return { at: all[0].index, len: b.length, html, title };
+  if (!alone(html)) return null;
+  return { at: all[0].index, len: b.length, html, title: pageTitle(html) };
+}
+/** อ้างไฟล์อื่นในโปรเจกต์ = ไม่ใช่หน้าเดียวจบ */
+const alone = html => !/<(?:script|link|img)\b[^>]*\b(?:src|href)=["'](?!https?:|data:|\/\/|#)[^"']/i.test(html);
+const pageTitle = html => (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1] || '').replace(/&amp;/g, '&').replace(/&(?:#\d+|[a-z]+);/gi, ' ').split(/\s[|·–—-]\s/)[0].replace(/\s+/g, ' ').trim().slice(0, 80) || 'หน้าเว็บ';
+/** AI สั่งทำไฟล์ .html ที่จบในหน้าเดียว: เก็บเป็น Artifact ผู้ใช้เห็นหน้าเว็บทันที ระบบตรวจและแก้ต่อได้ (เดิมได้แค่ปุ่มดาวน์โหลด) · ไม่ใช่หน้าเดียวจบหรือเก็บไม่ได้ = null */
+export async function fileToPage(env, u, cid, html, o) {
+  if (!/^\s*(?:<!doctype html|<html[\s>])/i.test(html) || !/<\/body>|<\/html>/i.test(html) || !alone(html)) return null;
+  const r = await artifactTool(env, u, cid, { title: pageTitle(html), html }, o).catch(() => null);
+  return r?.ok ? { ...r, result: 'This is a web page, so it opens in the chat instead of being a file to download; the user can download it as a file from there. ' + r.result } : null;
 }
 
 // บางโมเดลบอกว่า "แก้หน้าให้ไม่ได้ ส่ง HTML มา" ทั้งที่ยังไม่ได้ลองเปิดหน้าที่ทำไว้ในแชตนี้: บอกไว้ข้างชื่อหน้า และถ้ายังตอบแบบนั้น ระบบให้ลงมือแก้จริง (ai.js)
@@ -71,20 +80,22 @@ async function artRead(env, u, id, a) {
   const more = from - 1 + n < lines.length ? `\n…(${lines.length} lines in total; read on with offset=${from + n})` : '';
   return { result: `Artifact ${id} "${row.title}" version ${row.ver} (${row.html.length.toLocaleString()} characters, lines ${from}-${Math.min(lines.length, from - 1 + n)} of ${lines.length}):\n${part.slice(0, 120000)}${more}\n\nTo change it, call artifact with id=${id} and edits=[{old_string, new_string}] copied exactly from this text; only send the whole html for a full redesign.`, ok: true, label: 'อ่าน Artifact ' + row.title };
 }
-export async function artifactTool(env, u, cid, a) {
+/** o.look = AI เพิ่งทำหน้านี้ให้ลูกค้าในแชต: ตรวจของที่รู้ได้จากโค้ดแล้วบอกให้แก้ในคำตอบเดียวกัน · o.emoji = ลูกค้าขออิโมจิเอง */
+export async function artifactTool(env, u, cid, a, o = {}) {
   const fail = m => ({ result: 'Error: ' + m, ok: false, label: 'Artifact' });
   if (a.read) { if (!+a.id) return fail('read needs the id of an artifact in this chat'); return artRead(env, u, +a.id, a); }
-  let html = String(a.html ?? ''), miss = []; const edits = editList(a.edits);
+  let html = String(a.html ?? ''), miss = [], before = ''; const edits = editList(a.edits);
   if (edits.length && !html.trim() && !+a.id && cid) a = { ...a, id: (await env.DB.prepare('SELECT id FROM artifacts WHERE user_id=? AND chat_id=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, cid).first())?.id }; // ลืมใส่ id: หมายถึงหน้าล่าสุดของแชตนี้
   if (+a.id && edits.length && !html.trim()) { // แก้บางส่วนจากเวอร์ชันล่าสุด (ไม่ต้องส่งทั้งหน้า: เร็วกว่า ไม่ชนเพดานความยาวคำตอบ ของเดิมไม่หาย)
     const cur = await env.DB.prepare('SELECT v.html, a.title FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.ver=a.ver WHERE a.id=? AND a.user_id=?').bind(+a.id, u.id).first();
     if (!cur) return fail('no artifact with that id in this account; omit id to create a new one');
     const r = artEdit(cur.html, edits); if (r.error) return fail(r.error);
-    html = r.html; miss = r.miss; a.title ||= cur.title;
+    before = cur.html; html = r.html; miss = r.miss; a.title ||= cur.title;
   }
   const title = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Artifact';
   if (!html.trim()) return fail(+a.id ? `nothing to save: send edits=[{old_string, new_string}] with id=${+a.id}, or the whole page in html` : 'html is empty');
   if (html.length > ART_MAX) return fail('html is over 2,000,000 characters');
+  if (o.look) html = finishPage(html, title);
   const now = Date.now(); let id = +a.id || 0, ver = 1;
   if (id) {
     const row = await env.DB.prepare('SELECT ver FROM artifacts WHERE id=? AND user_id=?').bind(id, u.id).first();
@@ -99,8 +110,10 @@ export async function artifactTool(env, u, cid, a) {
     id = (await env.DB.prepare('INSERT INTO artifacts (user_id,chat_id,title,created_at,updated_at) VALUES (?,?,?,?,?) RETURNING id').bind(u.id, cid || null, title, now, now).first()).id;
     await env.DB.prepare('INSERT INTO artifact_versions (artifact_id,ver,html,created_at) VALUES (?,?,?,?)').bind(id, 1, html, now).run();
   }
+  const emo = o.look && !o.emoji && emojiIn(html), had = emo && before ? emojiIn(before) : null, was = o.look ? new Set(before ? serious([['index.html', before]]).map(x => x.replace(/ line \d+/, '')) : []) : null; // มีอยู่ก่อนแล้วในหน้าเดิม: ไม่ไปแก้ให้เอง
+  const fix = o.look ? [emo && !(had?.times >= emo.times) && NO_EMOJI(emo), ...serious([['index.html', html]]).filter(x => !was.has(x.replace(/ line \d+/, ''))).map(x => 'Security: ' + x)].filter(Boolean) : [];
   const broken = htmlWarning(html); // วงเล็บ/เครื่องหมายคำพูดใน <script> ไม่ครบ = ทั้งหน้าไม่ทำงาน: บอกโมเดลให้แก้ในคำตอบเดียวกัน
-  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.${miss.length ? ` ${edits.length - miss.length} of ${edits.length} edits were applied. Not applied: ${miss.slice(0, 6).join('; ')}. Send only those again if they still matter, with the text copied exactly from read=true.` : ''}${broken ? ` Warning: a syntax error keeps its script from running: ${broken}. Fix it now: call artifact with id=${id} and edits.` : ''}`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
+  return { id, result: `Artifact ${id} saved as version ${ver}. The user sees a card under your answer and can open it. Do not paste the HTML again; to change it later call artifact with id=${id}.${miss.length ? ` ${edits.length - miss.length} of ${edits.length} edits were applied. Not applied: ${miss.slice(0, 6).join('; ')}. Send only those again if they still matter, with the text copied exactly from read=true.` : ''}${broken ? ` Warning: a syntax error keeps its script from running: ${broken}. Fix it now: call artifact with id=${id} and edits.` : ''}${fix.length ? `\nBefore you answer, correct this with id=${id} and edits (leave a point that is not a real fault on this page):\n${fix.map(x => '- ' + x).join('\n')}` : ''}`, emit: artMarker(id, ver, title), ok: true, label: 'Artifact ' + title };
 }
 
 const badge = '<div style="position:fixed;right:10px;bottom:10px;z-index:2147483647;font:12px system-ui,sans-serif;background:rgba(20,20,24,.82);color:#fff;padding:5px 10px;border-radius:999px;pointer-events:none">สร้างด้วย Kyber</div>';

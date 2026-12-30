@@ -30,7 +30,7 @@ test('admin คืนลิมิตบางส่วน: 25% ของลิ�
 });
 
 import { fakeModel } from './helpers.mjs';
-test('โหมดติวเตอร์: เปิดแล้ว system prompt มีคำสั่งสอนทีละขั้น · ปิดไม่มี · โมเดลที่มี system prompt ของตัวเองไม่ถูกแตะ', async () => {
+test('โหมดติวเตอร์: เปิดแล้ว system prompt มีคำสั่งสอนทีละขั้น · ปิดไม่มี · โมเดลที่มีข้อความของตัวเองได้ด้วย (ข้อความของโมเดลยังอยู่ครบและมาก่อน)', async () => {
   let fm; fm = await fakeModel((req, res) => fm.sse(res, 'ok'));
   const t = await makeEnv({ K: 'k' }); await t.json('/api/version');
   const m = addModel(t.DB, { name: 'Flash', base_url: fm.url }), own = addModel(t.DB, { name: 'Own', base_url: fm.url });
@@ -40,7 +40,7 @@ test('โหมดติวเตอร์: เปิดแล้ว system prom
   const ask = async (model_id, tutor) => { fm.hits.length = 0; const r = await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'สอนเศษส่วน', model_id, ephemeral: true, tutor } }); await r.text(); return JSON.stringify(fm.hits.at(-1)?.body || {}); };
   assert.match(await ask(m.id, true), /Tutor mode is ON/);
   assert.doesNotMatch(await ask(m.id, false), /Tutor mode is ON/);
-  assert.doesNotMatch(await ask(own.id, true), /Tutor mode is ON/);
+  assert.match(await ask(own.id, true), /KEEP ME[\s\S]*Tutor mode is ON/); assert.doesNotMatch(await ask(own.id, false), /Tutor mode is ON/);
   fm.close();
 });
 

@@ -41,11 +41,11 @@ PLAN MODE IS ON: the user wants a plan before any change.
 - Reply with a short numbered plan: what you will change, in which files, and how you will check it works. Mention risks or questions if any.
 - End by asking the user to approve the plan. They will press "Start building" to let you do it.`;
 
-const rewriteOf = (F, p, c) => (F.has(p) ? '' : c); // ไฟล์ใหม่ (ปลายทางของการย้าย) ต้องส่งทั้งไฟล์ จึงห้ามมีบรรทัด ```
 const LANG = { js: 'js', mjs: 'js', cjs: 'js', jsx: 'jsx', ts: 'ts', tsx: 'tsx', html: 'html', htm: 'html', css: 'css', json: 'json', md: 'md', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', svg: 'svg', xml: 'xml', txt: 'text', vue: 'vue', svelte: 'svelte' };
 const langOf = p => LANG[(p.split('.').pop() || '').toLowerCase()] || '';
-const fence = (path, body) => `\n\n\`\`\`${langOf(path)} path=${path}\n${body.replace(/\n$/, '')}\n\`\`\`\n`;
-const FENCE_LINE = /^[ \t]*```/m; // บรรทัดที่ขึ้นต้นด้วย ``` จะปิดบล็อกก่อนจบไฟล์ (หน้าเว็บอ่านผิด)
+// ``` ในเนื้อไฟล์ (README, โค้ดแอปแชต) ปิดบล็อกก่อนจบไฟล์ หน้าเว็บจึงได้ไฟล์ขาดครึ่ง: คั่นด้วยตัวที่มองไม่เห็น แล้ว changesOf (code.js, edits.js) ถอดออก
+const hide = t => t.replace(/`(?=``)/g, '`\u2064');
+const fence = (path, body) => `\n\n\`\`\`${langOf(path)} path=${path}\n${hide(body.replace(/\n$/, ''))}\n\`\`\`\n`;
 const isImg = c => typeof c === 'string' && c.startsWith('data:');
 export const globRe = g => new RegExp('^' + String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '.*') + '$', 'i');
 const clean = p => String(p ?? '').trim().replace(/^\.\//, '').replace(/^\/+/, '');
@@ -57,7 +57,7 @@ function rewrite(path, before, after) {
     let i = x, j = y, k = u, l = v, find = ''; for (let pad = 0; pad < 40; pad++) { find = a.slice(i, j).join('\n'); if (find.trim() && !/^\n|\n$/.test(find) && cur.split(find).length === 2) break; find = ''; if (i > 0 && (pad % 2 === 0 || j >= a.length)) { i--; k--; } else if (j < a.length) { j++; l++; } else break; }
     if (!find) return fence(path, after); const put = b.slice(k, l).join('\n'); cur = cur.replace(find, () => put); parts.push(`<<<<<<< SEARCH\n${find}\n=======\n${put}\n>>>>>>> REPLACE`);
   }
-  const body = parts.join('\n'); return !parts.length || body.length > after.length || FENCE_LINE.test(body) || applyEdits(before, body).content !== after.replace(/\n?$/, '\n') ? fence(path, after) : `\n\n\`\`\`${langOf(path)} path=${path}\n${body}\n\`\`\`\n`;
+  const body = parts.join('\n'); return !parts.length || body.length > after.length || applyEdits(before, body).content !== after.replace(/\n?$/, '\n') ? fence(path, after) : fence(path, body);
 }
 
 // ไฟล์ของคำตอบนี้: เนื้อหาปัจจุบัน + การแก้ที่ทำไปแล้วในคำตอบเดียวกัน (อ่านซ้ำแล้วเห็นของที่แก้)
@@ -168,8 +168,8 @@ export function codeTool(ws, name, a = {}) {
   }
   if (name === 'change_all') {
     const label = ({ rename: 'เปลี่ยนชื่อ ', move: 'ย้าย ' }[a.action] || 'แทนที่ ') + `${String(a.from || '').slice(0, 40)} → ${String(a.to || '').slice(0, 40)}`, r = changeAll(F, a); if (r.error) return fail(r.error, label);
-    const W = [...r.writes].filter(([p, c]) => c === null || c !== F.get(p)), stuck = W.filter(([p, c]) => c !== null && (isImg(c) && a.action === 'move' || !PATH_RE.test(p) || c.length > FILE_LIMIT || FENCE_LINE.test(rewriteOf(F, p, c)))).map(x => x[0]);
-    if (stuck.length) return fail(`nothing was changed: ${stuck.slice(0, 5).join(', ')} ${a.action === 'move' ? 'cannot be moved here (a picture, a file with \`\`\` lines, or a path that is not allowed)' : 'has \`\`\` lines that cannot go through this tool. Leave it out with glob'}. ${a.action === 'move' ? 'Move the other files one by one.' : ''}`, label);
+    const W = [...r.writes].filter(([p, c]) => c === null || c !== F.get(p)), stuck = W.filter(([p, c]) => c !== null && (isImg(c) && a.action === 'move' || !PATH_RE.test(p) || c.length > FILE_LIMIT)).map(x => x[0]);
+    if (stuck.length) return fail(`nothing was changed: ${stuck.slice(0, 5).join(', ')} ${a.action === 'move' ? 'cannot be moved here (a picture, or a path that is not allowed)' : 'would be over 500KB. Leave it out with glob'}. ${a.action === 'move' ? 'Move the other files one by one.' : ''}`, label);
     let emit = ''; for (const [p, c] of W) emit += c === null ? `\n\nDELETE path=${p}\n` : F.has(p) ? rewrite(p, F.get(p), c) : fence(p, c); if (emit.length > 6e5) return fail('this changes too much text for one answer: narrow it with glob or path', label);
     for (const [p, c] of W) c === null ? F.delete(p) : F.set(p, c.replace(/\n?$/, '\n')); return { result: 'OK: ' + r.text, emit, ok: true, label, write: true, paths: W.map(x => x[0]), n: W.length };
   }
@@ -180,7 +180,6 @@ export function codeTool(ws, name, a = {}) {
     if (isImg(cur)) return fail('this is an image file; it cannot be edited as text', label);
     if (!oldS) return fail('old_string is empty', label);
     if (oldS === newS) return fail('old_string and new_string are the same', label);
-    if (FENCE_LINE.test(newS) || FENCE_LINE.test(oldS)) return fail('a line starting with ``` cannot go through edit_file; use ~~~ fences in markdown, or write_file for this file', label);
     let next, emit;
     if (a.replace_all) {
       const n = cur.split(oldS).length - 1; if (!n) return fail(`old_string not found in ${path}. read_file it again and copy the text exactly.`, label);
@@ -191,7 +190,7 @@ export function codeTool(ws, name, a = {}) {
       if (!at) return fail(`old_string not found in ${path}.${nearestLines(cur, oldS) || ' read_file it again and copy the text exactly (without the line-number prefix).'}`, label);
       const exact = cur.slice(at.from, at.to); // ข้อความจริงในไฟล์ (findBlock ยอมช่องว่าง/เยื้องต่างได้) ให้หน้าเว็บหาเจอแน่นอน
       next = cur.slice(0, at.from) + newS + cur.slice(at.to);
-      emit = `\n\n\`\`\`${langOf(path)} path=${path}\n<<<<<<< SEARCH\n${exact}\n=======\n${newS}\n>>>>>>> REPLACE\n\`\`\`\n`;
+      emit = fence(path, `<<<<<<< SEARCH\n${exact}\n=======\n${newS}\n>>>>>>> REPLACE`);
     }
     if (next.length > FILE_LIMIT) return fail('the file would be over 500KB', label);
     const warn = problemOf(path, next, cur);
@@ -202,7 +201,6 @@ export function codeTool(ws, name, a = {}) {
     const label = (F.has(path) ? 'เขียนทับ ' : 'สร้าง ') + path, content = String(a.content ?? '').replace(/\r/g, '');
     if (!PATH_RE.test(path)) return fail('invalid path (use a relative path like src/app.js, no ".." or leading /)', label);
     if (content.length > FILE_LIMIT) return fail('content is over 500KB', label);
-    if (FENCE_LINE.test(content)) return fail('the content has a line starting with ``` which cannot be written; use ~~~ fences for code examples inside markdown', label);
     const warn = problemOf(path, content.replace(/\n?$/, '\n'), F.get(path));
     F.set(path, content.replace(/\n?$/, '\n')); ws.read.set(path, { text: F.get(path) }); // เขียนเอง = เห็นเนื้อหาแล้ว
     return { result: `OK: ${path} written (${content.length} chars)${warn ? ' (warning: ' + warn + ')' : ''}`, emit: fence(path, content), ok: true, label, write: true };

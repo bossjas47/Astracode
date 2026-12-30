@@ -76,6 +76,33 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   fm.close();
 });
 
+test('chat: a model that thinks until the length or the time is used up writes its answer from its own notes, at a low level, and the user never sees "ran out of room"', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], got = [];
+  const fm = await fakeModel(async (req, res, body) => {
+    got.push(body); const how = plan.shift() || 'text', w = d => res.write('data: ' + JSON.stringify(d) + '\n\n'), th = t => w({ choices: [{ delta: { reasoning_content: t } }] }); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (how === 'length') th('The table needs a unique key on phone. ');
+    if (how === 'slow') { for (let i = 0; i < 40 && !res.destroyed; i++) { th(Array.from({ length: 60 }, (_, k) => `step ${i}.${k} weighs option ${i * 60 + k}; `).join('')); await new Promise(r => setTimeout(r, 20)); } if (!res.destroyed) w({ choices: [{ delta: { content: 'late answer' } }] }); }
+    if (how === 'text') w({ choices: [{ delta: { content: 'คำตอบจากบันทึก' } }] });
+    if (!res.destroyed) { w({ choices: [{ delta: {}, finish_reason: how === 'length' || how === 'hidden' ? 'length' : 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }); res.write('data: [DONE]\n\n'); } res.end();
+  });
+  const t = await makeEnv({ K: 'k', THINK_MS: '150' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Deep', api_model: 'deepseek-x', effort: 'deepseek', base_url: fm.url }), g = addModel(t.DB, { name: 'Gpt', api_model: 'gpt-x', effort: 'openai', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id, g.id], limit_4h: 1e6, limit_week: 1e6 });
+  const cost = (a, b) => { t.DB.raw.prepare('UPDATE models SET cost_in=?, cost_out=? WHERE id=?').run(a, a, m.id); t.DB.raw.prepare('UPDATE models SET cost_in=?, cost_out=? WHERE id=?').run(b, b, g.id); }; cost(1, 9);
+  t.DB.raw.prepare("UPDATE models SET effort_levels='low,medium,high'").run(); const u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  let evs = []; const ask = async (list, id = m.id) => { plan = list; got = []; const ev = evs = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'เขียนโปรแกรมจองคิว', model_id: id, effort: 'high' } })); for (const x of t.ctx.pending) await x; return ev.filter(e => e.t).map(e => e.t).join('').replace(/\u2063/g, ''); };
+  assert.equal(await ask(['length', 'text']), 'คำตอบจากบันทึก'); assert.equal(got.length, 2); assert.deepEqual(got.map(b => b.reasoning_effort), ['high', 'low']); assert.match(JSON.stringify(got[1].messages.at(-1)), /Your notes so far[\s\S]*unique key on phone/);
+  assert.equal(await ask(['slow', 'text']), 'คำตอบจากบันทึก', 'thinking only for too long is stopped'); assert.equal(got.length, 2); assert.match(JSON.stringify(got[1].messages.at(-1)), /step 0\.0 weighs/);
+  assert.equal(await ask(['slow', 'text'], g.id), 'late answer', 'a model that only shows a summary of its thinking is never cut'); assert.equal(got.length, 1);
+  assert.equal(await ask(['hidden', 'text'], g.id), 'คำตอบจากบันทึก', 'thinking nobody can see filled the whole length: written again with short thinking'); assert.deepEqual(got.map(b => b.reasoning_effort), ['high', 'low']); assert.match(JSON.stringify(got[1].messages.at(-1)), /Think briefly this time/); assert.doesNotMatch(JSON.stringify(got[1].messages.at(-1)), /<notes>/);
+  assert.deepEqual(t.DB.raw.prepare('SELECT src, units > 0 paid FROM usage ORDER BY id DESC LIMIT 2').all().map(x => [x.src, x.paid]), [['chat', 1], ['system', 0]], 'the empty round is ours to pay'); t.DB.raw.prepare("DELETE FROM events WHERE kind='overthink' AND detail LIKE 'hidden%'").run();
+  assert.match(await ask(['length', 'length', 'length', 'length']), /คิดจนเต็มความยาวสูงสุด/, 'twice without a word: say so'); assert.ok(got.every(b => b.model === 'deepseek-x'), 'the other model costs more, so nobody takes over'); assert.deepEqual(t.DB.raw.prepare("SELECT substr(detail,1,6) d FROM events WHERE kind='overthink' ORDER BY id").all().map(x => x.d), ['length', 'time ·', 'length']);
+  assert.ok(t.DB.raw.prepare('SELECT COUNT(*) n FROM usage WHERE tokens_out > 500').get().n >= 1, 'the thinking that was cut is counted');
+  // สั่งให้เขียนแล้วยังคิดต่อ: รุ่นที่เขียนไวกว่าและไม่แพงกว่ารับช่วงจากบันทึกทั้งสองรอบ บอกลูกค้าตรง ๆ และคิดเงินแยกตามรุ่น
+  cost(9, 1); t.DB.raw.prepare('DELETE FROM usage').run();
+  assert.equal(await ask(['slow', 'slow', 'text']), 'คำตอบจากบันทึก'); assert.deepEqual(got.map(b => [b.model, b.reasoning_effort]), [['deepseek-x', 'high'], ['deepseek-x', 'low'], ['gpt-x', 'medium']]); const last = JSON.stringify(got[2].messages); assert.equal(last.split('step 0.0 weighs').length, 3, 'the notes of both rounds'); assert.equal(last.split('thinking only, no reply').length, 2);
+  assert.deepEqual(evs.filter(e => e.fallback).map(e => [e.fallback, e.slow]), [['Gpt', true]]); assert.deepEqual(t.DB.raw.prepare('SELECT model_id FROM usage WHERE units > 0 ORDER BY id').all().map(x => x.model_id), [m.id, g.id]); assert.ok(evs.some(e => e.wk?.k === 'pen' || e.step?.k === 'pen' || JSON.stringify(e).includes('"pen"')));
+  t.DB.raw.prepare("UPDATE models SET name='Deep Uncen' WHERE id=?").run(m.id); await ask(['slow', 'text']); assert.ok(got.every(b => b.model === 'deepseek-x'), 'an Uncen model never hands over to a normal one'); fm.close();
+});
+
 test('chat: an empty answer is asked again once on the same model before the backup model, and what the provider sent is noted', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
   const fm = await fakeModel((req, res, body) => {
@@ -459,4 +486,21 @@ test('ultra fast: fast:true sends the request to the fast lane row and bills by 
   await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'hi', model_id: slow.id, lane: 'fast', project_id: pid } })); assert.equal(hits.filter(h => /^g-/.test(h)).at(-1), 'g-fast');
   t.DB.raw.prepare('UPDATE models SET public=0 WHERE id=?').run(fast.id); assert.equal((await t.call('/api/chat', { method: 'POST', cookie: w.cookie, body: { text: 'hidden', model_id: slow.id, lane: 'fast' } })).status, 403, 'a lane that is not public stays closed for people who pay from credit');
   fm.close();
+});
+
+test('thinking that a model writes into its answer goes back to the thinking panel when the closing tag turns up', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let parts = [], think = '';
+  const fm = await fakeModel((req, res) => { const w = (delta, x = {}) => res.write('data: ' + JSON.stringify({ choices: [{ delta, ...x }], ...(x.finish_reason ? { usage: { prompt_tokens: 900, completion_tokens: 50 } } : {}) }) + '\n\n'); res.writeHead(200, { 'content-type': 'text/event-stream' }); if (think) w({ reasoning_content: think }); for (const c of parts) w({ content: c }); w({}, { finish_reason: 'stop' }); res.end('data: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'DS', provider: 'openai', api_model: 'ds', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (list, th = '') => { parts = list; think = th; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'three ways to keep coriander', model_id: m.id } })); let text = ''; for (const e of ev) { if (e.cut) text = text.slice(0, -e.cut); if (e.t) text += e.t; } for (const x of t.ctx.pending) await x; const row = t.DB.raw.prepare("SELECT content, thinking FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 1").get(); const tidy = x => String(x || '').replace(/\u2063/g, '').trim(); assert.equal(tidy(row.content), tidy(text), 'the page and the saved answer are the same'); return { text: tidy(text), think: String(row.thinking || '') }; };
+  // แท็กปิดมาทีละครึ่ง คำตอบจริงตามมาทันที · ความคิดจริงที่มาก่อนยังอยู่
+  let r = await ask(['- cut the stems and put them in a glass\n', 'Let me rewrite it cleanly: ', '- cut the stems</th', 'ink>- cut ', 'the stems\n- wrap in paper\n- freeze'], 'The user wants three lines.');
+  assert.equal(r.text, '- cut the stems\n- wrap in paper\n- freeze'); assert.match(r.think, /The user wants three lines\.[\s\S]*Let me rewrite it cleanly/); assert.ok(!/think>/.test(r.text + r.think));
+  // หลุดสองรอบในคำตอบเดียว (หนึ่งในสามของที่เจอจริง) · ไม่มีช่องความคิดมาก่อน
+  r = await ask(['first draft of the list</think>', 'second draft of the list\n</think>\n', '\nThe final list is here.']); assert.equal(r.text, 'The final list is here.'); assert.match(r.think, /first draft[\s\S]*second draft/);
+  // แท็กอยู่ท้ายสุด: ไม่มีคำตอบอื่นให้ใช้ จึงเก็บข้อความไว้ ตัดแค่แท็ก
+  r = await ask(['This is the whole answer.', '</think>', '\n']); assert.equal(r.text, 'This is the whole answer.');
+  // คำตอบที่พูดถึงแท็กเอง ในประโยคและในโค้ด ต้องไม่หาย
+  r = await ask(['Close the block with `</think>` before the answer.']); assert.equal(r.text, 'Close the block with `</think>` before the answer.');
+  r = await ask(['```js\nconst end = "x\n</think>\n";\n', '```\nThat is all.']); assert.match(r.text, /^```js[\s\S]*<\/think>[\s\S]*That is all\.$/);
 });

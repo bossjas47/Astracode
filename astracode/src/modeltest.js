@@ -17,7 +17,7 @@ export async function testModel(env, m, uid, { timeout = 90e3 } = {}) {
     const t0 = Date.now(), r = { text: '', calls: [], th: 0 }, calls = new Map(); let usage = null, err = null;
     try {
       for await (const e of callModel(env, m, c.msgs, { system: '', tools: c.tools, effort: c.effort || null, maxTokens: c.effort ? 2000 : 300, signal: AbortSignal.timeout(timeout) })) {
-        if (e.t) r.text += e.t; if (e.th) r.th += e.th.length; if (e.usage) usage = e.usage;
+        if (e.back) r.text = ''; if (e.t) r.text += e.t; if (e.th) r.th += e.th.length; if (e.usage) usage = e.usage;
         for (const d of e.tc || []) { const k = d.index ?? 0, x = calls.get(k) || { name: '', args: '' }; if (d.function?.name) x.name += d.function.name; if (d.function?.arguments) x.args += d.function.arguments; calls.set(k, x); }
         if (e.tc_start) calls.set('a' + e.tc_start.index, { name: e.tc_start.name, args: '' });
         if (e.tc_delta) { const x = calls.get('a' + e.tc_delta.index); if (x) x.args += e.tc_delta.args; }

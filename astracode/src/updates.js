@@ -5,11 +5,40 @@
 // ปล่อยหลายรอบในวันเดียว = เติมข้อในเวอร์ชันของวันนั้น ไม่ขึ้นเลขใหม่ (คนที่ปิดไปแล้วไม่โดนซ้ำ) · at = เวลาที่ขึ้นเว็บจริงโดยประมาณ ห้ามเป็นอนาคต
 //   ข้อยกเว้น: รอบที่สองของวันมีเรื่องที่ทุกคนต้องเห็น (เช่น เปลี่ยนชื่อ) = เลขใหม่ ตั้ง at เป็นต้นวันถัดไป ระบบไม่ประกาศก่อนเวลานั้น ลูกค้าจึงเจอหน้าต่างไม่เกินวันละครั้ง
 // หน้าต่างประกาศ (public/updates-ui.js): ภาพด้านบน = art (ชื่อการ์ดใน TILE สามแถว) · h = หัวข้อที่อ่านต่อจาก "Kyber 1.1" · s = หนึ่งบรรทัด · hi = จุดเด่นพอดี 3 ข้อ (สั้นพอให้จบในบรรทัดเดียวบนมือถือ) · go = งานที่กดแล้วลองได้ทันที
-//   go: say = ข้อความที่ไปรอในช่องพิมพ์ของแชต (file = ต้องแนบไฟล์ก่อนส่ง, tool = เครื่องมือที่ข้อความนี้ต้องปลุกได้ เทสต์ตรวจให้) หรือ href = เปิดหน้านั้น
+//   go: say = ข้อความที่ไปรอในช่องพิมพ์ของแชต (file = ต้องแนบไฟล์ก่อนส่ง, tool = เครื่องมือที่ข้อความนี้ต้องปลุกได้, kind = ชนิดงานที่ข้อความนี้ต้องถูกจับได้ (visual, program) เทสต์ตรวจให้) หรือ href = เปิดหน้านั้น
 //   แก้ art แล้วรัน node tools/updateart.mjs เพื่อถ่ายภาพเดียวกันให้แอปมือถือ (public/img/up/)
 /** @typedef {{ th: string, en: string }} Txt
- *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
+ *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, kind?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.5', at: Date.parse('2027-01-01T00:05:00+07:00'),
+    t: { th: 'ให้ Dex ทำงานบนบัญชี AI ของคุณเองได้ และ AI ตรวจโค้ดกับหน้าเว็บของตัวเองก่อนส่ง', en: 'A Dex can work on your own AI accounts, and the AI checks its own code and pages before you get them' },
+    h: { th: 'ใช้บัญชี AI ของคุณเองได้', en: 'works with your own AI accounts' },
+    s: { th: 'Dex ทำงานผ่าน Claude Code, Codex และโปรแกรมอื่นในคอมได้ โค้ดและหน้าเว็บถูกตรวจก่อนถึงคุณ', en: 'A Dex works through Claude Code, Codex and more on your computer. Code and pages are checked first.' },
+    art: [['accts', 'icons', 'full', 'mend'], ['tried', 'acct', 'icons', 'math'], ['full', 'mend', 'accts', 'tried']],
+    hi: [
+      { i: 'user', th: 'ต่อได้หลายค่าย ไม่จำกัดจำนวนบัญชี', en: 'Many companies, any number of accounts' },
+      { i: 'shield', th: 'โค้ดถูกตรวจและแก้ก่อนถึงคุณ', en: 'Code is checked and fixed first' },
+      { i: 'image', th: 'หน้าเว็บใช้ไอคอนที่วาดจริง', en: 'Web pages use drawn icons' },
+    ],
+    go: [
+      { t: { th: 'ใช้บัญชี AI ของคุณ', en: 'Use your AI accounts' }, l: [
+        { i: 'user', th: 'เพิ่มบัญชี AI ใน OpenDex', en: 'Add AI accounts in OpenDex', href: '/dex?tab=Accounts' },
+        { i: 'download', th: 'โหลดแอปคอมรุ่นล่าสุด', en: 'Get the latest desktop app', href: '/download' },
+      ] },
+      { t: { th: 'ให้ AI สร้างให้', en: 'Let the AI build it' }, l: [
+        { i: 'globe', th: 'ทำหน้าเว็บร้านกาแฟ', en: 'A web page for a coffee shop', kind: 'visual', say: { th: 'ทำหน้าเว็บร้านกาแฟให้หน่อย มีเมนู 6 อย่างพร้อมราคา เวลาเปิดร้าน และปุ่มโทรสั่ง เปิดบนมือถือต้องอ่านง่าย', en: 'Make a web page for a coffee shop with six drinks and prices, opening hours and a button to call. It has to read well on a phone.' } },
+        { i: 'code', th: 'เขียนสคริปต์สรุปยอดขายจาก CSV', en: 'A script that sums up sales from a CSV', kind: 'program', say: { th: 'เขียนสคริปต์ Python อ่านไฟล์ CSV รายการขาย แล้วสรุปยอดขายรายวันกับสินค้าขายดี 5 อันดับ ถ้าเจอแถวที่ข้อมูลไม่ครบให้บอกว่าแถวไหน', en: 'Write a Python script that reads a CSV of sales and sums them up by day, with the five best sellers. If a row is incomplete, say which one.' } },
+        { i: 'bank', th: 'คิดค่างวดกู้บ้านพร้อมสูตร', en: 'Home loan payment with the formula', tool: 'thai_money', say: { th: 'กู้บ้าน 3 ล้านบาท ดอกเบี้ย 4.5% ต่อปี ผ่อน 30 ปี ค่างวดเดือนละเท่าไร และดอกเบี้ยรวมเท่าไร ขอสูตรด้วย', en: 'What is the monthly payment on a 3 million baht home loan at 4.5% a year over 30 years, and the total interest? Show the formula.' } },
+      ] },
+    ],
+    d: [
+      { th: 'OpenDex (แพลน Lite ขึ้นไป) ให้ Dex ทำงานบนบัญชี AI ของคุณได้ กี่บัญชีก็ได้ ผ่าน Claude Code, Codex, Gemini CLI, Grok Build, Copilot CLI, Qwen Code, Kimi Code หรือ OpenCode ในคอม', en: 'OpenDex (Lite plan and up): a Dex can work on your own AI accounts, as many as you have, through Claude Code, Codex, Gemini CLI, Grok Build, Copilot CLI, Qwen Code, Kimi Code or OpenCode.' },
+      { th: 'ใช้แอปคอมรุ่น 0.25 ขึ้นไป คุณล็อกอินเอง Kyber ไม่เห็นรหัสผ่านและไม่หักลิมิต บัญชีเต็มกลางงาน Dex หยุดถามก่อน การใช้บัญชีต้องทำตามเงื่อนไขของแต่ละค่าย ซึ่งคุณเป็นผู้รับผิดชอบ', en: 'Needs desktop app 0.25 or later. You sign in yourself, Kyber never sees your password and uses no limit. If an account fills up, the Dex asks. Following each company’s terms is up to you.' },
+      { th: 'โค้ดที่ AI เขียนถูกตรวจหาจุดผิดและช่องโหว่ก่อนถึงคุณ แพลนแบบเสียเงินได้ลองรันโปรแกรมใหม่กับชุดทดสอบที่ AI เขียนด้วย เจอที่ผิดก็แก้ในคำตอบเดียวกัน', en: 'Code is checked for mistakes and security holes before you get it. On paid plans a new program is also run against tests the AI writes, and faults are fixed in the same answer.' },
+      { th: 'หน้าเว็บใหม่มีภาพเปิดที่วาดให้ ใช้ไอคอนที่วาดจริงแทนอิโมจิ ปุ่มกับตัวหนังสือพอดีมือถือ และ AI เปิดดูหน้าที่ทำแล้วเก็บงานก่อนส่ง', en: 'New web pages open with a drawn picture, use drawn icons instead of emoji, and have buttons and text sized for phones. The AI looks at its page and tidies it first.' },
+      { th: 'คำสั่งที่กำกับ AI เขียนใหม่ทั้งชุด เว้นช่องให้เติมแทนการแต่งชื่อ ประวัติ หรือตัวเลขที่คุณไม่ได้บอก คำภาษาอื่นที่หลุดเข้ามากลางคำไทยถูกแก้ก่อนบันทึก ไม่หักลิมิตเพิ่ม', en: 'The instructions behind the AI are rewritten: a blank to fill in instead of a made-up name, story or number. Stray foreign words in Thai text are fixed before saving, at no cost to your limit.' },
+      { th: 'หน้า Code เก็บไฟล์ที่มีตัวอย่างโค้ดข้างใน เช่น README ครบทั้งไฟล์ และทำต่อจนงานเสร็จ โมเดลที่คิดนานเกินไปจะหยุดคิดแล้วเขียนคำตอบ สูตรคณิตศาสตร์หลายบรรทัดแสดงครบ', en: 'Code saves files with code samples inside (a README, say) whole and goes on until the job is done. A model that thinks too long stops and writes. Long formulas are drawn in full.' },
+    ] },
   { v: '1.4', at: Date.parse('2026-12-31T00:05:00+07:00'),
     t: { th: 'แถบงานข้างแชต เห็นผลงาน ไฟล์ที่ถูกแก้ แผน และแหล่งข้อมูลในที่เดียว', en: 'A work panel beside the chat: the result, the changed files, the plan and the sources in one place' },
     h: { th: 'เห็นงานของ AI ข้างแชต', en: 'puts the work beside the chat' },

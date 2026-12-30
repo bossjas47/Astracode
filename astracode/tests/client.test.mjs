@@ -77,6 +77,8 @@ test('SEARCH/REPLACE: missing, ambiguous and unknown-file edits report an error 
   assert.match(ctx.changesOf(edit('new.js', ['a', 'b']), get)[0].error, /ยังไม่มี/);
   const create = ctx.changesOf(edit('new.js', ['', 'const a = 1;']), get)[0];
   assert.equal(create.content, 'const a = 1;\n', 'empty SEARCH creates a new file');
+  // ไฟล์ที่มี ``` ข้างใน: ทั้งแบบที่เครื่องมือส่ง (คั่นไว้) และแบบที่โมเดลพิมพ์เอง
+  const hid = '`\u2064`\u2064`'.replace(/\u2064`$/, '`'), inner = ctx.changesOf('```md path=R.md\n# a\n```bash\nnpm i\n```\nend\n```\n\n```js path=z.js\nconst f = "```";\nlet z;\n```\n```js path=q.js\nconst g = "' + hid + '";\n```', get); assert.deepEqual(inner.map(c => c.content), ['# a\n```bash\nnpm i\n```\nend\n', 'const f = "```";\nlet z;\n', 'const g = "```";\n']);
   const plain = ctx.changesOf('```js path=y.js\nlet y = 1;\n```', get)[0];
   assert.equal(plain.content, 'let y = 1;\n', 'whole-file blocks still work');
 });
@@ -326,7 +328,8 @@ test('local chat cache keeps the 20 newest answered chats and is wiped on logout
   k.kcPut(21, [{ role: 'assistant', content: 'x'.repeat(4e5) }]); assert.equal(k.kcRaw(21), null, 'a very large chat is not cached');
   k.setMe({ email: 'b@x.test' }); k.kcOwner(); assert.equal(k.kcRaw(20), null, 'another account never sees the previous cache');
   k.kcPut(5, done); k.kcClear(); assert.equal([...store.keys()].filter(x => x.startsWith('kc:')).length, 0);
-  assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\);\n  me = null; kcClear\(\);/); assert.match(app, /disablePush\(\)\.catch[\s\S]{0,120}clearKey\?\.\(\)/); // ออกจากระบบ: ปิดแจ้งเตือน + ล้าง key แอปคอม ก่อนล้างแคช assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
+  assert.match(app, /'\/logout', \{ method: 'POST' \}\)\.catch\(\(\) => \{\}\);\n  me = null; kcClear\(\);/); assert.match(app, /disablePush\(\)\.catch[\s\S]{0,120}clearKey\?\.\(\)/); // ออกจากระบบ: ปิดแจ้งเตือน + ล้าง key แอปคอม ก่อนล้างแคช
+  assert.match(app, /r\.status === 401\) \{ me = null; kcClear\(\); \}/);
 });
 
 test('chat background: bg.js loads only for users who set one, and steps its quality down on slow devices', () => {

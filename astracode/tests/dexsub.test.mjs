@@ -69,7 +69,7 @@ test('no sub-agents when the Studio limit is zero or the daily budget is spent',
   const { drain } = await import('../src/dex.js'); await Promise.all(t.ctx.pending); await drain(t.env, u.id);
   assert.equal(seen.length, 1); assert.doesNotMatch(last(seen[0]), /workers can do them at the same time|Kyber can run up to/);
   t.DB.raw.prepare(`UPDATE dexes SET extra_json='{}', budget=1 WHERE id=?`).run(id);
-  t.DB.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log','x','done',0.999,?)").run(id, u.id, Date.now());
+  t.DB.raw.prepare("INSERT INTO dex_items (dex_id,user_id,kind,title,status,cost,created_at) VALUES (?,?,'log','x','done',1,?)").run(id, u.id, Date.now());
   t.DB.raw.prepare("UPDATE usage SET units=0").run();
   await j(`/api/dex/${id}/run`, { method: 'POST', body: { text: 'Again' } });
   await Promise.all(t.ctx.pending); await drain(t.env, u.id);

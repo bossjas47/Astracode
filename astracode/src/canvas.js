@@ -40,7 +40,7 @@ The text before and after the passage is context only; never repeat it.`;
   const user = `${b.title ? `Document: ${String(b.title).slice(0, 120)}\n` : ''}<before>\n${ctxOf(b.before, true)}\n</before>\n<passage>\n${text}\n</passage>\n<after>\n${ctxOf(b.after, false)}\n</after>`;
   let out = '', usage = null; const tried = new Set();
   for (let hop = 0; ; hop++) { // โมเดลที่เลือกล่มหรือบัญชีผู้ให้บริการเงินหมด: ไปโมเดลสำรองเหมือนแชต
-    try { for await (const e of callModel(env, model, [{ role: 'user', content: user }], { effort: null, system: sys, maxTokens: Math.min(16000, 1500 + text.length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } break; }
+    try { for await (const e of callModel(env, model, [{ role: 'user', content: user }], { effort: null, system: sys, maxTokens: Math.min(16000, 1500 + text.length * 3), userId: u.id, signal: AbortSignal.timeout(120e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } break; }
     catch (e) {
       const fb = !out && hop < FB_HOPS ? await fallbackFor(env, model, { tried }).catch(() => null) : null;
       if (!fb) { await sideErr(env, model.id, 'canvas', e); return err('แก้ไม่สำเร็จ: ' + plainErr(e), 502); }

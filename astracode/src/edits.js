@@ -40,10 +40,20 @@ export function problemOf(path, next, cur) {
   if (cur && cur.length > 2000 && next.length < cur.length * 0.5 && !/\.(?:md|txt|csv|log)$/i.test(path)) return `ไฟล์หดลงเหลือ ${Math.round(next.length / cur.length * 100)}% ของเดิม (${cur.length} → ${next.length} ตัวอักษร) น่าจะตัดเนื้อหาหาย`;
   return '';
 }
+/** บล็อกโค้ดทีละบล็อก [ทั้งบล็อก, หัว, เนื้อ] · บล็อกที่มี path= ปิดที่บรรทัดซึ่งมีแต่ ``` และนับบล็อกซ้อน (README มีตัวอย่างคำสั่ง) ไม่งั้นไฟล์ขาดครึ่งตั้งแต่ ``` ตัวแรกในเนื้อ */
+function* fileFences(text) {
+  const open = /```([^\n`]*)\n/g; let m;
+  while ((m = open.exec(text))) {
+    const from = open.lastIndex; let end = -1, stop = -1;
+    if (/\bpath=/.test(m[1])) { const line = /^[ \t]*```([^\n`]*)$/gm; line.lastIndex = from; for (let x, deep = 0; (x = line.exec(text));) { if (/\bpath=/.test(x[1])) { end = stop = x.index; break; } if (x[1].trim()) deep++; else if (deep) deep--; else { end = x.index; stop = line.lastIndex; break; } } }
+    if (stop < 0) { end = text.indexOf('```', from); if (end < 0) return; stop = end + 3; }
+    yield Object.assign([text.slice(m.index, stop), m[1], text.slice(from, end).replace(/\n$/, '')], { index: m.index }); open.lastIndex = stop;
+  }
+}
 // ไฟล์ที่ AI ต้องการเขียน/ลบจากคำตอบ (getFile(path) = เนื้อหาปัจจุบันหรือ null)
 export function changesOf(text, getFile) {
   const map = new Map(); text = String(text || ''); let last = 0;
-  for (const m of text.matchAll(/```([^\n`]*)\n([\s\S]*?)\n?```/g)) {
+  for (const m of fileFences(text)) {
     const info = m[1].trim(), before = text.slice(last, m.index); last = m.index + m[0].length;
     let path = info.match(/\bpath=([^\s`]+)/)?.[1];
     if (!path) {
@@ -56,10 +66,11 @@ export function changesOf(text, getFile) {
         if (f && FILE_NAME.test(f[1]) && !/^https?:/i.test(f[1])) path = f[1];
       }
     }
-    if (path && isEditBody(m[2])) {
-      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, m[2]);
+    const body = m[2].replace(/`\u2064/g, '`'); // ``` ในไฟล์ที่ถูกคั่นไว้ตอนส่ง (codetools.js hide)
+    if (path && isEditBody(body)) {
+      const prev = map.get(path), cur = prev && !prev.error ? prev.content : getFile(path), r = applyEdits(cur, body);
       map.set(path, r.error ? { path, error: r.error, edit: true } : { path, content: r.content, edit: true });
-    } else if (path) map.set(path, { path, content: m[2].replace(/\n?$/, '\n') });
+    } else if (path) map.set(path, { path, content: body.replace(/\n?$/, '\n') });
   }
   for (const m of text.matchAll(/^DELETE path=(\S+)/gm)) map.set(m[1], { path: m[1], del: true });
   return [...map.values()];
@@ -132,4 +143,24 @@ function scanPairs(text, { css = false, jsx = false, ts = false, line = 1 }) {
     i++;
   }
   const t = stack.at(-1); return t ? `'${t.c}' ที่บรรทัด ${t.line} ไม่ถูกปิด` : '';
+}
+// ---------- หน้าเว็บที่ทำให้ลูกค้า ----------
+const EMO = /(?:\p{Extended_Pictographic}\uFE0F|\p{Emoji_Presentation})(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+/** อิโมจิในโค้ดของหน้า ไม่นับคอมเมนต์ (คู่กับ KDK.emoji ใน public/designkit.js) → { v, times, line } หรือ null */
+export function emojiIn(text) {
+  const s = String(text || '').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/&#(?:x([\da-f]{4,6})|(\d{4,7}));/gi, (m, h, d) => { const n = h ? parseInt(h, 16) : +d; return n > 0x2000 && n < 0x110000 ? String.fromCodePoint(n) : m; }), all = [...s.matchAll(EMO)]; if (!all.length) return null;
+  return { v: [...new Set(all.map(m => m[0]))].slice(0, 8).join(' '), times: all.length, line: s.slice(0, all[0].index).split('\n').length };
+}
+/** ผู้ใช้พูดถึงหรือพิมพ์อิโมจิมาเอง = ใช้อิโมจิได้ · สั่งว่าไม่เอาอิโมจิ = ไม่ใช้ (คู่กับ KDK.wantsEmoji ใน public/designkit.js) */
+const EMO_ASK = /อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker/i, EMO_NOT = /(?:(?:ไม่|ห้าม|งด|เลี่ยง|เลิก|อย่า(?!ลืม))(?:\s|ต้อง|ให้|ควร|เอา|ใช้|ใส่|มี|อยาก|ได้|การ|แบบ|พวก|ตัว|เป็น|สัก)*|(?:\bno|\bnot|n't|\bnever|\bwithout|\bavoid|\bremove|\breplace|\binstead of)\b[^.\n]{0,24})(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emoji|emoticon|sticker)|(?:อิโมจิ|อีโมจิ|อิโมติคอน|สติกเกอร์|emojis?|emoticons?|stickers?)[^.\n]{0,16}(?:ออก|ทิ้ง|เป็น\s*(?:ไอคอน|icon))/i;
+export const wantsEmoji = texts => !texts.some(t => EMO_NOT.test(String(t || ''))) && texts.some(t => EMO_ASK.test(String(t || '')) || emojiIn(t));
+export const NO_EMOJI = e => `The page uses emoji (${e.v}, ${e.times} in all, from line ${e.line}). Pages made here use drawn icons only: replace every one with a small inline SVG icon from one set, with the same stroke width and currentColor, also in scripts and CSS content.`;
+/** ของพื้นฐานหลังหน้าที่โมเดลลืมบ่อย เติมให้เองโดยไม่เรียก AI: ภาษาของหน้า charset viewport (เอาการล็อกซูมออก เว้นหน้าเกมที่มี canvas) และชื่อหน้า · ชิ้นส่วนที่ไม่มี <html> กับ <head> ไม่แตะ */
+export function finishPage(html, title = '') {
+  if (!/<html[\s>]/i.test(html) || !/<head[\s>]/i.test(html)) return html; let h = html; const inHead = t => { h = h.replace(/<head[^>]*>/i, m => m + '\n' + t); };
+  if (!/<html\b[^>]*\blang\s*=/i.test(h)) { const t = h.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), th = (t.match(/[\u0E00-\u0E7F]/g) || []).length, en = (t.match(/[A-Za-z]/g) || []).length, l = th > 7 && th > en * .3 ? 'th' : en > 40 && en > (t.match(/[^\x00-\x7F]/g) || []).length * 3 ? 'en' : ''; if (l) h = h.replace(/<html\b/i, `<html lang="${l}"`); }
+  if (!/<title[\s>]/i.test(h) && title) inHead(`<title>${title.replace(/[<>&]/g, '')}</title>`);
+  const vp = /<meta\b[^>]*\bname\s*=\s*["']?viewport["']?[^>]*>/i.exec(h); if (!vp) inHead('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  else if (!/<canvas[\s>]/i.test(h)) { const now = vp[0].replace(/[,;]?\s*(?:user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*[\d.]+|minimum-scale\s*=\s*[\d.]+)/gi, '').replace(/(content\s*=\s*["'])[,;\s]+/i, '$1'); if (now !== vp[0]) h = h.replace(vp[0], () => now); }
+  if (!/<meta\b[^>]*\bcharset\b/i.test(h)) inHead('<meta charset="utf-8">'); return h;
 }

@@ -88,12 +88,12 @@ for (const [who, MODEL] of [['normal models', NORMAL], ['Uncen', UNCEN]]) test(`
   assert.deepEqual(got.dex.tools.filter(n => !['web_search', 'web_fetch', 'generate_image'].includes(n)), []); assert.match(got.dex.sys, /not watching/); assert.doesNotMatch(got.dex.sys, /```ask|followups|About Kyber/);
   assert.match(got.code.sys, /edit_file \(old_string copied exactly/); assert.match(got.codePics.sys, /IMAGE <detailed English description>/); assert.match(got.codePlan.sys, /PLAN MODE IS ON/); assert.match(got.code3d.sys, /Three\.js/); assert.match(got.codePrompt.sys, /Use tabs\./); assert.match(got.codeLocal.sys, /real shell in that folder/);
   // งานสร้าง: เปิดเมื่อสั่งสร้างจริง และคงอยู่ในข้อความถัดไป (system เดิมทุกตัวอักษร = prompt cache ไม่หลุด)
-  for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, /When the user asks you to build a page/, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
-  assert.match(got.program.sys, /When the user asks you to write a program/); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, /When the user asks you to/, k);
+  const [PAGE, PROG, ANY] = MODEL === UNCEN ? [/When the user asks you to build a page/, /When the user asks you to write a program/, /When the user asks you to/] : [/The user asked for something to look at/, /The user asked for a program or script/, /# This request/];
+  for (const k of ['page', 'pageThenColour']) assert.match(got[k].sys, PAGE, k); assert.equal(got.pageThenColour.sys, got.pageThenColour.first);
+  assert.match(got.program.sys, PROG); for (const k of ['plain', 'pics', 'designWord', 'why', 'zip']) assert.doesNotMatch(got[k].sys, ANY, k);
 });
-test('normal models: with the SQL tool on offer the prompt sends SQL questions there, and says nothing about SQL without it; Uncen keeps its text', async () => {
+test('Uncen: the old builder still says nothing about SQL, with or without the tool', async () => {
   const { chatPrompt } = await import('../src/prompts.js'), have = n => new Set(['run_python', ...n]);
-  assert.match(chatPrompt({ day: 'd', have: have(['try_sql']) }), /call try_sql/); assert.doesNotMatch(chatPrompt({ day: 'd', have: have([]) }), /SQL:/);
   assert.equal(chatPrompt({ day: 'd', have: have(['try_sql']), uncen: true }), chatPrompt({ day: 'd', have: have([]), uncen: true }));
 });
 test('normal models: a provider that refuses tools half way gets the typed instructions instead', async () => {
@@ -102,8 +102,25 @@ test('normal models: a provider that refuses tools half way gets the typed instr
   assert.doesNotMatch(chat.first, TYPED); assert.match(chat.sys, /You have no tools/); assert.equal(chat.tools.length, 0);
   assert.doesNotMatch(code.first, TYPED); assert.match(code.sys, /READ path=/); assert.equal(code.tools.length, 0);
 });
+test('the kind of a request: a text for a website is a text, a script that works on a website is a program, and a question switches nothing on', async () => {
+  const { kindOf } = await import('../src/layers.js'), C = {
+  fix: ['โค้ดนี้รันไม่ผ่าน ช่วยดูหน่อย', 'แก้บั๊กให้หน่อย', 'ขึ้น error ตอนกดปุ่ม', 'TypeError: Cannot read properties of undefined (reading \'map\')', 'Traceback (most recent call last):\n  File "a.py", line 3', 'fix this code please', 'โปรแกรมใช้ไม่ได้เลย ผิดตรงไหน', 'debug my function', 'ช่วยดูหน่อย\n```\nReferenceError: x is not defined\n```'],
+  write: ['เขียนแคปชั่นขายเสื้อให้หน่อย', 'ช่วยร่างอีเมลขอลาพักร้อน', 'แต่งนิยายรักแนวแฟนตาซี', 'write an essay about apple farming', 'ขอสโลแกนร้านกาแฟ 5 แบบ', 'draft a letter to my landlord', 'เขียนเรียงความเรื่องวันแม่', 'ช่วยคิดแคปชันไอจีหน่อย', 'write a story about a girl who loves a video game', 'เขียนรายงานเรื่องพลังงานแสงอาทิตย์', 'ทำใบลาป่วยให้หน่อย', 'เขียนบทความภาษาอังกฤษเรื่องกาแฟ แล้วแปลเป็นไทย', 'เขียนโพสต์โปรโมทเว็บไซต์ร้านกาแฟ', 'เขียนรีวิวแอปธนาคารให้หน่อย', 'write a blog post about building games'],
+  translate: ['แปลเป็นอังกฤษให้หน่อย: ฝนตกหนักมาก', 'ช่วยแปลข้อความนี้', 'translate this into Thai', 'แปลบทความนี้เป็นไทย', 'ขอแปลอีเมลนี้หน่อย'],
+  learn: ['ช่วยทำการบ้านฟิสิกส์ข้อนี้', 'จงหาค่า x เมื่อ 2x+3=11', 'อธิบายเรื่องแรงโน้มถ่วงให้หน่อย', 'explain photosynthesis', 'solve x^2 - 5x + 6 = 0', 'สอนเศษส่วนหน่อย', 'โจทย์: รถวิ่ง 60 กม./ชม. 2 ชั่วโมงได้ระยะเท่าไหร่'],
+  visual: ['เขียนเว็บสำหรับโพสต์ขายของ', 'write a blog post page in HTML', 'ทำเว็บบล็อกลงบทความให้หน่อย', 'ทำหน้าเว็บขายเสื้อให้หน่อย', 'สร้างเกมงูให้เล่นหน่อย'], program: ['เขียนสคริปต์ python ส่งอีเมลอัตโนมัติ', 'เขียนโค้ดส่งอีเมล', 'เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด', 'เขียนฟังก์ชันเช็คเลขบัตรประชาชน'],
+  '': ['สวัสดี', 'ทำไมเว็บนี้เข้าไม่ได้', 'ทำไมแอปเด้ง', 'ช่วยสรุปบทความนี้ให้หน่อย', 'แนะนำเกมน่าเล่นหน่อย', 'ออกแบบตารางออกกำลังกายให้หน่อย', 'คำว่า resilient แปลว่าอะไร', 'แปลกจัง', 'แปลงไฟล์เป็น pdf ให้หน่อย', 'ราคาทองวันนี้', 'ขอบคุณครับ เว็บสวยมาก', 'what is a UI designer?', 'กินอะไรดี', 'ทำงานที่บริษัทเกมดีไหม', 'วาดรูปแมวน่ารัก', 'why does my app crash', 'how do I make a website?', 'แนะนำที่เที่ยวเชียงใหม่', 'เงินเดือน 25000 เก็บเงินยังไงดี'],
+  };
+  const more = {
+    write: ['เขียนประวัติบริษัทสั้น ๆ ลงเว็บให้หน่อย', 'เขียนแนะนำร้านกาแฟลงเว็บไซต์', 'เขียนเนื้อหาหน้าเกี่ยวกับเราให้หน่อย', 'เขียนข้อความบอกลูกค้าว่าของจะส่งช้า 3 วัน', 'ร่างรายละเอียดสินค้าลงแอปช้อปปิ้ง 3 ชิ้น', 'เขียนคำบรรยายใต้ภาพในเว็บ', 'write a short bio for our website', 'เขียนแนะนำตัวสมัครงาน'],
+    visual: ['เขียนเว็บแนะนำตัวให้หน่อย', 'เขียนหน้าเว็บประวัติบริษัท', 'ทำเว็บประวัติบริษัทให้หน่อย', 'สร้างหน้าเว็บแนะนำร้านกาแฟ', 'เขียนเกมทายคำให้หน่อย', 'เขียน html หน้าแนะนำตัว', 'ช่วยเขียนเว็บไซต์ที่มีเนื้อหาเรื่องกาแฟ', 'เขียนโค้ดเกมงู', 'เขียนโค้ดหน้าเว็บขายเสื้อ', 'เขียนโปรแกรมเกมทายเลขบนเว็บ', 'ทำเกมลงเว็บให้หน่อย', 'build a game for my website'],
+    program: ['เขียนโปรแกรมส่งข้อความเข้าไลน์', 'เขียนสคริปต์ดึงเนื้อหาจากเว็บ', 'เขียนบอทตอบข้อความลูกค้า', 'write a python script that downloads pictures from a website', 'เขียนโค้ดเช็กราคาในเว็บทุกเช้า'], '': ['ขอประวัติบริษัท ปตท.', 'เล่าประวัติเมืองเชียงใหม่ให้ฟังหน่อย', 'เนื้อหาในไฟล์นี้พูดเรื่องอะไร'],
+  };
+  for (const list of [C, more]) for (const [want, l] of Object.entries(list)) for (const t of l) assert.equal(kindOf(t), want, t);
+  assert.equal(kindOf(['ช่วยทำการบ้านฟิสิกส์ข้อนี้', 'เขียนเรียงความเรื่องวันแม่', 'แปลเป็นอังกฤษ']), 'write', 'it only ever moves up: the start of a long chat keeps its text');
+});
 test('build rules switch on for "make me a page / a program", not because a word like design, game or UI appears', async () => {
-  const { buildKind, buildPrompt } = await import('../src/prompts.js');
+  const { buildPrompt } = await import('../src/prompts.js'), { buildKind } = await import('../src/layers.js');
   const CASES = {
     visual: ['ทำหน้าเว็บขายเสื้อให้หน่อย', 'สร้างเกมงูให้เล่นหน่อย', 'เขียนเว็บร้านกาแฟ มีเมนูกับแผนที่', 'ออกแบบแดชบอร์ดยอดขาย', 'ช่วยทำแอนิเมชันนกกระทุงขี่จักรยาน', 'Create an SVG-based 2D animation of a pelican riding a bicycle', 'build me a landing page for a bakery', 'Make a snake game in HTML', 'อยากได้เว็บพอร์ตโฟลิโอสวยๆ', 'ขอเกมเตตริสหน่อย', 'write a three.js scene with a rotating planet', 'สร้างแอปเครื่องคิดเลข', 'ช่วยสร้างเว็บไซต์ให้หน่อยได้ไหม แล้วบอกด้วยว่าใช้ยังไง', 'i need a dashboard for my shop', 'ทำอินโฟกราฟิกเรื่องน้ำท่วมเป็น html', 'ทำเป็นหน้าเว็บให้ที'],
     program: ['เขียนโค้ด python อ่านไฟล์ csv แล้วรวมยอด', 'เขียนฟังก์ชันเช็คเลขบัตรประชาชน', 'write a python script to rename files', 'สร้างบอท discord ตอบข้อความอัตโนมัติ', 'ช่วยเขียนโปรแกรมคิดเกรดให้หน่อย', 'Create a REST API in Go', 'เขียน SQL ดึงยอดขายรายเดือน'],

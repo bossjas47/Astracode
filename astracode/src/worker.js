@@ -638,7 +638,7 @@ async function searchTerms(env, u, q) {
   const m = (await env.DB.prepare("SELECT * FROM models WHERE active=1 AND provider NOT IN ('image','embedding') ORDER BY cost_in+cost_out").all()).results.find(x => env[x.key_name]);
   if (!m) return [q];
   let out = '', usage = null;
-  try { for await (const e of callModel(env, m, [{ role: 'user', content: q.slice(0, 200) }], { effort: null, maxTokens: 80, signal: AbortSignal.timeout(6000), system: 'List up to 7 short keywords or phrases (Thai and English, synonyms and related terms) that would appear in past chat messages about this topic. Comma-separated, nothing else.' })) { if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch { return [q]; }
+  try { for await (const e of callModel(env, m, [{ role: 'user', content: q.slice(0, 200) }], { effort: null, maxTokens: 80, signal: AbortSignal.timeout(6000), system: 'List up to 7 short keywords or phrases (Thai and English, synonyms and related terms) that would appear in past chat messages about this topic. Comma-separated, nothing else.' })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } } catch { return [q]; }
   if (usage) await logUsage(env, u.id, m, usage, { units: false, src: 'system' });
   return [...new Set([q, ...out.split(/[,\n]/).map(x => x.replace(/^[\s\d.)\-*"']+|["']+$/g, '').trim()).filter(x => x.length >= 2 && x.length <= 40)])].slice(0, 8);
 }
@@ -648,7 +648,7 @@ async function searchTerms(env, u, q) {
 export const STAFF = ['admin', 'support', 'viewer'];
 export function staffMay(role, M, path) {
   if (role === 'admin') return true;
-  if (!STAFF.includes(role) || /^\/api\/admin\/(export|backups|audit)/.test(path)) return false;
+  if (!STAFF.includes(role) || /^\/api\/admin\/(export|backups|audit|prompts)/.test(path)) return false;
   if (M === 'GET') return role === 'viewer' || /^\/api\/admin\/(stats|payments|slip|tickets|users|quality|reports|fraud|churn|first-week|try)/.test(path);
   return role === 'support' && (/^\/api\/admin\/payments\/\d+\/(approve|reject)$/.test(path) || /^\/api\/admin\/tickets\/\d+$/.test(path) || /^\/api\/admin\/reports\/\d+$/.test(path));
 }

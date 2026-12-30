@@ -98,3 +98,21 @@ test('Artifact edited by the user: saved as a new version, the same sitting over
   assert.equal((await send('PUT', '/api/artifacts/1', { html: '<h1>x</h1>' }, other)).status, 404); assert.equal((await send('PUT', '/api/artifacts/1', { html: '  ' })).status, 400); assert.equal((await send('PUT', '/api/artifacts/1', { html: 'x'.repeat(2_000_001) })).status, 413); assert.equal(vers().length, 4);
   const f = await t.call('/api/artifacts/frame', { cookie: u.cookie }), csp = f.headers.get('content-security-policy'); assert.equal(f.status, 200); assert.match(csp, /sandbox/); assert.match(csp, /connect-src https:\/\/fonts\.googleapis\.com https:\/\/fonts\.gstatic\.com https:\/\/kyber\.hypatir\.dev\/lib3d\/ https:\/\/kyber\.hypatir\.dev\/made3d\/ blob: data:(;|$)/); assert.doesNotMatch(csp, /allow-same-origin/);
 });
+
+test('page check: sizes and Thai text are fixed by CSS at the end of the page, with the page\'s own selectors; emoji are found, plain signs are not', () => {
+  const page = '<!doctype html><html><head><style>\n.btn{height:30px}\n</style></head><body><a class="btn">x</a></body></html>', list = [{ k: 'tap', sel: '.btn', css: { 'min-height': '44px' }, n: 3 }, { k: 'track', sel: 'h1', css: { 'letter-spacing': '0' }, n: 1 }, { k: 'zoom', sel: '.field input', css: { 'font-size': '16px' }, n: 2 }];
+  const a = K.floor(page, list); assert.equal(a.n, 6); assert.match(a.html, /\/\* kyber:floor \*\/\nh1 \{ letter-spacing: 0; \}\n@media \(max-width: 720px\) \{\n {2}\.btn \{ min-height: 44px; \}\n {2}\.field input \{ font-size: 16px; \}\n\}\n\/\* \/kyber:floor \*\/\n<\/style>/);
+  const b = K.floor(a.html, [{ k: 'lead', sel: 'h2', css: { 'line-height': '1.35' }, n: 1 }]); assert.equal(b.html.match(/kyber:floor \*\//g).length, 2, 'one block, not two'); assert.match(b.html, /\}\nh2 \{ line-height: 1\.35; \}\n\/\* \/kyber:floor/); assert.equal(K.floor(page, list, ['ring']), null); assert.equal(K.floor(page, []), null);
+  assert.deepEqual(K.emoji('<p>ok</p>\n<b>🧺 ⭐⭐</b><!-- 😀 -->'), { v: '🧺 ⭐', times: 3, line: 2 }); assert.equal(K.emoji('✓ ☰ ★ → © ™ 1️⃣ /* 🧺 */'), null); assert.equal(K.emoji('<i>&#128512;</i>').times, 1);
+});
+test('emoji in pages: used only when the user asks; "no emoji" is not a request for emoji (page and server agree)', async () => {
+  const { wantsEmoji, emojiIn } = await import('../src/edits.js');
+  const yes = ['ใส่อิโมจิน่ารัก ๆ ด้วย', 'use emojis please', 'ทำเว็บ 🧺', 'อยากเอาอิโมจิมาใส่ในปุ่ม', 'อย่าลืมใส่อิโมจินะ', 'ไม่ต้องเยอะ แต่ใส่อิโมจิด้วย'], no = ['ทำเว็บร้านซัก', 'ทำเว็บร้านซัก ไม่ใช้อิโมจิ', 'ห้ามใส่ emoji', 'no emojis please', 'เอาอิโมจิออก', 'เปลี่ยนอิโมจิเป็นไอคอน', 'without emoji', "don't use any emoji", 'ไม่อยากให้มีอิโมจิ'];
+  for (const f of [wantsEmoji, K.wantsEmoji]) { for (const t of yes) assert.equal(f([t]), true, t); for (const t of no) assert.equal(f([t]), false, t); }
+  for (const t of ['<b>🧺 ⭐⭐</b>', '&#128512;', '✓ ☰ 1️⃣', "x='❤️'"]) assert.deepEqual(emojiIn(t), K.emoji(t), t);
+});
+test('page check: a field without a label gets the words next to it, a label that hides the words on a button goes; only where the place is certain', () => {
+  const h = '<p>วันที่</p><input type="date" id="date" name="d"><a class="brand" href="#" aria-label="หน้าแรก">สะอาดดี</a>', list = [{ k: 'name', sel: '#date', id: 'date', tag: 'input', say: 'วันที่', css: {}, n: 1 }, { k: 'label', sel: 'หน้าแรก', css: {}, n: 1 }];
+  assert.deepEqual(K.floor(h, list), { html: '<p>วันที่</p><input type="date" id="date" aria-label="วันที่" name="d"><a class="brand" href="#">สะอาดดี</a>', n: 2 });
+  assert.equal(K.floor(h + h, list), null, 'found twice = left alone'); assert.equal(K.floor(h, list, ['tap']), null); assert.equal(K.floor('<input id=date>', list), null, 'no quotes to follow');
+});

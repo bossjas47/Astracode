@@ -161,12 +161,19 @@ function tidyEnd(s) {
 }
 /** ชื่อไฟล์บนบรรทัดเปิดกล่องโค้ด (```csv file=data.csv) · AI บางตัวใส่เครื่องหมายคำพูด หรือชื่อมีเว้นวรรค ("ยอดขาย ธันวาคม.csv") ก็ได้ชื่อเต็ม ไม่มีชื่อ = '' */
 const blockFile = info => { const t = /\bfile=(.+)/.exec(info)?.[1] || ''; return /^(["'])(.+?)\1/.exec(t)?.[2].trim() ?? (/^\S+\.\w{1,8}(?=\s|$)/.exec(t) || /^[^\s"'=][^"'=]*?\.[a-z]\w{0,7}(?=\s|$)/i.exec(t) || /^[^\s"'}]*/.exec(t))[0]; };
+/** สูตรแบบ \( … \), \[ … \] และ $$ … $$ ที่ขึ้นหลายบรรทัด → $…$ หรือ $$…$$ บรรทัดเดียว (ตัววาดสูตรอ่านทีละบรรทัด) · โค้ดในบรรทัดและวงเล็บที่ไม่ใช่สูตรคงเดิม */
+const TEX_LIKE = (c, short) => /\\[a-z]|[=^_+*/<>]|\d\s*-/i.test(c) || (short && /^[\sA-Za-z0-9.,'()-]{1,40}$/.test(c) && !/^\s*\d*\s*$/.test(c)); // short = \( … \) ตัวแปรเดี่ยว ๆ ก็นับ
+const oneLineTex = c => { const l = c.split('\n'), quoted = l.length > 1 && l.slice(1).every(x => /^\s*>/.test(x) || !x.trim()); return l.map((x, i) => (quoted && i ? x.replace(/^\s*>/, '') : x)).join(' ').replace(/\s+/g, ' ').trim(); };
+const mathLines = t => !/\\[[(]|\$\$/.test(t) ? t : t.replace(/`[^`\n]*`|\\\[((?:(?!\n\s*\n)[\s\S]){1,2000}?)\\\]|\$\$((?:(?!\n\s*\n|\$\$)[\s\S]){1,2000}?)\$\$|\\\(([^\n]{1,400}?)\\\)/g, (m, block, dd, inline) => {
+  const c = block ?? dd ?? inline; if (c === undefined || (dd !== undefined && !dd.includes('\n')) || !TEX_LIKE(c, inline !== undefined)) return m;
+  return inline !== undefined ? '$' + c.trim() + '$' : '$$' + oneLineTex(c) + '$$';
+});
 function md(s) {
   s = String(s).replace(/\u2063/g, '').replace(/^[ \t]*[\u200b-\u200d\u2060-\u2064\ufeff][ \t\u200b-\u200d\u2060-\u2064\ufeff]*$/gm, '') // ตัวคั่นและอักขระที่มองไม่เห็น: บรรทัดที่มีแค่นี้เคยกลายเป็นย่อหน้าเปล่า = ช่องว่างใหญ่ใต้ "คิดไป N วินาที"
    .replace(/!\[[^\]]*\]\((?:\/api\/img\/[\w/.-]+|data:image\/[^)]+)\)/g, m => m.replace(/\s*\n\s*/g, ' ')); // รูปที่ alt ขึ้นบรรทัดใหม่ (ข้อความเก่า) ยังแสดงได้
   const parts = tidyEnd(String(s)).split(/```/);
   return parts.map((part, i) => {
-    if (!(i % 2)) return blocks(part);
+    if (!(i % 2)) return blocks(mathLines(part));
     const nl = part.indexOf('\n'), info = nl >= 0 ? part.slice(0, nl).trim() : '', lang = info.split(/\s/)[0];
     const file = blockFile(info); // AI ทำเป็นไฟล์ให้ดาวน์โหลด
     const raw = nl >= 0 ? part.slice(nl + 1) : part;
