@@ -10,7 +10,7 @@ export const VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 export const ensureVideos = env => once(env, 'videos', async () => {
   await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id)')]);
-  await Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})));
+  await Promise.all(['chat_id INTEGER', 'duration INTEGER', 'model TEXT', 'kind TEXT', 'adult INTEGER', 'res TEXT', 'mime TEXT', 'src TEXT', 'round INTEGER', 'spec TEXT'].map(c => env.DB.prepare('ALTER TABLE videos ADD COLUMN ' + c).run().catch(() => {})));
 });
 export const VIDEO_MAX_S = 30, VIDEO_IMGS = 9, VIDEO_AUDIOS = 3;
 // เครื่องมือของ AI (แชต / Code / Kyber Harness): สร้างวิดีโอในเซสชันนั้นเลย · ราคาเหมาต่อคลิป (ไม่ขึ้นกับความยาว)
@@ -20,6 +20,7 @@ export const videoToolDef = price => ({ type: 'function', function: { name: 'gen
 export const vidMarker = id => `\n\n[[vid:${id}]]\n`;
 // สร้างคลิป: หัก Wallet → ส่งงานให้ผู้ให้บริการ → ไม่สำเร็จคืนเงิน · images/audios = data URL หรือ URL
 export async function createVideo(env, u, { prompt, aspect, duration, images = [], audios = [], chat_id = null }) {
+  const S = await import('./studio.js'); if ((await S.studioConf(env)).on) { const r = await S.makeMedia(env, u, { kind: 'video', prompt, aspect, seconds: duration, images, audios, chat_id }); return { id: r.id, price: r.price, pct: r.pct, name: r.name, balance: r.balance, duration: r.seconds }; } // เปิดขายหน้าสร้างวิดีโอแล้ว: แชต, Code และ API ใช้โมเดล ราคา และแพลนชุดเดียวกัน
   await ensureVideos(env); const c = await videoConf(env), DB = env.DB;
   if (!c.enabled || !env.SLIPS) throw Object.assign(new Error('ยังไม่เปิดระบบสร้างวิดีโอ'), { status: 503 });
   if (await limited(env, 'video:' + u.id, 10, 3600e3)) throw Object.assign(new Error('สร้างวิดีโอถี่เกินไป ลองใหม่ภายหลัง'), { status: 429 });
@@ -56,7 +57,8 @@ const upErr = async r => { const d = await r.json().catch(() => ({})); return `$
 
 export async function refundVideo(env, v, why) {
   const now = Date.now();
-  const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged").bind(String(why).slice(0, 300), now, v.id).first();
+  const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged, cost, src, round, user_id").bind(String(why).slice(0, 300), now, v.id).first();
+  if (done?.src === 'plan') return (await import('./studio.js')).refundLimit(env, done);
   if (!done?.charged) return;
   const b = await env.DB.prepare('UPDATE users SET balance=balance+? WHERE id=? RETURNING balance').bind(done.charged, v.user_id).first();
   await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', ({ image: 'คืนเงินรูปที่สร้างไม่สำเร็จ #', model: 'คืนเงินโมเดล 3 มิติที่สร้างไม่สำเร็จ #' }[v.kind] || 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #') + v.id, now).run();
@@ -64,8 +66,10 @@ export async function refundVideo(env, v, why) {
 // ถามสถานะจากผู้ให้บริการ · เสร็จ = ดาวน์โหลด mp4 เก็บ R2 · ล้มเหลว = คืนเงิน
 export async function checkVideo(env, v, c) {
   if (v.kind === 'model') return (await import('./makemodel.js')).checkModel(env, v);
+  if (v.status === 'queued' && !v.upstream_id && v.src) return (await import('./studio.js')).resumeMedia(env, v); // รอส่ง: โควตาต่อนาทีเต็มหรือผู้ให้บริการแน่น
   if (!['queued', 'processing'].includes(v.status) || !v.upstream_id) return v;
   if (v.checked_at && Date.now() - v.checked_at < 8000) return v;
+  if (specOf(v).k) c = { ...c, key: env[specOf(v).k] || c.key }; // งานของโมเดลที่ใช้คีย์แยก (ชื่อคีย์ ไม่ใช่ค่า)
   await env.DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(Date.now(), v.id).run();
   if (Date.now() - v.created_at > 60 * 60e3) { await refundVideo(env, v, 'ใช้เวลานานเกิน 1 ชั่วโมง'); return { ...v, status: 'failed' }; }
   const r = await up(c, (v.kind === 'image' ? '/v1/images/' : '/v1/videos/') + encodeURIComponent(v.upstream_id)).catch(() => null); if (!r?.ok) return v;
@@ -87,15 +91,19 @@ export async function checkVideo(env, v, c) {
   return v;
 }
 export const fileKey = v => `video/${v.user_id}/${v.id}.${v.kind === 'image' ? 'img' : 'mp4'}`;
+const specOf = v => { try { return JSON.parse(v.spec) || {}; } catch { return {}; } };
 const resOf = v => { try { return JSON.parse(v.res) || {}; } catch { return {}; } };
-const pub = v => v.kind === 'model' ? { kind: 'model', id: v.id, prompt: v.prompt, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? resOf(v).url : null, kb: resOf(v).kb, tris: resOf(v).tris } : ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null });
+const pub = v => v.kind === 'model' ? { kind: 'model', id: v.id, prompt: v.prompt, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? resOf(v).url : null, kb: resOf(v).kb, tris: resOf(v).tris } : ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status === 'new' ? 'queued' : v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null, ...(v.src ? { name: specOf(v).n, model: v.model, src: v.src, pct: specOf(v).pct, refs: specOf(v).refs || 0 } : {}) });
 
 export async function videoApi(req, env, u, path, M) {
   if (!path.startsWith('/api/videos')) return null;
   await ensureVideos(env); const c = await videoConf(env), DB = env.DB;
   if (path === '/api/videos' && M === 'GET') {
-    const L = (await DB.prepare('SELECT * FROM videos WHERE user_id=? ORDER BY id DESC LIMIT 30').bind(u.id).all()).results;
-    const out = []; for (const v of L) out.push((c.key || v.kind === 'model') && env.SLIPS ? await checkVideo(env, v, c) : v);
+    // ?studio=1 หน้าสร้างวิดีโอและรูป: ไม่รวมสื่อ 18+ และโมเดล 3 มิติ · ?before=id เลื่อนดูของเก่า
+    const q = new URL(req.url).searchParams, own = q.get('studio') === '1', before = +q.get('before') || Number.MAX_SAFE_INTEGER;
+    const L = (await DB.prepare(`SELECT * FROM videos WHERE user_id=? AND id<?${own ? " AND COALESCE(adult,0)=0 AND COALESCE(kind,'video')<>'model'" : ''} ORDER BY id DESC LIMIT 30`).bind(u.id, before).all()).results;
+    const out = await Promise.all(L.map(v => ((c.key || v.kind === 'model') && env.SLIPS ? checkVideo(env, v, c).catch(() => v) : v)));
+    if (own) return json({ items: out.map(pub), more: L.length === 30 });
     return json({ enabled: c.enabled && !!env.SLIPS, why: ['admin', 'support'].includes(u.role) ? c.why : undefined, price: c.price, max_s: VIDEO_MAX_S, max_images: VIDEO_IMGS, max_audios: VIDEO_AUDIOS, items: out.map(pub) });
   }
   if (path === '/api/videos' && M === 'POST') {
@@ -111,10 +119,15 @@ export async function videoApi(req, env, u, path, M) {
     const img = v.kind === 'image', mime = img ? v.mime || 'image/png' : 'video/mp4', ext = img ? (mime.split('/')[1] || 'png').replace('jpeg', 'jpg') : 'mp4';
     return new Response(o.body, { headers: { 'content-type': mime, 'content-disposition': `inline; filename="kyber-${img ? 'image' : 'video'}-${v.id}.${ext}"`, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' } });
   }
-  if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(v.kind === 'model' ? `made3d/${resOf(v).id}.glb` : fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
+  if (!m[2] && M === 'DELETE') { if (['new', 'queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(v.kind === 'model' ? `made3d/${resOf(v).id}.glb` : fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
   return err('not found', 404);
 }
 // cron: งานที่ลูกค้าปิดหน้าไปแล้ว ยังเก็บไฟล์/คืนเงินให้ครบ
+// ทุก 5 นาที: งานที่รอคิวส่ง และงานที่ใกล้เสร็จของคนที่ปิดหน้าไปแล้ว (เฉพาะงานจากหน้าสร้างวิดีโอและรูป)
+export async function cronWaiting(env) {
+  if (!env.SLIPS || !await env.DB.prepare("SELECT 1 FROM settings WHERE key='studio_models'").first()) return; await ensureVideos(env); const c = await videoConf(env);
+  for (const v of (await env.DB.prepare("SELECT * FROM videos WHERE status IN ('queued','processing') AND src IS NOT NULL ORDER BY COALESCE(checked_at,0) LIMIT 40").all()).results) await checkVideo(env, v, c).catch(() => {});
+}
 export async function cronVideos(env) {
   await ensureVideos(env); const c = await videoConf(env); if (!env.SLIPS) return;
   for (const v of (await env.DB.prepare("SELECT * FROM videos WHERE status IN ('queued','processing') LIMIT 30").all()).results) if (c.key || v.kind === 'model') await checkVideo(env, v, c).catch(() => {});

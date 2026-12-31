@@ -20,7 +20,7 @@ export async function revenueByDay(DB, from, to = 9e15) {
   const [pl, wl, tp] = await Promise.all([
     DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE kind='plan' AND status='approved' AND ${NOREP} AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
     DB.prepare(`SELECT ${day('created_at')} d, -SUM(amount) v FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NOREP} AND created_at>=? AND created_at<? GROUP BY d`).bind(from, to).all(),
-    DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE status='approved' AND ${NOREP} AND kind IN ('plan','topup','pack') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
+    DB.prepare(`SELECT ${day(at)} d, SUM(amount) v FROM payments WHERE status='approved' AND ${NOREP} AND kind IN ('plan','topup','pack','media') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') AND ${at}>=? AND ${at}<? GROUP BY d`).bind(from, to).all(),
   ]);
   const m = new Map(), put = (rows, k) => rows.results.forEach(r => { const o = m.get(r.d) || { d: r.d, plan: 0, wallet: 0, cash: 0 }; o[k] += r.v || 0; m.set(r.d, o); });
   put(pl, 'plan'); put(wl, 'wallet'); put(tp, 'cash');
@@ -58,7 +58,7 @@ export const TABLES = {
 };
 export const SETTINGS = ['ref12_on', 'ref12_x', 'ref12_min', 'ref12_model', 'ref12_cap', 'promptpay_id', 'slip_provider', 'slip_auto_approve', 'multi_plan', 'slip2go_url', 'slip2go_receiver_type', 'slip2go_receiver_account', 'slip_api_url', 'slip_amount_field', 'featured_plan', 'price_markup', 'price_note', 'referral_bonus', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance',
   'tool_cost_search', 'tool_cost_extract', 'tool_cost_container_hour', 'dex_sub_search_max',
-  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'm3d_kind', 'm3d_key_name', 'm3d_price', 'm3d_cost', 'm3d_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'search_bots', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
+  'alert_discord', 'alert_line_to', 'cost_alert_daily', 'alert_hour_cost', 'alert_user_hour', 'uncen_notice', 'video_enabled', 'video_price', 'video_key_name', 'video_model', 'studio_on', 'studio_markup', 'studio_jobs', 'studio_rpm', 'studio_models', 'm3d_kind', 'm3d_key_name', 'm3d_price', 'm3d_cost', 'm3d_model', 'rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_tiers', 'agent_pack_enabled', 'agent_pack_price', 'reset_buy_on', 'reset_markup', 'agent_pack_units', 'agent_pack_days', 'cloud_addon_on', 'cloud_addon_price', 'cloud_addon_days', 'mail_from', 'search_enabled', 'search_auto', 'search_bots', 'health_check', 'turnstile_site', 'image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_units', 'image_cost',
   'autocomplete_model', 'auto_cheap_model', 'auto_strong_model', 'summary_model', 'dex_uncen_model', 'dex_uncen_talk', 'business_name', 'business_address', 'business_tax_id', 'topup_min', 'fb_api_key', 'google_client_id', 'google_client_secret', 'fcm_service_account',
   'code_try', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'ui_v1', 'official_prices', 'block_words', 'api2_guard', 'api2_fast', 'compact_pct', 'team_budget_pct', 'team_worker_model', 'meeting_model', 'cw_running', 'cw_models', 'box_vps_url', 'box_vps_users', 'box_vps_token', 'extract_model', 'image_prompt_model', 'block_domains', 'first_topup_pct', 'cost_alert_pct', 'first_topup_max', 'aff_pct', 'aff_months', 'winback_credit', 'canned_replies', 'promo_until', 'promo_x4h', 'promo_xweek', 'promo_label', 'open_until', 'open_features', 'open_plans', 'easyslip_url', 'checkslip_url', 'easyslip_receiver', 'easyslip_receiver_names', 'bank_name', 'bank_account', 'bank_holder'];
 
@@ -188,6 +188,8 @@ export async function admin(req, env, path, url, me) {
     'SELECT p.*,u.email,CASE WHEN p.kind=\'topup\' THEN \'เติมเครดิต\' ELSE pl.name || CASE WHEN p.period=\'year\' THEN \' (รายปี)\' ELSE \'\' END END plan_name FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id ORDER BY p.status=\'pending\' DESC, COALESCE(p.review,0) DESC, p.id DESC LIMIT 200').all()).results, st = await getSettings(env, ['easyslip_receiver', 'promptpay_id', 'bank_account']);
     const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); // แพ็กเหมา Token: plan_id = id แพ็ก
     for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || '#' + p.plan_id);
+    const md = rows.filter(p => p.kind === 'media'), mn = md.length ? await import('./studio.js').then(S => S.mediaPlanNames(env, [...new Set(md.map(p => p.plan_id))])) : null; // แพลนวิดีโอและรูป: plan_id = media_plans.id
+    for (const p of md) p.plan_name = 'แพลนวิดีโอ ' + (mn.get(p.plan_id) || '#' + p.plan_id);
     return json(rows.map(p => p.status === 'rejected' && slipLooksOk(p, st) ? { ...p, likely_ok: 1 } : p));
   }
   if ((r = path.match(/^\/api\/admin\/payments\/(\d+)\/(approve|reject)$/)) && M === 'POST') {
@@ -227,7 +229,8 @@ export async function admin(req, env, path, url, me) {
     if (viaWallet && !(p.kind === 'pack' && b.wallet)) await walletAdd(env, p.user_id, -p.amount, 'refund', ref); // แพ็ก + คืนเป็นเครดิต = เงินอยู่ใน Wallet ตามเดิม
     const fb = p.kind === 'topup' && await DB.prepare("SELECT amount FROM wallet_tx WHERE user_id=? AND kind='first_bonus' AND ref=?").bind(p.user_id, ref).first(); // โบนัสเติมครั้งแรกของรายการนี้: คืนเงินแล้วต้องดึงโบนัสกลับด้วย
     if (fb?.amount > 0) await walletAdd(env, p.user_id, -fb.amount, 'refund', ref + ' (โบนัสเติมครั้งแรก)'); // เงินออกจาก Wallet (อาจติดลบถ้าใช้ไปแล้ว) · แพ็ก: เครดิตแพ็กที่ได้ไปยังอยู่ (แอดมินยกเลิกเองในหน้าผู้ใช้ได้)
-    if (!viaWallet) {
+    if (p.kind === 'media') await import('./studio.js').then(S => S.undoMedia(env, p, !!b.wallet)); // plan_id เป็นของ media_plans ห้ามไปปิดแพลนแชต
+    else if (!viaWallet) {
       const now = Date.now(), pl = await DB.prepare('SELECT seats FROM plans WHERE id=?').bind(p.plan_id).first();
       if (pl?.seats > 1) await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run();
       else if (await multiOn(env) && (p.sub_id || await DB.prepare('SELECT 1 FROM subscriptions WHERE payment_id=?').bind(p.id).first().catch(() => null))) { // หลายแพลน: ปิดเฉพาะใบที่ซื้อด้วยรายการนี้ · รายการต่ออายุ = หักวันที่เพิ่มคืน
@@ -501,7 +504,7 @@ export async function admin(req, env, path, url, me) {
         WHERE COALESCE(u.no_report,0)=0 AND u.role='user' AND (EXISTS (SELECT 1 FROM usage WHERE user_id=u.id AND created_at>=?1) OR EXISTS (SELECT 1 FROM payments WHERE user_id=u.id AND status='approved' AND created_at>=?1))`).bind(from, now).all(),
       DB.prepare(`SELECT COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ('api','overflow','agentpack','tokenpack','cut','wallet') AND ${NOREP} AND created_at>=?1),0) charges,
         COALESCE((SELECT SUM(cost) FROM usage WHERE units=0 AND model_id>0 AND ${NOREP} AND created_at>=?1),0) api_cost,
-        COALESCE((SELECT SUM(amount) FROM payments WHERE kind IN ('topup','pack') AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
+        COALESCE((SELECT SUM(amount) FROM payments WHERE kind IN ('topup','pack','media') AND status='approved' AND ${NOREP} AND COALESCE(approved_at,created_at)>=?1),0) topups,
         COALESCE((SELECT SUM(balance) FROM users WHERE balance>0 AND COALESCE(no_report,0)=0 AND role='user'),0) liability`).bind(from).first(),
     ]);
     const us = users.results.map(x => ({ ...x, rev: x.rev_plan + x.rev_wallet, profit: x.rev_plan + x.rev_wallet - x.cost })).sort((a, b) => a.profit - b.profit);
@@ -520,7 +523,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/export') { // CSV สำหรับทำบัญชี (เปิดใน Excel ภาษาไทยได้)
     const type = url.searchParams.get('type'), days = Math.min(3650, Math.max(1, +url.searchParams.get('days') || 31)), from = Date.now() - days * DAY;
     const q = {
-      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติมเครดิต' WHEN 'pack' THEN 'แพ็ก Token' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' WHEN 'refunded' THEN 'คืนเงิน' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'เครดิต' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
+      payments: ["SELECT p.id,p.created_at,p.approved_at,u.email,CASE p.kind WHEN 'topup' THEN 'เติมเครดิต' WHEN 'pack' THEN 'แพ็ก Token' WHEN 'media' THEN 'แพลนวิดีโอ' ELSE 'แพลน' END,pl.name plan,CASE WHEN p.kind='topup' THEN '' WHEN p.period='year' THEN 'รายปี' ELSE 'รายเดือน' END,p.amount,p.discount,p.coupon,CASE p.status WHEN 'approved' THEN 'สำเร็จ' WHEN 'rejected' THEN 'ไม่อนุมัติ' WHEN 'refunded' THEN 'คืนเงิน' ELSE 'รอตรวจ' END,CASE WHEN p.slip_key='wallet' THEN 'เครดิต' WHEN p.slip_key='coupon' THEN 'คูปอง' ELSE 'โอน PromptPay' END,p.slip_ref FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.created_at>=? ORDER BY p.id",
         ['เลขที่', 'วันที่ส่ง', 'วันที่อนุมัติ', 'อีเมล', 'ชนิด', 'แพลน', 'รอบ', 'ยอด (บาท)', 'ส่วนลด', 'คูปอง', 'สถานะ', 'ช่องทาง', 'เลขอ้างอิงธนาคาร']],
       wallet: ['SELECT w.id,w.created_at,u.email,w.kind,w.amount,w.balance_after,w.ref FROM wallet_tx w JOIN users u ON u.id=w.user_id WHERE w.created_at>=? ORDER BY w.id',
         ['ลำดับ', 'วันที่', 'อีเมล', 'รายการ', 'จำนวน (บาท)', 'คงเหลือ', 'อ้างอิง']],
@@ -892,7 +895,7 @@ export async function profitForecast(env, now = Date.now()) {
       COALESCE((SELECT SUM(cost) FROM usage WHERE created_at>=?1 AND ${NR}),0) cost,
       COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind='plan' AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) plan_rev,
       COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind='plan' AND slip_key NOT IN ('wallet','coupon') AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) plan_cash,
-      COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind IN ('topup','pack') AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) topups,
+      COALESCE((SELECT SUM(amount) FROM payments WHERE status='approved' AND kind IN ('topup','pack','media') AND ${NR} AND COALESCE(approved_at,created_at)>=?1),0) topups,
       COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev,
       COALESCE((SELECT SUM(amount) FROM wallet_tx WHERE kind IN ('promo_bonus','first_bonus','referral','affiliate') AND ${NR} AND created_at>=?1),0) bonus`).bind(mStart).first(),
     DB.prepare(`SELECT COALESCE((SELECT SUM(cost) FROM usage WHERE created_at>=?1 AND ${NR}),0) cost, COALESCE((SELECT -SUM(amount) FROM wallet_tx WHERE kind IN ${WALLET_SPEND} AND ${NR} AND created_at>=?1),0) wallet_rev`).bind(now - win).first(),

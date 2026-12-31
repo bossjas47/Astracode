@@ -25,7 +25,7 @@ export async function visit(req, env) {
   return no;
 }
 // เงินที่โอนเข้าจริง นิยามเดียวกับรายได้ในหน้าภาพรวม (revenueByDay ใน admin.js)
-const PAID = "SELECT user_id, COUNT(*) n, SUM(amount) v FROM payments WHERE status='approved' AND kind IN ('plan','topup','pack') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') GROUP BY user_id";
+const PAID = "SELECT user_id, COUNT(*) n, SUM(amount) v FROM payments WHERE status='approved' AND kind IN ('plan','topup','pack','media') AND COALESCE(slip_key,'') NOT IN ('wallet','coupon') GROUP BY user_id";
 export async function linksAdmin(req, env, M, path, url, audit = async () => {}) {
   await ensure(env); const DB = env.DB;
   if (M === 'GET') {

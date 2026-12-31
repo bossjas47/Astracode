@@ -1,0 +1,160 @@
+// แพลนวิดีโอและรูป: ลิมิตหักตามต้นทุนจริง คืนเมื่อล้มเหลว ถือคู่กับแพลนแชตได้ ต่ออายุ/เปลี่ยนแพลนไม่ทำลิมิตหาย
+// โมเดล ต้นทุน และแพลนในไฟล์นี้สมมุติทั้งหมด (ของจริงอยู่ใน settings ของ production)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeEnv, addPlan, loadWorker } from './helpers.mjs';
+
+const DAY = 864e5, API = 'https://api.mainsup.test';
+const MODELS = [
+  { id: 'breeze', name: 'Breeze 2', by: 'Acme', up: 'up-breeze', res: { '720p': 1 }, min: 4, max: 30, def: 8, refs: 2, audios: 1, like: 'gale', send: { images: 'reference_image_urls' } },
+  { id: 'gale', name: 'Gale 5', by: 'Acme', up: 'up-gale', res: { '480p': 2, '720p': 3, '1080p': 8 }, base: '720p', min: 5, max: 10, def: 5 },
+  { id: 'sketch', name: 'Sketch 3', by: 'Inkwell', kind: 'image', ups: { '1K': 'sk-1k', '4K': 'sk-4k' }, res: { '1K': 1.5, '4K': 2 }, ar: ['1:1', '16:9'], refs: 1 },
+  { id: 'nocost', name: 'No cost', up: 'x', res: {} },
+];
+const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v)); }, get: async k => m.has(k) ? { body: m.get(k) } : null, delete: async k => { m.delete(k); } }; };
+
+async function setup({ on = '1', plans = true } = {}) {
+  const SLIPS = r2(), calls = [], real = globalThis.fetch, S = { mode: 'ok', calls, health: null }; let n = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url); if (!u.includes('mainsup.test')) return real(url, init);
+    if (u.includes('/api/gen-preview')) return S.health ? Response.json({ pairs: S.health.filter(p => u.includes('kind=' + p.kind)) }) : new Response('x', { status: 500 });
+    calls.push({ u, m: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+    if (init.method === 'POST') {
+      if (S.mode === 'reject') return Response.json({ error: { message: 'prompt refused by mainsup' } }, { status: 400 });
+      if (S.mode === 'busy') return Response.json({ error: { message: 'too many' } }, { status: 429 });
+      return Response.json({ id: 'up' + ++n, status: 'queued' });
+    }
+    if (/\/v1\/(videos|images)\/up\d+$/.test(u)) return Response.json(S.mode === 'fail' ? { status: 'failed', error: { message: 'boom' } } : S.mode === 'wait' ? { status: 'processing' } : { status: 'completed', output: { url: API + '/files/out' } });
+    if (u.endsWith('/files/out')) return new Response(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), { headers: { 'content-type': 'image/png' } });
+    return new Response('nf', { status: 404 });
+  };
+  const t = await makeEnv({ K: 'k', SLIPS, VIDEO_KEY: 'vk' }); await t.json('/api/version'); const raw = t.DB.raw;
+  for (const [k, v] of [['studio_on', on], ['studio_models', JSON.stringify(MODELS)], ['studio_markup', '2'], ['studio_rpm', '100']]) raw.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(k, v);
+  const adm = await t.user({ role: 'admin' }); await t.json('/api/studio', { cookie: adm.cookie }); // สร้างตาราง
+  if (plans) for (const [name, price, cap, jobs, active] of [['Small', 100, 60, 2, 1], ['Large', 300, 180, 4, 1], ['Closed', 900, 500, 6, 0]]) raw.prepare('INSERT INTO media_plans (name,price,cap,jobs,active,sort,created_at) VALUES (?,?,?,?,?,?,1)').run(name, price, cap, jobs, active, price);
+  const id = name => raw.prepare('SELECT id FROM media_plans WHERE name=?').get(name).id;
+  const make = (u, body) => t.json('/api/studio', { method: 'POST', cookie: u.cookie, body: { prompt: 'a paper boat on a calm lake', ...body } });
+  const buy = (u, name) => t.json(`/api/studio/plans/${id(name)}/buy`, { method: 'POST', cookie: u.cookie });
+  const sub = u => raw.prepare('SELECT * FROM media_subs WHERE user_id=?').get(u.id), bal = u => raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance;
+  const money = (u, v) => raw.prepare('UPDATE users SET balance=? WHERE id=?').run(v, u.id);
+  const get = u => t.json('/api/studio', { cookie: u.cookie }).then(r => r.data);
+  return { t, raw, S, SLIPS, adm, id, make, buy, sub, bal, money, get, end: () => { globalThis.fetch = real; } };
+}
+
+test('studio: closed until the owner opens it (admins can try), and nobody ever sees our cost or the names we send upstream', async () => {
+  const x = await setup({ on: '0' });
+  try {
+    const u = await x.t.user(); x.money(u, 100);
+    assert.equal((await x.t.json('/api/studio', { cookie: u.cookie })).status, 404); assert.equal((await x.make(u, { model: 'breeze' })).status, 404);
+    const d = await x.get(x.adm); assert.equal(d.on, false); assert.deepEqual(d.models.map(m => m.id), ['breeze', 'gale', 'sketch'], 'a model without a cost is never offered');
+    const s = JSON.stringify(d); assert.doesNotMatch(s, /up-breeze|sk-4k|mainsup|"cap"|"cost"/); assert.equal(d.models[0].res[0].thb, 2);
+    assert.deepEqual(d.plans.map(p => p.name), ['Small', 'Large', 'Closed'], 'admins see plans that are not on sale yet');
+    const small = d.plans[0]; assert.equal(small.video.find(v => v.id === 'breeze').n, 60); assert.equal(small.image.find(v => v.res === '4K').n, 30);
+  } finally { x.end(); }
+});
+
+test('studio: pay from credit per second or picture; a failed job gives the money back; the price must be the one shown', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(); x.money(u, 50);
+    const r = await x.make(u, { model: 'breeze', seconds: 10, aspect: '9:16', price: 20, images: ['https://a.test/1.png'] }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.price, 20); assert.equal(x.bal(u), 30);
+    assert.deepEqual(x.S.calls[0].body, { model: 'up-breeze', prompt: 'a paper boat on a calm lake', duration: 10, aspect_ratio: '9:16', resolution: '720p', reference_image_urls: ['https://a.test/1.png'] });
+    const li = (await x.t.json('/api/videos?studio=1', { cookie: u.cookie })).data.items; assert.equal(li[0].status, 'done'); assert.equal(li[0].name, 'Breeze 2'); assert.equal(li[0].charged, 20);
+    assert.equal((await x.make(u, { model: 'breeze', seconds: 10, price: 15 })).status, 409, 'price changed since the page was opened'); assert.equal(x.bal(u), 30);
+    x.S.mode = 'reject'; const bad = await x.make(u, { model: 'gale', seconds: 5, res: '480p' }); assert.equal(bad.status, 502); assert.doesNotMatch(bad.data.error, /mainsup/i); assert.equal(x.bal(u), 30);
+    x.S.mode = 'fail'; assert.equal((await x.make(u, { model: 'sketch', res: '4K', aspect: '16:9' })).status, 200); assert.equal(x.bal(u), 26);
+    const im = x.S.calls.filter(c => c.m === 'POST').at(-1); assert.match(im.u, /images\/generations$/); assert.equal(im.body.model, 'sk-4k'); assert.equal(im.body.size, '16:9'); assert.equal(im.body.async, true);
+    const f = (await x.t.json('/api/videos?studio=1', { cookie: u.cookie })).data.items[0]; assert.equal(f.status, 'failed'); assert.equal(x.bal(u), 30);
+    x.S.mode = 'ok'; x.money(u, 3); const poor = await x.make(u, { model: 'gale', seconds: 5 }); assert.equal(poor.status, 402); assert.equal(x.bal(u), 3); assert.equal(x.raw.prepare("SELECT COUNT(*) n FROM videos WHERE status='new'").get().n, 0, 'nothing left behind');
+    assert.equal((await x.make(u, { model: 'sketch', images: ['https://a.test/1.png', 'https://a.test/2.png'] })).status, 400, 'more pictures than the model takes');
+  } finally { x.end(); }
+});
+
+test('studio: a plan is bought next to the chat plan, its limit pays for the job, a failed job gives the limit back', async () => {
+  const x = await setup();
+  try {
+    const chat = addPlan(x.t.DB, { price: 349, limit_4h: 1e6, limit_week: 1e6 }), u = await x.t.user(); x.raw.prepare('UPDATE users SET plan_id=?, plan_expires=?, balance=100 WHERE id=?').run(chat.id, Date.now() + 9 * DAY, u.id);
+    assert.equal((await x.buy(u, 'Closed')).status, 404); assert.equal((await x.buy(u, 'Large')).status, 402);
+    assert.equal((await x.buy(u, 'Small')).status, 200); assert.equal(x.bal(u), 0); assert.equal(x.raw.prepare('SELECT plan_id FROM users WHERE id=?').get(u.id).plan_id, chat.id, 'the chat plan stays');
+    const r = await x.make(u, { model: 'gale', seconds: 10, res: '720p' }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.pct, 50); assert.equal(r.data.left_pct, 50); assert.equal(x.sub(u).used, 30);
+    assert.equal((await x.get(u)).plan.left_pct, 50); await x.t.json('/api/videos?studio=1', { cookie: u.cookie });
+    x.S.mode = 'fail'; assert.equal((await x.make(u, { model: 'breeze', seconds: 20 })).status, 200); assert.equal(x.sub(u).used, 50);
+    await x.t.json('/api/videos?studio=1', { cookie: u.cookie }); assert.equal(x.sub(u).used, 30, 'limit given back');
+    x.S.mode = 'ok'; const full = await x.make(u, { model: 'gale', seconds: 5, res: '1080p' }); assert.equal(full.status, 402); assert.equal(full.data.limit, true); assert.equal(x.sub(u).used, 30);
+    x.money(u, 90); const c = await x.make(u, { model: 'gale', seconds: 5, res: '1080p', pay: 'credit' }); assert.equal(c.status, 200); assert.equal(x.bal(u), 10, 'the customer may pay this one from credit'); assert.equal(x.sub(u).used, 30);
+  } finally { x.end(); }
+});
+
+test('studio: pressing many times at once never goes past the plan limit or the number of jobs', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(); x.money(u, 100); await x.buy(u, 'Small'); x.S.mode = 'wait';
+    const rs = await Promise.all(Array.from({ length: 6 }, () => x.make(u, { model: 'breeze', seconds: 25 })));
+    assert.equal(rs.filter(r => r.status === 200).length, 2); assert.equal(x.sub(u).used, 50); assert.ok(rs.every(r => [200, 402, 429].includes(r.status)));
+    x.raw.prepare("UPDATE videos SET status='done'").run(); assert.equal((await Promise.all([1, 2].map(() => x.make(u, { model: 'breeze', seconds: 10 })))).filter(r => r.status === 200).length, 1, 'only 10 left in the limit'); assert.equal(x.sub(u).used, 60);
+    const v = await x.t.user(); x.money(v, 1000); const c = await Promise.all(Array.from({ length: 6 }, () => x.make(v, { model: 'breeze', seconds: 10 }))); assert.deepEqual(c.map(r => r.status).sort(), [200, 200, 429, 429, 429, 429], 'two at a time without a plan'); assert.equal(x.bal(v), 960);
+  } finally { x.end(); }
+});
+
+test('studio: renewing adds 30 days, a used-up limit starts a new round at once, changing plan keeps what is left, a new month starts at zero', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(); x.money(u, 5000); await x.buy(u, 'Small'); const s0 = x.sub(u); x.raw.prepare('UPDATE media_subs SET used=20 WHERE user_id=?').run(u.id);
+    await x.buy(u, 'Small'); let s = x.sub(u); assert.equal(s.expires_at, s0.expires_at + 30 * DAY); assert.equal(s.used, 20);
+    x.raw.prepare('UPDATE media_subs SET used=59.5 WHERE user_id=?').run(u.id); await x.buy(u, 'Small'); s = x.sub(u); assert.equal(s.used, 0); assert.equal(s.extra, 0.5); assert.ok(Math.abs(s.expires_at - Date.now() - 60 * DAY) < 5000, 'the month paid ahead is kept');
+    x.raw.prepare('UPDATE media_subs SET used=10.5 WHERE user_id=?').run(u.id); await x.buy(u, 'Large'); s = x.sub(u); assert.equal(s.cap, 180); assert.equal(s.extra, 110, '50 left of this round + 60 of the month paid ahead'); assert.ok(Math.abs(s.expires_at - Date.now() - 30 * DAY) < 5000);
+    // เดือนใหม่ของคนที่จ่ายล่วงหน้า
+    x.raw.prepare('UPDATE media_subs SET used=150, starts_at=?, expires_at=? WHERE user_id=?').run(Date.now() - 31 * DAY, Date.now() + 29 * DAY, u.id); const d = await x.get(u); assert.equal(d.plan.left_pct, 100); s = x.sub(u); assert.equal(s.used, 0); assert.equal(s.extra, 0);
+    x.raw.prepare('UPDATE media_subs SET expires_at=? WHERE user_id=?').run(Date.now() - 1, u.id); assert.equal((await x.get(u)).plan, null);
+  } finally { x.end(); }
+});
+
+test('studio: a bank slip for a plan opens it on approval, shows its own name, and a refund closes it', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(), pid = x.id('Small'), pay = () => x.raw.prepare("INSERT INTO payments (user_id,plan_id,amount,slip_key,status,kind,created_at) VALUES (?,?,100,?,'pending','media',?) RETURNING id").get(u.id, pid, 'slip/' + Math.random(), Date.now()).id;
+    const a = pay(); assert.equal((await x.t.json(`/api/admin/payments/${a}/approve`, { method: 'POST', cookie: x.adm.cookie, body: {} })).status, 200);
+    assert.equal(x.sub(u).plan_id, pid); assert.equal(x.bal(u), 0);
+    assert.equal((await x.t.json('/api/pay', { cookie: u.cookie })).data[0].plan_name, 'Small'); assert.match((await x.t.json('/api/receipt/' + a, { cookie: u.cookie })).data.item, /แพลนวิดีโอและรูป Small/); assert.match((await x.t.json('/api/admin/payments', { cookie: x.adm.cookie })).data[0].plan_name, /Small/);
+    assert.equal((await x.t.json(`/api/admin/payments/${a}/refund`, { method: 'POST', cookie: x.adm.cookie, body: {} })).status, 200); assert.equal((await x.get(u)).plan, null); assert.equal(x.bal(u), 0, 'the slip money had already been spent on the plan');
+    const b = pay(); x.raw.prepare('UPDATE media_plans SET active=0 WHERE id=?').run(pid); await x.t.json(`/api/admin/payments/${b}/approve`, { method: 'POST', cookie: x.adm.cookie, body: {} }); assert.equal(x.bal(u), 100, 'plan closed while waiting: the money stays as credit');
+    await x.t.json(`/api/admin/payments/${b}/refund`, { method: 'POST', cookie: x.adm.cookie, body: {} }); assert.equal(x.bal(u), 0, 'sent back to the bank: taken out of the credit');
+  } finally { x.end(); }
+});
+
+test('studio: supplier busy or our per-minute quota used up: the job waits in line and is sent later, never charged twice', async () => {
+  const x = await setup();
+  try {
+    const W = await loadWorker(); assert.ok(W.default); const u = await x.t.user(); x.money(u, 100); x.S.mode = 'busy';
+    const r = await x.make(u, { model: 'breeze', seconds: 10 }); assert.equal(r.status, 200); assert.equal(x.bal(u), 80); const row = () => x.raw.prepare('SELECT * FROM videos WHERE id=?').get(r.data.id);
+    assert.equal(row().status, 'queued'); assert.equal(row().upstream_id, null); assert.ok([...x.SLIPS.m.keys()].some(k => k.endsWith('.req')));
+    x.S.mode = 'ok'; await x.t.json('/api/videos?studio=1', { cookie: u.cookie }); assert.equal(row().status, 'processing'); assert.equal(x.bal(u), 80); assert.ok(![...x.SLIPS.m.keys()].some(k => k.endsWith('.req')), 'the waiting order is removed once sent');
+    x.raw.prepare("UPDATE settings SET value='1' WHERE key='studio_rpm'").run(); x.raw.prepare("DELETE FROM rate WHERE key LIKE 'studio-rpm%'").run();
+    // Worker ดับระหว่างส่ง: ไม่มีคำสั่งเก็บไว้ คืนเงินหลัง 3 นาที
+    x.raw.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,src,kind,model,created_at,updated_at) VALUES (?,'lost','16:9','queued',12,6,'credit','video','breeze',?,1)").run(u.id, Date.now() - 5 * 60e3);
+    await x.t.json('/api/videos?studio=1', { cookie: u.cookie }); assert.equal(x.bal(u), 92);
+  } finally { x.end(); }
+});
+
+test('studio: a model that is down says so and names a similar one; sexual prompts are refused before any charge', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(); x.money(u, 100);
+    x.S.health = [{ kind: 'video', model: 'up-breeze', status: 'closed' }, { kind: 'video', model: 'up-gale', status: 'degraded' }, { kind: 'image', model: 'sk-1k', status: 'operational' }, { kind: 'image', model: 'sk-4k', status: 'operational' }];
+    const { cronStudio } = await import('../src/studio.js'); await cronStudio(x.t.env);
+    x.raw.prepare("SELECT value FROM settings WHERE key='studio_health'").get(); await new Promise(r => setTimeout(r, 5));
+    const d = await x.get(u); assert.deepEqual(d.models.map(m => m.state), ['down', 'slow', 'ok']);
+    const r = await x.make(u, { model: 'breeze' }); assert.equal(r.status, 503); assert.equal(r.data.alt, 'gale'); assert.equal(x.bal(u), 100);
+    for (const p of ['nude woman on a beach', 'คลิปโป๊เปลือย']) assert.equal((await x.make(u, { model: 'gale', prompt: p })).status, 400); assert.equal(x.bal(u), 100);
+    assert.equal((await x.make(u, { model: 'gale', prompt: 'ห้องผนังปูนเปลือย แสงเช้า', seconds: 5 })).status, 200, 'bare concrete is fine');
+  } finally { x.end(); }
+});
+
+test('studio: once open, the chat tool and the old video address use the same models, price and plan', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user(); x.money(u, 100); x.S.mode = 'wait';
+    const r = await x.t.json('/api/videos', { method: 'POST', cookie: u.cookie, body: { prompt: 'a paper boat on a lake', aspect: '16:9', duration: 6 } }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(x.bal(u), 88);
+    assert.equal(x.S.calls.at(-1).body.model, 'up-breeze');
+  } finally { x.end(); }
+});

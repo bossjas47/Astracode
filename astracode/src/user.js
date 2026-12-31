@@ -416,6 +416,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       return json({ accepted: true });
     }
   }
+  if (path.startsWith('/api/studio')) { const { studioApi } = await import('./studio.js'); const r = await studioApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/videos')) { const { videoApi } = await import('./video.js'); const r = await videoApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
@@ -504,7 +505,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!p || (p.user_id !== u.id && u.role !== 'admin')) return err('ไม่พบใบเสร็จ', 404);
     const b = await getSettings(env, ['business_name', 'business_address', 'business_tax_id']);
     return json({ id: p.id, no: 'AC' + String(p.id).padStart(6, '0'), date: p.approved_at || p.created_at, email: p.email, amount: p.amount, discount: p.discount, coupon: p.coupon,
-      item: p.kind === 'topup' ? 'เติมเครดิต' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
+      item: p.kind === 'topup' ? 'เติมเครดิต' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : p.kind === 'media' ? `แพลนวิดีโอและรูป ${(await import('./studio.js').then(S => S.mediaPlanNames(env, [p.plan_id]))).get(p.plan_id) || ''} (30 วัน)` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
   }
   if (path === '/api/tickets') {
     if (M === 'GET') return json((await DB.prepare('SELECT * FROM tickets WHERE user_id=? ORDER BY updated_at DESC').bind(u.id).all()).results);

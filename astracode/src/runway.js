@@ -89,7 +89,7 @@ export async function runway(env, now = Date.now()) {
 export async function conversion(env, now = Date.now(), weeks = 8) {
   const from = now - weeks * 7 * DAY;
   const rows = (await env.DB.prepare(`SELECT u.id, u.created_at c, (SELECT MIN(COALESCE(p.approved_at,p.created_at)) FROM payments p WHERE p.user_id=u.id AND p.status='approved' AND p.amount>0
-      AND p.kind IN ('topup','plan','pack') AND COALESCE(p.slip_key,'') NOT IN ('wallet','coupon')) paid
+      AND p.kind IN ('topup','plan','pack','media') AND COALESCE(p.slip_key,'') NOT IN ('wallet','coupon')) paid
     FROM users u WHERE u.created_at>=? AND ${NRU}`).bind(from).all()).results;
   const rate = (list, d) => { const el = list.filter(r => r.c <= now - d * DAY), n = el.filter(r => r.paid != null && r.paid - r.c <= d * DAY).length; return { n, of: el.length, pct: el.length ? Math.round(n / el.length * 1000) / 10 : null }; };
   const wk = Array.from({ length: weeks }, (_, i) => { const a = now - (i + 1) * 7 * DAY, b = now - i * 7 * DAY, list = rows.filter(r => r.c >= a && r.c < b); return { from: a, to: b, signups: list.length, d1: rate(list, 1), d7: rate(list, 7) }; });

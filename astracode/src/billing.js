@@ -338,6 +338,13 @@ export async function applyPayment(env, p) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.user_id).first();
   let renewed = false; const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่หักจากเครดิต/คูปอง
   const small = p.kind === 'topup' && p.amount < (+(await getSetting(env, 'topup_min')) || 10); // ต่ำกว่าขั้นต่ำ: เติมให้ตามยอด แต่ไม่ให้โบนัสครั้งแรก/ชวนเพื่อน (เก็บสิทธิ์ไว้ให้การเติมครั้งถัดไป · กันโอน ฿1 เอาโบนัส)
+  if (p.kind === 'media') { // แพลนวิดีโอและรูป (โอนตรง): เงินเข้าเครดิตแล้วเปิดแพลนทันที · แพลนปิดขายระหว่างรอ = เงินคงอยู่ในเครดิต
+    await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
+    const r = await import('./studio.js').then(S => S.buyMedia(env, u, p.plan_id, 'payment#' + p.id)).catch(e => ({ error: e.message }));
+    if (r.error) await notify(env, `⚠️ สลิปแพลนวิดีโอ #${p.id} ผ่านแล้วแต่เปิดแพลนไม่ได้ (${r.error}) เงิน ฿${p.amount} เข้าเป็นเครดิตของ ${u.email} แล้ว`).catch(() => {});
+    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพลนไม่ได้ (${r.error}) เงินเข้าเป็นเครดิตของคุณแล้ว` : `เปิดแพลนวิดีโอและรูป ${r.name} ให้แล้ว ใช้งานได้ทันที`)).catch(() => {});
+    return;
+  }
   if (p.kind === 'pack') { // แพ็กเหมา Token (โอนตรง): เงินเข้า Wallet แล้วซื้อแพ็กทันที · ซื้อไม่ได้ (แพ็กปิดขายระหว่างรอ) = เงินคงอยู่ใน Wallet
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
     const r = await import('./packs.js').then(P => P.buyPack(env, u, p.plan_id)).catch(e => ({ error: e.message }));
@@ -442,7 +449,7 @@ async function pay0(req, env, u) {
     return err('บัญชีถูกระงับเพราะส่งสลิปไม่ถูกต้องหลายครั้ง ติดต่อแอดมิน', 403);
   }
   if (rj?.day >= 3) return err('ส่งสลิปไม่ผ่านหลายครั้ง ส่งใหม่ได้ใน 24 ชั่วโมง หรือติดต่อแอดมินถ้าโอนจริงแล้ว', 429);
-  const fd = await req.formData(), kind = fd.get('kind') === 'topup' ? 'topup' : fd.get('kind') === 'pack' ? 'pack' : 'plan';
+  const fd = await req.formData(), kind = ['topup', 'pack', 'media'].includes(fd.get('kind')) ? fd.get('kind') : 'plan';
   let plan = null, period = 'month', amount, coupon = null, discount = 0, seats = null, renewSub = null;
   if (kind === 'plan') {
     plan = await env.DB.prepare('SELECT * FROM plans WHERE id=? AND active=1 AND price>0').bind(fd.get('plan_id')).first();
@@ -458,6 +465,10 @@ async function pay0(req, env, u) {
     const pk = await import('./packs.js').then(P => P.packById(env, fd.get('pack_id'))).catch(() => null);
     if (!pk) return err('ไม่พบแพ็กนี้ หรือปิดขายแล้ว');
     plan = { id: pk.id, name: 'แพ็ก ' + pk.name }; amount = pk.price;
+  } else if (kind === 'media') {
+    const S = await import('./studio.js'), mp = S.canUse(await S.studioConf(env), u) ? await S.mediaPlanById(env, fd.get('media_id')) : null;
+    if (!mp) return err('ไม่พบแพลนนี้ หรือปิดขายแล้ว');
+    plan = { id: mp.id, name: 'แพลนวิดีโอ ' + mp.name }; amount = mp.price;
   } else {
     amount = Math.round(+fd.get('amount') * 100) / 100;
     const min = +(await getSetting(env, 'topup_min')) || 10;
