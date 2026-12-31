@@ -31,9 +31,11 @@ test('bridge: tool call goes to the Studio plugin and the result comes back; err
 });
 
 test('bridge: wrong token is refused (other programs on the PC cannot drive Studio)', async () => {
-  const port = 47960 + Math.floor(Math.random() * 30), b = startBridge({ token: 'right', port });
-  await new Promise(r => setTimeout(r, 50));
-  const r = await fetch(`http://127.0.0.1:${port}/kyber-rbx/poll`, { headers: { 'x-kyber-token': 'wrong' } });
+  let b, r; // พอร์ตสุ่มอาจมีคนใช้อยู่ หรือเซิร์ฟเวอร์ยังไม่ทันเปิดบนเครื่องที่งานเยอะ = รอ แล้วลองพอร์ตใหม่
+  for (let go = 0; go < 5 && !r; go++) {
+    const port = 47960 + Math.floor(Math.random() * 30); await b?.close(); b = startBridge({ token: 'right', port });
+    for (let i = 0; i < 25 && !r; i++) { await new Promise(k => setTimeout(k, 40)); r = await fetch(`http://127.0.0.1:${port}/kyber-rbx/poll`, { headers: { 'x-kyber-token': 'wrong' } }).catch(() => null); }
+  }
   assert.equal(r.status, 403); assert.equal(b.connected(), false); await b.close();
 });
 
