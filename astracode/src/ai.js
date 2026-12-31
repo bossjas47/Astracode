@@ -181,6 +181,14 @@ export function nearEffort(errText, cur) {
   if (!ok.length || ci < 0) return null;
   return ok.sort((a, b) => Math.abs(EFFORT_ORDER.indexOf(a) - ci) - Math.abs(EFFORT_ORDER.indexOf(b) - ci) || EFFORT_ORDER.indexOf(b) - EFFORT_ORDER.indexOf(a))[0];
 }
+// ผู้ให้บริการปฏิเสธทั้งคำขอโดยไม่บอกว่าเพราะระดับความคิด (31 ธ.ค.: DeepSeek Uncen 1214 กลับมาจากล่มแล้วไม่รับ medium แต่รับ low, high, max): ลองระดับข้างเคียงหนึ่งครั้งก่อนสลับรุ่น แล้วจำไว้ 10 นาที
+const VAGUE_400 = /invalid for this endpoint|check your model name/i, noLevel = new Map();
+const levelSwap = (m, e) => { const x = noLevel.get(m.id + ':' + e); return x && x.until > Date.now() ? x.to : e; };
+function besideEffort(m, errText, cur) {
+  if (!VAGUE_400.test(errText)) return null; const at = e => EFFORT_ORDER.indexOf(e), ci = at(cur); if (ci < 0) return null;
+  const ok = (m.effort_levels?.trim() || 'low,medium,high').split(',').map(x => x.trim()).filter(x => at(x) > 1 && x !== cur);
+  return ok.sort((a, b) => Math.abs(at(a) - ci) - Math.abs(at(b) - ci) || at(b) - at(a))[0] || null;
+}
 // เพดาน output ตามค่ายของโมเดล (ไม่ส่ง = ผู้ให้บริการบางรายใช้ค่าน้อยจนคิดหมดก่อนตอบ) · ค่ายที่ไม่รู้เพดานไม่ส่ง เพราะค่าเกินอาจถูกปฏิเสธ
 export const gptMax = m => { const a = m.api_model || ''; return /^(gpt|o\d|gemini|qwen)/i.test(a) ? 256000 : /^deepseek/i.test(a) ? 356000 : /claude|sonnet|opus|haiku/i.test(a) ? 64000 : /kimi|moonshot|glm|grok|minimax/i.test(a) ? 32000 : undefined; }; // ไม่ส่ง = ผู้ให้บริการ/gateway ใช้ค่าเริ่มต้นต่ำ (4-8K) งานเขียนไฟล์ใหญ่ถูกตัดกลาง
 const outCapSeen = new Map(); // เพดาน output ที่ผู้ให้บริการบอกกลับมา (400 "no greater than N") จำไว้ต่อ isolate ไม่ต้องโดนปฏิเสธซ้ำทุกคำขอ
@@ -681,7 +689,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
       // ลูกค้า API หลายตัว (Claude Code, Cline ฯลฯ) ไม่ส่งกลับ → upstream 400 "reasoning_text … must be passed back" · ขาดเมื่อไหร่ปิดคิดรอบนั้นแทน (ยังตอบได้ ไม่ล้ม)
       const lastUser = dsTurnStart(msgs), lostRc = ef && msgs.some((x, i) => i > lastUser && x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content);
       body.thinking = { type: ef && !lostRc ? 'enabled' : 'disabled' };
-      if (ef && !lostRc) body.reasoning_effort = { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef;
+      if (ef && !lostRc) body.reasoning_effort = levelSwap(m, { on: 'medium', xhigh: 'max', minimal: 'low' }[ef] || ef);
     }
     if (m.effort === 'kimi') body.thinking = { type: effort ? 'enabled' : 'disabled' }; // Kimi K2.5+ / Hunyuan / GLM: เปิด/ปิดคิดอย่างเดียว ไม่มีระดับ
     if (m.effort === 'qwen') { body.enable_thinking = !!effort; body.thinking = { type: effort ? 'enabled' : 'disabled' }; } // Qwen (Alibaba Model Studio): enable_thinking เปิด/ปิดคิด · ส่ง thinking คู่ไว้เผื่อเกตเวย์ที่แปลงแบบนั้น
@@ -703,7 +711,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
     if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
-    if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), ne = nearEffort(t, body.reasoning_effort); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); }
+    if (res.status === 400 && body.reasoning_effort) { const t = await res.text(), was = body.reasoning_effort, ne = nearEffort(t, was) || besideEffort(m, t, was); if (!ne) throw new Error(`upstream 400: ${t.slice(0, 300)}`); body.reasoning_effort = ne; res = await post(); if (res.ok && VAGUE_400.test(t)) noLevel.set(m.id + ':' + was, { to: ne, until: Date.now() + 6e5 }); }
     if (!res.ok) throw upErr(res.status, await res.text());
     let usage = null, inThink = false, tagBuf = '', said = false, seen = '', marked = false; // said = มีข้อความจริงออกไปแล้ว · seen = ข้อความที่ส่งออกไปแล้ว (ใช้ดูว่า </think> ที่โผล่มาอยู่ในประโยค หรือปิดความคิดที่หลุดมา)
     const OPEN_T = ['<think>', '<thought>'], CLOSE_T = ['</think>', '</thought>'];

@@ -124,6 +124,18 @@ test('chat: a model that thinks until the length or the time is used up writes i
   t.DB.raw.prepare("UPDATE models SET name='Deep Uncen' WHERE id=?").run(m.id); await ask(['slow', 'text']); assert.ok(got.every(b => b.model === 'deepseek-x'), 'an Uncen model never hands over to a normal one'); fm.close();
 });
 
+test('chat: a provider that refuses one thinking level without saying so gets the level beside it, the same model answers and the next question goes straight there', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let got = [], bad = ['medium'], text = 'The request is invalid for this endpoint. Check your model name, messages, tools, and parameters.';
+  const fm = await fakeModel((req, res, body) => { got.push([body.model, body.reasoning_effort]); if (body.model === 'deep-u' && bad.includes(body.reasoning_effort)) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { type: 'invalid_request_error', message: text } })); } fm.sse(res, 'answer of ' + body.model); });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const b = addModel(t.DB, { name: 'Spare', api_model: 'spare', effort: 'deepseek', base_url: fm.url }), mk = n => { const m = addModel(t.DB, { name: n, api_model: 'deep-u', effort: 'deepseek', base_url: fm.url, fallback_id: b.id }); t.DB.raw.prepare("UPDATE models SET effort_levels='low,medium,high,max' WHERE id=?").run(m.id); return m; };
+  const one = mk('Deep One'), two = mk('Deep Two'), three = mk('Deep Three'), p = addPlan(t.DB, { models: [one.id, two.id, three.id, b.id], limit_4h: 1e6, limit_week: 1e6 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  const ask = async (id, effort = 'medium') => { got = []; const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'three ways to keep coriander', model_id: id, effort } })); for (const x of t.ctx.pending) await x; return ev.filter(e => e.t).map(e => e.t).join('').replace(/\u2063/g, ''); };
+  assert.equal(await ask(one.id), 'answer of deep-u'); assert.deepEqual(got, [['deep-u', 'medium'], ['deep-u', 'high']]);
+  assert.equal(await ask(one.id), 'answer of deep-u'); assert.deepEqual(got, [['deep-u', 'high']], 'remembered for a while'); await ask(one.id, 'low'); assert.deepEqual(got, [['deep-u', 'low']], 'a level that works stays as it is');
+  bad = ['medium', 'high']; assert.equal(await ask(two.id), 'answer of spare', 'tried once, then the backup model'); assert.deepEqual(got, [['deep-u', 'medium'], ['deep-u', 'high'], ['spare', 'medium']]);
+  text = 'messages: roles must alternate'; bad = ['medium']; assert.equal(await ask(three.id), 'answer of spare'); assert.deepEqual(got, [['deep-u', 'medium'], ['spare', 'medium']], 'a refusal with another reason is not sent again'); fm.close();
+});
+
 test('chat: an empty answer is asked again once on the same model before the backup model, and what the provider sent is noted', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], hits = [];
   const fm = await fakeModel((req, res, body) => {
