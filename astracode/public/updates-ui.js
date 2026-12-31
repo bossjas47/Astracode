@@ -71,6 +71,8 @@ const UPDW = (() => {
     span: () => `<b>${L('วันที่ 11 จาก 30', 'Day 11 of 30')}</b>${dots(['111111', '111120', '000000', '000000', '000000'], 24)}`,
     again: () => `<b>${L('รอบ 4 ชั่วโมงเต็ม', '4-hour window full')}</b><strong>14:30</strong><small>${L('ใช้ต่อได้ตามเวลานี้', 'You can go on at this time')}</small>`,
     same: () => `<b>${L('ที่ยังเหมือนเดิม', 'Still the same')}</b>${rows([['yes', ok + L('ราคาแพลน', 'Plan prices')], ['yes', ok + L('ลิมิตทั้งเดือน', 'Monthly limits')], ['yes', ok + L('รอบที่จ่ายไว้แล้ว', 'Time already paid')]])}`,
+    cli: () => `<b>${L('Codex ในคอมคุณ', 'Codex on your computer')}</b><p>codex -m gpt-6.2-sol</p>${rows([['yes', ok + L('แก้ไฟล์', 'Edits files')], ['yes', ok + L('รันคำสั่ง', 'Runs commands')], ['yes', ok + L('รันเทสต์', 'Runs tests')]])}`,
+    names: () => `<b>${L('ชื่อโมเดลที่ใช้ได้', 'Model names that work')}</b>${rows([['', 'gpt-6.3-astra'], ['', 'gpt-6.2-sol'], ['', 'gpt-6-luna']])}`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
