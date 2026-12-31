@@ -81,6 +81,7 @@ async function plansBody(env) {
     p.vs = base?.n > 0 && p.price > 0 && !p.count_req && !(p.days > 0 && p.days < 28) ? { of: base.of, x: Math.round(p.limit_week / base.n * 10) / 10 } : null; // ลิมิตเป็นกี่เท่าของแพลนรายเดือนที่เล็กที่สุด
     const fr = freeIds(p); delete p.free_models;
     p.models = lists[i].filter(m => m.public !== 0).map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
+    const brand = new Set(p.models.map(m => m.name.split(' ')[0])); p.only = p.price > 0 && !p.req && brand.size === 1 && plans.length > 1 && lists.some(l => l.some(m => !brand.has(m.name.split(' ')[0]))) ? [...brand][0] : undefined; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว: หน้าแพลนแยกแท็บและบอกตรง ๆ ก่อนจ่าย
     p.featured = p.id === +featured;
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
     p.caps = capsView(p); // รอบย่อยเป็น % ของยอดทั้งเดือน บอกก่อนจ่ายเงิน
