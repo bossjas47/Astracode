@@ -519,7 +519,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1; // telemetry: ลองใหม่/สลับตัวสำรองกี่ครั้ง
         const wd = watch(activeModel), at = Date.now(); lg.call ||= at; // at = เริ่มรอบนี้ (wait_ms นับเฉพาะรอบที่ได้คำตอบ)
         try {
-          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
+          for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, ownPrompt: isCodex(req), cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
             wd.tick(); if (e.ka) continue; // สัญญาณว่ายังทำงาน: แค่รีเซ็ตนาฬิกา
             if (!lg.ttft && (e.t || e.th || e.tc_start || e.tc)) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; }
             if (e.back) { reasoning += (reasoning && '\n\n') + content; content = ''; } // ความคิดที่หลุดมาเป็นคำตอบ (ai.js)
@@ -588,7 +588,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal), at = Date.now(); lg.call ||= at;
           try {
-            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
+            for await (const e of callModel(env, activeModel, hist, { system, systemBlocks, effort, maxTokens, tools, toolChoice, userId: k.id, extra, imageOpts, api: true, ownPrompt: isCodex(req), cacheTtl, anchors, rawAnthropic: b._raw || null, signal: wd.signal, leave429: await leave429(activeModel) })) {
               wd.tick(); if (e.ka) { if (Date.now() - kaAt > 15000) { kaAt = Date.now(); try { await w.write(enc.encode(': keep-alive\n\n')); } catch { /* ลูกค้าปิดไปแล้ว */ } } continue; } // โมเดลคิดเงียบ: ส่ง keep-alive ให้โปรแกรมลูกค้าไม่ตัดเอง
               if (!sentAny && (e.t || e.th || e.sig || e.tc_start || e.tc_delta || e.tc)) { sentAny = true; if (!lg.ttft) { lg.ttft = Date.now() - lg.t0; lg.wait = Date.now() - at; } await chunk({ role: 'assistant', content: '' }, fbInfo() ? { astra_fallback: fbInfo() } : {}); } // สตรีม: header ส่งไปก่อนรู้ว่าสลับไหม จึงบอกใน chunk แรก
               if (e.back) { streamText = ''; await chunk({ content: '\n\n' }); } // ส่งออกไปแล้วดึงกลับไม่ได้: เว้นบรรทัดก่อนคำตอบจริงแทนแท็ก </think>

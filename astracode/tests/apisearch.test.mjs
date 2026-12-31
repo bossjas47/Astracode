@@ -115,15 +115,16 @@ test('Codex: tools that come inside the input (names Codex knows itself) reach t
   } finally { fm.close(); }
 });
 
-test('models.sys_role: the system text goes out in the role the provider can cache, and stays "system" everywhere else', async () => {
+test('models.sys_role: the system text goes out in the role the provider can cache, "user" only for Codex, and stays "system" everywhere else', async () => {
   const { addModel, fakeModel } = await import('./helpers.mjs');
   const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })); });
-  const w = await world({ K: 'k' }); w.web.end(); const a = addModel(w.t.DB, { name: 'Chat One', base_url: fm.url }), ask = async () => { await (await w.post('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'hi' }] })).text(); return fm.hits.at(-1).body.messages[0]; };
+  const w = await world({ K: 'k' }); w.web.end(); const a = addModel(w.t.DB, { name: 'Chat One', base_url: fm.url }), ask = async codex => { await (await w.post('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'hi' }] }, codex ? { 'user-agent': 'codex_cli_rs/1.0' } : {})).text(); return fm.hits.at(-1).body.messages[0]; };
   try {
     const now = await ask(); assert.equal(now.role, 'system');
-    for (const [role, sent] of [['developer', 'developer'], ['user', 'user'], ['assistant', 'system']]) {
+    // 'user' gives the system text no more weight than the person's own message: only for Codex, never for a customer's own app
+    for (const [role, codex, sent] of [['developer', false, 'developer'], ['user', false, 'system'], ['user', true, 'user'], ['assistant', true, 'system'], [null, true, 'system']]) {
       w.t.DB.raw.prepare('UPDATE models SET sys_role=? WHERE id=?').run(role, a.id);
-      const got = await ask(); assert.equal(got.role, sent, role); assert.equal(got.content, now.content, 'the same text');
+      const got = await ask(codex); assert.equal(got.role, sent, role + ' ' + codex); assert.equal(got.content, now.content, 'the same text');
     }
   } finally { fm.close(); }
 });

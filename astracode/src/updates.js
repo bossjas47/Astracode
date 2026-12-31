@@ -18,12 +18,13 @@ export const UPDATES = [
     hi: [
       { i: 'terminal', th: 'gpt-6.2-sol แก้ไฟล์และรันคำสั่งได้', en: 'gpt-6.2-sol edits and runs commands' },
       { i: 'check', th: 'ค่าเดิมที่ตั้งไว้ใช้ต่อได้เลย', en: 'Your present settings keep working' },
-      { i: 'percent', th: 'ราคาและการหักลิมิตเท่าเดิม', en: 'Same prices and limit use' },
+      { i: 'percent', th: '6.2 Sol ใน Codex กินลิมิตน้อยลง', en: '6.2 Sol in Codex uses less limit' },
     ],
     go: [],
     d: [
       { th: 'เมื่อตั้งชื่อโมเดลใน Codex เป็นชื่อสั้น เช่น gpt-6.2-sol หรือ gpt-6.3-astra ก่อนหน้านี้ AI ตอบเป็นข้อความได้ แต่แก้ไฟล์และรันคำสั่งไม่ได้ ตอนนี้ทำได้ครบแล้ว', en: 'With a short model name in Codex, such as gpt-6.2-sol or gpt-6.3-astra, the AI could answer in text but could not edit files or run commands. Now it does both.' },
       { th: 'ชื่อเต็มอย่าง chatgpt-6.2-sol ใช้ได้เหมือนเดิม คนที่ต่อ Codex กับ Kyber อยู่แล้วไม่ต้องตั้งค่าใหม่', en: 'Full names such as chatgpt-6.2-sol work as before. If Codex is already connected to Kyber, there is nothing to set up again.' },
+      { th: 'gpt-6.2-sol ใน Codex กินลิมิตน้อยลง เราวัดกับงานเขียนโค้ด 4 งาน ใช้น้อยลง 3 งาน รวมทั้ง 4 งานลดลง 14% ผลจริงขึ้นกับงานที่สั่ง ราคาของโมเดลเท่าเดิม', en: 'gpt-6.2-sol in Codex uses less of your limit. Over 4 coding jobs we measured, 3 used less and the total fell by 14%. Your result depends on the job. The model price is unchanged.' },
     ] },
   { v: '1.6', at: Date.parse('2027-01-02T00:05:00+07:00'),
     t: { th: 'AI ปรับงานจนถึงเป้าที่คุณตั้ง คำนวณแผนที่คุ้มที่สุด และให้ผู้ใช้จำลอง 8 แบบลองเว็บของคุณ', en: 'The AI works until your target is met, computes the best plan, and lets eight simulated users try your site' },
