@@ -38,6 +38,12 @@ test('files the old and the new program write are put back, the code a person ed
     assert.deepEqual((await fs.readdir(os.tmpdir())).filter(f => f.startsWith('kyber-data-')), [], 'the copy is gone');
   } finally { await x.end(); }
 });
+test('zero times a negative number is tried and named', async () => {
+  const x = await make({ 'old/m.cjs': 'module.exports = { line: (p, q) => (p * q + 0).toFixed(2) };\n', 'new/m.mjs': "export const line = (p, q) => (p * q).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });\n" }); try {
+    await x.go({ action: 'plan', path: 'old' }); await x.go({ action: 'record', part: 'm', run: { file: 'old/m.cjs' }, cases: [{ call: 'line', args: [19, 3] }] });
+    const r = await x.go({ action: 'compare', part: 'm', run: { file: 'new/m.mjs' } }); assert.match(r, /line\(0, -1\)[^\n]*\n[^\n]*was "?0\.00"?, now "?-0\.00/); assert.match(r, /- minus zero: 0 times a negative number is -0/);
+  } finally { await x.end(); }
+});
 test('recording a part again adds cases; a part that is the same does not end the job while others wait', async () => {
   const x = await make({ 'old/a.cjs': 'module.exports = { one: n => n + 1, two: n => n * 2 };\n', 'old/b.cjs': 'module.exports = { three: n => n * 3 };\n', 'new/a.mjs': 'export const one = n => n + 1, two = n => n * 2;\n' }); try {
     await x.go({ action: 'plan', path: 'old' }); const run = { file: 'old/a.cjs' }; await x.go({ action: 'record', part: 'a', run, cases: [{ call: 'one', args: [1] }] }); const first = JSON.parse(await x.read('same-results/a.json')).cases;
