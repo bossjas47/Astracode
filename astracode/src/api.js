@@ -1,5 +1,5 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
-import { limitFull, limitBack, fullRound, roundAdd, bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { limitFull, limitBack, fullRound, roundAdd, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimSteps, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { takeUp } from './upfiles.js';
@@ -12,6 +12,7 @@ import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, price
 import { readJson } from './bigbody.js';
 import { status } from './jobs.js';
 import { canReroute, guardOn, outOfCredit, RESERVED_RE } from './supply.js';
+import { maskNames, providers } from './provider.js';
 import { book, runItems } from './bill.js';
 import { apiKey, KEY_SQL, RPM, RPM_MS, v1Path } from './prefetch.js';
 import { bkkMidnight, codexLimit, codexUsage, findModel, freeLeft, isCodex, limitAlert, near, nextMonth, quotaText, similarModel, walletAlert } from './apihelp.js';
@@ -475,7 +476,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     } };
     // นาฬิกาเฝ้าโมเดล (/v1): ไม่มี token แรกภายใน first_token_s หรือเงียบกลางทางเกิน idle_s (ตั้งต่อโมเดลในหลังบ้าน · ค่าเริ่มต้นของ API หลวมกว่าแชต เพราะ context ยาว) → ตัดแล้วสลับโมเดลสำรองได้ แทนที่ลูกค้าจะค้างจน timeout
     const watch = (mod, outer = null) => {
-      const ac = new AbortController(), first = Math.max(bufferedUpstream(mod) ? BUFFERED_FIRST_S * 1000 : 0, (mod.first_token_s > 0 ? mod.first_token_s * (['high', 'xhigh', 'max'].includes(effort) ? 2 : 1) : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000), idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
+      const ac = new AbortController(), first = (mod.first_token_s > 0 ? mod.first_token_s * (['high', 'xhigh', 'max'].includes(effort) ? 2 : 1) : ['high', 'xhigh', 'max'].includes(effort) ? 300 : 180) * 1000, idle = (mod.idle_s > 0 ? mod.idle_s : 120) * 1000;
       let stalled = 0, t; const arm = ms => { clearTimeout(t); t = setTimeout(() => { stalled = ms; ac.abort(); }, ms); }, onOuter = () => ac.abort();
       outer?.addEventListener('abort', onOuter, { once: true }); arm(first);
       return { signal: ac.signal, tick: () => arm(idle), done: () => { clearTimeout(t); outer?.removeEventListener('abort', onOuter); }, err: e => stalled ? new Error(`no response from the model within ${Math.round(stalled / 1000)} s`) : e };
@@ -496,7 +497,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     // ตัวสำรองเป็นรุ่นก่อนของโมเดลเดิม (ช่องและต้นทุนเดียวกัน) และคำถามสั้น: ต้นทางล่มหลังลองครบหนึ่งรอบแล้ว ไปรุ่นก่อนเลย (เดิมวนกับรุ่นที่ล่มอีก 2 รอบ ลูกค้ารอเกือบนาที)
     const twin = x => { const f = x.fallback_id && histLen + system.length < 24e3 && allPublic.find(y => y.id === x.fallback_id); return !!f && !!env[f.key_name] && ['provider', 'key_name', 'base_url', 'cost_in', 'cost_out'].every(c => f[c] === x[c]); };
     // ข้อความสุดท้ายเมื่อไม่มีตัวไหนตอบได้ [ข้อความไทย, status, type, headers]: คำขอผิด = 400 พร้อมเหตุผล · เงินของเราที่ต้นทางไม่พอ = บอกตรงๆ ว่าเป็นที่เรา ไม่คิดเงิน และไม่ให้โปรแกรมลองซ้ำรัวๆ
-    const lastWord = async (msg, clean = true) => { const bad = upstreamBadRequest(badReq || (viaFlex ? '' : msg)); return bad ? [bad, 400, 'invalid_request_error'] : clean && (outOfCredit(msg) || RESERVED_RE.test(msg)) && await guardOn(env) ? ['โมเดลนี้หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่ใช่คำขอของคุณ และไม่คิดเงินคำขอนี้ ลองใหม่ในอีกไม่กี่นาที' + (await canReroute(env) ? 'หรือเลือกโมเดลอื่น' : ''), 503, 'api_error', { 'retry-after': '120', 'x-should-retry': 'false' }] : ['โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error']; };
+    const lastWord = async (msg, clean = true) => { await providers(env); const bad = upstreamBadRequest(badReq || (viaFlex ? '' : msg)); return bad ? [bad, 400, 'invalid_request_error'] : clean && (outOfCredit(msg) || RESERVED_RE.test(msg)) && await guardOn(env) ? ['โมเดลนี้หยุดพักชั่วคราว เป็นปัญหาฝั่งเรา ไม่ใช่คำขอของคุณ และไม่คิดเงินคำขอนี้ ลองใหม่ในอีกไม่กี่นาที' + (await canReroute(env) ? 'หรือเลือกโมเดลอื่น' : ''), 503, 'api_error', { 'retry-after': '120', 'x-should-retry': 'false' }] : ['โมเดลตอบไม่ได้ตอนนี้', 502, 'api_error']; };
     if (!isEmb && await modelDown(env, activeModel.id)) { // ตัวตัดวงจร (/v1): ตัวที่ขอล่มอยู่ → ไปตัวสำรองเลย ไม่ต้องรอ error ก่อน
       const fb = await nextFallback(activeModel);
       if (fb && env[fb.key_name] && !await modelDown(env, fb.id) && (!hist.some(x => hasImg(x.content)) || fb.vision)) { await later(logFallback(env, activeModel, fb, 'ล่ม (ตัวตัดวงจร)', 'api', k.id)); activeModel = fb; }
@@ -662,7 +663,7 @@ export const reqShape = (hist, tools, mt) => {
 export const upstreamBadRequest = msg => {
   const m = /^upstream 400: (.*)$/s.exec(String(msg || '')); if (!m) return null;
   const t = (/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m[1])?.[1] || '').replace(/\\"/g, '"');
-  return (t.replace(/\b(maxplus|max ?plus)( ai)?\b/gi, 'upstream').trim() || 'The request was rejected by the model.').slice(0, 300);
+  return (maskNames(t).trim() || 'The request was rejected by the model.').slice(0, 300);
 };
 // Self-Heal (ลองโมเดลเดิมซ้ำ) เฉพาะ error ที่ลองซ้ำแล้วมีโอกาสหาย · 400–404/413/422 และ channel ปิด = ไม่ลองซ้ำ
 // 429 (ต้นทางเต็ม) และไม่ตอบภายในเวลา: ถ้ามีตัวสำรอง ไปตัวสำรองเลย ไม่ต้องรอซ้ำกับตัวเดิม (เดิม Uncen Lite รอได้หลายนาทีก่อนสลับ)

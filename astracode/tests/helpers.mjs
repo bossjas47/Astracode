@@ -27,6 +27,8 @@ export function makeDB() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(join(root, 'schema.sql'), 'utf8'));
   db.exec("INSERT OR IGNORE INTO settings (key,value) VALUES ('open_until','')"); // ปิดโปรทดลองฟีเจอร์ที่ระบบตั้งค่าเริ่มต้นให้ (ทดสอบแต่ละเรื่องเปิดเอง)
+  // ผู้ให้บริการสมมุติ (ของจริงอยู่ใน settings ของ production เท่านั้น ห้ามเขียนชื่อจริงใน repo)
+  db.prepare('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)').run('providers', JSON.stringify({ main: 'mainsup', api: 'https://api.mainsup.test', studio: 'https://mainsup.test', key: 'msk-', token: 'SUPPLY_USAGE_TOKEN', hosts: { mainsup: 'mainsup.test', sidesup: 'sidesup.test', thirdsup: 'thirdsup.test' }, names: ['main sup'] }));
   return {
     raw: db,
     prepare: sql => new Stmt(db, sql),

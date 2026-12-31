@@ -15,7 +15,7 @@ const set = (t, id, o) => { for (const [k, v] of Object.entries(o)) t.DB.raw.pre
 
 test('upstream dies mid-stream before any text, its fallback is down too: the answer comes from the second fallback (was one hop only = error)', async tt => {
   const dying = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': ok\n\n'); setTimeout(() => { res.write('data: ' + JSON.stringify({ error: { message: 'The upstream service could not complete this stream.' } }) + '\n\n'); res.end(); }, 30); });
-  const down = await fakeModel((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { type: 'service_unavailable', message: 'MaxPlus AI is temporarily unavailable' } })); });
+  const down = await fakeModel((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { type: 'service_unavailable', message: 'Mainsup AI is temporarily unavailable' } })); });
   const good = await fakeModel((q, res) => good.sse(res, 'from the second fallback'));
   tt.after(() => { dying.close(); down.close(); good.close(); });
   const t = await makeEnv({ K: 'k' });
@@ -31,7 +31,7 @@ test('upstream dies mid-stream before any text, its fallback is down too: the an
 
 test('two models that point at each other (35 ↔ 70) do not loop: both down = one clean error, each tried once', async tt => {
   let hits = 0;
-  const down = await fakeModel((q, res) => { hits++; res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'MaxPlus AI is temporarily unavailable' } })); });
+  const down = await fakeModel((q, res) => { hits++; res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'Mainsup AI is temporarily unavailable' } })); });
   tt.after(() => down.close());
   const t = await makeEnv({ K: 'k' });
   const a = addModel(t.DB, { name: 'Loop A', base_url: down.url, api_model: 'la' }), b = addModel(t.DB, { name: 'Loop B', base_url: down.url, api_model: 'lb', fallback_id: a.id });
@@ -97,7 +97,7 @@ test('upstream goes silent mid-answer: cut at the model idle limit, partial text
 });
 
 test('web chat: model and its fallback both fail before any text, the second fallback answers (same chain as /v1)', async tt => {
-  const down = await fakeModel((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'MaxPlus AI is temporarily unavailable' } })); });
+  const down = await fakeModel((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'Mainsup AI is temporarily unavailable' } })); });
   const good = await fakeModel((q, res) => good.sse(res, 'web chat rescued'));
   tt.after(() => { down.close(); good.close(); });
   const t = await makeEnv({ K: 'k' });

@@ -8,10 +8,10 @@ const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set
 test('video: wallet charge, upstream job polled to done, mp4 stored and served; failures refund', async () => {
   const SLIPS = r2(), calls = [], real = globalThis.fetch; let mode = 'ok';
   globalThis.fetch = async (url, init = {}) => {
-    const u = String(url); if (!u.startsWith('https://api.maxplus-ai.cc')) return real(url, init);
+    const u = String(url); if (!u.startsWith('https://api.mainsup.test')) return real(url, init);
     calls.push({ u, m: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null, auth: init.headers?.authorization });
     if (u.endsWith('/v1/videos') && init.method === 'POST') return mode === 'reject' ? new Response(JSON.stringify({ error: 'no credit' }), { status: 402 }) : Response.json({ id: 'up1', status: 'queued' });
-    if (u.includes('/v1/videos/up1')) return Response.json(mode === 'fail' ? { status: 'failed', error: { message: 'bad prompt' } } : { status: 'completed', output: { url: 'https://api.maxplus-ai.cc/files/up1.mp4' } });
+    if (u.includes('/v1/videos/up1')) return Response.json(mode === 'fail' ? { status: 'failed', error: { message: 'bad prompt' } } : { status: 'completed', output: { url: 'https://api.mainsup.test/files/up1.mp4' } });
     if (u.endsWith('/files/up1.mp4')) return new Response(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]));
     return new Response('nf', { status: 404 });
   };
@@ -41,7 +41,7 @@ test('video: wallet charge, upstream job polled to done, mp4 stored and served; 
 test('video in chat: the AI calls generate_video with the attached image, the clip is charged and shows as a marker; 30s max', async () => {
   const { addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs');
   const SLIPS = r2(), real = globalThis.fetch, sent = [];
-  globalThis.fetch = async (url, init = {}) => { const u = String(url); if (!u.startsWith('https://api.maxplus-ai.cc')) return real(url, init); sent.push(JSON.parse(init.body || '{}')); return Response.json({ id: 'up9', status: 'queued' }); };
+  globalThis.fetch = async (url, init = {}) => { const u = String(url); if (!u.startsWith('https://api.mainsup.test')) return real(url, init); sent.push(JSON.parse(init.body || '{}')); return Response.json({ id: 'up9', status: 'queued' }); };
   try {
     let n = 0; const fm = await fakeModel((req, res, body) => { n++; const tools = body.messages.filter(x => x.role === 'tool').length;
       if (!tools) { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'v1', type: 'function', function: { name: 'generate_video', arguments: JSON.stringify({ prompt: 'product spinning on a table', duration: 45, aspect: '9:16', use_attached_images: true }) } }] } }] }) + '\n\ndata: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n'); return res.end(); }

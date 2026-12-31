@@ -23,7 +23,7 @@ export async function preload(req, env, path) { // ไม่ throw
   if (!/^sk-/.test(key) || off.get(env.DB) > Date.now()) return null;
   try {
     const h = await sha(key), now = Date.now(), q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
-    const keys = [...BOOST_KEYS, ...PRICE_KEYS, 'multi_plan', 'block_words', 'api2_fast', 'api2_guard', 'key_funds', 'key_wallets'];
+    const keys = [...BOOST_KEYS, ...PRICE_KEYS, 'multi_plan', 'block_words', 'api2_fast', 'api2_guard', 'key_funds', 'key_wallets', 'providers'];
     const [rate, who, settings, models, planModels, personal, team, free, win, teamWin, credits, cc, big, down, ...supply] = (await env.DB.batch([
       // นับคำขอต่อนาที (แบบเดียวกับ limitedInfo) และเป็นด่านแรก: ไม่มี key นี้ = n ว่าง คำสั่งล้มและทั้งชุดหยุดตรงนี้ คนยิง key มั่วรัวๆ จึงไม่ทำให้ฐานข้อมูลอ่านที่เหลือ
       // key ที่จำกัด IP ไม่นับที่นี่: คนนอกที่มี key ยิงจนครบแล้วเจ้าของใช้ไม่ได้ · api.js นับหลังตรวจ IP

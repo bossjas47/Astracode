@@ -59,7 +59,7 @@ Cloudflare Worker  src/worker.js (router)
    │
    ├─ D1 `astracode`  (schema.sql; คอลัมน์ใหม่เพิ่มเองผ่าน ensureCols)
    ├─ R2  สลิป, รูป, backup
-   └─ ผู้ให้บริการ AI: MaxPlus (maxplus-ai.cc), AIHub (aihub.top), Codely (codelypixverse.com) ฯลฯ
+   └─ ผู้ให้บริการ AI ภายนอก (ชื่อและที่อยู่อยู่ใน settings.providers)
 VPS (ทางเลือก): vps/boxd.js + vps/install.sh = Kyber Box รันงาน Harness บนเครื่องเราเอง
 Desktop: desktop/ (Electron) · Mobile: mobile/
 ชื่อ (เจ้าของสั่ง 6 ธ.ค. 2569): Harness = โปรแกรมบนคอม (แอป Desktop) ไม่ใช่หน้าเว็บ · Kyber Cloud = ที่ทำงานหนึ่งของ Chat (เลือกจากปุ่มในช่องพิมพ์) · หน้า Harness เดิม (cowork.js, `/chat?mode=cowork`) ยุบเป็นส่วนของ Chat: แถบข้างเดียวกัน งาน Cloud อยู่ในรายการแชต (ไอคอนเมฆ)
@@ -76,7 +76,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 ### ข้อ 2: ยอดคงเหลือผู้ให้บริการ (`ada9cd3`)
 - **Backend:** `src/funds.js`
-  - `PROVIDERS`: โดเมนของ MaxPlus, AIHub และ Codely
+  - `PROVIDERS`: โดเมนของผู้ให้บริการแต่ละราย
   - `fundAccounts()`: รวมยอดใช้จริงของทุก key ที่ `base_url` ชี้ไปโดเมนนั้นอัตโนมัติ
   - `fundAlert()`: เตือนก่อนหมดราว 3 วัน (`ALERT_DAYS`) และบอกยอดที่ควรเติมสำหรับ 7 วัน (`TOPUP_DAYS`)
 - ค่าตั้งเก็บใน `settings.key_funds` (JSON) แก้ได้ผ่าน `PUT /api/admin/key-funds`
@@ -223,16 +223,16 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 - **ต้องให้เจ้าของทำ (7 ธ.ค. 2569):** บัญชีผู้ให้บริการเงินหมดตั้งแต่ ~08:08 น.: key `SEEK_KEY` (DeepSeek) และช่องของ ChatGPT 6.1 Sol · ตอนนี้ระบบสลับไปโมเดลสำรองให้เอง
 
 1. **Kimi K3.1 Pro (id 83) เปิดใช้แล้ว (`active=1`) 6 ธ.ค. 07:10 UTC:**
-   - ช่องทางเดิม `uncensored-models` ไม่มีโมเดลนี้ → ย้ายไป `https://api.maxplus-ai.cc/chinese-specials/v1` + `CN_KEY`
+   - ช่องทางเดิม `uncensored-models` ไม่มีโมเดลนี้ → ย้ายไป `(ที่อยู่ผู้ให้บริการ)` + `CN_KEY`
    - ช่องทางนี้ไม่รับฟิลด์ `thinking` → แก้ใน `src/ai.js` (`NO_EXTRA`, `UNSUPPORTED_RE`): เจอ 400 unsupported_parameter แล้วตัดฟิลด์เสริมแล้วส่งใหม่ จำไว้ต่อโมเดล · test อยู่ใน `tests/tidy.test.mjs`
    - ทดสอบรอบ cron 07:00 UTC ผ่าน 4/4 (ข้อความ, ไทย, เครื่องมือ, คิด) ค่าทดสอบ ฿0.006
    - ราคาขายยังว่าง (`price_in/out` = null): Wallet คิดราคาเป็นต้นทุน × (1 + `price_markup` 50%) = in ฿3.92 / out ฿19.64 ต่อ 1M token · อยู่ใน 11 แพลน ตัวคูณ ×1 · ถ้าเจ้าของจะตั้งราคาเองต้องให้เจ้าของทำ
 2. **โมเดล 35/77 ที่ตอบ 400 เป็นครั้งคราว:** ดู events ที่ขึ้นต้นด้วย `api: [m.. ] upstream 400` เพื่อหารูปแบบคำขอที่ทำให้พัง
-3. **Opus ผ่าน MaxPlus นับ token สูงผิดปกติ:**
+3. **Opus ผ่าน ผู้ให้บริการหลัก นับ token สูงผิดปกติ:**
    - ข้อความเดียวกัน 37,200 ตัวอักษร: `claude-opus-5.5` รายงานราว 41,000 token (input + cache ซ้อนกัน) ส่วน `claude-opus-5.5-pure` รายงาน 12,000–17,600
    - ตอนข้อความสั้นสองตัวนับใกล้กัน
    - ⚠️ `/v1/messages/count_tokens` ของเราเป็นค่าประมาณจากจำนวนตัวอักษร (`estTokens` ใน `src/api.js`) ไม่ใช่ tokenizer จริง ห้ามใช้เป็นฐานเทียบ
-   - แนะนำให้ถามผู้ให้บริการ MaxPlus
+   - แนะนำให้ถามผู้ให้บริการ
 4. **ข้อเสนอราคา/ตัวคูณ** ในหลังบ้าน → กำไรต่อโมเดล รอเจ้าของอนุมัติ
 5. **Kyber Box:** ตรวจกับเจ้าของว่าหมุน (rotate) token ของ boxd และ Cloudflare Tunnel ที่เคยหลุดในแชตแล้วหรือยัง ก่อนเปิดให้ลูกค้าใช้ (แผนอยู่ใน `vps/README.md`)
 6. **งานเก่าที่ยังไม่จบ** (จากรายการงานก่อนหน้า):
@@ -274,9 +274,9 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 - **cache ของ Claude ต่ำ ไม่ได้เกิดจากโค้ดเรา** ทดสอบจริงผ่าน `/v1/messages` (บัญชีทดสอบ ใช้เงิน ฿15.29):
   - ช่วง 19–27 พ.ย. อ่าน cache ได้ 11–24% (ชื่อโมเดลตอนนั้นลงท้าย `-eco`) · ตั้งแต่ 29 พ.ย. ได้ 57–79% ค่าเฉลี่ย 30 วันจึงออกมา 34–36%
-  - ช่อง Kiro (id 35, 36): ส่งคำขอเดิมซ้ำ 5 ครั้ง ห่างกัน 15 วินาที อ่าน cache ได้ 0–47% ไม่คงที่ · เนื้อหาใน `system` ไม่ถูก cache เลย (0 ทั้ง 2 ครั้ง) · เว้น 7 นาที = 0 (cache 1 ชม. ไม่ทำงาน)
+  - ช่องทางหนึ่ง (id 35, 36): ส่งคำขอเดิมซ้ำ 5 ครั้ง ห่างกัน 15 วินาที อ่าน cache ได้ 0–47% ไม่คงที่ · เนื้อหาใน `system` ไม่ถูก cache เลย (0 ทั้ง 2 ครั้ง) · เว้น 7 นาที = 0 (cache 1 ชม. ไม่ทำงาน)
   - คำขอที่ไม่เคยส่งมาก่อนก็รายงานว่าอ่าน cache ได้ราว 10K token และ `input_tokens` ของคำขอเดิมเปลี่ยนไปมา (22K–32K) ช่อง Pure (id 71) เป็นแบบเดียวกัน = ตัวเลข cache มาจากผู้ให้บริการ ไม่ใช่ prefix cache จริง
-  - ทางแก้อยู่ที่ผู้ให้บริการ (MaxPlus) ไม่ใช่ `src/ai.js`
+  - ทางแก้อยู่ที่ผู้ให้บริการ ไม่ใช่ `src/ai.js`
 - **ภาพเคลื่อนไหวประจำหน้า**: `k4Fig(name)` ใน `public/app.js` (dev, lock, pulse, meter, talk) วางใน hero ของ Developers, Security, Status, Pricing, Support ด้วย class `k4-phf` · CSS อยู่ท้าย `public/style.css` · หน้า Chat/Code/Cloud ตอนว่างมีเคอร์เซอร์กะพริบท้ายคำทักทาย · หน้า Plans ไม่แตะ
 - **ซ่อน/เปิดแถบข้าง (จอกว้างกว่า 760px, จำค่าใน localStorage)**:
   - แถบซ้าย Chat/Code/Cloud: ปุ่ม `#sideoff` ในหัวแถบ, ที่จับ `#sideon` ริมจอ, class `.chat.side-off`, คีย์ `sideOff` (`sideOff()` ใน `public/chat.js`)
@@ -399,13 +399,13 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 ### งาน 3: เสถียรภาพโมเดล
 
-- **Opus 5.5 Pure (id 70) ตอบ 502:** ต้นทางของช่อง `claude-secret` ที่ MaxPlus ตอบ `error code: 502` เองในวันที่ 8 ธ.ค. (Opus 5 Pure id 85 เป็นพร้อมกัน ส่วน Sonnet/Haiku บนคีย์เดียวกันปกติ) ยิงจริงซ้ำช่วงสายวันเดียวกันตอบได้แล้ว จึงไม่ใช่บั๊กฝั่งเรา
+- **Opus 5.5 Pure (id 70) ตอบ 502:** ต้นทางของช่อง `claude-secret` ที่ ผู้ให้บริการหลัก ตอบ `error code: 502` เองในวันที่ 8 ธ.ค. (Opus 5 Pure id 85 เป็นพร้อมกัน ส่วน Sonnet/Haiku บนคีย์เดียวกันปกติ) ยิงจริงซ้ำช่วงสายวันเดียวกันตอบได้แล้ว จึงไม่ใช่บั๊กฝั่งเรา
 - **เตือนแอดมิน:** `notify()` ใน `src/billing.js` ส่งอีเมลหาแอดมินเมื่อ Discord, LINE และ push ไม่ถึงใครเลย (ไม่เกิน 6 ฉบับต่อชั่วโมง) และบันทึกทุกการเตือนลง `events` ชนิด `notify` พร้อมช่องทางที่ส่งถึง (`ไม่ถึงใคร` = ยังไม่มีช่องทางไหนทำงาน)
 - **โมเดลล่ม:** cron รายชั่วโมงใน `src/jobs.js` เตือนเมื่อโมเดลมี error ตั้งแต่ 3 ครั้งและไม่มีคำตอบสำเร็จเลยใน 1 ชั่วโมง เตือนซ้ำทุก 6 ชั่วโมงต่อโมเดล
 - **502/504:** `busyRetry` ลองซ้ำครั้งเดียวแล้วสลับโมเดลสำรอง (เดิมลูกค้ารอราว 14 วินาที)
 - **ข้อความ "no active subscription / balance is zero":** นับเป็นเงินต้นทางหมด (`supplyIssue`, `DEAD_SQL`, `CREDIT_SQL`)
 - **เทสต์:** `tests/reqmodels.test.mjs` (โมเดลคิดต่อ request แบบ id 88/89/90 ทั้งแชตเว็บและ `/v1/chat/completions` ที่ Harness ใช้)
-- ⚠️ **เจ้าของต้องทำ:** DeepSeek Uncen (id 31) กับ DeepSeek 4.1 Flash Codely สำรอง (id 52) ใช้คีย์ `CODELY_KEY` ที่ต้นทางตอบว่าไม่มี subscription และเงินเป็นศูนย์มาอย่างน้อยตั้งแต่ 1 ธ.ค. (error รวมกว่า 2,400 ครั้งใน 7 วัน ลูกค้าถูกสลับไป DeepSeek Uncen Pro) ต้องเติมเงินกับผู้ขายหรือปิดโมเดล
+- ⚠️ **เจ้าของต้องทำ:** DeepSeek Uncen (id 31) กับ DeepSeek 4.1 Flash รายที่สาม สำรอง (id 52) ใช้คีย์ `(คีย์สำรอง)` ที่ต้นทางตอบว่าไม่มี subscription และเงินเป็นศูนย์มาอย่างน้อยตั้งแต่ 1 ธ.ค. (error รวมกว่า 2,400 ครั้งใน 7 วัน ลูกค้าถูกสลับไป DeepSeek Uncen Pro) ต้องเติมเงินกับผู้ขายหรือปิดโมเดล
 - ⚠️ **เจ้าของต้องทำ:** ตั้ง Discord webhook หรือ LINE ในหลังบ้าน › ตั้งค่า เพื่อให้เตือนถึงเร็วกว่าอีเมล
 
 ### งาน 1: ต่ออายุ
@@ -451,7 +451,7 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
 
 ## 8 ธ.ค. 2569 · MiniMax M4 ย้ายช่องทาง
 
-- โมเดล id 81 ย้ายจาก `chinese-specials` + `CN_KEY` ไป `https://api.maxplus-ai.cc/minimax-api-key-officials/v1` + `MINIMAX_APIKEY` (เจ้าของสั่ง)
+- โมเดล id 81 ย้ายจาก `chinese-specials` + `CN_KEY` ไป `(ที่อยู่ผู้ให้บริการ)` + `MINIMAX_APIKEY` (เจ้าของสั่ง)
 - ต้นทุนต่อ 1M token เปลี่ยนจาก in 2.62 / out 7.87 / cache 0.5268 / cache write 1.05 เป็น in 1.67 / out 6.67 / cache 0.0333 / cache write 1.67 (เจ้าของอนุมัติ) ราคา Wallet และการกินลิมิตของลูกค้าลดตามสัดส่วน
 - ทดสอบจริงด้วยบัญชี uicheck: แชตตอบใน 9 วินาที งาน Harness เล็กจบ `done` ใน 22 วินาที ต้นทุนรวม ฿0.02
 - ย้อนกลับ: ตั้ง `base_url`, `key_name` และต้นทุน 4 ช่องของ id 81 กลับเป็นค่าเดิมข้างบน
@@ -710,10 +710,10 @@ Desktop: desktop/ (Electron) · Mobile: mobile/
   - หน้า /dex: ระหว่างมีงานบนเครื่องหรือ job ยังวิ่ง เช็กซ้ำทุก 8 วิ (งานทั่วไป 3.5 วิ) · อยู่ท้ายเธรด = เลื่อนตามข้อความใหม่
   - วิดีโอโปร: อัดจากหน้า /dex จริง (Worker จริง + โมเดลจำลอง) แล้วตัดต่อด้วย HyperFrames · สคริปต์อัดและโปรเจกต์วิดีโออยู่นอก repo (scratchpad ของ session)
   - แอปเดสก์ท็อปต้องออกรุ่นใหม่ถึงจะใช้ My computer ได้ (แก้ `desktop/main.js`, `preload-web.js` · ยังไม่ปล่อย)
-- **19 ธ.ค. key `Gemini_Max` ย้าย pool เป็น Gemini VIP:** maxplus ผูก key กับ channel → base_url ของ 10 โมเดลที่ใช้ key นี้เปลี่ยน `/gemini-max/v1` → `/gemini-vip/v1` (ถ้าไม่เปลี่ยน = 403 "not bound to this Channel" และระบบจำว่าล่ม 3 นาที) · ทุนใหม่ตามหน้า pool (บาท/1M, ≥272K คูณ long_in/long_out): Flash id 9 = 3.13/3.91/1.56/3.13 · Argon id 10 = 5.23/18.24/2.61/13.04 · Carbon id 17 = 10.43/52.3/2.61/14.33 · Hydrogen id 18,27,28 = 3.91/19.53/1.56/4.91 · Neon id 40 = 25.54/127.8/2.55/31.93 · Helium เพิ่มใหม่ id 113 (ปิดอยู่, ทุน 2.09/6.78/0.2086/1.04, ราคาขายยังว่าง = ทุน+markup 50%, ตัวคูณคัดลอกจาก Hydrogen 5.7) · ยังไม่ได้ราคา Flash High (id 19,29,30) · ราคาขาย cache แก้แล้วตามสั่ง: id 9 read 2.34 / write 4.70, id 27,28 read 2.34 · เทส pelican: Helium วาดอ่อน (medium ฿0.022, xhigh ฿0.058) Hydrogen ดีมาก (฿0.30–0.40) แต่ pool gemini-vip ปฏิเสธ prompt "Generate an SVG of a pelican riding a bicycle" ด้วยข้อความ "violates our content safety policy" ทุกครั้ง (ระบบยังไม่นับเป็น error จึงไม่สลับโมเดลสำรอง)
+- **19 ธ.ค. key `Gemini_Max` ย้าย pool เป็น Gemini VIP:** ผู้ให้บริการหลัก ผูก key กับ channel → base_url ของ 10 โมเดลที่ใช้ key นี้เปลี่ยน `/gemini-max/v1` → `/gemini-vip/v1` (ถ้าไม่เปลี่ยน = 403 "not bound to this Channel" และระบบจำว่าล่ม 3 นาที) · ทุนใหม่ตามหน้า pool (บาท/1M, ≥272K คูณ long_in/long_out): Flash id 9 = 3.13/3.91/1.56/3.13 · Argon id 10 = 5.23/18.24/2.61/13.04 · Carbon id 17 = 10.43/52.3/2.61/14.33 · Hydrogen id 18,27,28 = 3.91/19.53/1.56/4.91 · Neon id 40 = 25.54/127.8/2.55/31.93 · Helium เพิ่มใหม่ id 113 (ปิดอยู่, ทุน 2.09/6.78/0.2086/1.04, ราคาขายยังว่าง = ทุน+markup 50%, ตัวคูณคัดลอกจาก Hydrogen 5.7) · ยังไม่ได้ราคา Flash High (id 19,29,30) · ราคาขาย cache แก้แล้วตามสั่ง: id 9 read 2.34 / write 4.70, id 27,28 read 2.34 · เทส pelican: Helium วาดอ่อน (medium ฿0.022, xhigh ฿0.058) Hydrogen ดีมาก (฿0.30–0.40) แต่ pool gemini-vip ปฏิเสธ prompt "Generate an SVG of a pelican riding a bicycle" ด้วยข้อความ "violates our content safety policy" ทุกครั้ง (ระบบยังไม่นับเป็น error จึงไม่สลับโมเดลสำรอง)
 - **19 ธ.ค. key `Claude_Native` ย้าย pool เป็น Claude Secret:** base_url ของ id 12, 35, 36 เปลี่ยนเป็น `/claude-secret/v1` (ทั้ง 3 ยังปิดอยู่) · ทุน Haiku id 12 ใหม่ = 0.2605/1.30/0.1304/0.523, req 0.0261, ≥272K คูณ 2.02/1.51 · ราคาขาย cache read ของ Haiku ปรับ 0.138 → 0.196 (ทุน+50%) ตามสั่ง · ทุน Sonnet id 36 ใหม่ = 7.81/39.06/3.91/10.43, req 0.0261, ≥272K คูณ 2.01/1.50 (แพงขึ้นจาก pool เก่า · ราคาขาย cache read ปรับ 2.3013 → 5.87 (ทุน+50%) ตามสั่ง) · ยังไม่มีราคา Opus ใน pool นี้ · ทุน Opus id 35 = 13.04/65.21/6.52/16.30, req 0.0261, ≥272K คูณ 2.0/1.5 · ราคาขาย cache read Opus ปรับ 4.5988 → 9.78 ตามสั่ง · เทสรวมผ่านครบ (ping + pelican medium: Haiku ฿0.02, Sonnet ฿0.57, Opus ฿1.16) · **Claude ทั้ง 3 ตัวเปิดใช้งานแล้ว (active=1)** ส่วน auto_cheap/strong ยังเป็น 9/94
-- **19 ธ.ค. Helium (id 113) วาดแย่ในแชตแต่ดีผ่าน API:** ผ่าน /v1 แบบไม่มี system prompt ได้ภาพระดับเดียวกับหน้าโชว์ของ maxplus ส่วนในแชต (system ~4.6K token + "Match length to the question" + เครื่องมือ artifact) Helium ทำแบบมินิมอล · แก้ด้วย `models.sys_prompt` ของ id 113 (ย่อหน้า "Visual work: ... give it your full effort ...") ไม่ต้อง deploy → แชต medium 2/2 รอบได้ฉากเต็ม (ต้นทุน ฿0.13–0.15 ต่อรอบ) · **Helium เปิดแล้ว** ราคาขาย = ทุน+50% (3.14/10.17/0.313/1.56) public=1, สำรอง = id 18, อยู่ใน 11 แพลนเดียวกับ Hydrogen · ตัวคูณ 5.7 → 2.0 ตามสั่ง (สัดส่วนทุนเทียบ Hydrogen)
-- **19 ธ.ค. เจ้าของสั่งปิด Claude ทั้ง 3 ตัว (Haiku id 12, Opus id 35, Sonnet id 36 · ผ่าน maxplus):** `active=0` · ย้าย `auto_cheap_model` 12→9 (Gemini 3.8 Flash) และ `auto_strong_model` 36→94 (ChatGPT 6.2 Sol) ไม่งั้น Auto จะเลือกตัวที่ตัวคูณสูงสุด (Gemini 4 Neon 37.6) · AIHub: เพิ่ม id 112 "Gemini 4 Hydrogen · AIHub (test)" (key `Aihub_gemini`, ปิดอยู่, ทุน/ราคายังคัดลอกจาก id 18 · ทุนจริงประมาณ in ฿8.28 / cache ฿0.28 / out ฿27.6 ต่อ 1M ที่ ¥1≈฿4.6, กลุ่ม S086 ×0.8 รายงาน input เกิน +50%) · ทดสอบ pelican ผ่าน แต่รอบหนึ่งไม่ตอบใน 60 วิ → ถ้าจะใช้ตั้ง `first_token_s` ~150 · กลุ่ม Claude ของ AIHub (S033/S013) เป็นพูลบัญชี Claude Max/ต้องสงสัย ไม่ใช้
+- **19 ธ.ค. Helium (id 113) วาดแย่ในแชตแต่ดีผ่าน API:** ผ่าน /v1 แบบไม่มี system prompt ได้ภาพระดับเดียวกับหน้าโชว์ของ ผู้ให้บริการหลัก ส่วนในแชต (system ~4.6K token + "Match length to the question" + เครื่องมือ artifact) Helium ทำแบบมินิมอล · แก้ด้วย `models.sys_prompt` ของ id 113 (ย่อหน้า "Visual work: ... give it your full effort ...") ไม่ต้อง deploy → แชต medium 2/2 รอบได้ฉากเต็ม (ต้นทุน ฿0.13–0.15 ต่อรอบ) · **Helium เปิดแล้ว** ราคาขาย = ทุน+50% (3.14/10.17/0.313/1.56) public=1, สำรอง = id 18, อยู่ใน 11 แพลนเดียวกับ Hydrogen · ตัวคูณ 5.7 → 2.0 ตามสั่ง (สัดส่วนทุนเทียบ Hydrogen)
+- **19 ธ.ค. เจ้าของสั่งปิด Claude ทั้ง 3 ตัว (Haiku id 12, Opus id 35, Sonnet id 36 · ผ่าน ผู้ให้บริการหลัก):** `active=0` · ย้าย `auto_cheap_model` 12→9 (Gemini 3.8 Flash) และ `auto_strong_model` 36→94 (ChatGPT 6.2 Sol) ไม่งั้น Auto จะเลือกตัวที่ตัวคูณสูงสุด (Gemini 4 Neon 37.6) · ผู้ให้บริการรอง: เพิ่ม id 112 "Gemini 4 Hydrogen · ผู้ให้บริการรอง (test)" (key `(คีย์สำรอง)`, ปิดอยู่, ทุน/ราคายังคัดลอกจาก id 18 · ทุนจริงประมาณ in ฿8.28 / cache ฿0.28 / out ฿27.6 ต่อ 1M ที่ ¥1≈฿4.6, กลุ่ม S086 ×0.8 รายงาน input เกิน +50%) · ทดสอบ pelican ผ่าน แต่รอบหนึ่งไม่ตอบใน 60 วิ → ถ้าจะใช้ตั้ง `first_token_s` ~150 · กลุ่ม Claude ของ ผู้ให้บริการรอง (S033/S013) เป็นพูลบัญชี Claude Max/ต้องสงสัย ไม่ใช้
 - **ทดสอบกับโมเดลจริง 19 ธ.ค. (บัญชี uicheck · ฿0.29 + ทดสอบซ้ำ ฿1.12) · แก้แล้ว deploy main a4f384a · Designer สร้างรูปจริงบน production ผ่าน:**
   - Dex เฝ้าเว็บที่ชี้โดเมน Kyber เอง (รวม Kyber Site `/s/...`) ได้ 522 เพราะ Worker ดึงโดเมนตัวเองผ่านเน็ตไม่ได้ → `ownFetch` ส่งเข้า handler ของ Worker ตรง
   - Designer ไม่สร้างรูปจริง: บล็อก ```image ในแชตปกติให้หน้าเว็บสร้าง แต่ Dex ไม่มีหน้าเว็บ → `askModel` เรียก `imageGen` เอง เก็บ `data.image` ในรายงาน + ลิงก์ในผลของขั้น · prompt ของ role design บอกว่าสร้างรูปได้เลยไม่ต้องขออนุมัติ

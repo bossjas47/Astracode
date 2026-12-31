@@ -1,29 +1,30 @@
-// ยอดคงเหลือที่ผู้ให้บริการ (MaxPlus / AIHub / Codely ...): แอดมินกรอกยอดที่เห็นในหน้าผู้ให้บริการครั้งเดียว
+// ยอดคงเหลือที่ผู้ให้บริการ: แอดมินกรอกยอดที่เห็นในหน้าผู้ให้บริการครั้งเดียว
 // ระบบหักต้นทุนจริงของ "ทุกโมเดลที่ base_url ชี้ไปโดเมนของผู้ให้บริการนั้น" ที่เกิดหลังจากกรอก (ไม่ต้องเลือกชื่อ key เอง)
 // แล้วประมาณว่าพอใช้กี่วันจากต้นทุนต่อวัน (ใช้ค่าที่สูงกว่าระหว่าง 3 วันและ 7 วันล่าสุด) และยอดที่ควรเติมให้พอ 7 วัน
 // ผู้ให้บริการที่บอกยอดเองได้ (supply.js อ่านทุก 5 นาที เก็บใน key_wallets): ใช้ยอดจริงแทนยอดที่กรอก
 import { DAY } from './core.js';
 import { getSetting } from './billing.js';
+import { providers } from './provider.js';
 
-export const PROVIDERS = { maxplus: 'maxplus-ai.cc', aihub: 'aihub.top', codely: 'codelypixverse.com' };
 export const ALERT_DAYS = 3, TOPUP_DAYS = 7, DEF_RATE = 3, REAL_MS = 3600e3; // DEF_RATE: เครดิตต่อ 1 บาท เมื่อยังไม่ได้กรอก
 export const hostOf = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
 export const hostMatch = (h, dom) => !!h && !!dom && (h === dom || h.endsWith('.' + dom));
 // โดเมนของบัญชี: ที่กรอกไว้ > ชื่อบัญชีที่รู้จัก > ไม่มี (บัญชีเก่าแบบเลือก key เอง)
-export const domainOf = (name, f) => (f?.host ? String(f.host).toLowerCase() : PROVIDERS[name] || null);
+export const domainOf = (name, f, P) => (f?.host ? String(f.host).toLowerCase() : P.hosts[name] || null);
+export const accountAt = (h, P) => Object.keys(P.hosts).find(k => hostMatch(h, P.hosts[k])) || null; // ชื่อบัญชีจากโดเมน
 
 export async function readFunds(env) { try { return JSON.parse((await getSetting(env, 'key_funds')) || '{}') || {}; } catch { return {}; } }
 
 // ผู้ให้บริการทั้งหมดที่เจอจาก base_url ของโมเดล (ให้แอดมินเลือกตอนเพิ่มบัญชี) + ต้นทุน 7 วัน
 export async function providerHosts(env, now = Date.now()) {
   const rows = (await env.DB.prepare('SELECT m.base_url u, COALESCE(SUM(g.cost),0) d7 FROM models m LEFT JOIN usage g ON g.model_id=m.id AND g.created_at>=? GROUP BY m.id').bind(now - 7 * DAY).all()).results;
-  const by = new Map();
-  for (const r of rows) { const h = hostOf(r.u); if (!h || /^(localhost|127\.|10\.|192\.168\.)/.test(h)) continue; const d = Object.values(PROVIDERS).find(p => hostMatch(h, p)) || h; by.set(d, (by.get(d) || 0) + r.d7); }
-  return [...by].map(([host, d7]) => ({ host, name: Object.keys(PROVIDERS).find(k => PROVIDERS[k] === host) || null, d7 })).sort((a, b) => b.d7 - a.d7);
+  const by = new Map(), P = await providers(env);
+  for (const r of rows) { const h = hostOf(r.u); if (!h || /^(localhost|127\.|10\.|192\.168\.)/.test(h)) continue; const d = P.hosts[accountAt(h, P)] || h; by.set(d, (by.get(d) || 0) + r.d7); }
+  return [...by].map(([host, d7]) => ({ host, name: Object.keys(P.hosts).find(k => P.hosts[k] === host) || null, d7 })).sort((a, b) => b.d7 - a.d7);
 }
 
 export async function fundAccounts(env, now = Date.now(), kf = null) {
-  kf ||= await readFunds(env);
+  kf ||= await readFunds(env); const P = await providers(env);
   const models = (await env.DB.prepare('SELECT id, key_name k, base_url u FROM models').all()).results, out = [], seen = new Set();
   const real = Object.values(await getSetting(env, 'key_wallets').then(v => JSON.parse(v || '{}').w || {}).catch(() => ({}))).filter(w => now - w.at < REAL_MS); // อ่านยอดไม่ได้นานกว่า 1 ชม. = กลับไปใช้ยอดที่กรอก
   const add = async (name, f, dom, ms) => {
@@ -38,11 +39,11 @@ export async function fundAccounts(env, now = Date.now(), kf = null) {
   };
   for (const [name, f] of Object.entries(kf)) {
     if (!f || typeof f !== 'object') continue;
-    const dom = domainOf(name, f), legacy = f.keys?.length ? f.keys : [name];
+    const dom = domainOf(name, f, P), legacy = f.keys?.length ? f.keys : [name];
     await add(name, f, dom, dom ? models.filter(m => hostMatch(hostOf(m.u), dom)) : models.filter(m => legacy.includes(m.k)));
   }
   for (const w of real) if (!seen.has(w)) { // อ่านยอดจริงได้ แต่ยังไม่มีใครเพิ่มบัญชีไว้
-    const ms = models.filter(m => w.keys.includes(m.k)), h = hostOf(ms[0]?.u); await add(Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || w.keys[0], { rate: DEF_RATE }, h || null, ms);
+    const ms = models.filter(m => w.keys.includes(m.k)), h = hostOf(ms[0]?.u); await add(accountAt(h, P) || h || w.keys[0], { rate: DEF_RATE }, h || null, ms);
   }
   return out;
 }
