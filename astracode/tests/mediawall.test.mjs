@@ -130,6 +130,16 @@ test('วิดีโอ: กันก่อนหักเงิน · คล�
   } finally { w.done(); }
 });
 
+test('คลิป: ดูทั้งคลิปและภาพนิ่ง ภาพนิ่งเจอก็ไม่ส่งให้ · ดูทั้งคลิปไม่ได้ก็ยังตัดสินจากภาพนิ่ง · คลิปใหญ่ย่อก่อนตรวจ', async () => {
+  const asked = [], media = big => ({ input: () => ({ transform: () => ({ output: o => { asked.push(o); return { response: async () => o.mode === 'video' ? new Response(new Uint8Array(big ? 17e6 : 100)) : parseInt(o.time) > 5 ? new Response('no', { status: 400 }) : new Response(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/', 'base64')) }; } }) }) });
+  let still = 0.9, whole = {}; const w = await world({ score: q => { if (q.videos) { if (!whole) throw new Error('capacity'); return whole; } return q.images ? { adult: still } : {}; }, extra: { MEDIA: media() } });
+  try {
+    const clip = new TextEncoder().encode('....ftypmp42').buffer, go = bytes => W.wallOut(w.env, { bytes, kind: 'video', mime: 'video/mp4', dry: true });
+    assert.equal((await go(clip)).ok, false); still = 0; assert.equal((await go(clip)).ok, true); whole = { adult: 0.9 }; assert.equal((await go(clip)).ok, false); whole = null; assert.equal((await go(clip)).ok, true); still = 0.9; assert.equal((await go(clip)).ok, false);
+    whole = {}; still = 0; asked.length = 0; assert.equal((await go(new ArrayBuffer(16e6))).ok, true); assert.ok(asked.some(x => x.mode === 'video')); assert.ok(w.AI.calls.findLast(x => x.q.videos).q.videos[0].length < 1000);
+  } finally { w.done(); }
+});
+
 test('API และแชตกับโมเดลรูป: ได้เหตุผลตรงๆ ไม่ลองซ้ำ ไม่คิดเงิน ลิงก์ของผู้ให้บริการไม่หลุด', async () => {
   const w = await world({ upstream: ({ url }, res) => { if (/out\.png/.test(url)) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: [{ url: w.up.url + '/out.png' }] })); } });
   try {

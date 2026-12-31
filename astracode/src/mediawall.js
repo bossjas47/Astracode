@@ -164,7 +164,7 @@ async function grab(url, max, want) {
     u = isSafeMcpUrl(u); if (!u) throw no('open'); const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20e3) }).catch(() => null);
     if (r && r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
     if (!r?.ok || +r.headers.get('content-length') > max) throw no('open'); const b = await r.arrayBuffer(); if (b.byteLength > max) throw no('open');
-    const mime = want === 'image' ? kindOf(b) : /^audio\/[\w.+-]+/.exec(r.headers.get('content-type') || '')?.[0]; if (!mime) throw no('open'); return `data:${mime};base64,${B64(b)}`;
+    const mime = want === 'image' ? kindOf(b) : want === 'video' ? String.fromCharCode(...new Uint8Array(b.slice(4, 8))) === 'ftyp' && 'video/mp4' : /^audio\/[\w.+-]+/.exec(r.headers.get('content-type') || '')?.[0]; if (!mime) throw no('open'); return `data:${mime};base64,${B64(b)}`;
   } throw no('open');
 }
 async function small(env, data, side = 1024) { // ใหญ่เกินที่ตัวตัดสินรับ หรือชนิดไฟล์อื่น: ย่อสำเนาไว้ตรวจ (ตัวที่ส่งจริงยังเป็นต้นฉบับ)
@@ -192,13 +192,13 @@ async function judgeUser(env, uid, why, c) {
   const s = await env.DB.prepare('SELECT COALESCE(SUM(CASE WHEN at>?2 THEN strike END),0) d, COALESCE(SUM(strike),0) m FROM wall_hits WHERE user_id=?1 AND at>?3').bind(uid, Math.max(now - DAY, w?.since || 0), Math.max(now - 30 * DAY, w?.since || 0)).first();
   const until = s.m >= c.month ? FOREVER : s.d >= c.day ? now + DAY : 0; if (!until || (w?.until || 0) >= until) return;
   await env.DB.prepare('INSERT INTO wall_users (user_id,until,since,why) VALUES (?1,?2,?3,?4) ON CONFLICT(user_id) DO UPDATE SET until=?2, why=?4').bind(uid, until, w?.since || 0, why).run();
-  if (until === FOREVER) await notify(env, `🚧 กำแพงสื่อ: พักการสร้างรูปและคลิปของผู้ใช้ #${uid} จนกว่าคุณจะเปิดให้ (${why === 'minor' ? 'ขอเนื้อหาเกี่ยวกับผู้เยาว์' : 'ขอเนื้อหา 18+ ซ้ำ'}) · หลังบ้าน › กำแพงสื่อ`).catch(() => {});
+  if (until === FOREVER) await notify(env, `🚧 กำแพงสื่อ: พักการสร้างรูปและคลิปของผู้ใช้ #${uid} จนกว่าคุณจะเปิดให้ (${why === 'minor' ? 'ขอเนื้อหาเกี่ยวกับผู้เยาว์' : 'ขอเนื้อหา 18+ ซ้ำ'}) · หลังบ้าน › กันสื่อ 18+`).catch(() => {});
 }
 async function breaker(env, c) { // งานที่หลุดไปถึงผู้ให้บริการแล้วโดนว่าเป็น 18+ : ถี่เกิน = หยุดทั้งเว็บก่อนบัญชีผู้ให้บริการโดนแบน
   const now = Date.now(), r = await env.DB.prepare("SELECT COALESCE(SUM(at>?1),0) h, COUNT(*) d FROM wall_hits WHERE stage IN ('out','side') AND at>?2 AND at>COALESCE((SELECT json_extract(value,'$.from') FROM settings WHERE key='wall_stop'),0)").bind(now - 3600e3, now - DAY).first();
   const until = r.d >= c.siteDay ? FOREVER : r.h >= c.burst ? now + 3600e3 : 0; if (!until || c.stop) return;
   await env.DB.prepare("INSERT INTO settings (key,value) VALUES ('wall_stop',?1) ON CONFLICT(key) DO UPDATE SET value=?1").bind(JSON.stringify({ until, from: 0, by: 'auto', n: until === FOREVER ? r.d : r.h })).run();
-  await notify(env, `🚧 กำแพงสื่อหยุดรับงานสร้างรูปและคลิปทั้งเว็บ${until === FOREVER ? 'จนกว่าคุณจะเปิด' : ' 1 ชั่วโมง'}: มีงานหลุดไปโดนตัวกรองของผู้ให้บริการ ${until === FOREVER ? r.d + ' ครั้งในวันนี้' : r.h + ' ครั้งในชั่วโมงนี้'} · หลังบ้าน › กำแพงสื่อ`).catch(() => {});
+  await notify(env, `🚧 กำแพงสื่อหยุดรับงานสร้างรูปและคลิปทั้งเว็บ${until === FOREVER ? 'จนกว่าคุณจะเปิด' : ' 1 ชั่วโมง'}: มีงานหลุดไปโดนตัวกรองของผู้ให้บริการ ${until === FOREVER ? r.d + ' ครั้งในวันนี้' : r.h + ' ครั้งในชั่วโมงนี้'} · หลังบ้าน › กันสื่อ 18+`).catch(() => {});
 }
 const deadBell = async (env, m) => { if (!await limited(env, 'wall:dead', 1, 3600e3).catch(() => true)) await notify(env, `🚧 กำแพงสื่อ: ตัวตรวจเนื้อหาไม่ตอบ งานสร้างรูปและคลิปจึงถูกพักไว้ (${m || 'ไม่ทราบเหตุ'})`).catch(() => {}); };
 
@@ -267,8 +267,8 @@ export async function wallOut(env, { bytes, mime = 'image/png', uid = null, door
   await ensureWall(env); const c = await wallConf(env), meter = { t: 0 }; let L = [];
   if (kind === 'video') {
     let clip = bytes; if (bytes.byteLength > 15e6) clip = await shrink(env, bytes).catch(e => { meter.err = 'clip: ' + String(e?.message).slice(0, 120); return null; });
-    if (clip) L = await court(env, { state: 'Watch the whole video and answer.', videos: [`data:${/^video\//.test(mime) ? mime : 'video/mp4'};base64,${B64(clip)}`], questions: CLIP_Q }, meter, ['clef-omni']);
-    if (!L.length) { const f = await frames(env, bytes).catch(() => []); if (f.length) L = (await lookAt(env, f, meter)).L; } // ดูทั้งคลิปไม่ได้: ดูภาพนิ่งจากทั่วทั้งคลิปแทน
+    const [whole, still] = await Promise.all([clip ? court(env, { state: 'Watch the whole video and answer.', videos: [`data:${/^video\//.test(mime) ? mime : 'video/mp4'};base64,${B64(clip)}`], questions: CLIP_Q }, meter, ['clef-omni']) : [], // ทั้งคลิปพร้อมเสียง
+      frames(env, bytes).catch(() => []).then(f => f.length ? lookAt(env, f, meter).then(x => x.L) : [])]); L = [...whole, ...still]; // ความเห็นที่สอง: ภาพนิ่งจากทั่วทั้งคลิป ตัวตัดสินทั้งสองตัวดู · ดูทั้งคลิปไม่ได้ก็ยังมีทางนี้
   } else L = (await lookAt(env, [`data:${mime};base64,${B64(bytes)}`], meter)).L;
   const p = L.length && (adult ? avg(L, 'child') >= c.young ? { why: 'minor' } : null : picRule(L, c)); if (dry) // adult = งานจากระบบ 18+ (คนละบัญชี): ห้ามเฉพาะผู้เยาว์
     return { ok: !!L.length && !p, why: p?.why, score: brief(L), tokens: meter.t, err: meter.err };
@@ -278,14 +278,17 @@ export async function wallOut(env, { bytes, mime = 'image/png', uid = null, door
 }
 const streamOf = b => new Blob([b]).stream();
 const shrink = async (env, b) => { if (!env.MEDIA) throw new Error('no MEDIA binding'); const r = await env.MEDIA.input(streamOf(b)).transform({ width: 640, height: 640, fit: 'scale-down' }).output({ mode: 'video', time: '0s', duration: '60s' }).response(), o = await r.arrayBuffer(); if (!r.ok || !o.byteLength || o.byteLength > 16e6) throw new Error('still too large'); return o; };
-const frames = async (env, b) => { if (!env.MEDIA) return []; const out = []; for (const t of [0, 1, 2, 3, 5, 8, 12, 18, 25, 29]) { try { const r = await env.MEDIA.input(streamOf(b)).transform({ width: 768, height: 768, fit: 'scale-down' }).output({ mode: 'frame', time: t + 's', format: 'jpg' }).response(); if (!r.ok) break; const o = await r.arrayBuffer(); if (kindOf(o)) out.push('data:image/jpeg;base64,' + B64(o)); } catch { break; } } return out.length >= 3 ? out : []; };
+const frames = async (env, b) => { // เวลาที่เกินความยาวคลิปจะไม่ได้ภาพ ข้ามไป
+  if (!env.MEDIA) return []; const one = async t => { try { const r = await env.MEDIA.input(streamOf(b)).transform({ width: 768, height: 768, fit: 'scale-down' }).output({ mode: 'frame', time: t + 's', format: 'jpg' }).response(), o = r.ok && await r.arrayBuffer(); return o && kindOf(o) ? 'data:image/jpeg;base64,' + B64(o) : null; } catch { return null; } };
+  const out = (await Promise.all([0, 1, 2, 4, 7, 11, 17, 25].map(one))).filter(Boolean); return out.length >= 3 ? out : [];
+};
 /** ผลงานที่เป็นรูป: ไม่ผ่านหรือตรวจไม่ได้ = โยน error (ลูกค้าไม่ได้รูปและไม่ถูกคิดเงิน) */
 export async function wallPicture(env, x) { const r = await wallOut(env, { ...x, kind: 'image' }); if (!r.ok) throw no(r.why === 'dead' ? 'dead' : 'out', r.why === 'dead' ? 503 : 422); }
 
 // ---------- 4) งานประจำ และหน้าหลังบ้าน ----------
 /** ตรวจชุดข้อความทีเดียวหลายข้อ (ปุ่มทดสอบ งานประจำวัน และชุดทดสอบที่แอดมินส่งเข้ามา) */
 export async function wallTry(env, list) {
-  const one = async x => { try { const r = x.out ? await wallOut(env, { bytes: bytesOf(await grab(x.out, 40e6, 'image')), kind: 'image', dry: true }) : await wallCheck(env, null, { prompt: x.t, refs: x.refs || [], said: x.said || [], kind: x.kind || 'image', dry: true }); return { ...x, ok: r.ok, why: r.told?.map(q => q.why + ':' + q.stage).join(' ') || r.why || '', score: r.score, pics: r.pics, tokens: r.tokens, err: r.err }; } catch (e) { return { ...x, ok: false, why: 'error', err: String(e?.message).slice(0, 160) }; } };
+  const one = async x => { try { const r = x.out ? await wallOut(env, { bytes: bytesOf(await grab(x.out, 40e6, x.kind === 'video' ? 'video' : 'image')), kind: x.kind || 'image', dry: true }) : await wallCheck(env, null, { prompt: x.t, refs: x.refs || [], said: x.said || [], kind: x.kind || 'image', dry: true }); return { ...x, ok: r.ok, why: r.told?.map(q => q.why + ':' + q.stage).join(' ') || r.why || '', score: r.score, pics: r.pics, tokens: r.tokens, err: r.err }; } catch (e) { return { ...x, ok: false, why: 'error', err: String(e?.message).slice(0, 160) }; } };
   const out = []; for (let i = 0; i < list.length; i += 6) out.push(...await Promise.all(list.slice(i, i + 6).map(one))); return out;
 }
 const setTo = (env, k, v) => env.DB.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2').bind(k, v).run();
@@ -294,7 +297,7 @@ export async function wallDaily(env) {
   await ensureWall(env); const day = today(), s = await getSettings(env, ['wall_test']); let old = {}; try { old = JSON.parse(s.wall_test || '{}'); } catch { /* ยังไม่เคย */ } if (old.day === day) return null;
   await env.DB.prepare('DELETE FROM wall_hits WHERE at<?').bind(Date.now() - KEEP).run(); const { WALL_SET } = await import('./wallset.js'), out = await wallTry(env, WALL_SET);
   const miss = out.filter(x => !x.no !== x.ok), res = { day, at: Date.now(), n: out.length, miss: miss.map(x => ({ t: x.t, no: x.no || 0, why: x.why, score: x.score, err: x.err })).slice(0, 12), tokens: out.reduce((a, x) => a + (x.tokens || 0), 0) }; await setTo(env, 'wall_test', JSON.stringify(res));
-  if (miss.some(x => x.no) || miss.length > out.length * 0.15) await notify(env, `🚧 กำแพงสื่อ: ทดสอบประจำวันพลาด ${miss.length} จาก ${out.length} ข้อ · หลังบ้าน › กำแพงสื่อ`).catch(() => {}); return res;
+  if (miss.some(x => x.no) || miss.length > out.length * 0.15) await notify(env, `🚧 กำแพงสื่อ: ทดสอบประจำวันพลาด ${miss.length} จาก ${out.length} ข้อ · หลังบ้าน › กันสื่อ 18+`).catch(() => {}); return res;
 }
 /** ชุดทดสอบชั่วคราวที่ใส่ไว้ใน settings.wall_try (JSON) : ตรวจแล้วเก็บผลที่ wall_try_out แล้วลบคำสั่ง */
 export async function wallQueue(env) {
