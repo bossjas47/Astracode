@@ -14,6 +14,8 @@ test('reach_goal is offered when the talk is about a number to reach, and /goal 
   const names = o => toolsFor(o).map(t => t.function.name); assert.ok(!names({}).includes('reach_goal')); assert.ok(names({ goal: true }).includes('reach_goal')); const x = await make({ 'a.txt': 'a' });
   try { for (const t of ['ทำให้หน้าแรกโหลดไม่เกิน 1 วินาที', 'make the build faster, under 10 s', '/goal bundle 200 KB']) assert.equal((await toolFit(x.dir, t)).goal, true, t); for (const t of ['แก้ปุ่มให้กดได้', 'ลดราคา 10% หน้าร้าน']) assert.ok(!(await toolFit(x.dir, t)).goal, t); } finally { await x.end(); }
   const o = orderOf('/goal build ต่ำกว่า 10 วินาที ไม่เกิน 6 รอบ'); assert.ok(o.text.startsWith('build ต่ำกว่า') && o.text.endsWith(kit.GOAL_NOTE)); assert.match(o.on, /\/goal/); assert.equal(orderOf('hello').text, 'hello'); assert.match(orderOf('/ways fix it').text, /fix it\n\n\[/);
+  assert.ok(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที ลองได้ไม่เกิน 6 รอบ').text.endsWith(kit.GOAL_NOTE), 'target and rounds in plain words'); assert.equal(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที').text, 'ปรับให้โหลดต่ำกว่า 1 วินาที', 'no rounds: nothing is started by itself');
+  assert.ok(orderOf('ย้ายร้านจาก PHP เป็น Node ให้ผลเหมือนเดิม').text.endsWith(kit.PORT_NOTE)); assert.equal(orderOf('แก้ปุ่มให้กดได้').text, 'แก้ปุ่มให้กดได้');
 });
 test('the number of rounds must be the user\'s own words', () => {
   assert.ok(G.capSaid(6, 'ไม่เกิน 6 รอบ', 'ทำให้เร็วขึ้น ไม่เกิน 6 รอบ')); assert.ok(G.capSaid(6, 'หกรอบ', 'ขอหกรอบพอ')); assert.ok(G.capSaid(6, '6', 'งานแรก\n6')); assert.ok(G.capSaid(3, 'at most 3 tries', 'at most 3 tries please'));
