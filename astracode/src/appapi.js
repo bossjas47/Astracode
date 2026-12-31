@@ -3,6 +3,7 @@
 //   → ตั๋วกลับเข้าแอปทาง App Links (/app/return ผูกกับลายเซ็นแอป) → แอปส่งตั๋ว + รหัสลับมาแลกโทเคน kya_…
 // แอปอื่นในเครื่องเปิดหน้านี้ด้วยรหัสของตัวเองได้ จึงต้องไม่มีทางไหนที่เปิดลิงก์เฉย ๆ แล้วได้ตั๋ว และต้องไม่ส่งตั๋วกลับทาง scheme ที่ใครก็ประกาศรับได้
 import { APP_TTL, DAY, err, getUser, ip, json, limited, openSession, rand, schemaOnce, sessionCookie, sha } from './core.js';
+import { whyCard } from './shield.js';
 import { origin } from './billing.js';
 import { safeNext } from './move.js';
 import { adoptPush } from './push.js';
@@ -159,12 +160,13 @@ export async function waitingItems(env, u) {
     env.DB.prepare('SELECT r.chat_id,r.ask,r.updated_at,c.title FROM agent_remote r JOIN chats c ON c.id=r.chat_id AND c.user_id=r.user_id AND c.deleted_at IS NULL WHERE r.user_id=? AND r.ask IS NOT NULL AND r.updated_at>? ORDER BY r.updated_at DESC LIMIT 20').bind(u.id, now - ASK_LIVE).all().catch(none), // ตารางสร้างเมื่อใช้ครั้งแรก: ยังไม่มี = ว่าง
     import('./dex.js').then(D => D.waitingOf(env, u)).catch(e => { console.log('inbox dex', e.message); return { approvals: [], jobs: [] }; }),
   ]);
+  const whys = tools.results.length ? new Map((await env.DB.prepare(`SELECT ref,why,src FROM inj_hits WHERE user_id=? AND act='ask' AND ref IN (${tools.results.map(() => '?')})`).bind(u.id, ...tools.results.map(a => a.id)).all().catch(none)).results.map(r => [r.ref, whyCard(r)])) : new Map(); // เคยอนุญาตเสมอ แต่ AI อ่านข้อความจากคนนอกมา จึงถามใหม่ (shield.js)
   const parse = t => { try { return JSON.parse(t) || {}; } catch { return {}; } }, ofDex = new Set(dex.approvals.map(a => a.approval_id)); // คำขอของ Dex อยู่ทั้งสองที่: แสดงเป็นการ์ดของ Dex ใบเดียว
   // ro = ผู้ทำเครื่องมือประกาศเองว่าอ่านอย่างเดียว (MCP readOnlyHint) · ไม่เดาจากชื่อ: find_and_replace ก็แก้ของได้
   const ids = [...new Set(tools.results.map(a => a.server_id).filter(Boolean))], lists = ids.length ? new Map((await env.DB.prepare(`SELECT id,tools_json FROM mcp_servers WHERE user_id=? AND id IN (${ids.map(() => '?')})`).bind(u.id, ...ids).all().catch(none)).results.map(r => [r.id, parse(r.tools_json)])) : new Map();
   const reads = a => { const l = lists.get(a.server_id); return Array.isArray(l) && l.find(t => t.name === a.tool)?.ro === true; };
   const items = [
-    ...tools.results.filter(a => !ofDex.has(a.id)).map(a => ({ id: 'tool:' + a.id, kind: 'tool', ...(reads(a) ? { ro: true } : {}), from: a.title || 'Chat', app: a.server, action: a.tool, args: parse(a.args_json), chat_id: a.chat_id, url: a.chat_id ? '/chat?id=' + a.chat_id : '/chat', at: a.created_at, expires: a.created_at + DAY,
+    ...tools.results.filter(a => !ofDex.has(a.id)).map(a => ({ id: 'tool:' + a.id, kind: 'tool', ...(reads(a) ? { ro: true } : {}), ...(whys.has(a.id) && { why: whys.get(a.id) }), from: a.title || 'Chat', app: a.server, action: a.tool, args: parse(a.args_json), chat_id: a.chat_id, url: a.chat_id ? '/chat?id=' + a.chat_id : '/chat', at: a.created_at, expires: a.created_at + DAY,
       allow: { path: '/api/connectors/approve/' + a.id, body: { decision: 'once' } }, deny: { path: '/api/connectors/approve/' + a.id, body: { decision: 'deny' } } })),
     ...asks.results.map(r => ({ r, ask: parse(r.ask) })).filter(x => x.ask.id).map(({ r, ask }) => ({ id: `computer:${r.chat_id}:${ask.id}`, kind: 'computer', from: r.title, app: 'Kyber Desktop', action: String(ask.title || ''), detail: String(ask.detail || ''), chat_id: r.chat_id, url: '/chat?id=' + r.chat_id, at: r.updated_at, expires: null,
       ...(unseen(ask) ? { cut: true } : { allow: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'yes' } } }), deny: { path: `/api/remote/${r.chat_id}/answer`, body: { id: ask.id, v: 'no' } } })),

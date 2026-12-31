@@ -9,6 +9,7 @@ import { GOOGLE_URL, GOOGLE_TOOLS } from './google.js';
 import { OWN_URL } from './mytools.js';
 import { FOLLOW, READS, toolOff } from './dextools.js';
 import { LOG_MORE, squeezeOut } from './logs.js';
+import { shieldApp } from './shield.js';
 
 const RULES_SQL = [`CREATE TABLE IF NOT EXISTS dex_decisions(id INTEGER PRIMARY KEY,user_id INTEGER,dex_id INTEGER,
       exec_id TEXT,call_id TEXT,step_id INTEGER,approval_id INTEGER UNIQUE,card_id INTEGER,kind TEXT,operation TEXT,target TEXT,
@@ -151,6 +152,7 @@ export async function dispatchConnector(env, ctx, cid, original, raw) {
   try { args = JSON.parse(raw); } catch { /* denied below */ }
   const { p, meta, live, resource } = await inspect(env, ctx, original.sv.id, original.name, args);
   if (live && (original.sv.url !== live.sv.url || original.sv.tools_json !== live.sv.tools_json)) meta.denied = true;
+  if (original.doubt) meta.permission = 'ask'; // อ่านข้อความที่สั่ง AI มา หรือส่งไปที่อยู่ที่คนนอกเขียน: กฎที่อนุญาตไว้ล่วงหน้าใช้ไม่ได้ ต้องให้คนกด (shield.js)
   const r = await recordDecision(env, ctx, p, meta, args, resource, () => askApproval(env, ctx.uid, cid, live, args, true));
   if (r.effect !== 'allow') return r;
   let result, status = 'done';
@@ -216,7 +218,7 @@ export async function settleApproval(env, u, a, decision) {
   ]);
   if (!claim.results.length) return err('Already claimed', 409);
   if (live) {
-    try { result = String(await connCall(env, live.sv, a.tool, args, false, connectorFetch(env))).slice(0, 20000); status = 'done'; }
+    try { result = await shieldApp(env, String(await connCall(env, live.sv, a.tool, args, false, connectorFetch(env))).slice(0, 20000), { uid: u.id, name: a.server, door: 'dex', bare: true }); status = 'done'; }
     catch { status = 'failed'; result = 'Connector failed'; }
   }
   await finish(env, row, status, result);

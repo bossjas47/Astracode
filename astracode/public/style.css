@@ -1723,6 +1723,7 @@ svg.spark rect { fill: var(--accent, #4b4fe0); opacity: .85; }
 .approve .ap-h { display: flex; align-items: center; gap: 6px; }
 .ap-args { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; max-height: 180px; overflow: auto; word-break: break-word; }
 .ap-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.ap-why { margin: 0; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; } .ap-why b { font-weight: 600; }
 /* หน้าปิดป๊อปอัปหลังล็อกอิน */
 .connected { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--obsidian); color: var(--porcelain); font-family: var(--font); }
 .cn-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; }

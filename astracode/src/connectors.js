@@ -8,6 +8,7 @@ import { connectionAddress, connectorFetch } from './dexconn.js';
 import { GOOGLE_URL } from './google.js';
 import { OWN_URL, runOwn, syncRow, toolsOn } from './mytools.js';
 import { getSettings, origin } from './billing.js';
+import { askWhy, shieldApp } from './shield.js';
 
 // สารบบเริ่มต้น (แอดมินแก้/เพิ่ม/ปิดได้ในหลังบ้าน) · auth: oauth = ล็อกอินในป๊อปอัป, none = ใช้ได้เลย, token = วาง API key, url = วาง URL ส่วนตัว, google / github = ระบบเดิมของเว็บ
 // icon: สีแบรนด์ (#hex) แสดงเป็นตัวอักษรบนพื้นสี หรือ data:image/... (อัปโหลดโลโก้ในหลังบ้าน)
@@ -310,7 +311,7 @@ export async function connTools(env, uid, { ids = [], off = [], askOk = true, pr
       if (perm === 'deny' || (perm === 'ask' && !askOk) || tools.length >= MAX_TOOLS) continue;
       const safe = `${prefix}${sv.id}_${String(t.name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)}`;
       if (map.has(safe)) continue;
-      map.set(safe, { sv, permission: perms[t.name], schema: t.inputSchema, name: t.name, server: sv.name.replace(/ · .*/, ''), perm, ...(sv.url === OWN_URL ? { title: t.title, local: !!t.local } : {}) });
+      map.set(safe, { sv, permission: perms[t.name], schema: t.inputSchema, name: t.name, server: sv.name.replace(/ · .*/, ''), perm, ro: t.ro ?? READ_NAME.test(String(t.name || '')), ...(sv.url === OWN_URL ? { title: t.title, local: !!t.local } : {}) });
       tools.push({ type: 'function', function: { name: safe, description: `[${sv.name.replace(/ · .*/, '')}] ${t.description || t.name}`.slice(0, 400), parameters: t.inputSchema } });
     }
   }
@@ -334,11 +335,12 @@ export async function approvalRoutes(req, env, path, M, u) {
   const a = await env.DB.prepare('SELECT * FROM tool_approvals WHERE id=? AND user_id=?').bind(+r[1], u.id).first();
   if (!a) return err('ไม่พบคำขอ', 404);
   let args = {}; try { args = JSON.parse(a.args_json || '{}'); } catch { /* เสีย */ }
-  const view = { id: a.id, server: a.server, tool: a.tool, args, status: a.status, result: a.status === 'done' ? a.result : null };
+  const why = a.status === 'pending' ? await askWhy(env, a.id) : null; // ถามใหม่ทั้งที่เคยอนุญาตเสมอ เพราะ AI อ่านข้อความจากคนนอกมา (shield.js)
+  const view = { id: a.id, server: a.server, tool: a.tool, args, status: a.status, result: a.status === 'done' ? a.result : null, ...(why && { why }) };
   const { settleApproval } = await import('./dexrules.js');
   if (M === 'GET') return await settleApproval(env, u, a, 'view') || json(view);
   if (M !== 'POST') return null;
-  const b = await req.json().catch(() => ({})), d = b.decision;
+  const b = await req.json().catch(() => ({})), d = why && ['always', 'all'].includes(b.decision) ? 'once' : b.decision;
   if (!['once', 'always', 'all', 'deny'].includes(d)) return err('เลือก อนุญาต หรือ ไม่อนุญาต');
   if (a.status !== 'pending') return err(a.status === 'denied' ? 'ไม่อนุญาตไปแล้ว' : 'ทำไปแล้ว', 409);
   const settled = await settleApproval(env, u, a, d);
@@ -353,7 +355,7 @@ export async function approvalRoutes(req, env, path, M, u) {
   if ((d === 'always' || d === 'all') && sv.user_id === u.id) { const perms = parsePerms(sv); for (const n of d === 'all' ? parseTools(sv).map(t => t.name) : [a.tool]) if (perms[n] !== 'deny') perms[n] = 'allow'; // all = ทุกเครื่องมือของแอปนี้ (ยกเว้นที่ผู้ใช้ตั้งห้ามไว้)
     await env.DB.prepare('UPDATE mcp_servers SET perms_json=? WHERE id=?').bind(JSON.stringify(perms), sv.id).run(); }
   let result, ok = true;
-  try { result = String(await connCall(env, sv, a.tool, args)).slice(0, 20000); }
+  try { result = String(await connCall(env, sv, a.tool, args)).slice(0, 20000); if (sv.url !== OWN_URL || !parseTools(sv).find(t => t.name === a.tool)?.local) result = await shieldApp(env, result, { uid: u.id, cid: a.chat_id, name: a.server }); }
   catch (e) { result = 'Error: ' + e.message; ok = false; }
   await env.DB.prepare('UPDATE tool_approvals SET status=?, result=? WHERE id=?').bind(ok ? 'done' : 'failed', result, a.id).run();
   return json({ ...view, status: ok ? 'done' : 'failed', result });
