@@ -144,6 +144,7 @@ test('an answer that stops at its own slip, thinks aloud in English and starts a
   for (const [t, mine, why] of [
     [A + '\n\n' + B, '', 'no note'], [`${A}\n\nLet me know if you want more.\n\n${TH}`, '', 'an English sentence that announces nothing'], [`${A}\n\nLet me write it down.\n(ขอจดไว้ก่อน)\n\n${B}`, 'สอนประโยคภาษาอังกฤษหน่อย', 'the customer asked about English'],
     [`${A}\n\nLet me write it down. = ขอจดไว้ก่อน ใช้ตอนคุยโทรศัพท์แล้วต้องการเวลาหาปากกา\n\n${TH}`, '', 'an example sentence in a text without a slip'], [`${B}${B}他们\n\nLet me rewrite cleanly:\nครัวริมน้ำเปิดตั้งแต่สิบโมง`, '', 'the second version was cut off'], [`${A}\n\`\`\`js\n// Let me write the version\n\`\`\`\n${B}`, '', 'in code'],
+    [`${A}他们\n\`\`\`js src/shop.js\nconst open = 10;\n\`\`\`\nLet me write the styles.\n\n${B}\n\`\`\`css style.css\nbody{margin:0}\n\`\`\``, '', 'the first part holds a file that is written only there'],
     ['The rain came down. Let me rewrite cleanly:\nThe rain came down in sheets.', '', 'an English answer'], ['', '', 'nothing'],
   ]) assert.equal(redo(t, mine), t, why);
 });

@@ -63,7 +63,7 @@ export function junk(text, mine = '') {
   const line = text.slice(Math.max(text.lastIndexOf('\n', m.index - 1), text.lastIndexOf('\u2063', m.index - 1)) + 1, m.index); return line.trim() && line.length < 30 ? text : text.slice(0, m.index) + text.slice(m.index + m[0].length);
 }
 // โมเดลสะดุดคำที่ตัวเองหลุด เลยบ่นกับตัวเองเป็นภาษาอังกฤษ วางโครงไว้ในคำตอบ แล้วเขียนใหม่ทั้งชิ้นต่อท้ายทันที (31 ธ.ค. 2569: Haiku 3 ใน 14 นิยาย และราว 1 ใน 100 คำตอบทั่วไป ทั้งชุดคำสั่งเก่าและใหม่) = เก็บเฉพาะฉบับหลัง
-// ตัดเมื่อแน่ใจเท่านั้น: หลังบ่นแล้วขึ้นต้นเหมือนเดิมอีกรอบ หรือฉบับแรกมีคำหลุดและบรรทัดที่บ่นบอกว่าจะเขียนใหม่ · ฉบับหลังสั้นกว่าครึ่ง = ไม่แตะ
+// ตัดเมื่อแน่ใจเท่านั้น: หลังบ่นแล้วขึ้นต้นเหมือนเดิมอีกรอบ หรือฉบับแรกมีคำหลุดและบรรทัดที่บ่นบอกว่าจะเขียนใหม่ · ฉบับหลังสั้นกว่าครึ่ง หรือส่วนที่จะตัดมีบล็อกโค้ด (อาจเป็นไฟล์ที่เขียนไว้ครั้งเดียว) = ไม่แตะ
 const TALK = /(?:^|\n)[ \t]*[(*_]{0,3}(?:(?:hmm+|wait|actually|alright|okay|ok|so|now|also|good)[,.!… ]+)*(?:let me|let's|i'll|i will|i should|i need to|i must|i have to|i want|i slipped|write (?:it|now|in|the)|now write|clean version|final (?:version|answer))\b[^\n]*/gi, ANEW = /\b(?:write|rewrite|redo|output|finali[sz]e|version|clean(?:ly)?)\b/i;
 export function redo(text, mine = '') {
   const cut = text.lastIndexOf('\u2063') + 1, body = text.slice(cut), seen = body.replace(/```[\s\S]*?(?:```|$)/g, blank), thai = s => count(s, /[\u0e01-\u0e5b]/g);
@@ -73,7 +73,7 @@ export function redo(text, mine = '') {
   let open = '', at = -1; for (const c of body) { if (KEY.test(c)) open += c; if (open.length >= 16) break; }
   if (first > 0 && open.length >= 8) { let s = ''; const pos = []; for (let i = from; i < body.length && i < from + 6000; i++) if (KEY.test(body[i])) { s += body[i]; pos.push(i); } const k = s.indexOf(open); if (k >= 0) { at = pos[k]; while (at > from && !/[\nA-Za-z.:!?)]/.test(body[at - 1])) at--; } }
   if (at < 0 && ANEW.test(note) && (first === 0 || slips(body.slice(0, first), { mine, chat: true }).length)) { const glued = /[.:!)]\**[ \t]*(?=[\u0e01-\u0e5b#"“*-])/.exec(note); at = from + (glued ? glued.index + glued[0].length : note.length); }
-  const now = at < 0 ? '' : body.slice(at).trim(); return now && thai(now) >= 40 && thai(now) >= thai(seen.slice(0, first)) * .5 ? text.slice(0, cut) + now : text;
+  const now = at < 0 || body.slice(0, at).includes('```') ? '' : body.slice(at).trim(); return now && thai(now) >= 40 && thai(now) >= thai(seen.slice(0, first)) * .5 ? text.slice(0, cut) + now : text;
 }
 // ท่อนที่ส่งไปแก้: คำที่หลุดกับข้อความรอบ ๆ ในย่อหน้าเดียวกัน ตัดที่ช่องว่าง · ใกล้กันรวมเป็นท่อนเดียว · from = ต้นช่อง (กินช่องว่างหน้าคำที่หลุด เมื่อข้างหน้าเป็นตัวไทย)
 export function pieces(whole, spots) {
