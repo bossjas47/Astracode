@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { makeEnv, addPlan, addModel } from './helpers.mjs';
 import { ensureToolCost, logTool } from '../src/toolcost.js';
 
@@ -75,4 +76,10 @@ test('admin machine totals group only the last seven days of container costs', a
   const admin = await m.user({ role: 'admin' });
   const r = await m.json('/api/admin/settings', { cookie: admin.cookie });
   assert.deepEqual(r.data.machines, [{ src: 'agent', hours: 0.5, cost: 1.3 }, { src: 'python', hours: 1, cost: 2.6 }]);
+});
+
+test('packages installed later keep the numpy that pandas, matplotlib and scipy of the image were built with', () => {
+  const at = f => readFileSync(new URL('../container/' + f, import.meta.url), 'utf8'), d = at('Dockerfile'), light = d.slice(d.indexOf('\nCOPY app/'));
+  assert.match(light, /^COPY [^\n]*\bpip-keep\.txt\b/m, 'copied in the part that is rebuilt on every deploy'); assert.match(light, /PIP_CONSTRAINT=\/srv\/pip-keep\.txt/);
+  assert.deepEqual(at('pip-keep.txt').split('\n').filter(l => l && !l.startsWith('#')), ['numpy<1.27']);
 });

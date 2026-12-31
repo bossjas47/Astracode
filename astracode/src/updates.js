@@ -3,13 +3,42 @@
 //   หน้าต่างบนเว็บและแอปคอม (app.js: updateNote → updates-ui.js) · แผ่นในแอปมือถือ (app/src/ui/Updates.tsx) · กระดิ่ง · หน้า /blog?c=1
 // วิธีเขียน: เฉพาะสิ่งที่ลูกค้าเห็นหรือใช้ได้แล้ว ภาษากึ่งทางการ ไม่เกิน 6 ข้อ · ไม่มีชื่อผู้ให้บริการ ต้นทุน หรือตัวเลขการใช้งานของลูกค้า
 // ปล่อยหลายรอบในวันเดียว = เติมข้อในเวอร์ชันของวันนั้น ไม่ขึ้นเลขใหม่ (คนที่ปิดไปแล้วไม่โดนซ้ำ) · at = เวลาที่ขึ้นเว็บจริงโดยประมาณ ห้ามเป็นอนาคต
-//   ข้อยกเว้น: รอบที่สองของวันมีเรื่องที่ทุกคนต้องเห็น (เช่น เปลี่ยนชื่อ) = เลขใหม่ ตั้ง at เป็นต้นวันถัดไป ระบบไม่ประกาศก่อนเวลานั้น ลูกค้าจึงเจอหน้าต่างไม่เกินวันละครั้ง
+//   ข้อยกเว้น: รอบที่สองของวันมีเรื่องที่ทุกคนต้องเห็น (เช่น เปลี่ยนชื่อ) = เลขใหม่ ตั้ง at เป็นต้นวันถัดไป ระบบไม่ประกาศก่อนเวลานั้น ลูกค้าจึงเจอหน้าต่างไม่เกินวันละครั้ง (วันถัดไปมีเลขอื่นรออยู่แล้ว = เลื่อนไปอีกวัน ไม่เกินสองวัน)
 // หน้าต่างประกาศ (public/updates-ui.js): ภาพด้านบน = art (ชื่อการ์ดใน TILE สามแถว) · h = หัวข้อที่อ่านต่อจาก "Kyber 1.1" · s = หนึ่งบรรทัด · hi = จุดเด่นพอดี 3 ข้อ (สั้นพอให้จบในบรรทัดเดียวบนมือถือ) · go = งานที่กดแล้วลองได้ทันที
 //   go: say = ข้อความที่ไปรอในช่องพิมพ์ของแชต (file = ต้องแนบไฟล์ก่อนส่ง, tool = เครื่องมือที่ข้อความนี้ต้องปลุกได้, kind = ชนิดงานที่ข้อความนี้ต้องถูกจับได้ (visual, program) เทสต์ตรวจให้) หรือ href = เปิดหน้านั้น
 //   แก้ art แล้วรัน node tools/updateart.mjs เพื่อถ่ายภาพเดียวกันให้แอปมือถือ (public/img/up/)
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, kind?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.6', at: Date.parse('2027-01-02T00:05:00+07:00'),
+    t: { th: 'AI ปรับงานจนถึงเป้าที่คุณตั้ง คำนวณแผนที่คุ้มที่สุด และให้ผู้ใช้จำลอง 8 แบบลองเว็บของคุณ', en: 'The AI works until your target is met, computes the best plan, and lets eight simulated users try your site' },
+    h: { th: 'ทำจนถึงเป้าที่ตั้ง', en: 'works until your target is met' },
+    s: { th: 'ตั้งเป้าเป็นตัวเลข ให้โปรแกรมคำนวณแผนที่คุ้มที่สุด แล้วให้คน 8 แบบลองเว็บก่อนลูกค้าจริง', en: 'Set a target number, get the best plan by calculation, and see eight kinds of people try your site first.' },
+    art: [['goal', 'folk', 'cutp', 'past'], ['route', 'port', 'goal', 'folk'], ['past', 'cutp', 'route', 'port']],
+    hi: [
+      { i: 'trend', th: 'วัดทุกรอบ เก็บรอบที่ดีที่สุด', en: 'Measures and keeps the best round' },
+      { i: 'layers', th: 'แผนที่คำนวณได้ พร้อมภาพและ Excel', en: 'Computed plans, with drawings and Excel' },
+      { i: 'users', th: 'ผู้ใช้จำลอง 8 แบบลองเว็บให้', en: 'Eight simulated users try your site' },
+    ],
+    go: [
+      { t: { th: 'หาแผนที่คุ้มที่สุด', en: 'Find the best plan' }, l: [
+        { i: 'layers', th: 'ตัดเหล็กให้เหลือเศษน้อยที่สุด', en: 'Cut steel bars with the least waste', tool: 'best_plan', say: { th: 'วางแผนตัดเหล็กกล่องยาว 6 เมตรให้เหลือเศษน้อยที่สุด ต้องการ 72.5 ซม. 48 ท่อน 140 ซม. 24 ท่อน 55 ซม. 24 ท่อน ใบเลื่อยกินเส้นละ 2 มม. เส้นละ 320 บาท', en: 'Plan how to cut 6 m steel tubes with the least waste. I need 48 pieces of 72.5 cm, 24 of 140 cm and 24 of 55 cm. The saw takes 2 mm per cut and a tube costs 320 baht.' } },
+        { i: 'pie', th: 'ผลิตอะไรกี่ชิ้นให้กำไรสูงสุด', en: 'What to make for the most profit', tool: 'best_plan', say: { th: 'ควรผลิตเค้กกับคุกกี้อย่างละกี่ชิ้นให้กำไรสูงสุด เค้กกำไร 120 บาท ใช้แป้ง 300 กรัม เตาอบ 40 นาที คุกกี้กล่องละ 45 บาท ใช้แป้ง 150 กรัม เตาอบ 12 นาที วันนี้มีแป้ง 12 กก. เตาอบ 8 ชั่วโมง และรับออร์เดอร์เค้กไว้แล้ว 5 ก้อน', en: 'How many cakes and boxes of cookies should I make for the most profit? A cake earns 120 baht, uses 300 g flour and 40 minutes of oven. A box of cookies earns 45 baht, uses 150 g flour and 12 minutes. I have 12 kg flour, 8 hours of oven, and 5 cakes are already ordered.' } },
+        { i: 'clock', th: 'จัดลำดับงานบนเครื่องให้เสร็จเร็วสุด', en: 'Order jobs on machines to finish first', tool: 'best_plan', say: { th: 'จัดลำดับงานบนเครื่องให้เสร็จเร็วที่สุด มีเครื่องพิมพ์ 1 เครื่อง เครื่องตัด 1 เครื่อง งาน A พิมพ์ 40 นาที ตัด 20 นาที งาน B พิมพ์ 15 นาที ตัด 45 นาที งาน C พิมพ์ 30 นาที ตัด 10 นาที งาน D พิมพ์ 25 นาที ตัด 35 นาที เริ่ม 09:00', en: 'Put these jobs in the order that finishes first. One printer and one cutter. Job A: print 40 min, cut 20. Job B: print 15, cut 45. Job C: print 30, cut 10. Job D: print 25, cut 35. Start at 09:00.' } },
+      ] },
+      { t: { th: 'สำหรับคนเขียนโค้ด', en: 'For people who code' }, l: [
+        { i: 'trend', th: 'ตั้งเป้าด้วย /goal ในหน้า Code', en: 'Set a target with /goal in Code', href: '/code' },
+        { i: 'download', th: 'โหลดแอปคอมรุ่นล่าสุด', en: 'Get the latest desktop app', href: '/download' },
+      ] },
+    ],
+    d: [
+      { th: 'ตั้งเป้าเป็นตัวเลข เช่น บิลด์ต่ำกว่า 10 วินาที แล้ว AI แก้ วัดผล เก็บรอบที่ดีที่สุด และหยุดตามจำนวนรอบที่คุณกำหนด พิมพ์ /goal เพื่อเริ่ม ยิ่งหลายรอบยิ่งใช้ลิมิตมาก', en: 'Set a target number, such as a build under 10 seconds. The AI changes, measures, keeps the best round and stops at the rounds you allow. Type /goal to start. More rounds use more of your limit.' },
+      { th: 'ย้ายโค้ดไปอีกภาษา เช่น PHP เป็น Node โดย AI บันทึกผลของระบบเก่าไว้ก่อน แล้วเทียบของใหม่ทีละกรณีพร้อมบอกจุดที่ต่าง ระบบเก่าไม่ถูกแก้', en: 'Move code to another language, such as PHP to Node. The AI first records what the old program answers, then compares the new one case by case and shows each difference. The old one is never changed.' },
+      { th: 'เส้นทางส่งของ แผนตัดไม้ตัดเหล็ก จำนวนที่ควรผลิต จัดคนเข้างาน และลำดับงานบนเครื่อง คำนวณด้วยโปรแกรม ได้หน้าแผนพร้อมภาพกับ Excel และบอกว่าพิสูจน์แล้วหรือยัง', en: 'Delivery routes, cutting plans, how much to make, who does what and job order are computed by a solver. You get a page with drawings and an Excel file, and are told if the answer is proven best.' },
+      { th: 'ให้ผู้ใช้จำลอง 8 แบบ เช่น ผู้สูงอายุ คนเน็ตช้า และคนใช้โปรแกรมอ่านจอ ลองทำงานบนเว็บของคุณ แล้วบอกว่าใครติดขั้นไหนเพราะอะไร พร้อมภาพ ไม่มีการส่งข้อมูลจริง', en: 'Eight simulated users, such as an older person, someone on a weak signal and a screen reader user, try a job on your site. You see who gets stuck, where and why, with pictures. Nothing is really sent.' },
+      { th: 'วิธีแก้ปัญหาที่ตรวจแล้วว่าผ่าน ถูกจำไว้ในบัญชีคุณ เจออาการเดิมอีก โมเดลไหนก็หยิบมาใช้ได้ ไม่มีใครอื่นเห็น ดูและลบได้ที่หน้าความจำ ปิดความจำไว้ก็จะไม่จำ', en: 'A fix that passed its check is kept on your account, so any model can use it when the same trouble returns. Nobody else sees it. View or delete it on the Memory page. With memory off, nothing is kept.' },
+      { th: 'การตั้งเป้ากับการย้ายภาษาใช้ในแอปคอม 0.26 ขึ้นไป Kyber Cloud, Claude Code และ Codex แก้แล้ว: งาน Python ไม่ค้างเมื่อเปิดหลายแชต และ scipy กับกราฟไม่พังหลังลงแพ็กเกจเพิ่ม', en: 'Targets and moving code work in desktop app 0.26 or later, Kyber Cloud, Claude Code and Codex. Fixed: Python jobs no longer stop with several chats open, and scipy survives added packages.' },
+    ] },
   { v: '1.5', at: Date.parse('2027-01-01T00:05:00+07:00'),
     t: { th: 'ให้ Dex ทำงานบนบัญชี AI ของคุณเองได้ และ AI ตรวจโค้ดกับหน้าเว็บของตัวเองก่อนส่ง', en: 'A Dex can work on your own AI accounts, and the AI checks its own code and pages before you get them' },
     h: { th: 'ใช้บัญชี AI ของคุณเองได้', en: 'works with your own AI accounts' },

@@ -110,7 +110,7 @@ async function codeHome() {
     const r = await api('/projects', { method: 'POST', body }); delete sideCache.code; openProject(r.id, prompt, files);
   };
   $('#nf').onsubmit = async e => {
-    e.preventDefault(); const t = ta.value.trim() || pasteAsk(files), about = files.length ? `${ta.value} ${files[0].text.slice(0, 2000)}`.trim() : t; if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (chkTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
+    e.preventDefault(); const t = ta.value.trim() || pasteAsk(files), about = files.length ? `${ta.value} ${files[0].text.slice(0, 2000)}`.trim() : t; if (!t) return ta.focus(); if (acTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (/^\/advisor\s*(?:on|off|เปิด|ปิด)?$/i.test(t)) { advTake(t); ta.value = ''; ta.oninput?.(); return; } if (chkTake(t)) { ta.value = ''; ta.oninput?.(); return; } if (!IDE.cloud && waysGo(t, { put: v => { ta.value = v; ta.oninput?.(); }, ok: codeCloudOk(), cloud: () => setCloud(true) })) return;
     const btn = $('#ngo'); btn.disabled = true; $('#ne').textContent = '';
     try { const rp = codeRepo(); if (rp) await cloneRepo(rp, t, $('#ne'), files); else await create({ name: nameFor(about), template: tplFor(about) }, t); }
     catch (x) { $('#ne').textContent = x.message; btn.disabled = false; }
@@ -2091,7 +2091,7 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   if (!own && !auto && acTake($('#ct').value)) { $('#ct').value = ''; $('#ct').oninput?.(); return; } // /autocompact (app.js)
   if (!own && !auto && chkTake($('#ct').value)) { $('#ct').value = ''; $('#ct').oninput?.(); return; } // /check (checker.js)
   let advFirst = false; if (!own && !auto) { const c = $('#ct'), x = advTake(c.value); if (x === '') { c.value = ''; c.oninput?.(); return; } if (x && !IDE.busy) { c.value = x; advFirst = true; } } // /advisor (advisor.js)
-  if (!own && !auto && !IDE.busy && !IDE.cloud && waysGo($('#ct').value, { ok: codeCloudOk(), cloud: () => codeToCloud($('#ct').value) })) return; // /ways <งาน> (advisor.js)
+  if (!own && !auto && !IDE.busy && !IDE.cloud && waysGo($('#ct').value, { put: v => { $('#ct').value = v; $('#ct').dispatchEvent(new Event('input')); }, ok: codeCloudOk(), cloud: () => codeToCloud($('#ct').value) })) return; // /ways <งาน> (advisor.js)
   if (IDE.cloud && !auto && !IDE.busy) return cloudSend(null, own && own.text + own.block);
   if (IDE.busy && !auto) { // กำลังทำงาน: มีข้อความ/รูปที่พิมพ์แทรก = เข้าคิว ส่งต่อให้เองเมื่องานนี้เสร็จ · ช่องว่าง = กดหยุด
     const ct = $('#ct'), txt = own ? own.text + own.block : ct.value.trim();

@@ -438,3 +438,7 @@ CREATE TABLE IF NOT EXISTS work_state (user_id INTEGER NOT NULL, k TEXT NOT NULL
 -- กฎที่ผู้ใช้เก็บจากจุดที่ผู้ตรวจงานเจอ (src/workrules.js) · scope '' = ทุกงาน, 'p<id>' = เฉพาะโปรเจกต์ · st 'no' = ไม่เอา ไม่ถามซ้ำ
 CREATE TABLE IF NOT EXISTS work_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, scope TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, st TEXT NOT NULL DEFAULT 'on', created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS work_rules_user ON work_rules(user_id, st);
+
+-- คลังวิธีแก้ของผู้ใช้แต่ละคน (src/recipes.js เครื่องมือ recipes) · เก็บเมื่อมีหลักฐานว่าใช้ได้จริง (proof) · ไม่มีการส่งต่อข้ามบัญชี
+CREATE TABLE IF NOT EXISTS recipes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, signs TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, stack TEXT NOT NULL DEFAULT '', proof TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT '', good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0, used_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER);
+CREATE INDEX IF NOT EXISTS recipes_user ON recipes(user_id, id);

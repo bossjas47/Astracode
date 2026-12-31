@@ -2,7 +2,7 @@
 // ตัวเลขและการตรวจทำด้วยโค้ดทั้งหมด AI มีหน้าที่อ่านคำขอกับเล่าผล
 // officeCtx = ของที่เครื่องมือเหล่านี้ใช้: ไฟล์ในบัญชี ไฟล์แนบ ไฟล์ที่ทำให้ (R2) และข้อมูลที่จำไว้ต่อคน (ตาราง work_data)
 import { rand, schemaOnce } from './core.js';
-import { makeDashboard } from './dash.js';
+import { makeDashboard } from './dash.js'; import { bestPlan } from './bestplan.js';
 import { checkRefs } from './refcheck.js';
 import { compareTool } from './doccompare.js';
 import { createAccountFile, getFile, kindOf, parseSheetContent, saveVer, sheetText, ufMarker } from './files.js';
@@ -23,7 +23,7 @@ import { mailMerge } from './mailmerge.js';
 import { surveyStats } from './surveystat.js';
 import { formatThesis } from './thesis.js';
 
-export const OFFICE_RUN = { check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard, check_refs: checkRefs, mail_merge: mailMerge, survey_stats: surveyStats, join_sheets: joinSheets, format_thesis: formatThesis };
+export const OFFICE_RUN = { best_plan: bestPlan, check_sheet: checkSheet, compare_docs: compareTool, fill_form: fillForm, make_bill: makeBill, thai_money: (a, ctx) => thaiMoney(a, ctx, ctx.newFile), thai_law: thaiLaw, quiz: quizTool, product_photo: productPhoto, check_slides: checkSlides, make_schedule: makeSchedule, edit_word: editWordTool, pdf_kit: pdfKit, make_dashboard: makeDashboard, check_refs: checkRefs, mail_merge: mailMerge, survey_stats: surveyStats, join_sheets: joinSheets, format_thesis: formatThesis };
 export * from './officetools.js';
 
 // ---------- จำต่อคน ----------
@@ -55,7 +55,7 @@ const tidy = s => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g,
 /** ชื่อที่ AI เรียก → ชื่อไฟล์จริง: ตรงตัวก่อน แล้วค่อยแบบหลวม */
 export const nameLike = (names, want) => { const w = tidy(want), base = s => tidy(s).replace(/\.[a-z0-9]{2,5}$/, ''); if (!w) return ''; return names.find(n => n === want) || names.find(n => tidy(n) === w) || names.find(n => base(n) === base(w)) || names.find(n => tidy(n).includes(base(w))) || names.find(n => w.includes(base(n)) && base(n).length > 3) || ''; };
 /** ทำไฟล์เดิมซ้ำในคำตอบเดียวกัน (กรอกใหม่เพราะช่องผิด · ไฟล์ในบัญชีได้เวอร์ชันใหม่): การ์ดใบก่อนหายไป เหลือใบล่าสุดใบเดียว · cut = ถอยหน้าจอกี่ตัวก่อนส่ง t */
-export function sameCard(out, emit) { const name = /\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|/.exec(emit)?.[1], uf = /\[\[((?:uf|art):\d+)\|/.exec(emit)?.[1], old = name != null ? [...out.matchAll(/\n*\[\[gf:[0-9a-f]{16}\|([^|\]\n]*)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === name) : uf ? [...out.matchAll(/\n*\[\[((?:uf|art):\d+)\|[^\]\n]*\]\]\n?/g)].find(m => m[1] === uf) : null; if (!old) return { cut: 0, t: emit, out: out + emit }; const t = out.slice(old.index + old[0].length) + emit; return { cut: out.length - old.index, t, out: out.slice(0, old.index) + t }; }
+export function sameCard(out, emit) { const M = /\n*\[\[(gf|uf|art):([0-9a-f]+)\|([^|\]\n]*)[^\]\n]*\]\]\n?/g, id = m => m[1] === 'gf' ? 'gf|' + m[3] : m[1] + m[2], want = new Set([...emit.matchAll(M)].map(id)), old = [...out.matchAll(M)].filter(m => want.has(id(m))); if (!old.length) return { cut: 0, t: emit, out: out + emit }; let rest = '', p = old[0].index; for (const m of old) { rest += out.slice(p, m.index); p = m.index + m[0].length; } const t = rest + out.slice(p) + emit; return { cut: out.length - old[0].index, t, out: out.slice(0, old[0].index) + t }; }
 export const madeMarker = (id, name, thumb = '') => `\n\n[[gf:${id}|${String(name).replace(/[\]|[\n]/g, ' ').slice(0, 110)}|${thumb}]]\n`;
 
 /** ของที่เครื่องมือชุดนี้ใช้ในแชต · files() = ไฟล์ที่แนบทั้งแชต { ชื่อ: ข้อความ } · put = เก็บภาพของแชต (putImage) · fix = false เมื่อห้ามเขียนอะไร */

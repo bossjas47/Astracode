@@ -1,0 +1,3 @@
+# pandas, matplotlib และ scipy ของเครื่องนี้สร้างกับ numpy 1 · แพ็กเกจที่ลงเพิ่มห้ามดึง numpy 2 เข้ามา ไม่งั้นทั้งสามตัวเปิดไม่ได้
+# To use numpy 2 on purpose: make a separate venv, or run pip with PIP_CONSTRAINT= in front.
+numpy<1.27

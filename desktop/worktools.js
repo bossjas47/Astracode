@@ -17,7 +17,9 @@ async function projectFiles(ws, { bin = false } = {}) {
   ws.kitFiles = now; for (const [rel] of todo) if (now.has(rel)) out.set(rel, now.get(rel).t); return out;
 }
 const PY = process.platform === 'win32' ? 'python' : 'python3'; // ตัวติดตั้งบน Windows ไม่มีชื่อ python3
-const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, ws.abs(p))).replace(/^\.$/, ''));
+// คำสั่ง cd ในเทอร์มินัลพาออกนอกโปรเจกต์ได้ (เช่นไปลองของใน /tmp): พาธสั้นกับคำสั่งของเครื่องมือยังนับจากโฟลเดอร์งาน
+const homeOf = ws => (ws.cwd && ws.inside?.(ws.cwd) !== false ? ws.cwd : ws.root);
+const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, path.resolve(homeOf(ws), String(p)))).replace(/^\.$/, ''));
 
 async function codeMap(ws, a) { if (relOf(ws, a.path).startsWith('..')) return 'Error: path must be inside the working folder'; const r = kit.codeMap(await projectFiles(ws), { find: a.find, path: relOf(ws, a.path) }); return r.ok ? r.text : 'Error: ' + r.text; }
 
@@ -94,7 +96,7 @@ function startOf(files) {
   const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
 }
 function startServer(ws, cmd, port, env = {}) {
-  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
+  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: homeOf(ws), shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
   return { log, line, stop: () => new Promise(ok => { if (log.code != null && win) return ok(); p.once('close', ok); setTimeout(ok, 3000).unref?.(); try { if (win) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { return ok(); } if (!win) setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, 1500).unref?.(); }) };
 }
 /** เปิดเซิร์ฟเวอร์ของโปรเจกต์แล้วรอจนเรียกได้ → { srv, base, port } | { srv, error } · คนเรียกต้องสั่ง srv.stop() */
@@ -172,4 +174,4 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { openServer, alive, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
+module.exports = { openServer, alive, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, homeOf, PY, spawn, net };
