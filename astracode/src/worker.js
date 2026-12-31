@@ -3,6 +3,7 @@ import { MODES, memMode } from './memory.js';
 import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
+import { priceDue, priceSoon, priceTick } from './planprice.js';
 import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
@@ -71,7 +72,8 @@ async function pricingBody(env) {
 }
 const capsView = p => { const c = capsOf(p); return c.h4 || c.d7 ? { h4: c.h4 || null, d7: c.d7 || null, from: CAP_FROM } : null; }; // รอบย่อยของลิมิตเดือน (%)
 async function plansBody(env) {
-  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork FROM plans WHERE active=1 ORDER BY sort').all()).results;
+  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork,price_next,price_next_at,contact FROM plans WHERE active=1 ORDER BY sort').all()).results;
+  if (plans.some(p => priceDue(p)) && await priceTick(env)) return plansBody(env); // ราคาโปรหมดเวลาแล้ว ยังไม่ถึงรอบ cron
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
   const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
   const base = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).sort((a, b) => a.limit_week - b.limit_week).map(p => ({ of: p.name, n: +p.limit_week }))[0]; // แพลนรายเดือนที่เล็กที่สุด
@@ -83,6 +85,7 @@ async function plansBody(env) {
     p.models = lists[i].filter(m => m.public !== 0).map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     const brand = new Set(p.models.map(m => m.name.split(' ')[0])); p.only = p.price > 0 && !p.req && brand.size === 1 && plans.length > 1 && lists.some(l => l.some(m => !brand.has(m.name.split(' ')[0]))) ? [...brand][0] : undefined; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว: หน้าแพลนแยกแท็บและบอกตรง ๆ ก่อนจ่าย
     p.featured = p.id === +featured;
+    p.next = priceSoon(p); p.contact = !!p.contact || undefined; delete p.price_next; delete p.price_next_at; // next = ราคาหลังโปร: หน้าแพลนขีดค่าและบอกวันก่อนจ่าย
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
     p.caps = capsView(p); // รอบย่อยเป็น % ของยอดทั้งเดือน บอกก่อนจ่ายเงิน
     delete p.limit_week; delete p.limit_4h; delete p.use_4h; delete p.cap4_pct; delete p.cap7_pct; delete p.count_req;

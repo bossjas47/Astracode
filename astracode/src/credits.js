@@ -9,6 +9,8 @@ export const ccEligiblePlan = pl => !!pl && pl.price >= CC.minPrice && !pl.once 
 // เรียกจาก applyPayment หลังเปิดแพลน · คืนจำนวนที่แถม (0 = ไม่เข้าเงื่อนไข)
 export async function grantClaudeCredit(env, u, pl, p, now = Date.now()) {
   if (!ccEligiblePlan(pl) || now < CC.start || !p?.id) return 0;
+  const has = await env.DB.prepare("SELECT COUNT(*) n, SUM(m.name LIKE 'Claude%') claude FROM plan_models pm JOIN models m ON m.id=pm.model_id WHERE pm.plan_id=?").bind(pl.id).first();
+  if (has?.n && !has.claude) return 0; // แพลนที่ขายเฉพาะโมเดลค่ายอื่น: ไม่มี Claude ให้แถม
   const old = await env.DB.prepare(`SELECT 1 FROM payments pay JOIN plans x ON x.id=pay.plan_id WHERE pay.user_id=? AND pay.status='approved' AND pay.kind='plan' AND x.price>=? AND COALESCE(x.once,0)=0 AND NOT (COALESCE(x.days,0) BETWEEN 1 AND 7) AND COALESCE(pay.approved_at,pay.created_at)<? LIMIT 1`).bind(u.id, CC.minPrice, CC.start).first();
   if (old) return 0; // ลูกค้าเดิม (เคยจ่ายแพลนระดับนี้ก่อนเริ่มโปร)
   const r = await env.DB.prepare('INSERT OR IGNORE INTO claude_credits (user_id,payment_id,amount,expires_at,created_at) VALUES (?,?,?,?,?)').bind(u.id, p.id, CC.amount, now + CC.days * 864e5, now).run();

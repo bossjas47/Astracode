@@ -15,10 +15,10 @@ const askReview = async (id, btn) => { btn.disabled = true; try { await api('/pa
 const capRows = ps => ps.some(p => p.caps) ? [[L4('ใช้ได้ต่อรอบ 4 ชม.', 'Per 4-hour window'), p => p.caps?.h4 ? p.caps.h4 + '%' : L4('ไม่จำกัด', 'No cap')], [L4('ใช้ได้ต่อสัปดาห์', 'Per week'), p => p.caps?.d7 ? p.caps.d7 + '%' : L4('ไม่จำกัด', 'No cap')]] : [];
 // ตารางเทียบแพลน: ราคา, จำนวนโมเดล, ข้อความโดยประมาณ, API, ที่นั่ง
 const cmpTable = ps => ps.length < 2 ? '' : `<details class="faq v-cmp"${UI1 ? '' : ' style="max-width:920px;margin:14px auto"'}><summary>เปรียบเทียบแพลนแบบตาราง</summary><div class="tw"><table class="tbl cmp"><tr><th></th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr>
-  ${[['ราคา/เดือน', p => p.price ? '฿' + baht(p.price) : 'ฟรี'], ['รายปี', p => p.price_year ? '฿' + baht(p.price_year) : '-'], ['จำนวนโมเดล', p => p.models?.length || 0],
+  ${[['ราคา/เดือน', p => p.price ? k4Was(p, 'month', v => '฿' + baht(v)) + '฿' + baht(p.price) : 'ฟรี'], ['รายปี', p => p.price_year ? '฿' + baht(p.price_year) : '-'], ['จำนวนโมเดล', p => p.models?.length || 0], ...(ps.some(p => p.only) ? [[L4('ลิมิตใช้กับ', 'Limit covers'), p => p.only ? L4(`${esc(p.only)} เท่านั้น`, `${esc(p.only)} only`) : L4('ทุกค่าย', 'Every company')]] : []),
     [L4('ลิมิต', 'Limit'), p => p.req ? p.req.month.toLocaleString(LOC) + ' request/เดือน' : p.vs ? num(p.vs.x) + '× ' + esc(p.vs.of) : '-'], ...capRows(ps), [L4('โหมด Agent', 'Agent mode'), p => p.agent ? ic('check', 'sm ok') : '-'], ['Kyber Cloud', p => p.cloud ? ic('check', 'sm ok') : '-'], ['API key', p => p.price > 0 ? ic('check', 'sm ok') : '-'], ['API หักจากลิมิตแพลน', p => p.api_limit ? ic('check', 'sm ok') : '-'],
     ['ที่นั่ง', p => p.seats || 1], ['งบรวมทั้งทีม', p => p.shared_pool ? ic('check', 'sm ok') : '-']].map(([l, f]) => `<tr><th scope="row">${l}</th>${ps.map(p => `<td>${f(p)}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
-const cmpOf = ps => ps.filter(p => p.price > 0 && !isTrial(p)).sort((a, b) => a.seats - b.seats || a.price - b.price); // V1: แพลนเดี่ยวก่อน แล้วแพลนทีม (แพลน 7 วันเทียบราคาต่อเดือนไม่ได้)
+const cmpOf = ps => ps.filter(p => p.price > 0 && !isTrial(p)).sort((a, b) => !!a.only - !!b.only || a.seats - b.seats || a.price - b.price); // V1: แพลนเดี่ยวก่อน แล้วแพลนทีม (แพลน 7 วันเทียบราคาต่อเดือนไม่ได้)
 // แถวแพลนตอนล็อกอินแล้ว ตาม design/mockups/kyber-4/billing.html: ชื่อ + คำอธิบาย + ราคา + ปุ่ม Choose ทางซ้าย · รายการสิทธิ์มีไอคอนทางขวา
 const K4F = { gauge: '<path d="M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-4.5"/><circle cx="12" cy="13.5" r="1.2"/>', chat: '<path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.6A7.5 7.5 0 1 1 20 12Z"/>', agent: '<rect x="4.5" y="8" width="15" height="11" rx="3.5"/><path d="M12 8V4.5M9.5 13v1.5M14.5 13v1.5M2.5 13v2M21.5 13v2"/><circle cx="12" cy="3.8" r=".9"/>',
   models: '<path d="M12 3.5 14 10l6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z"/>', image: '<rect x="3.500" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.500 17 5-4.500 3.500 3 2.500-2 4.500 4"/>', cloud: '<path d="M7.5 18.5a4.5 4.5 0 0 1-.6-8.96 5.5 5.5 0 0 1 10.6 1.5A3.75 3.75 0 0 1 17 18.5z"/>',
@@ -93,14 +93,14 @@ function plansGuest(plans) {
 }
 async function plansPage() {
   await Promise.all([k4Need(), UI1 && v1Need()]);
-  const plans = await api('/plans');
+  const plans = planClock(await api('/plans'));
   const hasYear = plans.some(p => p.price_year > 0);
   if (!me && (qs().get('plan') || qs().get('topup'))) return go('/login?next=' + encodeURIComponent(here())); // ลิงก์ต่ออายุจากอีเมล/แจ้งเตือนตอนยังไม่ได้ล็อกอิน: ล็อกอินแล้วกลับมาที่แพลนและโค้ดเดิม (เดิมหลุดไปหน้าแชต)
   if (!me) return UI1 && window.V1P ? V1P.guest(plans, cmpTable(cmpOf(plans))) : plansGuest(plans);
   const [pays, tp] = await Promise.all([api('/pay'), api('/token-packs').catch(() => null)]); // tp = แพ็กเหมา Token
   const hasTeam = plans.some(x => x.seats > 1), wantPlan = +qs().get('plan') || null;
   const renewSub = me.subs?.find(x => x.id === +qs().get('sub') && x.plan_id === wantPlan) || null; // หลายแพลน: ต่ออายุใบนี้ (ไม่ใช่ซื้อใบใหม่)
-  let aud = hasTeam && (qs().get('team') || me.plan.team) ? 'team' : plans.some(x => x.only && (qs().get('only') || x.id === me.plan.id)) ? 'only' : 'solo', sel = plans.find(x => x.id === wantPlan && x.price > 0)?.id || null, period = qs().get('period') === 'year' && plans.some(x => x.price_year > 0) ? 'year' : 'month', coupon = null, tab = qs().get('topup') ? 'topup' : qs().get('packs') && tp?.packs?.length ? 'packs' : 'plan';
+  let aud = hasTeam && (qs().get('team') || me.plan.team && !plans.some(x => x.only && x.id === me.plan.id)) ? 'team' : plans.some(x => x.only && (qs().get('only') || x.id === me.plan.id || x.id === wantPlan)) ? 'only' : 'solo', sel = plans.find(x => x.id === wantPlan && x.price > 0)?.id || null, period = qs().get('period') === 'year' && plans.some(x => x.price_year > 0) ? 'year' : 'month', coupon = null, tab = qs().get('topup') ? 'topup' : qs().get('packs') && tp?.packs?.length ? 'packs' : 'plan';
   if (sel && !plans.find(x => x.id === sel).price_year) period = 'month'; // ลิงก์ที่บอกรายปีมา แต่แพลนนี้ไม่มีราคารายปี
   // มาจากลิงก์ /topup?amt=… (ข้อความลิมิตเต็มใน Codex / Claude Code): เลือกยอดใน QR ให้แล้ว
   const amt0 = Math.min(50000, Math.max(+site.topup_min || 0, Math.round(+qs().get('amt')) || 100)), full = limMost(me.usage).pct >= 100;
@@ -140,14 +140,16 @@ async function plansPage() {
     return `<p class="sub-note" id="rnote">${ic('refresh', 'sm')}<span>${over ? L4(`ลิมิตรอบนี้เต็มแล้ว จ่ายแล้ว<b>เริ่มลิมิตรอบใหม่ทันที</b> ใช้ได้ถึง ${to}`, `This month’s limit is used up. <b>A new limit starts as soon as you pay</b>, good until ${to}`) : L4(`ใช้ได้ต่อถึง ${to}${reset > now ? ` · ลิมิตรอบใหม่เริ่ม ${when(reset)} ตามเดิม` : ''}${u.pctWeek >= 80 ? ' · ถ้าอยากได้ลิมิตใหม่ทันที รอให้รอบนี้เต็มก่อนแล้วค่อยต่อ' : ''}`, `Good until ${to}${reset > now ? `. Your next limit still starts ${when(reset)}` : ''}${u.pctWeek >= 80 ? '. To get a new limit right away, renew once this one is used up' : ''}`)}</span></p>`;
   };
   // รอบ 4 ชม./รอบสัปดาห์ของแพลนที่กำลังจะจ่าย: บอกก่อนจ่ายเสมอ และบอกว่ารอบย่อยเต็มไม่ต้องต่ออายุ
-  const onlyPay = p => p?.only ? `<p class="sub-note" id="onlynote">${ic('alert', 'sm')}<span>${onlyD(p, 1)}</span></p>` : '';
+  const onlyPay = p => p?.only ? `<p class="sub-note" id="onlynote">${ic('alert', 'sm')}<span>${onlyD(p, 1)}${p.caps ? '<br>' + capsShort(p) : ''}</span></p>` : '';
   const capsPay = p => {
-    const c = p?.caps, u = me.usage || {}, own = me.plan?.id === p?.id, m = limMost(u); if (!c) return '';
+    const c = p?.caps, u = me.usage || {}, own = me.plan?.id === p?.id, m = limMost(u); if (!c || p.only && !(own && m.k !== 'mo' && m.pct >= 100)) return '';
     const keep = own && u.capsAt > Date.now() ? u.capsAt : 0, txt = c.from > Date.now() ? L4(`ชำระก่อน 1 ม.ค. 2570 เวลา 00:00 น. ใช้ลิมิตแบบเดิมได้จนครบเวลาที่ซื้อ ยอดที่ชำระหลังจากนั้น ${capsLine(c)}`, `Pay before 1 Jan 2027, 00:00 (Thai time) and that time keeps the old rule. Payments after that: ${capsLine(c)}`)
-      : keep ? L4(`ลิมิตแบบเดิมใช้ได้ถึง ${when(keep)} หลังจากนั้น ${capsLine(c)}`, `You keep the old rule until ${when(keep)}. After that, ${capsLine(c)}`) : L4(`แพลนนี้${capsLine(c)} ลิมิตรวมทั้งแพลนเท่าเดิม`, `This plan allows ${capsLine(c)}. The total stays the same`);
+      : keep ? L4(`ลิมิตแบบเดิมใช้ได้ถึง ${when(keep)} หลังจากนั้น ${capsLine(c)}`, `You keep the old rule until ${when(keep)}. After that, ${capsLine(c)}`) : p.only ? L4(`แพลนนี้${capsLine(c)}`, `This plan allows ${capsLine(c)}`) : L4(`แพลนนี้${capsLine(c)} ลิมิตรวมทั้งแพลนเท่าเดิม`, `This plan allows ${capsLine(c)}. The total stays the same`);
     return `<p class="sub-note" id="capnote">${ic('clock', 'sm')}<span>${txt}${own && m.k !== 'mo' && m.pct >= 100 ? L4(` · <b>${limName(m.k)}เต็มอยู่ ใช้ต่อได้ ${when(m.reset)}</b> การต่ออายุเพิ่มวัน แต่ไม่ได้เริ่มรอบนี้ใหม่`, `. <b>${limName(m.k)} is full and usable again ${when(m.reset)}</b>. Renewing adds days but does not restart this window`) : ''}</span></p>`;
   };
+  const untilPay = p => period === 'month' && p?.next ? `<p class="sub-note" id="untilnote">${ic('clock', 'sm')}<span>${k4Until(p)}${L4(' การต่ออายุหลังจากวันนั้นใช้ราคาใหม่', '. Renewals after that date use the new price')}</span></p>` : '';
   const draw = () => {
+    const shown = plans.find(x => x.id === sel)?.price; // ราคาที่หน้านี้แสดงอยู่: ส่งไปกับการจ่ายเงิน เผื่อราคาเปลี่ยนระหว่างที่เปิดค้างไว้
     const p = plans.find(x => x.id === sel), total = p ? Math.max(0, priceOf(p) - (coupon?.discount || 0)) : 0;
     if (tab === 'plan' && p) { // หน้าจ่ายเงินของแพลนที่เลือก (ตาม design/mockups/kyber-4/checkout.html) · id ของฟอร์มและปุ่มคงเดิม
       const renew = renewSub && renewSub.plan_id === p.id, P = (th, en) => UI1 ? L4(th, en) : en, len = period === 'year' ? P('1 ปี', '1 year') : (p.days || 30) === 30 ? P('1 เดือน', '1 month') : (p.days || 30) + P(' วัน', ' days'); // P: หน้าตาเดิมเป็นอังกฤษล้วน V1 มีสองภาษา
@@ -162,8 +164,8 @@ async function plansPage() {
           <section class="k4c-card"><h2><span class="num">2</span>${P('ส่งสลิป', 'Upload your slip')}</h2>${slipForm(P('ส่งสลิป', 'Send slip'))}<ul class="k4c-rules"><li>${P('ส่งภายใน 2 ชั่วโมงหลังโอน ช้ากว่านั้นแอดมินตรวจให้', 'Upload within 2 hours of the transfer. Our team checks later ones by hand.')}</li><li>${P('สลิปหนึ่งใบใช้ได้ครั้งเดียว', 'Each slip works once.')}</li></ul></section>`
           : `<section class="k4c-card"><h2>${P('ไม่ต้องจ่าย', 'Nothing to pay')}</h2><p>${P('โค้ดของคุณครอบคลุมแพลนนี้แล้ว', 'Your coupon covers this plan.')}</p><button class="k-btn primary" id="free">${P('เปิดใช้แพลนด้วยโค้ด', 'Activate free plan with coupon')}</button></section>`}</div>
           <aside class="k4c-card k4c-order"><h2>${P('รายการ', 'Order')}</h2>
-            ${renew ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : roundNote(p)}${onlyPay(p)}${capsPay(p)}
-            <dl><div><dt>${esc(p.name)}</dt><dd>${len}</dd></div><div><dt>${P('ราคา', 'Price')}</dt><dd>${fmtPlanPrice(priceOf(p))}</dd></div>${coupon?.discount ? `<div><dt>${P('โค้ด', 'Coupon')} ${esc(coupon.code)}</dt><dd>−${fmtPlanPrice(coupon.discount)}</dd></div>` : ''}<div class="tot"><dt>${P('รวม', 'Total')}</dt><dd class="price">${fmtPlanPrice(total)}</dd></div></dl>
+            ${renew ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : roundNote(p)}${untilPay(p)}${onlyPay(p)}${capsPay(p)}
+            <dl><div><dt>${esc(p.name)}</dt><dd>${len}</dd></div><div><dt>${P('ราคา', 'Price')}</dt><dd>${seatsOf(p) > 1 ? '' : k4Was(p, period)}${fmtPlanPrice(priceOf(p))}</dd></div>${coupon?.discount ? `<div><dt>${P('โค้ด', 'Coupon')} ${esc(coupon.code)}</dt><dd>−${fmtPlanPrice(coupon.discount)}</dd></div>` : ''}<div class="tot"><dt>${P('รวม', 'Total')}</dt><dd class="price">${fmtPlanPrice(total)}</dd></div></dl>
             ${getCur() === 'USD' && total > 0 ? `<p class="k4c-fine">${P(`จ่ายเป็นเงินบาท ยอดโอน PromptPay: ฿${baht(total)}`, `You pay in baht. PromptPay transfer amount: ฿${baht(total)}`)}</p>` : ''}
             ${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
             <form id="cf" class="k4c-coupon"><input name="code" placeholder="${P('โค้ดส่วนลด', 'Coupon code')}" aria-label="${P('โค้ดส่วนลด', 'Coupon code')}" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">${P('ใช้โค้ด', 'Apply')}</button></form>
@@ -184,7 +186,7 @@ async function plansPage() {
         ${aud === 'team' ? '<p class="muted" style="text-align:center;margin:-4px 0 16px">แพ็กเกจเดียว ใช้ร่วมกันหลายคน ซื้อแล้วคุณเป็นหัวหน้าทีม เชิญสมาชิกได้ที่หน้าบัญชี</p>' : ''}
         
         <div class="k4-buy${p ? ' on' : ''}"><div class="k4-buy-l">${planCards(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1) && (period === 'month' || x.price_year > 0)), sel, period)}</div>
-        ${p ? `<div class="card pay k4-paycard" id="pay">${renewSub && renewSub.plan_id === p.id ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : roundNote(p)}${onlyPay(p)}${capsPay(p)}<div class="k4-pay-h"><div class="k4-pay-n">${esc(p.name)} · ${period === 'year' ? '1 ปี' : (p.days || 30) + ' วัน'}</div>
+        ${p ? `<div class="card pay k4-paycard" id="pay">${renewSub && renewSub.plan_id === p.id ? `<p class="sub-note">${ic('refresh', 'sm')}<span>ต่ออายุใบ <b>${esc(renewSub.name)}</b> (หมดอายุ ${when(renewSub.expires)}) · เพิ่มวันให้ใบเดิม ไม่ได้ซื้อใบใหม่</span></p>` : me.subs?.length ? `<p class="sub-note">${ic('layers', 'sm')}<span>คุณมีแพลน ${me.subs.length} ใบ · ใบนี้เป็น<b>ใบใหม่</b> ลิมิตแยก ใช้พร้อมกันได้ · อยากต่อเวลาใบเดิม กด "ต่ออายุใบนี้" ที่หน้าบัญชี</span></p>` : roundNote(p)}${untilPay(p)}${onlyPay(p)}${capsPay(p)}<div class="k4-pay-h"><div class="k4-pay-n">${esc(p.name)} · ${period === 'year' ? '1 ปี' : (p.days || 30) + ' วัน'}</div>
           <div class="price">${coupon?.discount ? `<s class="muted" style="font-size:20px">${fmtPlanPrice(priceOf(p))}</s> ` : ''}${fmtPlanPrice(total)}${getCur() === 'USD' && total > 0 ? `<div class="muted" style="font-size:13px;margin-top:4px">ยอดโอน PromptPay: ฿${baht(total)}</div>` : ''}</div></div>${p.per_seat ? `<div class="seat-row"><span>จำนวนที่นั่ง</span><button type="button" class="btn out sm" data-seat="-1">−</button><b id="seatn">${seatsOf(p)}</b><button type="button" class="btn out sm" data-seat="1">+</button><small class="muted">฿${baht(period === 'year' && p.price_year ? p.price_year : p.price)} / คน · ขั้นต่ำ ${p.seats || 3} คน</small></div>` : ''}
           <form id="cf" class="row" style="max-width:400px;margin:0 auto;flex-wrap:nowrap"><input name="code" placeholder="โค้ดคูปอง" value="${esc(coupon?.code || qs().get('coupon') || '')}" autocapitalize="characters"><button class="btn out sm">Apply</button></form>
           <div class="err" id="ce"></div>
@@ -206,11 +208,11 @@ async function plansPage() {
     app.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { localStorage.setItem('cur', b.dataset.cur); draw(); });
     app.querySelectorAll('[data-aud]').forEach(b => b.onclick = () => { aud = b.dataset.aud; if (aud === 'try') period = 'month'; sel = null; coupon = null; draw(); });
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { period = b.dataset.per; coupon = null; if (sel && !plans.find(x => x.id === sel)?.price_year && period === 'year') sel = null; draw(); });
-    app.querySelectorAll('[data-plan]').forEach(t => t.onclick = () => { sel = +t.dataset.plan; coupon = null; if (period === 'year' && !plans.find(x => x.id === sel)?.price_year) period = 'month'; draw(); scrollTo(0, 0); }); // แพลนที่ไม่มีราคารายปี (ลอง 7 วัน) จ่ายตามรอบของมันเสมอ
+    app.querySelectorAll('[data-plan]').forEach(t => t.onclick = () => { const ask = plans.find(x => x.id === +t.dataset.plan); if (ask && planAsk(ask)) return go(k4Href(ask)); sel = +t.dataset.plan; coupon = null; if (period === 'year' && !plans.find(x => x.id === sel)?.price_year) period = 'month'; draw(); scrollTo(0, 0); }); // แพลนที่ไม่มีราคารายปี (ลอง 7 วัน) จ่ายตามรอบของมันเสมอ
     $('#cf')?.addEventListener('submit', async e => {
       e.preventDefault(); const code = new FormData(e.target).get('code').trim();
       if (!code) { coupon = null; return draw(); }
-      try { coupon = await api('/coupon/check', { method: 'POST', body: { code, plan_id: sel, period, seats } }); draw(); } catch (x) { $('#ce').textContent = x.message; }
+      try { coupon = await api('/coupon/check', { method: 'POST', body: { code, plan_id: sel, period, seats, shown } }); draw(); } catch (x) { $('#ce').textContent = x.message; }
     });
     const submit = async (fd, btn, errBox) => {
       btn.disabled = true;
@@ -218,7 +220,7 @@ async function plansPage() {
       catch (x) { errBox.textContent = x.message; btn.disabled = false; if (x.data?.pay_id) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn out sm'; b.style.marginTop = '8px'; b.textContent = 'ให้แอดมินตรวจสลิปนี้'; b.onclick = () => askReview(x.data.pay_id, b); errBox.append(document.createElement('br'), b); } }
     };
     document.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => { const p = plans.find(x => x.id === sel); seats = Math.min(100, Math.max(p.seats || 3, seatsOf(p) + +b.dataset.seat)); coupon = null; draw(); });
-    const planFd = () => { const fd = new FormData(); fd.append('plan_id', sel); fd.append('period', period); if (renewSub && renewSub.plan_id === sel) fd.append('sub_id', renewSub.id); if (seats) fd.append('seats', seats); if (coupon) fd.append('coupon', coupon.code); return fd; };
+    const planFd = () => { const fd = new FormData(); fd.append('plan_id', sel); fd.append('period', period); if (shown > 0) fd.append('shown', shown); if (renewSub && renewSub.plan_id === sel) fd.append('sub_id', renewSub.id); if (seats) fd.append('seats', seats); if (coupon) fd.append('coupon', coupon.code); return fd; };
     $('#wpay')?.addEventListener('click', async e => { if (!await confirmSheet(`หัก ฿${baht(total)} จากเครดิตเพื่อเปิดแพลนนี้?`, { title: 'ยืนยันการชำระเงิน', ok: 'Pay now' })) return; const fd = planFd(); fd.append('wallet', '1'); submit(fd, e.target, $('#ce')); });
     $('#free')?.addEventListener('click', e => submit(planFd(), e.target, $('#ce')));
     const ov = $('#tpov'); if (ov) ov.onchange = async () => { ov.disabled = true; await overflow(ov.checked); ov.checked = !!me.wallet_overflow; ov.disabled = false; };
@@ -250,7 +252,7 @@ async function plansPage() {
   };
   draw();
   const cq = qs().get('coupon'); // ลิงก์จากอีเมล/แจ้งเตือนต่ออายุ: ใส่โค้ดให้เลย
-  if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period } }); draw(); } catch (x) { toast(x.message, 'bad'); }
+  if (cq && sel && tab === 'plan') try { coupon = await api('/coupon/check', { method: 'POST', body: { code: cq, plan_id: sel, period, shown: plans.find(x => x.id === sel)?.price } }); draw(); } catch (x) { toast(x.message, 'bad'); }
   if ((cq || wantPlan) && sel && tab === 'plan') scrollTo(0, 0); // ลิงก์ต่ออายุ: เลื่อนไปที่ช่องจ่ายเงินเลย แม้โค้ดหมดอายุแล้ว (เดิมโค้ดใช้ไม่ได้ = ค้างอยู่บนสุดของหน้า)
 }
 
@@ -401,7 +403,7 @@ function quoteSheet(plans) {
     d.querySelector('#qf').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), p = paid.find(x => x.id === +f.plan); if (!p) return;
       const year = f.period === 'year' && p.price_year, unit = year ? p.price_year : p.price, qty = Math.max(p.per_seat ? p.seats || 3 : 1, +f.qty || 1), n = Math.max(1, +f.n || 1), total = unit * qty * n;
-      const no = 'Q' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(), today = new Date(), until = new Date(Date.now() + 30 * 864e5), d8 = x => x.toLocaleDateString('th-TH', { dateStyle: 'long' });
+      const no = 'Q' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(), today = new Date(), until = new Date(Math.min(Date.now() + 30 * 864e5, p.next && !year ? p.next.at - 1 : Infinity)), d8 = x => x.toLocaleDateString('th-TH', { dateStyle: 'long' });
       const w = window.open('', '_blank'); if (!w) return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ อนุญาต pop-up ก่อน', 'bad');
       w.document.write(`<!doctype html><meta charset="utf-8"><title>ใบเสนอราคา ${no}</title><style>body{font:14px/1.6 'Prompt',system-ui,sans-serif;color:#111;max-width:760px;margin:32px auto;padding:0 24px}h1{font-size:24px;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}th:last-child,td:last-child{text-align:right}.r{display:flex;justify-content:space-between;gap:24px}.m{color:#666;font-size:12px}.t{font-size:18px;font-weight:700}@media print{body{margin:0}}</style>
         <div class="r"><div><h1>ใบเสนอราคา</h1><div class="m">Quotation</div></div><div style="text-align:right"><b>Kyber</b><div class="m">สร้างโดย Hypatia · ${esc(location.host)}</div></div></div>

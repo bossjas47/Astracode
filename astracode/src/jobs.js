@@ -13,6 +13,7 @@ import { backupCron } from './backup.js';
 import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 import { cleanOrig, ensureWork } from './office.js';
 import { cleanSets } from './quiz.js';
+import { priceTick } from './planprice.js';
 import { finish, pruneWork } from './workstate.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
@@ -40,6 +41,7 @@ export async function cron(env) {
   const step = async (name, fn) => { try { await fn(); } catch (e) { console.log('cron ' + name, e.message); log.push('ERR ' + name); } }; // ขั้นหนึ่งพัง ขั้นอื่นต้องไปต่อ (โดยเฉพาะสำรองข้อมูลและล้างข้อมูลเก่า)
   await step('lane-times', async () => { await import('./lanex.js').then(L => L.laneCron(env, now)); }); // ตัวเลขบนปุ่ม Ultra fast = จำนวนเท่าที่หักลิมิตจริง
   await step('model-probe', async () => { const r = await import('./modeltest.js').then(T => T.probeQueued(env)); if (r) log.push('probe ' + r.map(x => x.id + ':' + (x.ok ? 'ok' : 'fail')).join(' ')); }); // ทดสอบโมเดลที่ตั้งคิวไว้ (settings.model_probe)
+  await step('price', () => priceTick(env, now)); // ราคาที่ตั้งให้เปลี่ยนเอง: ต้องมาก่อนต่ออายุ
   // 1) ต่ออายุอัตโนมัติจากเครดิตเมื่อเหลือไม่ถึง 24 ชม.
   await step('renew', async () => { if (await multiOn(env)) return renewSubs(env, now, log); for (const u of (await DB.prepare('SELECT u.*,p.price,p.price_year,p.name pname,p.days pdays FROM users u JOIN plans p ON p.id=u.plan_id WHERE COALESCE(p.once,0)=0 AND u.auto_renew=1 AND u.banned=0 AND u.plan_expires BETWEEN ? AND ?').bind(now, now + DAY).all()).results) {
     const year = u.plan_period === 'year' && u.price_year, price = year ? u.price_year : u.price;
