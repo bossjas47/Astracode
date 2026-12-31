@@ -142,7 +142,7 @@ async function plansPage() {
   // รอบ 4 ชม./รอบสัปดาห์ของแพลนที่กำลังจะจ่าย: บอกก่อนจ่ายเสมอ และบอกว่ารอบย่อยเต็มไม่ต้องต่ออายุ
   const capsPay = p => {
     const c = p?.caps, u = me.usage || {}, own = me.plan?.id === p?.id, m = limMost(u); if (!c) return '';
-    const keep = own && u.capsAt > Date.now() ? u.capsAt : 0, txt = c.from > Date.now() ? L4(`ชำระก่อน 1 ม.ค. 2027 เวลา 00:00 น. ใช้ลิมิตแบบเดิมได้จนครบเวลาที่ซื้อ ยอดที่ชำระหลังจากนั้น ${capsLine(c)}`, `Pay before 1 Jan 2027, 00:00 (Thai time) and that time keeps the old rule. Payments after that: ${capsLine(c)}`)
+    const keep = own && u.capsAt > Date.now() ? u.capsAt : 0, txt = c.from > Date.now() ? L4(`ชำระก่อน 1 ม.ค. 2570 เวลา 00:00 น. ใช้ลิมิตแบบเดิมได้จนครบเวลาที่ซื้อ ยอดที่ชำระหลังจากนั้น ${capsLine(c)}`, `Pay before 1 Jan 2027, 00:00 (Thai time) and that time keeps the old rule. Payments after that: ${capsLine(c)}`)
       : keep ? L4(`ลิมิตแบบเดิมใช้ได้ถึง ${when(keep)} หลังจากนั้น ${capsLine(c)}`, `You keep the old rule until ${when(keep)}. After that, ${capsLine(c)}`) : L4(`แพลนนี้${capsLine(c)} ลิมิตรวมทั้งแพลนเท่าเดิม`, `This plan allows ${capsLine(c)}. The total stays the same`);
     return `<p class="sub-note" id="capnote">${ic('clock', 'sm')}<span>${txt}${own && m.k !== 'mo' && m.pct >= 100 ? L4(` · <b>${limName(m.k)}เต็มอยู่ ใช้ต่อได้ ${when(m.reset)}</b> การต่ออายุเพิ่มวัน แต่ไม่ได้เริ่มรอบนี้ใหม่`, `. <b>${limName(m.k)} is full and usable again ${when(m.reset)}</b>. Renewing adds days but does not restart this window`) : ''}</span></p>`;
   };
