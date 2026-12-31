@@ -62,7 +62,7 @@ export const UPDATES = [
     s: { th: 'Glow ราคาเปิดตัว ฿259 ต่อเดือน ถึงวันที่ 6 ม.ค. 2570 จากนั้น ฿349 มีให้เลือกอีก 5 ขนาด', en: 'Glow launches at THB 259 a month until 6 Jan 2027, then THB 349. Five more sizes to choose from.' },
     art: [['glow', 'names', 'cli', 'sizes'], ['sizes', 'glow', 'names', 'cli'], ['cli', 'sizes', 'glow', 'names']],
     hi: [
-      { i: 'clock', th: 'Glow ฿259 ถึง 6 ม.ค. จากนั้น ฿349', en: 'Glow THB 259 until 6 Jan, then THB 349' },
+      { i: 'clock', th: 'Glow ฿259 ถึง 6 ม.ค. จากนั้น ฿349', en: 'Glow at THB 259 until 6 January' },
       { i: 'terminal', th: 'ใช้ในแชต โค้ด และ Codex ได้', en: 'Works in chat, code and Codex' },
       { i: 'check', th: 'แพลนเดิมยังมีครบ ราคาเท่าเดิม', en: 'All other plans stay at the same price' },
     ],
