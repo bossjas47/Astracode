@@ -647,7 +647,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const replayRc = m.effort === 'deepseek' && msgs.some(x => x.role === 'assistant' && x.reasoning_content);
     const abl = isAbliterated(m), sys = abl ? [system, pieceNow(env, 'model.lang')].filter(Boolean).join('\n\n') : system;
     const messages = [
-      ...(sys ? [{ role: 'system', content: sys }] : []),
+      ...(sys ? [{ role: ['developer', 'user'].includes(m.sys_role) ? m.sys_role : 'system', content: sys }] : []), // sys_role: ช่องทางที่ไม่แคชข้อความ system (วัด 31 ธ.ค. 2569: ทั้งก้อนคิดราคาเต็มทุกคำขอ) ส่งในบทบาทอื่นแล้วแคชได้
       ...msgs.map(x => x.role === 'tool'
         ? { role: 'tool', tool_call_id: x.tool_call_id, content: x.content }
         : x.tool_calls ? { role: 'assistant', content: x.content ?? null, tool_calls: x.tool_calls, ...(replayRc && x.reasoning_content ? { reasoning_content: x.reasoning_content } : {}) }

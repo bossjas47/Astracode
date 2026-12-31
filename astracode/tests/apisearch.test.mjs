@@ -114,3 +114,16 @@ test('Codex: tools that come inside the input (names Codex knows itself) reach t
     const ms = fm.hits.at(-1).body.messages, i = ms.findIndex(m => m.tool_calls); assert.deepEqual(JSON.parse(ms[i].tool_calls[0].function.arguments), { input: js }); assert.equal(ms[i + 1].role, 'tool'); assert.equal(ms[i + 1].content, 'Output:\n\n{"exit_code":0}', 'plain text, not JSON inside JSON');
   } finally { fm.close(); }
 });
+
+test('models.sys_role: the system text goes out in the role the provider can cache, and stays "system" everywhere else', async () => {
+  const { addModel, fakeModel } = await import('./helpers.mjs');
+  const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })); });
+  const w = await world({ K: 'k' }); w.web.end(); const a = addModel(w.t.DB, { name: 'Chat One', base_url: fm.url }), ask = async () => { await (await w.post('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'hi' }] })).text(); return fm.hits.at(-1).body.messages[0]; };
+  try {
+    const now = await ask(); assert.equal(now.role, 'system');
+    for (const [role, sent] of [['developer', 'developer'], ['user', 'user'], ['assistant', 'system']]) {
+      w.t.DB.raw.prepare('UPDATE models SET sys_role=? WHERE id=?').run(role, a.id);
+      const got = await ask(); assert.equal(got.role, sent, role); assert.equal(got.content, now.content, 'the same text');
+    }
+  } finally { fm.close(); }
+});
