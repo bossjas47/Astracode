@@ -78,5 +78,12 @@ class_name = "ScratchDb"
 tag = "v4"
 new_sqlite_classes = ["ScratchDb"]
 
+# กำแพงกันรูปและคลิป 18+ (src/mediawall.js): AI = ตัวตัดสินเนื้อหาของ Cloudflare (ไม่เก็บข้อมูล) · MEDIA = ย่อคลิปใหญ่และดึงภาพนิ่งไว้ตรวจ
+[ai]
+binding = "AI"
+
+[media]
+binding = "MEDIA"
+
 [triggers]
 crons = ["0 * * * *", "*/5 * * * *", "* * * * *"]   # ทุกนาที: เก็บหน้าเว็บเข้าคลังค้น (searchbot.js) · ทุกชั่วโมง: ต่ออายุจาก Wallet, เตือนหมดอายุ, แจ้งต้นทุน, backup ตี 3, ล้างข้อมูลเก่า

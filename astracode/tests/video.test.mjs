@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv } from './helpers.mjs';
 
-const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, new Uint8Array(v)); }, get: async k => m.has(k) ? { body: m.get(k) } : null, delete: async k => { m.delete(k); } }; };
+const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, new Uint8Array(v)); }, get: async k => m.has(k) ? { body: m.get(k) } : null, delete: async k => { for (const x of [k].flat()) m.delete(x); }, list: async ({ prefix = '' } = {}) => ({ objects: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }) }; };
 
 test('video: wallet charge, upstream job polled to done, mp4 stored and served; failures refund', async () => {
   const SLIPS = r2(), calls = [], real = globalThis.fetch; let mode = 'ok';
@@ -59,4 +59,13 @@ test('video in chat: the AI calls generate_video with the attached image, the cl
     assert.ok(t.DB.raw.prepare('SELECT chat_id FROM videos').get().chat_id > 0);
     fm.close();
   } finally { globalThis.fetch = real; }
+});
+
+test('deleting the account removes clips, pictures and prompts; the own-data file lists them first', async () => {
+  const SLIPS = r2(), t = await makeEnv({ K: 'k', SLIPS }); await t.json('/api/version'); const u = await t.user(), other = await t.user(), ids = [];
+  await t.json('/api/videos', { cookie: u.cookie });
+  for (const who of [u, other]) for (const kind of ['video', 'image']) { const id = t.DB.raw.prepare("INSERT INTO videos (user_id,prompt,aspect,status,kind,created_at,updated_at) VALUES (?,?,'1:1','done',?,1,1) RETURNING id").get(who.id, 'private words', kind).id; ids.push(id); await SLIPS.put(`video/${who.id}/${id}.${kind === 'image' ? 'img' : 'mp4'}`, [1]); }
+  const file = await (await t.call('/api/me/export', { cookie: u.cookie })).json(); assert.deepEqual(file.videos.map(v => [v.id, v.kind, v.prompt]), [[ids[0], 'video', 'private words'], [ids[1], 'image', 'private words']]);
+  assert.equal((await t.json('/api/me/delete', { method: 'POST', cookie: u.cookie, body: { confirm: u.email } })).status, 200);
+  assert.deepEqual(t.DB.raw.prepare('SELECT user_id FROM videos').all().map(r => r.user_id), [other.id, other.id]); assert.deepEqual([...SLIPS.m.keys()].map(k => k.split('/')[1]), [String(other.id), String(other.id)]);
 });

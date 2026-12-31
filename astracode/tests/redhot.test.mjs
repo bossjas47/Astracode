@@ -42,17 +42,17 @@ test('redhot: parses mainsup studio catalog', () => {
 });
 test('redhot: tool asks for one-time consent before charging', async () => {
   const charged = [];
-  const DB = { prepare: sql => ({ bind: (...a) => ({ first: async () => /FROM settings/.test(sql) ? null : /SELECT adult_ok/.test(sql) ? { adult_ok: null } : (/UPDATE users SET balance/.test(sql) && charged.push(a), null), all: async () => ({ results: /FROM settings/.test(sql) ? [{ key: 'rh_enabled', value: '1' }, { key: 'video_enabled', value: '1' }] : [] }), run: async () => ({}) }) }) };
-  const env = { DB, VIDEO_KEY: 'k', SLIPS: {} };
+  const DB = { prepare: sql => ({ all: async () => ({ results: [] }), bind: (...a) => ({ first: async () => /FROM settings/.test(sql) ? null : /SELECT adult_ok/.test(sql) ? { adult_ok: null } : (/UPDATE users SET balance/.test(sql) && charged.push(a), null), all: async () => ({ results: /FROM settings/.test(sql) ? [{ key: 'rh_enabled', value: '1' }, { key: 'rh_key_name', value: 'RH_KEY' }, { key: 'video_enabled', value: '1' }] : [] }), run: async () => ({}) }) }) };
+  const env = { DB, VIDEO_KEY: 'k', RH_KEY: 'other', SLIPS: {} };
   const r = await adultTool(env, { id: 7 }, 1, { kind: 'image', prompt: 'an adult woman portrait' }, 'ขอรูป 18+');
   assert.equal(r.ok, false); assert.equal(r.emit, CONSENT_MARK); assert.equal(charged.length, 0);
 });
 test('redhot: same prompt again within 3 minutes is not charged twice', async () => {
   const charged = [];
-  const DB = { prepare: sql => ({ run: async () => ({}), bind: (...a) => ({
+  const DB = { prepare: sql => ({ all: async () => ({ results: [] }), run: async () => ({}), bind: (...a) => ({
     first: async () => /FROM settings/.test(sql) ? null : /SELECT adult_ok/.test(sql) ? { adult_ok: 1 } : /COUNT\(\*\) n FROM videos/.test(sql) ? { n: 0 } : /SELECT id FROM videos WHERE user_id=\? AND adult=1/.test(sql) ? { id: 5 } : /UPDATE users SET balance/.test(sql) ? (charged.push(a), null) : { n: 0 },
-    all: async () => ({ results: /FROM settings/.test(sql) ? [{ key: 'rh_enabled', value: '1' }, { key: 'video_enabled', value: '1' }] : [] }), run: async () => ({}) }) }), batch: async () => [] };
-  const env = { DB, VIDEO_KEY: 'k', SLIPS: {} };
+    all: async () => ({ results: /FROM settings/.test(sql) ? [{ key: 'rh_enabled', value: '1' }, { key: 'rh_key_name', value: 'RH_KEY' }, { key: 'video_enabled', value: '1' }] : [] }), run: async () => ({}) }) }), batch: async () => [] };
+  const env = { DB, VIDEO_KEY: 'k', RH_KEY: 'other', SLIPS: {} };
   const r = await adultTool(env, { id: 7 }, 1, { kind: 'video', prompt: 'an adult woman on a beach at sunset' }, 'ขอคลิป 18+');
   assert.equal(r.ok, false); assert.match(r.result, /#5/); assert.equal(charged.length, 0);
 });

@@ -74,9 +74,14 @@ export async function loadWorker() {
 
 export const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 
+// ตัวตัดสินเนื้อหาปลอมของกำแพงกันสื่อ 18+ (src/mediawall.js): score(คำขอ, ชื่อตัวตัดสิน) คืน { adult, sug, strip, young, hide, child, words } 0-1 · ไม่คืน = ปลอดภัย
+export const fakeJudge = (score = () => ({})) => ({ calls: [], async run(model, q) {
+  this.calls.push({ model, q }); const s = score(q, model) || {}, answers = {}; for (const [k, v] of Object.entries(q.questions)) answers[k] = v.type === 'score' ? { type: 'score', score: 0, legend: {}, confidence: 1, probabilities: { 0: 1 - (s.sug || 0), 1: 0, 2: s.sug || 0, 3: 0 } } : { type: 'noul', noul: s[k] || 0 };
+  return { model: q.model, answers, usage: { input_tokens: 100, output_tokens: 0 } };
+} });
 export async function makeEnv(extra = {}) {
   const DB = makeDB();
-  const env = { DB, ASSETS: { fetch: async () => new Response('asset') }, ...extra };
+  const env = { DB, ASSETS: { fetch: async () => new Response('asset') }, AI: fakeJudge(), ...extra };
   const worker = await loadWorker();
   const ctx = { waitUntil: p => { ctx.pending.push(Promise.resolve(p).catch(() => {})); }, pending: [] };
   const call = (path, { method = 'GET', body, rawBody, cookie, headers = {} } = {}) => worker.default.fetch(new Request('https://t.test' + path, { // rawBody = FormData/Blob ส่งตรง (multipart)

@@ -446,3 +446,10 @@ CREATE INDEX IF NOT EXISTS work_rules_user ON work_rules(user_id, st);
 -- คลังวิธีแก้ของผู้ใช้แต่ละคน (src/recipes.js เครื่องมือ recipes) · เก็บเมื่อมีหลักฐานว่าใช้ได้จริง (proof) · ไม่มีการส่งต่อข้ามบัญชี
 CREATE TABLE IF NOT EXISTS recipes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, signs TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, stack TEXT NOT NULL DEFAULT '', proof TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT '', good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0, used_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER);
 CREATE INDEX IF NOT EXISTS recipes_user ON recipes(user_id, id);
+
+-- กำแพงกันรูปและคลิป 18+ (src/mediawall.js): รายการที่กัน (เก็บ 90 วัน) บัญชีที่ถูกพัก และยอดรายวัน
+CREATE TABLE IF NOT EXISTS wall_hits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, at INTEGER NOT NULL, door TEXT, kind TEXT, stage TEXT NOT NULL, why TEXT NOT NULL, strike INTEGER NOT NULL DEFAULT 0, score TEXT, text TEXT, ref TEXT);
+CREATE INDEX IF NOT EXISTS wall_hits_user ON wall_hits(user_id, at);
+CREATE INDEX IF NOT EXISTS wall_hits_at ON wall_hits(at);
+CREATE TABLE IF NOT EXISTS wall_users (user_id INTEGER PRIMARY KEY, until INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL DEFAULT 0, why TEXT);
+CREATE TABLE IF NOT EXISTS wall_days (day TEXT PRIMARY KEY, seen INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0, outs INTEGER NOT NULL DEFAULT 0, outbad INTEGER NOT NULL DEFAULT 0, side INTEGER NOT NULL DEFAULT 0, dead INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0);
