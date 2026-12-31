@@ -779,7 +779,9 @@ async function projectFiles(ws, { bin = false } = {}) {
   ws.kitFiles = now; for (const [rel] of todo) if (now.has(rel)) out.set(rel, now.get(rel).t); return out;
 }
 const PY = process.platform === 'win32' ? 'python' : 'python3'; // ตัวติดตั้งบน Windows ไม่มีชื่อ python3
-const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, ws.abs(p))).replace(/^\.$/, ''));
+// คำสั่ง cd ในเทอร์มินัลพาออกนอกโปรเจกต์ได้ (เช่นไปลองของใน /tmp): พาธสั้นกับคำสั่งของเครื่องมือยังนับจากโฟลเดอร์งาน
+const homeOf = ws => (ws.cwd && ws.inside?.(ws.cwd) !== false ? ws.cwd : ws.root);
+const relOf = (ws, p) => (p == null || p === '' ? '' : fwd(path.relative(ws.root, path.resolve(homeOf(ws), String(p)))).replace(/^\.$/, ''));
 
 async function codeMap(ws, a) { if (relOf(ws, a.path).startsWith('..')) return 'Error: path must be inside the working folder'; const r = kit.codeMap(await projectFiles(ws), { find: a.find, path: relOf(ws, a.path) }); return r.ok ? r.text : 'Error: ' + r.text; }
 
@@ -856,7 +858,7 @@ function startOf(files) {
   const js = [...files].find(([p, t]) => /\.[cm]?js$/.test(p) && !kit.isTest(p) && /\.listen\(\s*(?:process\.env|\d|port)/i.test(t)); if (js) return 'node ' + js[0]; if (files.has('go.mod') && files.has('main.go')) return 'go run .'; if (files.has('artisan')) return 'php artisan serve --port=$PORT'; return '';
 }
 function startServer(ws, cmd, port, env = {}) {
-  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
+  const win = process.platform === 'win32', line = cmd.replace(/\$PORT\b|%PORT%/g, String(port)), log = { t: '' }, p = spawn(line, { cwd: homeOf(ws), shell: true, detached: !win, windowsHide: true, env: { ...clean(), CI: '', PORT: String(port), BROWSER: 'none', PYTHONUNBUFFERED: '1', ...env } }); p.stdin?.end(); for (const s of [p.stdout, p.stderr]) s.on('data', d => { log.t = (log.t + d).slice(-60000); }); p.on('error', e => { log.t += '\n' + e.message; log.code = 127; }); p.on('exit', c => { log.code = c ?? 1; });
   return { log, line, stop: () => new Promise(ok => { if (log.code != null && win) return ok(); p.once('close', ok); setTimeout(ok, 3000).unref?.(); try { if (win) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch { return ok(); } if (!win) setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, 1500).unref?.(); }) };
 }
 /** เปิดเซิร์ฟเวอร์ของโปรเจกต์แล้วรอจนเรียกได้ → { srv, base, port } | { srv, error } · คนเรียกต้องสั่ง srv.stop() */
@@ -934,7 +936,7 @@ async function kyberTool(ws, name, a, plan) {
   try { if (plan.was) { await k.send(plan.was); await k.tool(name, { reset: true }); } if (plan.files) await k.send(plan.files); if (plan.raw) await k.sendRaw(plan.raw); if (plan.pic) await k.sendRaw(plan.pic); return await k.tool(name, args); } catch (e) { return 'Error: ' + String(e.message).slice(0, 300); }
 }
 
-module.exports = { openServer, alive, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, PY, spawn, net };
+module.exports = { openServer, alive, clean, startOf, apiPlan, tryApi, tarGz, kyberPlan, kyberTool, projectFiles, codeMap, changePlan, changeAll, runTests, changesOf, commandsFor, oldCopy, run, relOf, homeOf, PY, spawn, net };
 };
 
 parts['./probe'] = (module, exports, require) => {
@@ -2425,7 +2427,7 @@ function moreCases(kind, cases, { reset = false } = {}) {
 // ---------- รันจริง ----------
 const quote = s => (process.platform === 'win32' ? `"${String(s).replace(/"/g, '\\"')}"` : `'${String(s).replace(/'/g, `'\\''`)}'`);
 function shell(ws, line, { stdin = '', timeout = 60e3, env = {} } = {}) {
-  return new Promise(ok => { const win = process.platform === 'win32', t0 = Date.now(), p = W.spawn(line, { cwd: ws.cwd || ws.root, shell: true, detached: !win, windowsHide: true, env: { ...W.clean(), ...env } }), o = [], e = []; let n = 0, late = false; const kill = () => { late = true; try { if (win) W.spawn('taskkill', ['/pid', String(p.pid), '/T', '/F']); else process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, timer = setTimeout(kill, timeout); ws.signal?.addEventListener('abort', kill, { once: true }); p.stdin.on('error', () => {}); p.stdin.end(stdin); p.stdout.on('data', d => { if ((n += d.length) < 2e7) o.push(d); }); p.stderr.on('data', d => { if (e.length < 400) e.push(d); }); p.on('error', x => { clearTimeout(timer); ok({ code: 127, out: '', err: x.message, ms: 0 }); }); p.on('close', c => { clearTimeout(timer); ws.signal?.removeEventListener('abort', kill); ok({ code: c ?? 1, out: Buffer.concat(o).toString('utf8'), err: Buffer.concat(e).toString('utf8').trim(), ms: Date.now() - t0, late }); }); });
+  return new Promise(ok => { const win = process.platform === 'win32', t0 = Date.now(), p = W.spawn(line, { cwd: W.homeOf(ws), shell: true, detached: !win, windowsHide: true, env: { ...W.clean(), ...env } }), o = [], e = []; let n = 0, late = false; const kill = () => { late = true; try { if (win) W.spawn('taskkill', ['/pid', String(p.pid), '/T', '/F']); else process.kill(-p.pid, 'SIGKILL'); } catch { /* จบแล้ว */ } }, timer = setTimeout(kill, timeout); ws.signal?.addEventListener('abort', kill, { once: true }); p.stdin.on('error', () => {}); p.stdin.end(stdin); p.stdout.on('data', d => { if ((n += d.length) < 2e7) o.push(d); }); p.stderr.on('data', d => { if (e.length < 400) e.push(d); }); p.on('error', x => { clearTimeout(timer); ok({ code: 127, out: '', err: x.message, ms: 0 }); }); p.on('close', c => { clearTimeout(timer); ws.signal?.removeEventListener('abort', kill); ok({ code: c ?? 1, out: Buffer.concat(o).toString('utf8'), err: Buffer.concat(e).toString('utf8').trim(), ms: Date.now() - t0, late }); }); });
 }
 const clip = t => (t.length > BIG ? { cut: t.slice(0, 4000), size: t.length, sum: crypto.createHash('sha256').update(t).digest('hex') } : null), body = t => clip(t) || textOf(t);
 /** รันทุกเคสหนึ่งรอบ → { got: [ผล], error, note } */
@@ -2544,7 +2546,7 @@ async function putBack(ws, dir, now, want, only = null) {
 }
 
 // ---------- วัด ----------
-const sh = async (ws, cmd, timeout) => { const t = process.hrtime.bigint(), r = await runCmd(ws.cwd || ws.root, cmd, { timeout, signal: ws.signal, env: W.clean() }); return { code: r.code, std: r.stdout, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), s: Number(process.hrtime.bigint() - t) / 1e9 }; };
+const sh = async (ws, cmd, timeout) => { const t = process.hrtime.bigint(), r = await runCmd(W.homeOf(ws), cmd, { timeout, signal: ws.signal, env: W.clean() }); return { code: r.code, std: r.stdout, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), s: Number(process.hrtime.bigint() - t) / 1e9 }; };
 const PAGE = { load: [/Main content shown \(LCP\): ([\d.,]+) (ms|s)/, 's'], blocking: [/Busy with JavaScript \(TBT\): ([\d.,]+) (ms|s)/, 'ms'], weight: [/Weight: ([\d.,]+) (B|KB|MB)/, 'KB'] };
 function howOf(m) {
   if (!m || typeof m !== 'object') return { error: 'give measure, one of: {"command":"node bench.js","find":"([\\\\d.]+) ms"} (a number the command prints), {"time":"npm run build"} (seconds it takes), {"size":"dist","gzip":true} (KB), {"page":"dist","metric":"load"} (seconds until the main content shows on a phone; page is a folder or an https address)' }; const before = m.before ? { before: String(m.before) } : {};
@@ -2556,7 +2558,7 @@ const nameHow = h => (h.kind === 'command' ? `the number \`${h.command}\` prints
 /** → { v, all } | { error } · คำสั่งวัดสามครั้งเอาค่ากลาง (ช้ามากวัดครั้งเดียว) */
 async function gauge(ws, h, times = 3) {
   if (h.before) { const r = await sh(ws, h.before, 6e5); if (r.code) return { error: `\`${h.before}\` failed (exit ${r.code}):\n${squeeze(r.out, { max: 1800, min: 1800 }).slice(-1800)}` }; }
-  if (h.kind === 'size') { const at = ws.abs(h.path); if (!ws.inside(at)) return { error: 'size must be a file or folder inside the project' }; let sum = 0, n = 0; const add = async f => { const b = await fs.readFile(f); n++; sum += h.gzip ? zlib.gzipSync(b, { level: 9 }).length : b.length; }, dig = async f => { const st = await fs.stat(f).catch(() => null); if (!st) return; if (st.isFile()) return add(f); for (const x of await fs.readdir(f)) if (x !== 'node_modules' && x !== '.git' && !/\.map$/.test(x)) await dig(path.join(f, x)); }; await dig(at); return n ? { v: sum / 1024, all: [sum / 1024] } : { error: `${h.path} does not exist${h.before ? '' : '. Give measure.before when it is made by a build'}` }; }
+  if (h.kind === 'size') { const at = path.resolve(W.homeOf(ws), h.path); if (!ws.inside(at)) return { error: 'size must be a file or folder inside the project' }; let sum = 0, n = 0; const add = async f => { const b = await fs.readFile(f); n++; sum += h.gzip ? zlib.gzipSync(b, { level: 9 }).length : b.length; }, dig = async f => { const st = await fs.stat(f).catch(() => null); if (!st) return; if (st.isFile()) return add(f); for (const x of await fs.readdir(f)) if (x !== 'node_modules' && x !== '.git' && !/\.map$/.test(x)) await dig(path.join(f, x)); }; await dig(at); return n ? { v: sum / 1024, all: [sum / 1024] } : { error: `${h.path} does not exist${h.before ? '' : '. Give measure.before when it is made by a build'}` }; }
   if (h.kind === 'page') { const far = /^https?:\/\//i.test(h.page), a = far ? { url: h.page } : { folder: h.page }, plan = await W.kyberPlan(ws, 'page_speed', a); if (plan.error) return { error: plan.error }; const r = await W.kyberTool(ws, 'page_speed', a, plan), t = typeof r === 'string' ? r : r.text, m = PAGE[h.metric][0].exec(t || ''); if (!m) return { error: String(t || 'no answer').replace(/^Error: /, '').slice(0, 800) }; const x = +m[1].replace(/,/g, ''), v = h.metric === 'load' ? (m[2] === 'ms' ? x / 1000 : x) : h.metric === 'blocking' ? (m[2] === 's' ? x * 1000 : x) : m[2] === 'MB' ? x * 1024 : m[2] === 'B' ? x / 1024 : x; return { v, all: [v], note: t }; }
   const all = []; let spent = 0; for (let i = 0; i < times && (i === 0 || spent / i < 60); i++) { const r = await sh(ws, h.command, 6e5); spent += r.s; if (r.code) return { error: `\`${h.command}\` failed (exit ${r.code}):\n${squeeze(r.out, { max: 1800, min: 1800 }).slice(-1800)}` }; if (h.kind === 'time') { all.push(r.s); continue; }
     let x; if (h.find) { const m = new RegExp(h.find, 'm').exec(r.out); if (!m) return { error: `the output of \`${h.command}\` has nothing that fits find (${h.find}). It printed:\n${cut(r.out, 800)}` }; x = m[1] ?? m[0]; } else x = (r.std.match(/-?\d[\d,]*(?:\.\d+)?/g) || []).pop(); const v = parseFloat(String(x ?? '').replace(/,/g, '')); if (!Number.isFinite(v)) return { error: `\`${h.command}\` printed no number. Give find, a regular expression with the number in brackets. It printed:\n${cut(r.out, 800)}` }; all.push(v); }
@@ -2632,7 +2634,7 @@ const kit = require('./codekit'), api = require('./apikit'), work = require('./w
 const fwd = p => String(p).split(path.sep).join('/'), cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s), tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s), secs = ms => (ms / 1000).toFixed(1) + ' s';
 const inRoot = (ws, p) => { const r = W.relOf(ws, p); return r.startsWith('..') || path.isAbsolute(r) ? null : r; };
 /** รันคำสั่งของโปรเจกต์ · env ของชุดเทสต์ที่ครอบอยู่ไม่ติดไปด้วย */
-async function sh(ws, cmd, { cwd = ws.cwd || ws.root, env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
+async function sh(ws, cmd, { cwd = W.homeOf(ws), env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
 
 // ---------- ค่าจริงตอนพัง ----------
 /** ข้อเทียบค่าในเทสต์พัง (ได้ NaN แต่ควรเป็น 20): ค่าผิดเกิดก่อนหน้านั้น → จุดที่ฟังก์ชันของโปรเจกต์ซึ่งเทสต์ข้อนี้เรียกกำลังจะคืนค่า */

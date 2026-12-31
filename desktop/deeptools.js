@@ -5,7 +5,7 @@ const kit = require('./codekit'), api = require('./apikit'), work = require('./w
 const fwd = p => String(p).split(path.sep).join('/'), cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s), tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s), secs = ms => (ms / 1000).toFixed(1) + ' s';
 const inRoot = (ws, p) => { const r = W.relOf(ws, p); return r.startsWith('..') || path.isAbsolute(r) ? null : r; };
 /** รันคำสั่งของโปรเจกต์ · env ของชุดเทสต์ที่ครอบอยู่ไม่ติดไปด้วย */
-async function sh(ws, cmd, { cwd = ws.cwd || ws.root, env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
+async function sh(ws, cmd, { cwd = W.homeOf(ws), env = {}, timeout = 120e3 } = {}) { const t = Date.now(), r = await runCmd(cwd, cmd, { timeout, signal: ws.signal, env: { ...W.clean(), ...env } }); return { code: r.code, out: (r.stdout + (r.stderr ? '\n' + r.stderr : '')).replace(/\u001b\[[\d;]*[A-Za-z]/g, '').trim(), ms: Date.now() - t }; }
 
 // ---------- ค่าจริงตอนพัง ----------
 /** ข้อเทียบค่าในเทสต์พัง (ได้ NaN แต่ควรเป็น 20): ค่าผิดเกิดก่อนหน้านั้น → จุดที่ฟังก์ชันของโปรเจกต์ซึ่งเทสต์ข้อนี้เรียกกำลังจะคืนค่า */

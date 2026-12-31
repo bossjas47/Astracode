@@ -2,7 +2,7 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('fs/promises'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
 process.env.KYBER_HOME = require('fs').mkdtempSync(path.join(os.tmpdir(), 'sr-home-'));
 const { Workspace, toolsFor, toolFit } = require('../agenttools'), { PORT } = require('../workkit');
-async function make(files) { const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'sr-'))), asked = [], write = async (p, c) => { await fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }); await fs.writeFile(path.join(dir, p), c); }; for (const [p, c] of Object.entries(files)) await write(p, c); const ws = new Workspace(dir, { ask: async r => { asked.push(r); return true; } }); return { dir, asked, write, read: p => fs.readFile(path.join(dir, p), 'utf8'), go: a => ws.call('same_results', a), end: () => fs.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {}) }; }
+async function make(files) { const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'sr-'))), asked = [], write = async (p, c) => { await fs.mkdir(path.dirname(path.join(dir, p)), { recursive: true }); await fs.writeFile(path.join(dir, p), c); }; for (const [p, c] of Object.entries(files)) await write(p, c); const ws = new Workspace(dir, { ask: async r => { asked.push(r); return true; } }); return { dir, ws, asked, write, read: p => fs.readFile(path.join(dir, p), 'utf8'), go: a => ws.call('same_results', a), end: () => fs.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {}) }; }
 const OLD = "const vat = 0.07;\nfunction total(price, qty) { if (qty <= 0) throw new Error('qty'); return { sum: price * qty, all: Math.round(price * qty * (1 + vat) * 100) / 100 }; }\nmodule.exports = { total };\n", NEW = OLD.replace('module.exports = { total }', 'export { total }');
 
 test('same_results is offered when code moves to another language, not for other kinds of moving', async () => {
@@ -15,7 +15,8 @@ test('functions: record the old program, find what the new one does differently,
     const p = await x.go({ action: 'plan', path: 'old' }); assert.match(p, /^1 file of the old program/); assert.match(p, /old\/price\.cjs/);
     const r = await x.go({ action: 'record', part: 'price', run: { file: 'old/price.cjs' }, cases: [{ call: 'total', args: [99.5, 3] }, { call: 'total', args: [10, 2] }] }); assert.match(r, /^RECORDED price: \d+ cases of the old program \(2 of yours, \d+ tried on top/); const kept = JSON.parse(await x.read('same-results/price.json')); assert.ok(kept.cases.length > 5);
     const d = await x.go({ action: 'compare', part: 'price', run: { file: 'new/price.mjs' } }); assert.match(d, /^DIFFERENT in price: \d+ of \d+ cases\./); assert.match(d, /total\(99, 3\) \(tried on top\)\n {3}all: was 317\.79, now 317\.8/); assert.match(d, /decimals: the new one keeps fewer digits after the point/);
-    await x.write('new/price.mjs', NEW); assert.match(await x.go({ action: 'compare', part: 'price', run: { file: 'new/price.mjs' } }), /^SAME: price, all \d+ cases give the same result as the old program/);
+    await x.write('new/price.mjs', NEW); x.ws.cwd = os.tmpdir(); // cd ในเทอร์มินัลพาออกนอกโปรเจกต์ไปแล้ว
+    assert.match(await x.go({ action: 'compare', part: 'price', run: { file: 'new/price.mjs' } }), /^SAME: price, all \d+ cases give the same result as the old program/);
     assert.match(await x.go({ action: 'compare' }), /^SAME: price/, 'without part it runs what was compared before'); assert.match(await x.go({ action: 'compare', part: 'nothing', run: { file: 'new/price.mjs' } }), /^Error: /);
   } finally { await x.end(); }
 });
