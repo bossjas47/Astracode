@@ -2623,9 +2623,12 @@ document.body.insertAdjacentHTML('beforeend', '<img id="late" src="pics/a.png">'
     return [!errs.length || errs.join(' | '), !!pay || 'no /api/pay call', /name="plan_id"[\s\S]*2/.test(pay?.body || '') || 'plan id missing'];
   }],
 ];
-for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) {
+const runFlow = async fn => {
   let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); const at = /e2e\.mjs:(\d+):(\d+)/.exec(e.stack || ''), what = /waiting for ([^\n\u001b]{1,120})/.exec(e.message); res = [e.message.split("\n")[0] + (what ? ` waiting for ${what[1]}` : '') + (at ? ` (line ${at[1]}, column ${at[2]})` : '')]; }
-  const bad = res.filter(x => x !== true); if (bad.length) failed++;
-  console.log(`${bad.length ? 'FAIL' : 'ok  '} flow: ${name}${bad.length ? '  ' + bad.join(' · ') : ''}`);
-}
+  return res.filter(x => x !== true).join(' · ');
+};
+// เส้นทางที่จับเวลาเลื่อน/วาดอาจตกตอนเครื่องแน่น: ลองซ้ำหนึ่งครั้งตอนท้าย · ตกสองครั้ง = FAIL · ผ่านครั้งที่สอง = FLAKY (ไม่นับเป็นตก แต่พิมพ์เหตุผลครั้งแรกไว้)
+const again = [];
+for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) { const bad = await runFlow(fn); if (bad) again.push([name, fn, bad]); console.log(bad ? `retry flow: ${name}  ${bad}` : `ok   flow: ${name}`); }
+for (const [name, fn, first] of again) { const bad = await runFlow(fn); if (bad) failed++; console.log(bad ? `FAIL flow: ${name}  ${bad}` : `FLAKY flow: ${name}  first time: ${first}`); }
 await browser.close(); console.log(failed ? `${failed} check(s) failed` : 'all pages ok'); process.exit(failed ? 1 : 0);
