@@ -25,7 +25,7 @@ import { chatWork, fitChat, picRefs, picturesOf } from './chatkit.js';
 import { sameCard, OFFICE_NAMES, OFFICE_OWN, nameLike, officeCtx } from './office.js';
 import { ENOUGH, likeness, small, wantsLike } from './likeness.js';
 import { READ_SYS, measurePicture } from './picmap.js';
-import { dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
+import { CODE, dropAsides, filesIn, helperDef, isAside, tidyArgs, workLook } from './dextools.js';
 import { SEG, askedOf, hostsOf, pagesOf, stepper, toolStep, topicOf, writing } from './steps.js';
 import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.js';
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
@@ -40,6 +40,7 @@ import { videoConf, videoToolDef, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
 import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_CODE, ADV_LINES, ADV_OUT, ADV_REVIEW, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool, reviewFound, reviewNote as advFix } from './advisor.js';
 import { CHECK_SYS, CHK_JOB, CHK_LOOKS, CHK_MS, CHK_OUT, FIX_SYS, changedPart, checkBrief, checkerFor, fixAsk, fixFiles, fixMade, madeFiles, mendWith, readCheck, worthCheck } from './checker.js';
+import { RECIPE_DEF, isStuck, proofIn, recall, recipeTool } from './recipes.js';
 import { rulesFor, rulesText } from './workrules.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
@@ -1413,7 +1414,11 @@ export async function runChat(env, J, send, st) {
   const inSteps = kit?.names.includes('run_steps') && J.dexPolicy && toolsOn(env) ? [...webTools(searchOn).map(t => t.function.name).filter(n => !studio || studio.tools.includes(n)), ...STEP_READS.slice(2).filter(n => kit.names.includes(n)), ...[...mcpMap].filter(([, v]) => sureRead(v.sv, v.name)).map(([n]) => n).slice(0, 16), ...(studio?.apiTools || []).filter(t => !/needs the user's approval\]/.test(t.function.description)).map(t => t.function.name).slice(0, 16)] : [];
   const dead = new Set(), asides = [], helpers = [], helpMemo = {}, maxHelp = kit?.names.includes('start_helper') && kit.helper ? kit.helper.max : 0;
   const dexExtra = () => !kit ? [] : [...(adv?.m ? [advisorTool(adv.name, adv.max, false)] : []), ...(env.BROWSER && kit.names.includes('see_page') ? [seeTool] : []), ...(kit.names.includes('check_package') ? [pkgTool] : []), ...devTools(env, kit.names), ...MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? mine && canSave : mine && canLook), ...(env.BROWSER && kit.names.includes('try_page') ? [TRY_PAGE] : []), ...(inSteps.length ? [stepsDef(inSteps)] : []), ...(maxHelp ? [helperDef(maxHelp)] : [])];
-  let fitted; const fit = () => fitted ||= fitChat({ hist, images: J.images, code: !!pid, kind, files: ws && ws.orig, live: siteErrs }); const extraTools = () => !useTools ? [] : dexRun ? dexExtra() : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool, ...devTools(env, fit())], DEV = new Set(['try_page', ...DEV_NAMES.filter(n => !(ws && CODE_TOOL_NAMES.has(n)))]), EXTRA = new Set(['ask_advisor', 'see_page', 'check_package', 'run_steps', 'start_helper', ...DEV]);
+  const askC = hist?.at?.(-1)?.content, askAll = typeof askC === 'string' ? askC : Array.isArray(askC) ? askC.map(x => x?.text || '').join('\n') : '', askTh = /[\u0e00-\u0e7f]/.test(askAll) && !askAll.includes('[Write your reply in English.]'); // ข้อความที่ระบบเขียนต่อท้ายคำตอบใช้ภาษาเดียวกับผู้ใช้
+  // คลังวิธีแก้ของผู้ใช้ (recipes.js): มีให้เมื่องานเขียนโค้ดในบทสนทนานี้มีอะไรพัง · ข้อความล่าสุดเป็นอาการที่เคยเจอชัด ๆ = แนบวิธีเดิมให้เลย
+  const said = x => typeof x.content === 'string' ? x.content : '', recOn = canLook && !mine && !J.eph && !dexRun && m.provider !== 'image' && !isUncenAny(m) && hist.some(x => x.role === 'user' && isStuck(said(x))) && (!!pid || hist.some(x => /```/.test(said(x)) || x.role === 'user' && CODE.test(said(x))));
+  const recP = recOn && isStuck(askAll) ? recall(env, u.id, askAll, { mode: memMode(u) }).catch(() => '') : null; let proved = ''; // proved = ตัวตรวจที่ผ่านในคำตอบนี้
+  let fitted; const fit = () => fitted ||= fitChat({ hist, images: J.images, code: !!pid, kind, files: ws && ws.orig, live: siteErrs }); const extraTools = () => !useTools ? [] : dexRun ? dexExtra() : [...(adv?.m ? [advisorTool(adv.name, adv.max, !!pid)] : []), ...(env.BROWSER ? [seeTool] : []), pkgTool, ...devTools(env, fit()), ...(recOn ? [RECIPE_DEF] : [])], DEV = new Set(['try_page', ...DEV_NAMES.filter(n => !(ws && CODE_TOOL_NAMES.has(n)))]), EXTRA = new Set(['ask_advisor', 'see_page', 'check_package', 'run_steps', 'start_helper', ...(recOn ? ['recipes'] : []), ...DEV]);
   const noWrite = J.perm === 'plan' || !!J.bg?.ro, BG_NO = new Set(['generate_image', 'save_memory', 'run_python']); // สามอย่างนี้ต้องมีหน้าเว็บของผู้ใช้ทำต่อ
   // Dex ใช้ได้แค่ค้นเว็บ เปิดลิงก์ สร้างรูป และแอปที่ต่อไว้ (dexrules.js บล็อกที่เหลือทุกครั้ง): เดิมเสนอเครื่องมือไฟล์ วิดีโอ และความจำให้ด้วย โมเดลเรียกแล้วถูกปฏิเสธ เสียรอบเปล่า
   const toolsNow = () => studio ? (!useTools ? [] : studio.draft ? extraTools() : [...mcpTools, ...webTools(searchOn).filter(t => studio.tools.includes(t.function.name)), ...(studio.apiTools || []), ...extraTools()]) : [...mcpTools, ...attTools, ...(useTools && !dexRun ? [...vidT, ...(m3d && fit().includes('find_model') ? [makeModelDef(m3d.price)] : []), ...rhT] : []), ...(useTools && !pid ? [...webTools(searchOn), ...chatTools({ image: !!imgPrompt, art: artPaid(J.plan), local: !!J.local || dexRun }).filter(({ function: { name } }) => dexRun ? name === 'generate_image' : name === 'save_memory' ? canSave : name === 'search_chats' ? canLook : !J.bg || !BG_NO.has(name)), ...(J.task || J.bg ? CODE_TOOLS.filter(t => t.function.name === 'todo_write') : [])] : []), ...(useTools && ws ? (noWrite ? CODE_TOOLS.filter(t => !WRITE_TOOLS.has(t.function.name)) : hasTests(ws.orig) && !J.bg ? [...CODE_TOOLS, TEST_TOOL] : CODE_TOOLS) : []), ...(useTools && pid ? MEM_TOOLS.filter(t => t.function.name === 'save_memory' ? canSave : canLook) : []), ...(bgOn() ? [bgToolDef(pid)] : []), ...(makeOn() ? [MAKE_TOOL] : []), ...extraTools()];
@@ -1442,7 +1447,6 @@ export async function runChat(env, J, send, st) {
   let system = buildSystem(useTools), sysTools = useTools;
   let imgUsed = false, pyStop = false, usedDev = false; // รูป 1 รูปต่อคำตอบ · run_python = จบคำตอบให้หน้าเว็บรันแล้วส่งผลกลับ
   const lastAsk = String(typeof hist?.at?.(-1)?.content === 'string' ? hist.at(-1).content : '').slice(0, 2000);
-  const askC = hist?.at?.(-1)?.content, askAll = typeof askC === 'string' ? askC : Array.isArray(askC) ? askC.map(x => x?.text || '').join('\n') : '', askTh = /[\u0e00-\u0e7f]/.test(askAll) && !askAll.includes('[Write your reply in English.]'); // ข้อความที่ระบบเขียนต่อท้ายคำตอบใช้ภาษาเดียวกับผู้ใช้
   // ขอรูป/คลิป 18+ กับโมเดลที่ทำไม่ได้ (รวม GPT Uncen): ตอบแนะนำโมเดล Uncen แทน ไม่เรียกโมเดล ไม่คิดเงิน
   const rhRedirect = !studio?.write && !J.bg && !J.bgTurn && !rhEligible(model) && wantsAdultMedia(lastAsk) ? await env.DB.prepare('SELECT name, api_model FROM models WHERE active=1 AND public=1 ORDER BY sort').all().then(r => adultRedirectText(env, r.results)).catch(() => '') : '';
   let extraSys = ''; // Smart Router / โหมดเทพ: แผนจาก Opus หรือคำตอบผู้สมัครที่ต้องรวม
@@ -1463,7 +1467,7 @@ export async function runChat(env, J, send, st) {
   if (links.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
   const linkCtx = links.map(l => `[เนื้อหาจากลิงก์ ${l.url}${l.title ? ' · ' + l.title : ''}]\n${l.text}`).join('\n\n');
   const prepMs = Date.now() - tPrep; // เวลาเตรียมก่อนเรียกโมเดล (บันทึกคู่กับ ttft ดูผลการปรับความเร็ว)
-  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : !sources.length && sources.note ? `[Web search: ${sources.note}]` : '', J.near, (await memP).tail])].filter(Boolean).map(x => '\n\n' + x).join('');
+  const oldNote = m.provider === 'image' ? '' : olderNote(older, attTools.length > 0), tail = [linkCtx, ...(m.provider === 'image' ? [] : [sources.down ? `[${SEARCH_DOWN}]` : !sources.length && sources.note ? `[Web search: ${sources.note}]` : '', J.near, (await memP).tail, (await recP)?.replace(/^NONE$/, '') || ''])].filter(Boolean).map(x => '\n\n' + x).join('');
   const artOn = !pid && !studio && !dexRun && toolsNow().some(x => x.function.name === 'artifact'); const told = artOn && !isUncen(m) ? hist.map(x => x.role === 'assistant' && typeof x.content === 'string' ? { ...x, content: artHint(x.content) } : x) : hist;
   let msgs = sources.length || tail || oldNote ? told.map((x, i) => i && i < hist.length - 1 ? x : { ...x, content: (oldNote && !i ? oldNote + '\n\n' : '') + (i === hist.length - 1 ? withSources(x.content, sources) + tail : x.content) }) : told, imgs = imgs0, beat = Date.now(), lastKind = '';
   let smartCost = 0, planner = null; // ค่าโมเดลเสริม (วางแผน/ตรวจ/ผู้สมัคร) รวมเข้ายอดที่หักของข้อความนี้
@@ -1965,6 +1969,7 @@ export async function runChat(env, J, send, st) {
           else if (tname === 'save_memory') r = canSave ? await saveTool(env, u, cid, args, { src: pid ? 'code' : mine ? 'dex' : 'chat', outside: outside || sources.length > 0 || links.length > 0 }) : { result: 'Error: memory cannot be changed here.', ok: false, label: 'ความจำ' };
           else if (tname === 'search_chats' && mine && (outside || sources.length || links.length)) r = { result: 'Error: earlier chats can only be read before anything from outside (the web, apps, other files) is read in this run. Go on without them.', ok: false, label: 'ค้นแชตเก่า' }; // หน้าเว็บปลอมจึงสั่งให้เอาเรื่องของผู้ใช้ออกไปไม่ได้
           else if (tname === 'search_chats') r = canLook ? await searchChats(env, u.id, J.bg?.chat || cid, args) : { result: 'Error: earlier chats cannot be searched here.', ok: false, label: 'ค้นแชตเก่า' };
+          else if (tname === 'recipes') r = await recipeTool(env, u.id, args, { proof: J.perm === 'plan' ? '' : proofIn(askAll) || proved, src: pid ? 'code' : 'chat', outside: outside || sources.length > 0 || links.length > 0 });
           else if (tname === 'make_model') r = ++made3d > 1 ? { result: 'Error: one model per answer. Ask the user before you make another one.', ok: false, label: 'make a 3D model' } : await modelTool(env, u, cid, args, { images: J.images, pid });
           else if (tname === 'adult_media') r = ++adults > 1 ? { result: 'Already handled in this answer: adult_media was called once already (one image or video per answer). Do not call it again; tell the user what is being created.', ok: false, label: 'สร้างสื่อ 18+' } : await adultTool(env, u, cid, args, lastAsk);
           else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images });
@@ -1995,6 +2000,7 @@ export async function runChat(env, J, send, st) {
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: ' + noPage(args.url), ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
           if (native) await completeNative(env, J.dexPolicy, native, r.ok ? 'done' : 'failed');
+          if (recOn && /^(?:try_api|try_sql|try_migration|use_page|webhook_box|match_picture)$/.test(tname)) proved = r.ok && !r.step?.halt && !r.n ? `${tname}, which found nothing wrong` : '';
           await steps.end(S, r.ok, { ...(!r.forAI ? { r: r.result } : !r.held && { ans: 1 }), ...(r.n != null && { n: r.n }) }); if (!r.ok) allOk = false; if (studio?.draft) await send({ dexTrace: [{ name: tname, decision: r.ok ? 'done' : 'did not work', ms: Date.now() - t1 }] });
           if (r.ok && tname === 'generate_image') imgUsed = true;
           if (r.ok && !r.held && tname === 'run_python') pyStop = true;

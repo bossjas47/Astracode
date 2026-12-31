@@ -155,5 +155,17 @@ async function projectNotes(ws, a, by = '') {
   return 'Saved on this computer. A new chat in this folder, in any program with Kyber tools, starts from this note. That costs far less than going on in a long chat, so tell the user they can start a new one now.';
 }
 
+// ---------- คลังวิธีแก้ (recipes): เก็บอยู่ในบัญชีของผู้ใช้ที่ Kyber (astracode/src/recipes.js) เครื่องนี้มีหน้าที่รันหลักฐานก่อนเก็บ ----------
+async function recipePlan(ws, a) {
+  if (String(a.action) !== 'save') return { say: [] }; const cmd = String(a.run || '').trim();
+  return cmd ? { cmd, say: [cmd] } : { error: 'give run: a command that passes now and proves it, for example the test that failed before' };
+}
+async function recipeBook(ws, a, plan) {
+  let proof = ''; if (plan.cmd) { const r = await sh(ws, plan.cmd, { timeout: 300e3 }); if (r.code !== 0) return `Not saved: \`${cut(plan.cmd, 200)}\` does not pass (exit ${r.code}).\n${squeeze(r.out, { max: 1500, min: 1500 }).slice(-1500)}`; proof = `running ${cut(plan.cmd, 200)}`; }
+  const { run: _, ...rest } = a, r = await W.kyberTool(ws, 'recipes', { ...rest, ...(proof && { proof }) }, {}); return typeof r === 'string' ? r : r.text;
+}
+/** วิธีที่เคยได้ผลกับอาการแบบนี้ (เฉพาะที่เข้ากันชัด) · '' = ไม่มี · 'NONE' = บัญชีนี้ยังไม่มีเลย ไม่ต้องถามอีกในงานนี้ */
+async function recallRecipe(ws, text) { const r = await W.kyberTool(ws, 'recipes', { action: 'match', q: String(text).slice(-6000) }, {}), t = typeof r === 'string' ? r : r.text; return /^Error/.test(t) ? 'NONE' : /^No match/.test(t) ? '' : t; }
+
 const NAMES = [...Object.keys(work.WORK_TOOLS), ...Object.keys(work.HOST_TOOLS)];
-module.exports = { ...require('./testgaps'), ...require('./upgrade'), ...require('./setupproj'), ...require('./deadcode'), ...require('./apitools'), NAMES, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };
+module.exports = { ...require('./testgaps'), ...require('./upgrade'), ...require('./setupproj'), ...require('./deadcode'), ...require('./apitools'), ...require('./sameresults'), ...require('./goalloop'), NAMES, recipePlan, recipeBook, recallRecipe, debugRun, checkDone, donePoints, doneRuns, findBreak, raceCheck, racePlan, waysPlan, tryWays, projectNotes, readNote, noteFile, volley, sh };

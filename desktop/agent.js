@@ -91,7 +91,7 @@ function repairHistory(messages) {
 //   agent { id, name, role }: ป้ายบนเหตุการณ์ usage ทุกครั้ง (main · lead · worker · helper) ให้หน้าจอแยกว่าตัวไหนใช้เท่าไร
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, drafts = false, signal, maxRounds = 80, fetchImpl = fetch, compactAt = 0, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, holes = null, slimOld = true, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000, agent = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, holes = null, recall = null, slimOld = true, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000, agent = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -261,12 +261,17 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       // ตรวจงานก่อนจบ (ครั้งเดียว): แก้โค้ดแล้วยังไม่ได้รันเทสต์/บิลด์หลังแก้ครั้งล่าสุด หรืออ้างว่า "ผ่าน" ทั้งที่ไม่ได้รันอะไรเลย → ให้ตรวจจริงก่อน
       const unverified = state.codeEditRound >= 0 && state.verifyRound < state.codeEditRound, claim = CLAIM_RE.test(msg.content || '') && state.verifyRound < 0;
-      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page|run_tests|try_api|race_check|check_done|setup_project|webhook_box):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
+      const stillBad = state.pageBad || [...state.errors.keys()].some(k => /^(bash|check_page|run_tests|try_api|race_check|check_done|setup_project|webhook_box|same_results):/.test(k)); // ตรวจแล้วยังพัง (เทสต์/บิลด์ exit ≠ 0 หรือหน้าเว็บมี error/จอว่าง)
       if (verifyGate && depth === 0 && (state.badGates || 0) < 2 && stillBad && state.verifyRound >= 0 && round < maxRounds - 1) {
         state.badGates = (state.badGates || 0) + 1; stats.gated = (stats.gated || 0) + 1;
         let adv = null; if (advisor?.unstuck) { onEvent({ type: 'info', text: 'ตรวจไม่ผ่าน: ถามที่ปรึกษา…' }); adv = await Promise.resolve(advisor.unstuck(messages)).catch(() => null); } // เรียกโมเดลแรงตอนที่ช่วยได้จริง
         messages.push({ role: 'user', content: `[Kyber Harness] The last checks still fail:\n${[...state.errors.values()].slice(-4).join('\n') || 'check_page reported errors or a blank page'}\nFix the cause and run the check again. Only finish when it passes; if it truly cannot pass, explain exactly why.${adv ? `\n\n[advisor ${advisor.model}] ${adv.slice(0, 2000)}` : ''}` });
         onEvent({ type: 'info', text: 'ตรวจงานยังไม่ผ่าน: ให้ AI แก้ก่อนสรุป' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+      }
+      // ตั้งเป้าเป็นตัวเลขไว้ (reach_goal) ยังไม่ถึงและยังมีรอบเหลือ: เตือนครั้งเดียว ทำต่อ หรือจบด้วย stop ให้ผู้ใช้เห็นตาราง
+      if (state.goal && depth === 0 && !state.goalTold && round < maxRounds - 1) {
+        state.goalTold = 1; messages.push({ role: 'user', content: `[Kyber Harness] The goal you set with reach_goal is still open and ${state.goal.left} ${state.goal.left === 1 ? 'round is' : 'rounds are'} left. Go on with the next idea, or call reach_goal with action stop when nothing useful is left to try, then tell the user the numbers.` });
+        onEvent({ type: 'info', text: `ยังไม่ถึงเป้า เหลือ ${state.goal.left} รอบ: ให้ AI ทำต่อ` }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
       // ช่องโหว่ร้ายแรงที่งานนี้เพิ่งเพิ่ม (seccheck.js): บอกครั้งเดียวก่อนจบ รวมกับด่านตรวจงานถ้าถึงคิวพร้อมกัน
       const sec = holes && verifyGate && depth === 0 && !state.secTold && (state.changed.size || state.codeEditRound >= 0) && round < maxRounds - 1 ? await Promise.resolve(holes()).catch(() => []) || [] : []; if (sec.length) { state.secTold = 1; stats.holes = sec.length; onEvent({ type: 'info', text: `ตรวจช่องโหว่ในไฟล์ที่แก้: เจอ ${sec.length} จุด ให้ AI ดูก่อนจบ` }); }
@@ -362,9 +367,9 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         else if (p) out = `${out.slice(0, 6000)}\n\n…(ตัดกลาง: ผลเต็ม ${out.length.toLocaleString()} ตัวอักษร ${out.split('\n').length.toLocaleString()} บรรทัด เก็บไว้ที่ ${p} · อ่านเฉพาะส่วนด้วย read_file (offset/limit) หรือ grep)…\n\n${out.slice(-3000)}`;
       }
       if (out.length > TOOL_OUT_MAX) out = out.slice(0, TOOL_OUT_MAX / 2) + '\n…(ตัดกลาง เหลือ ' + TOOL_OUT_MAX + ' ตัวอักษร)…\n' + out.slice(-TOOL_OUT_MAX / 2);
-      track(state, name, args, out, ok);
+      const seen = track(state, name, args, out, ok), note = recall && depth === 0 && schemas.has('recipes') ? await recipeNote(state, seen, out, recall) : '';
       onEvent({ type: 'tool_result', id: tc.id, name, ok, preview: out.slice(0, 3000) });
-      return { role: 'tool', tool_call_id: tc.id, content: out || '(ไม่มีผลลัพธ์)', _sig: name + '|' + raw, _err: ok ? null : name + '|' + out.slice(0, 200) };
+      return { role: 'tool', tool_call_id: tc.id, content: (out || '(ไม่มีผลลัพธ์)') + note, _sig: name + '|' + raw, _err: ok ? null : name + '|' + out.slice(0, 200) };
     };
     // อ่าน/ค้นที่ติดกันรันพร้อมกัน · แก้ไฟล์/รันคำสั่ง/ถามผู้ใช้ รันทีละอันตามลำดับ · ผลเรียงตาม tool_calls เดิมเสมอ
     const results = new Array(msg.tool_calls.length); let batch = [];
@@ -462,17 +467,22 @@ function slim(messages, editing = null) { // editing = ไฟล์ที่ง�
   }
   return n;
 }
-const openErrors = s => [...s.errors.keys()].some(k => /^(bash|run_tests|try_api|race_check|check_done|setup_project|webhook_box|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
+const openErrors = s => [...s.errors.keys()].some(k => /^(bash|run_tests|try_api|race_check|check_done|setup_project|webhook_box|same_results|check_page|write_file|edit_file|multi_edit|roblox):/.test(k)); // error ที่แปลว่างานยังไม่เสร็จ (อ่าน/ค้นพลาดไม่นับ)
 const snapshot = s => ({ todos: s.todos, changed: [...s.changed], errors: [...s.errors.values()], verified: s.verifyRound >= s.codeEditRound });
 // เก็บสถานะงานจากผลเครื่องมือ: todo ล่าสุด · ไฟล์ที่แก้สำเร็จ · error ที่ยังไม่หาย (หายเมื่อเครื่องมือเดียวกันกับไฟล์/คำสั่งเดียวกันสำเร็จ)
 function track(state, name, args, out, ok) {
   if (name === 'todo_write' && ok && Array.isArray(args.todos)) state.todos = args.todos.slice(0, 30).map(t => ({ content: String(t.content || '').slice(0, 200), status: t.status }));
-  const target = String(args.path || args.command || args.url || '').slice(0, 200), k = name + ':' + target;
+  const target = String(args.path || args.command || args.url || (name === 'same_results' ? args.part : '') || '').slice(0, 200), k = name + ':' + target;
   if (EDIT_TOOLS.has(name) && ok) state.editChars = (state.editChars || 0) + String(args.content ?? args.new_string ?? args.input ?? JSON.stringify(args.edits ?? '')).length;
   if (ok && (EDIT_TOOLS.has(name) || ['apply_patch', 'change_all', 'script', 'bash', 'make_document'].includes(name))) state.edits = (state.edits || 0) + 1; // มีอะไรให้ตรวจซ้ำไหม
   if (EDIT_TOOLS.has(name) && ok && args.path) { state.changed.add(String(args.path)); if (CODE_RE.test(String(args.path))) state.codeEditRound = state.round; }
   if (name === 'change_all' && ok) state.codeEditRound = state.round;
   if (name === 'try_ways' && /^Way \d+ \(.*\) is now in the project/.test(out)) state.codeEditRound = state.verifyRound = state.round; if (name === 'upgrade_packages' && ok && /\bupgraded\b.*each checked with|is now in the project/.test(out)) { state.codeEditRound = state.round; if (!args.keep_broken) state.verifyRound = state.round; } if (name === 'remove_unused' && /^REMOVED: /.test(out)) state.codeEditRound = state.verifyRound = state.round; // ทางที่ผ่านถูกใส่ลงโปรเจกต์แล้ว และคำสั่งตรวจผ่าน
+  if (name === 'reach_goal') { // จบหนึ่งรอบ = วัดแล้ว ของในโปรเจกต์คือรอบที่ดีที่สุดซึ่งผ่านการตรวจ
+    if (/^(?:BETTER|REACHED|BROKEN|NOT BETTER|STOPPED|Round \d+ could)/.test(out)) state.codeEditRound = state.verifyRound = state.round; else if (args.action === 'use' && ok) state.codeEditRound = state.round;
+    if (/^(?:REACHED|STOPPED|ALREADY THERE)/.test(out) || /^STOP: the /m.test(out)) state.goal = null; else { const l = /^(?:STARTED|GOES ON|BETTER|NOT BETTER|BROKEN|NOT COUNTED|Round \d+ could)/.test(out) && /(\d+) (?:more )?rounds?(?: at most| left| for)/.exec(out); if (l) state.goal = { left: +l[1] }; }
+  }
+  if (name === 'same_results' && /^SAME/.test(out)) { state.verifyRound = state.round; if (!args.part) for (const key of [...state.errors.keys()]) if (key.startsWith('same_results:')) state.errors.delete(key); }
   if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
   const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
   if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
@@ -485,11 +495,20 @@ function track(state, name, args, out, ok) {
   if (name === 'check_page') { state.pageBad = !ok || /พบ error|ดูเหมือนว่าง|พบปัญหาการจัดวาง/.test(out); } // รันตรวจแล้ว (ผ่านหรือไม่ผ่านก็นับ: โมเดลเห็นผลจริงแล้ว)
   const envOnly = name === 'bash' && (ENV_CMD_RE.test(String(args.command || '')) || ENV_ERR_RE.test(out)); // หาโปรแกรม/เครื่องไม่พร้อม ≠ งานพัง: ไม่ใช้ตีกลับตอนจบ (เดิมทำให้ AI ไปนั่งแก้เครื่องแทนงาน)
   const answer1 = name === 'bash' && /^exit 1\b/.test(out) && saysNo(args.command);
-  const failed = !ok || (name === 'bash' && !envOnly && !answer1 && /^exit [1-9]\d*/.test(out)) || (name === 'run_tests' && /^(?:\d+ new failures?:|It stopped with an error:)/m.test(out)) || (name === 'try_api' && /^\d+\. WRONG:/m.test(out)) || (name === 'race_check' && /^PROBLEM in/.test(out)) || (name === 'check_done' && /^NOT DONE \d/m.test(out)) || (name === 'test_gaps' && /^The tests must pass before/.test(out)) || (name === 'setup_project' && /^(?:NOT RUNNING YET|STOP:)/.test(out)) || (name === 'webhook_box' && /was sent again to [^\n]*: (?:no answer|answer [45]\d\d)/.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
+  const failed = !ok || (name === 'bash' && !envOnly && !answer1 && /^exit [1-9]\d*/.test(out)) || (name === 'run_tests' && /^(?:\d+ new failures?:|It stopped with an error:)/m.test(out)) || (name === 'try_api' && /^\d+\. WRONG:/m.test(out)) || (name === 'race_check' && /^PROBLEM in/.test(out)) || (name === 'check_done' && /^NOT DONE \d/m.test(out)) || (name === 'test_gaps' && /^The tests must pass before/.test(out)) || (name === 'setup_project' && /^(?:NOT RUNNING YET|STOP:)/.test(out)) || (name === 'webhook_box' && /was sent again to [^\n]*: (?:no answer|answer [45]\d\d)/.test(out)) || (name === 'same_results' && /^DIFFERENT/m.test(out)); // คำสั่งที่ exit ไม่ใช่ 0 (เทสต์/บิลด์พัง) = error ที่ยังค้าง
+  const t = (state.tries ||= new Map()).get(k), res = { failed: failed && !ANSWERS.has(name), healed: !failed && t && state.edits > t.edits ? t.n : 0 }; if (failed) state.tries.set(k, { n: (t?.n || 0) + 1, edits: t ? t.edits : state.edits || 0 }); else state.tries.delete(k);
   if (failed) state.errors.set(k, `${name} ${target}: ${out.slice(0, 300)}`); else state.errors.delete(k);
   if (!failed && name === 'bash' && VERIFY_RE.test(String(args.command || ''))) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:') && VERIFY_RE.test(key.slice(5))) state.errors.delete(key); // รันตรวจใหม่ผ่าน (เช่น npm test หลัง npm test -- --foo พัง): error เก่าของคำสั่งตรวจไม่ค้างตีกลับ
   if (!failed && name === 'bash' && state.codeEditRound < 0 && !state.changed.size) for (const key of [...state.errors.keys()]) if (key.startsWith('bash:')) state.errors.delete(key); // ยังไม่ได้แก้ไฟล์ = กำลังสำรวจ: คำสั่งก่อนหน้าที่เขียนผิดแล้วลองใหม่ได้ ไม่ใช่งานที่พัง
   if (state.errors.size > 8) state.errors.delete(state.errors.keys().next().value);
+  return res;
+}
+const ANSWERS = new Set([...READ_TOOLS, 'ask_user', 'recipes', 'project_notes', 'reach_goal', 'try_ways', 'edit_file', 'multi_edit', 'apply_patch']); // ล้มเพราะหาไม่เจอหรือใส่ค่าผิด ไม่ใช่อาการของโค้ด
+/** คลังวิธีแก้: ตรวจแล้วล้ม = ดูว่าเคยแก้แบบนี้ไหม (ไม่เกิน 3 ครั้งต่องาน เฉพาะที่เข้ากันชัด) · ล้มหลายรอบแล้วผ่าน = ชวนเก็บไว้ (ครั้งเดียว) · ต่อท้ายผลเครื่องมือ จึงไม่กระทบแคช */
+async function recipeNote(state, seen, out, recall) {
+  if (seen.failed && (state.recalls || 0) < 3) { state.recalls = (state.recalls || 0) + 1; const r = await Promise.race([Promise.resolve(recall(out)).catch(() => 'NONE'), new Promise(ok => setTimeout(ok, 6000, '').unref?.())]); if (r === 'NONE') state.recalls = 3; else if (r) return `\n\n[Kyber Harness] ${r}`; }
+  if (seen.healed >= 2 && !state.saveTold) { state.saveTold = 1; return `\n\n[Kyber Harness] This failed ${seen.healed} times and passes now. If the cause was not plain and can come up again in other work, keep the way with recipes (action save, run = the command that passes now). If it was a slip of your own, go on without it.`; }
+  return '';
 }
 
 // usage ของทุกผู้ให้บริการเป็นรูปเดียว · ไม่มีข้อความ (เหตุการณ์ถูกเก็บและดึงซ้ำ ต้องเล็ก) · astra (ลิมิต/เงินที่หักจริง) ส่งต่อตามเดิม

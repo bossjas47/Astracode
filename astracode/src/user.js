@@ -13,6 +13,7 @@ import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
 import { ensureMine } from './mytools.js';
 import { memoryApi } from './memory.js';
+import { ensureRecipes, recipesApi } from './recipes.js';
 import { DECK_MAX, DOC_MAX, ORIG_MAX, PDF_MAX, ensureWork, keepOrig, remember } from './office.js';
 import { quizApi } from './quiz.js';
 import { ensureCowork } from './cowork.js';
@@ -173,6 +174,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (b64s.length > 4e6) return err('รูปใหญ่เกิน 3MB');
     return json({ url: await putImage(env, u.id, m[1], b64s) });
   }
+  if (path.startsWith('/api/recipes')) { const res = await recipesApi(req, env, u, path, M); if (res) return res; } // คลังวิธีแก้ของผู้ใช้ (recipes.js)
   if (path.startsWith('/api/memories')) { const res = await memoryApi(req, env, u, path, M); if (res) return res; } // ความจำข้ามแชต (memory.js)
   if (path === '/api/folders') {
     if (M === 'GET') return json((await DB.prepare("SELECT f.id,f.name,(COALESCE(f.instructions,'')<>'') has_ins,(COALESCE(f.files,'[]')<>'[]') has_files,(f.team_id IS NOT NULL) shared,(f.user_id=?1) mine,ow.email owner FROM folders f JOIN users ow ON ow.id=f.user_id WHERE f.user_id=?1 OR (f.team_id IS NOT NULL AND f.team_id=(SELECT team_id FROM team_members WHERE user_id=?1)) ORDER BY f.name").bind(u.id).all()).results); // ของตัวเอง + Workspace ที่ทีมแชร์
@@ -367,7 +369,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/me/export') { // ดาวน์โหลดข้อมูลของตัวเอง (PDPA)
     const q = (sql, ...a) => DB.prepare(sql).bind(...a).all().then(x => x.results);
     const data = { exported_at: new Date().toISOString(), account: { email: u.email, created_at: u.created_at, plan_id: u.plan_id, plan_expires: u.plan_expires, balance: u.balance, instructions: u.instructions },
-      memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), tools: await ensureMine(env).then(() => q('SELECT t.name,t.status,v.ver,v.title,v.about,v.code,v.created_at FROM user_tools t JOIN user_tool_vers v ON v.tool_id=t.id WHERE t.user_id=? ORDER BY t.id, v.ver', u.id)),
+      memories: await q('SELECT text,kind,src,created_at,updated_at FROM memories WHERE user_id=?', u.id), recipes: await ensureRecipes(env).then(() => q('SELECT title,signs,steps,stack,proof,good,bad,created_at,updated_at FROM recipes WHERE user_id=?', u.id)), tools: await ensureMine(env).then(() => q('SELECT t.name,t.status,v.ver,v.title,v.about,v.code,v.created_at FROM user_tools t JOIN user_tool_vers v ON v.tool_id=t.id WHERE t.user_id=? ORDER BY t.id, v.ver', u.id)),
       tool_data: await q('SELECT t.name,d.key,d.value,d.updated_at FROM user_tools t JOIN user_tool_data d ON d.tool_id=t.id WHERE t.user_id=?', u.id), work_data: await ensureWork(env).then(() => q('SELECT kind,key,data,updated_at FROM work_data WHERE user_id=?', u.id)), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
@@ -378,7 +380,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
+    await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'recipes', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
       'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM work_data WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',

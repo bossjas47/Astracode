@@ -16,6 +16,7 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   python: ['py', 'กำลังเขียนโค้ด Python', 'เขียนโค้ด Python', 'Writing Python', 'Wrote Python'],
   image: ['image', 'กำลังสร้างรูป', 'สร้างรูป', 'Making a picture', 'Made a picture'],
   video: ['play', 'กำลังสร้างวิดีโอ', 'สร้างวิดีโอ', 'Making a video', 'Made a video'],
+  recipe: ['bulb', 'กำลังดูวิธีที่เคยใช้ได้ผล', 'ดูวิธีที่เคยใช้ได้ผล', 'Looking up what worked before', 'Looked up what worked before'], keep: ['bulb', 'กำลังเก็บวิธีแก้ไว้ใช้ครั้งหน้า', 'เก็บวิธีแก้ไว้ใช้ครั้งหน้า', 'Keeping how it was solved', 'Kept how it was solved'],
   mem: ['star', 'กำลังจำ', 'จำไว้', 'Remembering', 'Remembered'],
   chats: ['msg', 'กำลังค้นแชตเก่า', 'ค้นแชตเก่า', 'Searching earlier chats', 'Searched earlier chats'],
   tool: ['wrench', 'กำลังสร้างเครื่องมือ', 'สร้างเครื่องมือ', 'Building a tool', 'Built a tool'],

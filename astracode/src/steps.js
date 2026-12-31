@@ -23,6 +23,7 @@ const RES = 4000, LOG = 160000; // ผลต่อขั้น · รวมต�
 /** ชนิดและรายละเอียดของเครื่องมือหนึ่งครั้ง · null = ไม่ขึ้นเป็นขั้น (รายการงานมีที่ของมันเอง) */
 export function toolStep(name, args = {}) {
   if (name === 'todo_write') return null;
+  if (name === 'recipes') return { k: args.action === 'save' ? 'keep' : 'recipe', q: clip(args.title || args.q || '') };
   const [k, a] = T[name] || ['app']; let q = a ? args[a] : k === 'app' && name !== 'connectors' ? name : '';
   if (/^(?:open|see|use|match|speed|scene|stress|people)$/.test(k)) q = String(q || '').replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
   if (k === 'list' && a) q ||= '/'; if (k === 'map') q ||= args.path || ''; if (k === 'all') q = `${args.from || ''} → ${args.to || ''}`; if (k === 'pkg' && Array.isArray(args.packages)) q = args.packages.filter(x => typeof x === 'string').join(', ');

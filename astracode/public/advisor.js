@@ -84,14 +84,31 @@ setInterval(() => { for (const e of document.querySelectorAll('.adv-s')) e.textC
 // ---------- /ways <งาน>: ลองหลายทางแล้วเก็บทางที่เทสต์ผ่าน ----------
 // ทำในเครื่องที่มีโปรเจกต์และรันเทสต์ได้: Kyber Cloud หรือแอปคอม (try_ways ใน desktop/deeptools.js) · ในแชตและหน้า Code บนเบราว์เซอร์ให้เลือกที่ทำงานก่อน ข้อความที่พิมพ์อยู่ครบ
 SLASH_BUILTIN.push({ name: 'ways', cmd: true, as_text: true, content: '/ways ', get description() { return L4('บั๊กแก้ยาก: ลองแก้ 2 ถึง 4 ทาง รันเทสต์ทุกทาง เก็บทางที่ผ่าน', 'Hard bugs: try 2 to 4 fixes, test each one, keep the one that passes'); } });
+// /goal <งาน>: ปรับจนถึงตัวเลขที่ตั้ง (reach_goal ใน desktop/goalloop.js) · ผู้ใช้เป็นคนตั้งว่าลองได้ไม่เกินกี่รอบ
+SLASH_BUILTIN.push({ name: 'goal', cmd: true, as_text: true, content: '/goal ', get description() { return L4('ตั้งเป้าเป็นตัวเลข เช่น เปิดต่ำกว่า 1 วินาที: แก้ วัด เก็บรอบที่ดีที่สุด จนถึงเป้าหรือครบรอบที่คุณให้', 'Set a number to reach, such as opening in under 1 second: change, measure and keep the best round until it is there or your rounds are used up'); } });
 const waysTo = u => { location.href = u; };
-/** คืน true เมื่อเป็นคำสั่งนี้และยังส่งจากที่นี่ไม่ได้ · go = { cloud, pc, ok } ปุ่มเปลี่ยนที่ทำงาน */
-function waysGo(text, go) {
-  const x = /^\s*\/ways(?:\s+([\s\S]*))?$/i.exec(String(text || '')); if (!x) return false; if (!(x[1] || '').trim()) { toast(L4('พิมพ์งานต่อท้าย เช่น /ways แก้ตะกร้าที่ยอดรวมผิด', 'Add the task, for example /ways fix the wrong cart total'), 'bad'); return true; }
-  sheet(L4('ลองหลายทาง', 'Try several ways'), `<div class="advs"><p class="advs-p">${L4('AI จะคิดวิธีแก้ 2 ถึง 4 แบบ ทำแต่ละแบบในสำเนาของโปรเจกต์ รันเทสต์ทุกแบบ แล้วเก็บแบบที่ผ่าน เหมาะกับบั๊กที่แก้แล้วยังไม่หาย และใช้โทเคนมากกว่าการแก้ทางเดียว', 'The AI works out 2 to 4 fixes, makes each one in a copy of the project, runs the tests on all of them and keeps the one that passes. Good for a bug that keeps coming back. It uses more tokens than a single fix.')}</p>
-    <h4>${L4('เลือกที่ทำงานที่รันเทสต์ได้', 'Choose a place that can run the tests')}</h4><div class="advs-l">
+const wayPlaces = go => `<h4>${L4('เลือกที่ทำงานที่รันโปรเจกต์ได้', 'Choose a place that can run the project')}</h4><div class="advs-l">
     <button type="button" data-w="cloud">${ic('cloud', 'sm')}<span class="advs-n"><b>Kyber Cloud</b><small>${go.ok ? L4('ทำต่อได้แม้ปิดแอป', 'Goes on with the app closed') : L4('ต้องมีแพลนที่รวม Cloud', 'Needs a plan with Cloud')}</small></span></button>
-    <button type="button" data-w="pc">${ic('laptop', 'sm')}<span class="advs-n"><b>${L4('แอปคอม', 'Desktop app')}</b><small>${go.pc ? L4('ใช้โฟลเดอร์ในเครื่องนี้', 'Uses a folder on this computer') : L4('โหลดแอปแล้วพิมพ์คำสั่งเดิมในโหมด Agent', 'Get the app, then type the same line in Agent mode')}</small></span></button></div></div>`,
-  (d, close) => d.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { close(); if (b.dataset.w === 'cloud') return go.ok ? go.cloud() : waysTo('/plans'); if (go.pc) go.pc(); else waysTo('/#download'); }; }));
+    <button type="button" data-w="pc">${ic('laptop', 'sm')}<span class="advs-n"><b>${L4('แอปคอม', 'Desktop app')}</b><small>${go.pc ? L4('ใช้โฟลเดอร์ในเครื่องนี้', 'Uses a folder on this computer') : L4('โหลดแอปแล้วพิมพ์คำสั่งเดิมในโหมด Agent', 'Get the app, then type the same line in Agent mode')}</small></span></button></div>`;
+/** ready = ตรวจและใส่ข้อความก่อนไป คืน false = ยังไปไม่ได้ */
+const wayPick = (d, close, go, ready = () => true) => d.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { if (!ready()) return; close(); if (b.dataset.w === 'cloud') return go.ok ? go.cloud() : waysTo('/plans'); if (go.pc) go.pc(); else waysTo('/#download'); }; });
+const GOAL_CAP = /(?:ไม่เกิน|สูงสุด|at most|up to|max(?:imum)?)\s*(\d{1,2})\s*(?:รอบ|ครั้ง|rounds?|tries|times)/i;
+function goalGo(text, go) {
+  const x = /^\s*\/goal(?:\s+([\s\S]*))?$/i.exec(text); if (!x) return false; const had = (x[1] || '').trim(), cap = GOAL_CAP.exec(had), job = had.replace(GOAL_CAP, '').replace(/[\s·,]+$/, '');
+  sheet(L4('ปรับจนถึงเป้า', 'Work until a number is reached'), `<form class="advs advs-g" novalidate><p class="advs-p">${L4('AI แก้ทีละอย่าง วัดผลจริงทุกรอบ เก็บรอบที่ดีที่สุด และคืนรอบที่แย่ลงหรือทำให้ของเดิมพัง หยุดเมื่อถึงเป้าหรือครบรอบที่คุณให้', 'The AI changes one thing at a time and measures every round. It keeps the best one, puts back what is worse or breaks something, and stops at the target or when your rounds are used up.')}</p>
+    <label for="goal-t">${L4('อะไรต้องดีขึ้น และเป้าเป็นตัวเลขเท่าไร', 'What should get better, and to what number')}</label><textarea id="goal-t" rows="3" maxlength="2000" placeholder="${L4('เช่น หน้าแรกเปิดช้า ทำให้เปิดต่ำกว่า 1 วินาที', 'For example: the home page is slow, make it open in under 1 second')}">${esc(job)}</textarea><p class="advs-e" id="goal-e" role="alert" hidden></p>
+    <label for="goal-n">${L4('ลองได้ไม่เกินกี่รอบ', 'The most rounds it may try')}</label><input id="goal-n" type="number" inputmode="numeric" min="1" max="30" step="1" value="${Math.min(30, Math.max(1, +cap?.[1] || 5))}"><p class="advs-p">${L4('ทุกรอบใช้ลิมิตของแพลน ตั้งมากก็ใช้มาก ครบแล้วหยุดเองและบอกผลทุกรอบ', 'Every round uses your plan limit, so more rounds use more. It stops by itself and shows the result of each one.')}</p>${wayPlaces(go)}</form>`,
+  (d, close) => {
+    const t = d.querySelector('#goal-t'), n = d.querySelector('#goal-n'), e = d.querySelector('#goal-e'), bad = (el, m) => { e.textContent = m; e.hidden = false; el.after(e); for (const x of [t, n]) x.toggleAttribute('aria-invalid', x === el); el.setAttribute('aria-describedby', 'goal-e'); el.focus(); return false; }; d.querySelector('form').addEventListener('submit', ev => ev.preventDefault());
+    wayPick(d, close, go, () => { const v = t.value.trim().replace(/\s*\n\s*/g, ' '), r = Math.round(+n.value); if (!/[\d๐-๙]/.test(v)) return bad(t, v ? L4('ใส่เป้าเป็นตัวเลขด้วย เช่น ต่ำกว่า 1 วินาที หรือไม่เกิน 200 KB', 'Add the number to reach, such as under 1 second or at most 200 KB') : L4('บอกว่าอะไรต้องดีขึ้น และเป้าเท่าไร', 'Say what should get better and to what number')); if (!(r >= 1 && r <= 30)) return bad(n, L4('ตั้งได้ 1 ถึง 30 รอบ', 'Set 1 to 30 rounds')); go.put(`/goal ${v} · ${L4('ไม่เกิน', 'at most')} ${r} ${L4('รอบ', r === 1 ? 'round' : 'rounds')}`); return true; });
+    if (!job) t.focus();
+  });
+  return true;
+}
+/** คืน true เมื่อเป็น /ways หรือ /goal และยังส่งจากที่นี่ไม่ได้ · go = { cloud, pc, ok, put } ปุ่มเปลี่ยนที่ทำงาน และวิธีใส่ข้อความกลับในช่อง */
+function waysGo(text, go) {
+  if (goalGo(String(text || ''), go)) return true; const x = /^\s*\/ways(?:\s+([\s\S]*))?$/i.exec(String(text || '')); if (!x) return false; if (!(x[1] || '').trim()) { toast(L4('พิมพ์งานต่อท้าย เช่น /ways แก้ตะกร้าที่ยอดรวมผิด', 'Add the task, for example /ways fix the wrong cart total'), 'bad'); return true; }
+  sheet(L4('ลองหลายทาง', 'Try several ways'), `<div class="advs"><p class="advs-p">${L4('AI จะคิดวิธีแก้ 2 ถึง 4 แบบ ทำแต่ละแบบในสำเนาของโปรเจกต์ รันเทสต์ทุกแบบ แล้วเก็บแบบที่ผ่าน เหมาะกับบั๊กที่แก้แล้วยังไม่หาย และใช้โทเคนมากกว่าการแก้ทางเดียว', 'The AI works out 2 to 4 fixes, makes each one in a copy of the project, runs the tests on all of them and keeps the one that passes. Good for a bug that keeps coming back. It uses more tokens than a single fix.')}</p>
+    ${wayPlaces(go)}</div>`, (d, close) => wayPick(d, close, go));
   return true;
 }

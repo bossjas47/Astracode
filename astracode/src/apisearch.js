@@ -8,6 +8,7 @@ import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
 import { canRun, devTools, runDevTool } from './devtools.js';
 import { OFFICE_NAMES } from './officetools.js'; // งานเอกสารใช้ไฟล์และข้อมูลที่อยู่ในแชต จึงไม่อยู่ในชุดของโปรแกรมเขียนโค้ด
+import { recipeTool } from './recipes.js';
 import { THREE_TOOLS } from './workkit.js';
 import { upBefore, upHow, upLink, upOf } from './upfiles.js';
 import { ADVISOR_SYS, ADV_OUT, advisorBrief, canAdvise, mute, pickAdvisor, standIn } from './advisor.js';
@@ -130,6 +131,7 @@ async function useTool(env, k, name, a, adv) {
     const pick = String(a.tool || ''), d = IN_3D.includes(pick) && DEV().get(pick); if (!d) return { text: `Error: tool must be one of ${IN_3D.join(', ')}.`, bad: true }; let args = a.args; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = null; } if (!args) { const { tool: _, args: __, ...flat } = a; args = Object.keys(flat).length ? flat : null; }
     if (!args || (d.parameters.required || []).some(x => args[x] === undefined)) return { text: `How to use ${pick}: ${LOCAL[pick] || d.description}\nargs: ${JSON.stringify(d.parameters.properties)}${d.parameters.required?.length ? `\nrequired: ${d.parameters.required.join(', ')}` : ''}`, bad: !!args }; if (!canRun(env, pick)) return { text: 'Error: this tool is not available now.', bad: true }; return devTool(env, k, pick, args, 'tools_3d');
   }
+  if (name === 'recipes') { if (await limited(env, 'vrec:' + k.kid, 240, 3600e3)) return { text: 'Error: too many calls to recipes this hour.', bad: true }; const { proof, ...rest } = a, r = await recipeTool(env, k.id, rest, { proof: String(proof || ''), src: 'program' }); return { text: r.result, bad: !r.ok }; } // เรียกจากแอปคอม Cloud และชุดในเครื่อง ซึ่งรันหลักฐานเองก่อนส่งมา (deeptools.js) · ไม่อยู่ในรายการเครื่องมือของคนที่ต่อตรง
   if (TITLE[name]) return devTool(env, k, name, a);
   if (name === 'web_search') { const r = await searchFor(env, k, a.query, { only: (Array.isArray(a.domains) ? a.domains : []).filter(x => typeof x === 'string').slice(0, 5) }); return { text: asText(r), bad: !!r.error }; }
   if (name === 'web_fetch') {

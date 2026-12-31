@@ -9,7 +9,7 @@ const fs = require('fs');
 const { runAgent } = require('./agent');
 const { formatUsage, fetchUsage } = require('./usagecli');
 const { promptSync } = require('./promptsync');
-const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap, toolsFor, toolFit, waysOf, WAYS_NOTE } = require('./agenttools');
+const { oldRules, AGENT_TOOLS, READ_ONLY, Workspace, agentSystem, projectRules, projectHooks, projectMap, toolsFor, toolFit, orderOf } = require('./agenttools');
 
 const SITE = process.env.KYBER_SITE || process.env.ASTRA_SITE || 'https://kyber.hypatir.dev'; // โดเมนเดิม astracode.panderx.xyz ยังใช้ได้
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
@@ -49,11 +49,11 @@ const NO_TOOLS = ['screenshot_url', 'task', 'browser', 'check_page']; // เค�
     const um = /^\/usage(?:\s+(7|30|all))?$/i.exec(text); // /usage: ภาพรวม · ลิมิต · โมเดล (ชุดเดียวกับหน้าเว็บ)
     if (um) { try { console.log(formatUsage(await fetchUsage(SITE, key, (um[1] || '7').toLowerCase()), { bold: s => c(1, s), dim, red, green, yellow, blue: s => c(34, s) })); } catch (e) { console.log(red('ดูการใช้งานไม่ได้: ' + e.message)); } return; }
     if (text === '/undo') return console.log(dim('ย้อน: ' + ((await ws.undo()).join(', ') || 'ไม่มี')));
-    const ways = waysOf(text); fit = await toolFit(root, text, fit).catch(() => fit); if (ways.cmd) text = ways.text + '\n\n' + WAYS_NOTE;
+    fit = await toolFit(root, text, fit).catch(() => fit); ws.hear(text); text = orderOf(text).text;
     messages.push({ role: 'user', content: text + (mode === 'plan' ? '\n\n[โหมดวางแผน] ห้ามแก้ไฟล์หรือรันคำสั่ง เขียนแผนให้อนุมัติก่อน' : '') });
     ws.runFrom = ws.step + 1; ac = new AbortController(); ws.signal = ac.signal; let cost = 0;
     try {
-      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !NO_TOOLS.includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan', holes: () => ws.holes(),
+      await runAgent({ base: SITE + '/v1', key, model, messages, tools: mode === 'plan' ? AGENT_TOOLS.filter(t => READ_ONLY.has(t.function.name)) : toolsFor({ android: true, plan: false, ...fit }).filter(t => !NO_TOOLS.includes(t.function.name)), signal: ac.signal, onStep: () => ++ws.step, spill: (t, i) => ws.spill(t, i), checks: pmap.checks, verifyGate: mode !== 'plan', holes: () => ws.holes(), recall: oldRules(model) ? null : t => require('./deeptools').recallRecipe(ws, t),
         callTool: (n, a) => ws.call(n, a),
         onEvent: e => {
           if (e.type === 'delta') process.stdout.write(e.text);

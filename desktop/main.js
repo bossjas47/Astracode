@@ -21,7 +21,7 @@ const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pic
 const { parseSwarm, runSwarm } = require('./swarm');
 const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
-const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, rulesText } = require('./agenttools'), { promptSync } = require('./promptsync');
+const { oldRules, SUB_ROLE, LAYOUT_PROBE, projectMap, makeReviewer, makeChecker, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, Workspace, agentSystem, layered, projectRules, projectHooks, projectCommands, cleanPlugin, wantsAndroid, toolsFor, toolFit, orderOf, rulesText } = require('./agenttools'), { promptSync } = require('./promptsync');
 
 const SITE = 'https://kyber.hypatir.dev', OLD_SITE = 'https://astracode.panderx.xyz'; // ย้ายโดเมน 25 พ.ย. 2569 · โดเมนเดิมยังรับ /api และ /v1 ตลอด
 // โดเมนที่เชื่อถือ (ช่วงย้ายแบรนด์เป็น Kyber): หน้าจากโดเมนเหล่านี้เท่านั้นที่เรียกสะพานไฟล์/คำสั่งได้ · แอปยังเปิดโดเมนเดิม (SITE) เป็นหลัก
@@ -351,7 +351,7 @@ h('desk:agentClearKey', () => { settings.key = ''; if (settings.dex) settings.de
 h('desk:agentSetKey', (_, key) => { if (!/^sk-(astra|kyber)-[0-9a-f]+$/.test(String(key))) return false; settings.key = String(key); save(); return true; });
 h('desk:agentLive', async (_, sid) => { const a = agents.get(String(sid)); return a?.browser ? await a.browser.live().catch(() => null) : null; }); // จอสดของเบราว์เซอร์ซ่อน + เมาส์ของแต่ละ agent
 h('desk:agentStop', (_, sid) => { const a = agents.get(String(sid)); a?.ac?.abort(); a?.ws?.stopAll(); return true; });
-h('desk:agentSteer', (_, sid, text, images) => { const a = agents.get(String(sid)); if (!a?.ac) return false; a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + String(text).slice(0, 20000), images: Array.isArray(images) ? images.filter(u => typeof u === 'string' && /^data:image\//.test(u) && u.length < 8e6).slice(0, 4) : [] }); a.steer?.now?.(); return true; }); // แทรกแล้วมีผลทันที: ตัดคำตอบที่โมเดลกำลังพิมพ์ แล้วเริ่มรอบใหม่ (ระหว่างรันเครื่องมือ: เห็นทันทีที่เครื่องมือเสร็จ)
+h('desk:agentSteer', (_, sid, text, images) => { const a = agents.get(String(sid)); if (!a?.ac) return false; a.ws.hear?.(text); a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + String(text).slice(0, 20000), images: Array.isArray(images) ? images.filter(u => typeof u === 'string' && /^data:image\//.test(u) && u.length < 8e6).slice(0, 4) : [] }); a.steer?.now?.(); return true; }); // แทรกแล้วมีผลทันที: ตัดคำตอบที่โมเดลกำลังพิมพ์ แล้วเริ่มรอบใหม่ (ระหว่างรันเครื่องมือ: เห็นทันทีที่เครื่องมือเสร็จ)
 h('desk:agentUndo', async (_, sid, step) => { const a = agents.get(String(sid)); return a?.ws ? await (step != null ? a.ws.undoTo(+step) : a.ws.undo()) : []; });
 h('desk:agentAnswer', (_, sid, id, text) => { const a = agents.get(String(sid)), f = a?.asks?.get(String(id)); if (!f) return false; a.asks.delete(String(id)); f(String(text ?? '').slice(0, 4000)); return true; });
 // เปิดไฟล์ผลลัพธ์ที่ Agent ทำ (เฉพาะในโฟลเดอร์งาน) ด้วยโปรแกรมของเครื่อง
@@ -472,7 +472,8 @@ async function runTask(o = {}, sender, lane = null) {
   a.mode = mode; if (mode !== 'plan' && mode !== 'ask') a.okMode = mode; a.allowAll = null; a.screenYes = new Set(); a.inbox = []; a.model = model; a.subModel = String(o.subModel || '').slice(0, 120) || null;
   a.ws.runFrom = a.ws.step + 1; a.cost = { charge: 0, pct: 0 };
   // ข้อความผู้ใช้: แนบรูป (ภาพหน้าจอ) และเนื้อหาไฟล์ที่อ้างด้วย @พาธ (เฉพาะในโฟลเดอร์งาน สูงสุด 5 ไฟล์)
-  let text = String(o.text || '').slice(0, 100000); const ways = waysOf(text); if (ways.cmd) text = ways.text + '\n\n' + WAYS_NOTE; // /ways <งาน>: ลองหลายทางแล้วเก็บทางที่ผ่าน
+  const typed = String(o.text || '').slice(0, 100000), order = orderOf(typed); let text = order.text; // /ways <งาน>: ลองหลายทางแล้วเก็บทางที่ผ่าน · /goal <งาน>: ปรับจนถึงตัวเลขที่ตั้ง
+  if (!a.ws.heard) for (const m of a.messages) if (m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('[')) a.ws.hear(m.content); a.ws.hear(typed);
   const refs = [...new Set([...text.matchAll(/(?:^|\s)@([\w./\\-]+)/g)].map(m => m[1]))].slice(0, 5);
   for (const p of refs) { const f = path.resolve(a.ws.root, p); if (f.startsWith(a.ws.root + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile() && fs.statSync(f).size < 300e3) text += `\n\n[ไฟล์ ${p}]\n${fs.readFileSync(f, 'utf8').slice(0, 30000)}`; }
   if (!a.rbxOn && settings.robloxToken && (ROBLOX_RE.test(text) || rbxUp()?.connected())) { a.rbxOn = true; text += `\n\n[Kyber skill]\n${ROBLOX_SKILL}${rbx?.connected() ? `\n(Roblox Studio is connected now: place "${rbx.place()}")` : '\n(Roblox Studio is not connected yet: if the roblox tool says so, ask the user to open Studio with the Kyber Studio plugin and allow 127.0.0.1.)'}`; } // งาน Roblox: ใส่สกิลครั้งแรก
@@ -491,7 +492,7 @@ async function runTask(o = {}, sender, lane = null) {
   const hub = makeHub({ site: SITE, key: settings.key }), rtools = await hub.has().catch(() => false) ? [CONNECTORS_TOOL] : []; // Connector: เครื่องมือเดียวแบบโหลดเท่าที่ใช้ (เดิมส่งคำอธิบายทุกเครื่องมือทุกรอบ)
   // ชุดเครื่องมือเดียวกันทุกโหมด (โหมดวางแผนกันไว้ใน callTool แทน) → สลับ วางแผน ↔ ลงมือ แล้ว prompt cache ยังใช้ต่อได้ · android_tools ใส่เมื่องานเกี่ยวกับ Android (เปิดแล้วคงไว้ทั้ง session)
   a.android ||= await wantsAndroid(a.ws.root, text).catch(() => false);
-  a.fit = await toolFit(a.ws.root, ways.on ? '/ways ' + text : text, a.fit).catch(() => a.fit || {});
+  a.fit = await toolFit(a.ws.root, order.on + text, a.fit).catch(() => a.fit || {});
   let tools = [...toolsFor({ android: a.android, ...a.fit, plan: !['plan', 'yolo'].includes(mode) }), ...OFFICE_TOOLS, ASK_TOOL, ...rtools, ...(process.platform === 'win32' && settings.screenNever !== true ? [COMPUTER_TOOL] : [])];
   if (hasMcp()) { try { await mcpUp(); tools = [...tools, ...mcp.tools]; } catch (x) { tell({ type: 'info', text: 'MCP: ' + x.message }); } }
   if (rbxUp() && (a.rbxOn || rbx.connected() || ROBLOX_RE.test(text))) tools = [...tools, ROBLOX_TOOL];
@@ -502,7 +503,7 @@ async function runTask(o = {}, sender, lane = null) {
     if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
     if (name === 'computer') { if (!await screenTurn(a)) return 'Error: another job is using the real screen of this computer. Do the steps that do not need the screen first, use the browser tool for web pages, then try again.'; barAdopt(a); return computerTool(args, { ...await screenCtx(), agent: c?.agent, task: a }); }
-    if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); return 'คำตอบของผู้ใช้: ' + ans; }
+    if (name === 'ask_user') { const id = 'q' + Date.now(); tell({ type: 'ask', id, question: String(args.question || '').slice(0, 1000), options: (Array.isArray(args.options) ? args.options : []).map(String).slice(0, 6) }); const ans = await new Promise((ok, no) => { a.asks.set(id, ok); ac.signal.addEventListener('abort', () => no(new Error('หยุดแล้ว'))); }); tell({ type: 'answered', id, text: ans }); a.ws.hear(ans); return 'คำตอบของผู้ใช้: ' + ans; }
     if (name === 'make_document' || name === 'read_document') {
       const f = a.ws.abs(args.path), out = !a.ws.inside(f), kind = name === 'make_document' ? 'edit' : 'read';
       if (mode === 'plan' && kind === 'edit') return 'Error: โหมดวางแผน สร้างไฟล์ไม่ได้';
@@ -545,7 +546,7 @@ async function runTask(o = {}, sender, lane = null) {
         system: String(a.messages[0]?.content || ''), tools, readTools: SUB_TOOLS, callTool, onEvent, signal: ac.signal });
       if (r) { a.messages.push({ role: 'user', content: r.report }); swarmed = true; agentSave(a); }
     }
-    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, holes: () => a.ws.holes(), backupModels: helperModel ? [helperModel] : [], /* โมเดลหลักล่มกลางงานและไม่มีตัวสำรองในหลังบ้าน: ให้ตัวผู้ช่วย (ถูกกว่า เสถียร ≥95%) ทำต่อ แทนงานค้างครึ่งทาง */ pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
+    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, holes: () => a.ws.holes(), recall: oldRules(model) ? null : t => require('./deeptools').recallRecipe(a.ws, t), backupModels: helperModel ? [helperModel] : [], /* โมเดลหลักล่มกลางงานและไม่มีตัวสำรองในหลังบ้าน: ให้ตัวผู้ช่วย (ถูกกว่า เสถียร ≥95%) ทำต่อ แทนงานค้างครึ่งทาง */ pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง
@@ -683,7 +684,7 @@ async function remoteStart(a, chatId) {
   const api = async (p, body) => { const x = await fetch(SITE + '/v1/remote/' + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + settings.key }, body: JSON.stringify(body) }); if (x.status === 404) quit(); return x.json().catch(() => ({})); };
   let buf = [], t = null, waiting = null, askId = 0, dead = false;
   const quit = () => { dead = true; clearInterval(poll); clearTimeout(t); buf = []; a.remoteGone = +chatId; if (a.remote === me) a.remote = null; }; // แชตถูกลบ: เลิกส่ง (เดิมส่งซ้ำทุก 3-5 วินาทีจนกว่าจะปิดแอป)
-  const flush = async () => { if (dead) return; clearTimeout(t); t = null; const ev = buf.splice(0); const d = await api('push', { chat_id: +chatId, events: ev, ask: waiting?.q || null, running: !!a.ac }).catch(() => ({})); const msgs = (d.inbox || []).map(m => String(m).slice(0, 20000)); if (a.ac) for (const m of msgs) a.inbox.push('[ผู้ใช้พิมพ์จากมือถือ] ' + m); else if (msgs.length && a.lastOpts) a.fromPhone(msgs.join('\n\n')); /* Agent ว่างอยู่: ข้อความจากมือถือเริ่มงานใหม่บนคอมเลย (เข้าถึงไฟล์/SSH/โปรแกรมในเครื่องได้) */ if (waiting && d.answer?.id === waiting.q.id) { const w = waiting; waiting = null; w.ok(d.answer.v); } };
+  const flush = async () => { if (dead) return; clearTimeout(t); t = null; const ev = buf.splice(0); const d = await api('push', { chat_id: +chatId, events: ev, ask: waiting?.q || null, running: !!a.ac }).catch(() => ({})); const msgs = (d.inbox || []).map(m => String(m).slice(0, 20000)); if (a.ac) for (const m of msgs) { a.ws.hear?.(m); a.inbox.push('[ผู้ใช้พิมพ์จากมือถือ] ' + m); } else if (msgs.length && a.lastOpts) a.fromPhone(msgs.join('\n\n')); /* Agent ว่างอยู่: ข้อความจากมือถือเริ่มงานใหม่บนคอมเลย (เข้าถึงไฟล์/SSH/โปรแกรมในเครื่องได้) */ if (waiting && d.answer?.id === waiting.q.id) { const w = waiting; waiting = null; w.ok(d.answer.v); } };
   let idleAt = 0; // ว่างอยู่: เช็กทุก 10 วินาที ให้มือถือรู้ว่าคอมออนไลน์ และรับงานใหม่ที่สั่งจากมือถือ
   const poll = setInterval(() => { if (a.ac || waiting) flush(); else if (Date.now() - idleAt > 5e3) { idleAt = Date.now(); flush(); } }, 3000); // ระหว่างทำงาน: ดึงคำตอบ/ข้อความจากมือถือทุก 3 วินาที
   app.on('before-quit', () => clearInterval(poll));
@@ -822,7 +823,7 @@ async function firstLook() {
 async function barSend(text) {
   const a = barSid ? agents.get(barSid) : null, q = bar.state().question;
   if (a?.ac && q && a.asks?.has(q.id)) { const f = a.asks.get(q.id); a.asks.delete(q.id); f(text.slice(0, 4000)); return; }
-  if (a?.ac) { a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + text, images: [] }); a.steer?.now?.(); return; }
+  if (a?.ac) { a.ws.hear?.(text); a.inbox.push({ text: '[ผู้ใช้พิมพ์แทรกระหว่างทำงาน] ' + text, images: [] }); a.steer?.now?.(); return; }
   if (barStarting) return;
   if (!settings.key) { barFail('เปิดหน้าต่าง Kyber แล้วเข้าสู่ระบบก่อน แถบนี้ใช้บัญชีเดียวกัน', 'Open Kyber and sign in first. This bar uses the same account.'); show(); return; }
   if (Date.now() - barChat.at > 30 * 60e3) barChat.sid = ''; // คุยต่อจากงานก่อนได้ภายในครึ่งชั่วโมง
