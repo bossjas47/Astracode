@@ -386,7 +386,7 @@ h('desk:agentGit', async (_, k, action, msg) => {
   const x = await runCmd(r, cmd, { timeout: 60e3 }); return { code: x.code, out: (x.stdout + (x.stderr ? '\n' + x.stderr : '')).slice(0, 150000) };
 });
 // กันข้อความจากคนนอกสั่ง AI (outside.js): ถามแม้อยู่โหมดไม่ถาม เพราะขั้นนี้อาจไม่ใช่ความต้องการของผู้ใช้
-const doubt = a => async (h, name, args) => (await askUser(a, { ...doubtText(h, name, args), warn: true })) === 'yes';
+const doubt = a => async (h, name, args) => (h.soft && !['auto', 'yolo'].includes(a.mode)) || (await askUser(a, { ...doubtText(h, name, args), warn: true })) === 'yes';
 async function approve(a, req) {
   if (a.mode === 'yolo') return true;
   const auto = a.mode === 'auto', edits = a.mode === 'edits' || auto;

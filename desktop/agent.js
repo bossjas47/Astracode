@@ -336,7 +336,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) return 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
       if (name === 'check_done') { state.doneRan = true; args = { ...args, asked: state.asked || args.asked }; }
       if (depth === 0) W.hear(messages); const h = W.before(name, args); if (h?.stop) { onEvent({ type: 'info', text: `กันไว้: ไม่ส่งข้อมูลไปที่ ${h.to} เพราะที่อยู่นี้มาจากข้อความของคนนอก` }); return h.stop; }
-      if (h) { if (!doubt || !await Promise.resolve(doubt(h, name, args)).catch(() => false)) { onEvent({ type: 'info', text: h.why === 'to' ? `กันไว้: ปลายทาง ${h.to} มาจากข้อความของคนนอก` : `กันไว้: ${h.from} มีข้อความที่สั่ง AI` }); return 'Error: ' + h.say; } W.allow(h); }
+      if (h && !(h.soft && !doubt)) { if (!doubt || !await Promise.resolve(doubt(h, name, args)).catch(() => false)) { onEvent({ type: 'info', text: h.why === 'run' ? `ยังไม่รันสคริปต์จาก ${h.to}` : h.why === 'to' ? `กันไว้: ปลายทาง ${h.to} มาจากข้อความของคนนอก` : `กันไว้: ${h.from} มีข้อความที่สั่ง AI` }); return 'Error: ' + h.say; } W.allow(h); }
       try { return await callTool(name, args, tc); } catch (e) { return 'Error: ' + e.message; }
     };
     const run1 = async tc => {
