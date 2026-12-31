@@ -1725,7 +1725,7 @@ export async function runChat(env, J, send, st) {
   const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
   let regrown = false; // เริ่มรอบใหม่พร้อมกติกาของงานแล้ว (ครั้งเดียวต่อคำตอบ)
-  let writeUp = 0, pen = null, thought0 = ''; const level = e => writeUp && e ? (writeUp > 1 && pen ? 'medium' : 'low') : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ · pen = รุ่นที่เขียนไวกว่า รับช่วงเมื่อรุ่นเดิมสั่งให้เขียนแล้วยังคิดต่อ (บางรุ่นปรับระดับความคิดไม่ได้)
+  let writeUp = 0, pen = null, thought0 = ''; const level = e => writeUp && e ? (writeUp > 1 && pen && work() !== 'visual' ? 'medium' : 'low') : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ · pen = รุ่นที่เขียนไวกว่า รับช่วงเมื่อรุ่นเดิมสั่งให้เขียนแล้วยังคิดต่อ (บางรุ่นปรับระดับความคิดไม่ได้) · หน้าเว็บใช้ระดับต่ำ: วัด 4 คู่จากบันทึกจริง เร็วขึ้น 19% คะแนนหน้าใกล้กัน และระดับกลางเคยคิดจนเต็มความยาวแล้วไม่ได้หน้า
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
     round_ = round + 1; if (timeCut) break;
@@ -1784,7 +1784,7 @@ export async function runChat(env, J, send, st) {
             out = out.slice(0, out0); part = ''; loopT = stuckWatch(lastAsk); await send({ cut: n }); lastKind = partTh ? 'th' : kind0; e.th = (partTh ? '\n\n' : '') + lk;
           }
           if (e.th) { if (lastKind === 't') { think += '\u0001'; out += '\u2063\u2063'; await send({ t: '\u2063\u2063' }); } if (!thS) thS = await steps.start('think', '', { g: out.split(SEG).length - 1 }); lastKind = 'th'; think += e.th; partTh += e.th; await send({ th: e.th }); const k = loopTh(partTh); if (k >= 0) { think = trimTail(think, partTh.length - k, 0, '\u0001'); stuck = part.length; break; }
-            if ((!writeUp || writeUp < 2 && pen) && !J.bg && partTh.length > (writeUp ? 3000 : 12000) && !part.trim() && !tcs.size && Date.now() - t0 > (+env.THINK_MS || (writeUp ? 150e3 : thinkFor(effort))) && RAW_THINK(model)) { overT = true; break; } } // คิดอย่างเดียวมานานเกินไป: เก็บเวลาไว้เขียนคำตอบ
+            if ((!writeUp || writeUp < 2 && pen) && !J.bg && partTh.length > (writeUp ? 3000 : 12000) && !part.trim() && !tcs.size && Date.now() - t0 > (+env.THINK_MS || (writeUp ? 150e3 : thinkFor(effort, model))) && RAW_THINK(model)) { overT = true; break; } } // คิดอย่างเดียวมานานเกินไป: เก็บเวลาไว้เขียนคำตอบ
           if (e.tc_start) { const idx = tcs.size; anthIdx.set(e.tc_start.index, idx); tcs.set(idx, { id: e.tc_start.id, type: 'function', function: { name: e.tc_start.name, arguments: '' } }); }
           if (e.tc_delta) { const idx = anthIdx.get(e.tc_delta.index); if (idx != null) tcs.get(idx).function.arguments += e.tc_delta.args; }
           if (e.tc) for (const d of e.tc) {
@@ -2339,7 +2339,8 @@ async function quickPen(env, m, plan, vision) {
 }
 /** รุ่นที่เลือกความคิดระดับต่ำได้ · รุ่นที่มีระดับเดียว สั่งให้เขียนเลยแล้วก็ยังคิดต่ออีกเต็มเวลา (วัด 31 ธ.ค.: 150 วินาทีเปล่า ๆ 4 ใน 5 หน้า) จึงส่งต่อให้รุ่นที่เขียนไวตั้งแต่ครั้งแรก */
 const canHurry = m => /low|minimal|instant/.test(m.effort_levels || 'low');
-const thinkFor = e => ({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6) * 60e3; // ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ
+// ทั้งคำตอบมี 14 นาที ต้องเหลือพอเขียนโปรแกรมยาว ๆ · รุ่นที่ปรับความคิดไม่ได้ส่งต่อให้รุ่นอื่นเขียน ซึ่งใช้อีก 2 ถึง 6 นาที จึงหยุดเร็วกว่า (วัด 31 ธ.ค.)
+const thinkFor = (e, m) => Math.min({ low: 4, medium: 5, xhigh: 8, max: 8 }[e] || 6, canHurry(m) ? 9 : 5) * 60e3;
 /** คิดไว้ยาวแล้วก่อนได้กติกาของงาน: ใช้ที่คิดไว้ต่อ ไม่เริ่มคิดใหม่ทั้งหมด */
 const rulesCame = th => { const t = th.trim(), notes = t.length > 60000 ? t.slice(0, 8000) + '\n[…]\n' + t.slice(-50000) : t; return `[System] The rules for this kind of work have just been added to your instructions, and the user has not received anything yet. Your notes so far are below. Keep what agrees with the rules, change what does not, and then do the work. Do not mention the rules or this message.\n\nYour notes:\n${notes}`; };
 const writeNow = th => { const t = th.trim(), notes = t.length > 60000 ? t.slice(0, 8000) + '\n[…]\n' + t.slice(-50000) : t; return `[System] You thought until this turn ran out of room and the user has not received anything yet.${notes ? ' Your notes so far are below. Do not think it all through again' : ' Think briefly this time'}: settle what is still open with the simplest choice that is right, then write the complete answer to the user now, with every file it needs.${notes ? `\n\n<notes>\n${notes}\n</notes>` : ''}`; };
