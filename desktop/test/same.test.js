@@ -44,6 +44,13 @@ test('zero times a negative number is tried and named', async () => {
     const r = await x.go({ action: 'compare', part: 'm', run: { file: 'new/m.mjs' } }); assert.match(r, /line\(0, -1\)[^\n]*\n[^\n]*was "?0\.00"?, now "?-0\.00/); assert.match(r, /- minus zero: 0 times a negative number is -0/);
   } finally { await x.end(); }
 });
+test('rows with the same number and other names are tried by itself: the new sort must keep their order', async () => {
+  const x = await make({ 'old/t.cjs': 'exports.top = l => [...l].sort((a, b) => b.sold - a.sold).slice(0, 3);\n', 'new/bad.mjs': 'export const top = l => [...l].reverse().sort((a, b) => b.sold - a.sold).slice(0, 3);\n' }); try {
+    await x.go({ action: 'record', part: 't', run: { file: 'old/t.cjs' }, cases: [{ call: 'top', args: [[{ name: 'a', sold: 5 }, { name: 'b', sold: 12 }, { name: 'c', sold: 7 }, { name: 'd', sold: 20 }]] }] });
+    const tie = JSON.parse(await x.read('same-results/t.json')).cases.find(c => c.auto && c.in.args[0].length === 4 && c.in.args[0].every(r => r.sold === 5)); assert.deepEqual(tie.out.value.map(r => r.name), ['a', 'b', 'c']);
+    const r = await x.go({ action: 'compare', part: 't', run: { file: 'new/bad.mjs' } }); assert.doesNotMatch(r, /^SAME/m); assert.match(r, /was "?a"?, now "?d/, r);
+  } finally { await x.end(); }
+});
 test('recording a part again adds cases; a part that is the same does not end the job while others wait', async () => {
   const x = await make({ 'old/a.cjs': 'module.exports = { one: n => n + 1, two: n => n * 2 };\n', 'old/b.cjs': 'module.exports = { three: n => n * 3 };\n', 'new/a.mjs': 'export const one = n => n + 1, two = n => n * 2;\n' }); try {
     await x.go({ action: 'plan', path: 'old' }); const run = { file: 'old/a.cjs' }; await x.go({ action: 'record', part: 'a', run, cases: [{ call: 'one', args: [1] }] }); const first = JSON.parse(await x.read('same-results/a.json')).cases;

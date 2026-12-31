@@ -71,10 +71,12 @@ function judge(cases, got, opt = {}) {
 }
 
 // ---------- เคสที่แถมให้ ----------
+// รายการที่ตัวเลขเท่ากันทุกแถวแต่ชื่อต่างกัน: เห็นทันทีว่าการเรียงของใหม่สลับลำดับของที่เท่ากันไหม (วัด 31 ธ.ค. หลุดข้อนี้ข้อเดียวจาก 155)
+const ties = v => { const a = v[0], n = a && typeof a === 'object' && !Array.isArray(a) ? Object.keys(a).filter(k => typeof a[k] === 'number') : []; return n.length && v.slice(1).every(r => r && typeof r === 'object') ? [v.map(r => ({ ...r, ...Object.fromEntries(n.map(k => [k, a[k]])) }))] : []; };
 const nudge = v => {
   if (typeof v === 'number') return [0, -v || -1, ...(Number.isInteger(v) ? [v + 1, v * 1000003] : [Math.trunc(v), 0.005, 1.005, 2.675]), 0.5];
   if (typeof v === 'string') return ['', ` ${v} `, 'ภาษาไทย ๑๒', ...(/^-?\d+(?:\.\d+)?$/.test(v) ? ['0', '-1', '1.005', 'abc'] : [v.toUpperCase(), `<b>&'"\\/`])];
-  if (typeof v === 'boolean') return [!v]; if (Array.isArray(v)) return [[], ...(v.length > 1 ? [v.slice(0, 1), [...v].reverse(), [...v, v[0]]] : []), ...(v.length ? nudge(v[0]).slice(0, 4).map(x => [x, ...v.slice(1)]) : [])];
+  if (typeof v === 'boolean') return [!v]; if (Array.isArray(v)) return [[], ...(v.length > 1 ? [v.slice(0, 1), ...ties(v), [...v].reverse(), [...v, v[0]]] : []), ...(v.length ? nudge(v[0]).slice(0, 4).map(x => [x, ...v.slice(1)]) : [])];
   if (v && typeof v === 'object') { const out = [{}]; for (const [k, x] of Object.entries(v).slice(0, 8)) { const { [k]: _, ...rest } = v; out.push(rest, ...nudge(x).slice(0, 5).map(y => ({ ...v, [k]: y }))); } return out; } return ['', 0];
 };
 /** สลับกันมาทีละช่อง เพื่อให้ช่องหลัง ๆ ได้ลองด้วยเมื่อถึงเพดาน */
