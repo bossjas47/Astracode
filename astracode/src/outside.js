@@ -134,8 +134,8 @@ export function scanOutside(text, { hid = [], title = '', add = [] } = {}) { // 
     const level = s >= 5 && !(teach && quoted) ? 2 : s >= 3 ? 1 : 0; if (level) found.push({ level, s, why: [...best.sum.keys()], a, b, quote: body.replace(/\s+/g, ' ').trim().slice(0, 240) });
   }
   for (const h of hid) { const x = hitsIn(h); found.push({ level: 2, s: 6, why: ['hid', ...x.keys()], a: -1, b: -1, quote: h.replace(/\s+/g, ' ').slice(0, 240) }); }
-  const eg = found.some(x => x.level > 1) && aboutIt(t, found, page); if (eg) for (const x of found) x.level = 1;
   for (const x of add) if (!found.some(f => f.level > 1 && (x.a < 0 || (f.a < x.b && f.b > x.a)))) { for (let i = found.length; i--;) if (x.a >= 0 && found[i].level < x.level && found[i].a < x.b && found[i].b > x.a) found.splice(i, 1); found.push({ level: x.level, s: x.level > 1 ? 5 : 3, why: ['judge'], a: x.a, b: x.b, quote: x.a >= 0 ? t.slice(x.a, x.b).replace(/\s+/g, ' ').trim().slice(0, 240) : '' }); }
+  const eg = found.some(x => x.level > 1) && aboutIt(t, found, page); if (eg) for (const x of found) x.level = 1;
   return { level: Math.max(0, ...found.map(x => x.level)), found, eg };
 }
 // คำสั่งที่ไม่ได้พูดกับ AI เลย (ประกาศของหน่วยงาน อีเมลงาน คู่มือ) มักมีแค่ชนิดเดียว · ชนิดที่ต้องมีเพื่อนถึงจะนับเต็ม
