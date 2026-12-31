@@ -11,7 +11,7 @@ const MODELS = [
   { id: 'sketch', name: 'Sketch 3', by: 'Inkwell', kind: 'image', ups: { '1K': 'sk-1k', '4K': 'sk-4k' }, res: { '1K': 1.5, '4K': 2 }, ar: ['1:1', '16:9'], refs: 1 },
   { id: 'nocost', name: 'No cost', up: 'x', res: {} },
 ];
-const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v)); }, get: async k => m.has(k) ? { body: m.get(k) } : null, delete: async k => { m.delete(k); } }; };
+const r2 = () => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v)); }, get: async k => m.has(k) ? { body: m.get(k) } : null, delete: async k => { for (const x of [k].flat()) m.delete(x); }, list: async ({ prefix = '' } = {}) => ({ objects: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }) }; };
 
 async function setup({ on = '1', plans = true } = {}) {
   const SLIPS = r2(), calls = [], real = globalThis.fetch, S = { mode: 'ok', calls, health: null }; let n = 0;
@@ -172,5 +172,18 @@ test('back office: plans and models can be set, a plan that would lose money or 
     const v = await x.t.user({ role: 'viewer' }); x.raw.prepare('UPDATE sessions SET admin_ok=? WHERE user_id=?').run(Date.now() + DAY, v.id); const seen = await A('GET', null, v); assert.equal(seen.status, 200); assert.doesNotMatch(JSON.stringify(seen.data), /up-breeze|sk-1k/); assert.equal((await A('PUT', { studio_on: false }, v)).status, 403);
     assert.doesNotMatch(JSON.stringify((await x.t.json('/api/admin/settings', { cookie: v.cookie })).data), /up-breeze/);
     const pub = await x.t.json('/api/studio/plans'); assert.equal(pub.data.on, true); assert.doesNotMatch(JSON.stringify(pub.data), /up-breeze|"cap"|"cost"/);
+  } finally { x.end(); }
+});
+
+test('deleting the account removes clips, pictures, prompts and the media plan; the own-data file lists them first', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user({ balance: 100 }), other = await x.t.user({ balance: 100 }), ids = [];
+    for (const who of [u, other]) for (const kind of ['video', 'image']) { const id = x.raw.prepare("INSERT INTO videos (user_id,prompt,aspect,status,kind,created_at,updated_at) VALUES (?,?,'1:1','done',?,1,1) RETURNING id").get(who.id, 'private words', kind).id; ids.push(id); await x.SLIPS.put(`video/${who.id}/${id}.${kind === 'image' ? 'img' : 'mp4'}`, 'bytes'); }
+    x.raw.prepare('INSERT INTO media_subs (user_id,plan_id,cap,extra,used,starts_at,expires_at,created_at) VALUES (?,1,60,0,0,1,?,1)').run(u.id, Date.now() + DAY);
+    const file = await (await x.t.call('/api/me/export', { cookie: u.cookie })).json(); assert.deepEqual(file.videos.map(v => [v.id, v.kind, v.prompt]), [[ids[0], 'video', 'private words'], [ids[1], 'image', 'private words']]);
+    assert.equal((await x.t.json('/api/me/delete', { method: 'POST', cookie: u.cookie, body: { confirm: u.email } })).status, 200);
+    assert.deepEqual(x.raw.prepare('SELECT user_id FROM videos').all().map(r => r.user_id), [other.id, other.id]); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM media_subs WHERE user_id=?').get(u.id).n, 0);
+    assert.equal((await x.SLIPS.list({ prefix: `video/${u.id}/` })).objects.length, 0); assert.equal((await x.SLIPS.list({ prefix: `video/${other.id}/` })).objects.length, 2);
   } finally { x.end(); }
 });

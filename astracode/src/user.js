@@ -375,6 +375,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       tool_data: await q('SELECT t.name,d.key,d.value,d.updated_at FROM user_tools t JOIN user_tool_data d ON d.tool_id=t.id WHERE t.user_id=?', u.id), work_data: await ensureWork(env).then(() => q('SELECT kind,key,data,updated_at FROM work_data WHERE user_id=?', u.id)), chats: await q('SELECT id,title,created_at FROM chats WHERE user_id=?', u.id),
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
+      videos: await import('./video.js').then(x => x.ensureVideos(env)).then(() => q("SELECT id,COALESCE(kind,'video') kind,prompt,aspect,status,created_at FROM videos WHERE user_id=?", u.id)),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
     return new Response(JSON.stringify(data, null, 2), { headers: { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="kyber-data.json"' } });
   }
@@ -382,6 +383,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
+    await import('./video.js').then(x => x.dropVideos(env, u.id)); await DB.prepare('DELETE FROM media_subs WHERE user_id=?').bind(u.id).run().catch(() => {});
     await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'recipes', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
