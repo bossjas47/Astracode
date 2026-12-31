@@ -16,6 +16,13 @@ test('numbers about something else are left alone', () => {
   assert.equal(say('เอาใหม่ สั้นลงครึ่งนึง', 'สั้นอยู่แล้ว'), null); assert.equal(say('เอาใหม่ สั้นลงครึ่งนึง', '```js\n' + 'a();\n'.repeat(90) + '```'), null); assert.equal(say('ไม่เกิน 5 บรรทัด ' + 'ก'.repeat(1300)), null);
 });
 
+test('half of something else, and a length that belongs to only one part of the order', () => {
+  for (const t of ['ถ้าลดราคาครึ่งหนึ่งจะเหลือกำไรเท่าไร', 'ลดราคาครึ่งหนึ่งดีไหม', 'ย่อรูปนี้ลงครึ่งหนึ่ง', 'ทำยังไงให้ประชุมสั้นลง', 'เหลือลูกค้าครึ่งเดียวต้องทำอะไรก่อน', 'ขอสั้นลงครึ่งนึง แล้วแปลเป็นอังกฤษด้วย', 'how do I make the queue shorter', 'cut the price in half']) assert.equal(say(t, long), null, t);
+  for (const t of ['เขียนรีวิวไม่เกิน 100 คำ แล้วแปลเป็นอังกฤษด้วย', 'เขียนคำคม 2 บรรทัด พร้อมคำอธิบาย', 'write a review in at most 80 words and explain why it works']) assert.equal(say(t), null, t);
+  for (const t of ['ตัดเหลือครึ่งนึง', 'ลดเนื้อหาลงครึ่งหนึ่ง', 'ลดความยาวลงครึ่งนึง', 'ย่อให้เหลือครึ่งเดียว']) assert.match(say(t, long) || '', /^half:/, t);
+  assert.equal(say('อธิบายว่าทำไมท้องฟ้าเป็นสีฟ้า พร้อมยกตัวอย่าง ไม่เกิน 2 บรรทัด'), 'line:2:cap', 'the limit comes after everything it covers');
+});
+
 test('counting: what the reader sees, not marks or the buttons under the answer', () => {
   const l3 = askedLength('เขียนกลอน 3 บรรทัด'), c = askedLength('ตั้งชื่อร้านขนมให้หน่อย ชื่อไม่เกิน 20 ตัวอักษร'), h = askedLength('สั้นลงครึ่งนึง', long);
   assert.equal(overLength(l3, 'หนึ่ง\nสอง\nสาม\n\n```followups\n- อีกแบบ\n- สั้นกว่านี้\n```'), null); assert.match(overLength(l3, 'หนึ่ง\nสอง\nสาม\n\nอยากได้แบบอื่นบอกได้นะ').say, /asked for 3 lines; yours has 4/); assert.ok(overLength(l3, 'ยาวมาก '.repeat(120)), 'three "lines" that fill the screen');
