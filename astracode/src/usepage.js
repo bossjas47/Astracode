@@ -42,7 +42,7 @@ export async function notOwn(env, uid, u) {
 /** เปิดหน้าเริ่มต้น + เสิร์ฟไฟล์ + จด error · ใช้ร่วมกับ match_picture */
 export async function openPage(x, O) {
   const at0 = Date.now(), log = { errs: [], bad: [], says: [], step: 0 }, put = (l, s) => { s = String(s).replace(/\s+/g, ' ').slice(0, 220); if (l.length < 12 && !l.some(y => y.s === s)) l.push({ s, n: log.step }); };
-  const ctx = await x.browser.newContext({ viewport: O.view, deviceScaleFactor: O.dpr || 1, ...(O.phone ? { isMobile: true, hasTouch: true, userAgent: O.ua } : {}), ...(O.still ? { reducedMotion: 'reduce' } : {}) }), pg = await ctx.newPage(), own = !!O.files;
+  const ctx = await x.browser.newContext({ viewport: O.view, deviceScaleFactor: O.dpr || 1, ...(O.phone ? { isMobile: true, hasTouch: true, userAgent: O.ua } : {}), ...(O.still ? { reducedMotion: 'reduce' } : {}), ...(O.locale ? { locale: O.locale } : {}) }), pg = await ctx.newPage(), own = !!O.files;
   await ctx.addInitScript('globalThis.__name = f => f;'); if (O.init) await ctx.addInitScript(O.init);
   const bytes = f => (typeof Buffer !== 'undefined' ? Buffer.from(f.b, 'base64') : Uint8Array.from(atob(f.b), c => c.charCodeAt(0)));
   if (own) await ctx.route('**/*', r => {

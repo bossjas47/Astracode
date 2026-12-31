@@ -21,7 +21,7 @@ export const AUTO_KIT = ['try_page', 'run_steps', 'start_helper', 'code_map', 't
 export const FOLLOW = { try_page: 'see_page', page_speed: 'see_page', site_errors: 'see_page', site_style: 'see_page', check_scene: 'see_page', find_model: 'see_page', print_file: 'see_page', code_map: 'check_security', try_sql: 'check_security', try_api: 'check_security', try_migration: 'check_security', api_docs: 'check_security', ...Object.fromEntries(DEX_OFFICE.map(n => [n, 'web_fetch'])) };
 export const TOOL_NAMES = [...STOCK, ...READ_KIT, ...OPT_IN], KIT = [...READ_KIT, ...MEM_KIT, ...AUTO_KIT, ...OPT_TOOLS], READS = new Set(['web_search', 'web_fetch', ...READ_KIT, 'search_chats', 'code_map', 'page_speed', 'site_errors', 'site_style', 'check_scene', 'find_model', 'print_file', ...DEX_OFFICE]);
 /** ขั้นที่ทำให้ Dex ได้อ่านข้อความของคนนอก (ชนิดใน steps.js) */
-export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think', 'money', 'law', 'rota'].includes(s.k));
+export const readOutside = steps => steps.some(s => !['mem', 'chats', 'image', 'say', 'think', 'money', 'law', 'rota', 'best'].includes(s.k));
 /** รุ่นของรายการเครื่องมือใน extra_json: 2 = ผู้ใช้เห็นครบทุกตัวแล้วตอนบันทึก รายการจึงเป็นคำตอบสุดท้าย · ไม่มี = บันทึกก่อนมีเครื่องมือใหม่ */
 export const TOOLSET = 2;
 const parse = s => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } }, uniq = a => [...new Set(a)];

@@ -77,6 +77,8 @@ const WK_K = { // ชนิด: [ไอคอน, กำลังทำ, ทำ�
   manual: ['book', 'กำลังเรียกทุกเส้นทางเพื่อเขียนคู่มือ API', 'เขียนคู่มือ API', 'Calling every route for the API manual', 'Wrote the API manual', 'เขียนคู่มือ API # รอบ', 'wrote the API manual # times'],
   pdf: ['filetext', 'กำลังจัดการ PDF', 'จัดการ PDF', 'Working on the PDF', 'Worked on the PDF', 'จัดการ PDF # รอบ', 'worked on PDFs # times'],
   photo: ['image', 'กำลังลบพื้นหลังและจัดรูป', 'ทำรูปสินค้า', 'Cutting out the background', 'Product pictures', 'ทำรูปสินค้า # ชุด', '# sets of product pictures'],
+  best: ['trend', 'กำลังคำนวณแผนที่คุ้มที่สุด', 'คำนวณแผนที่คุ้มที่สุด', 'Computing the best plan', 'Computed the best plan', 'คำนวณแผน # รอบ', 'computed the plan # times'],
+  people: ['users', 'กำลังให้คน 8 แบบลองใช้เว็บ', 'ให้คนหลายแบบลองใช้เว็บ', 'Different people are trying the page', 'Different people tried the page', 'ให้คนหลายแบบลองใช้เว็บ # รอบ', 'different people tried the page # times'],
   rota: ['clock', 'กำลังหาตารางที่ผ่านทุกเงื่อนไข', 'จัดตาราง', 'Looking for a schedule that fits', 'Made the schedule', 'จัดตาราง # รอบ', 'made the schedule # times'],
   pass: ['refresh', 'กำลังเปลี่ยนโมเดล', 'ตัวกรองของโมเดลไม่รับคำขอนี้ เปลี่ยนไปใช้', 'Changing the model', "The model's filter declined this request, changed to"],
 };
@@ -147,6 +149,8 @@ function wkInfo(m, s) {
   else if (s.k === 'manual' && s.st === 'ok') o.push(L4(`${s.of} เส้นทาง ได้คำตอบจริง ${s.good}`, `${s.of} routes, ${s.good} with a real answer`));
   else if (s.k === 'pdf' && s.st === 'ok') o.push(s.gone ? L4(`ลบข้อมูลส่วนตัว ${s.gone} จุด`, `${s.gone} personal ${s.gone === 1 ? 'detail' : 'details'} taken out`) : s.size ? s.size : s.files > 1 ? L4(`${s.files} ไฟล์`, `${s.files} files`) : '');
   else if (s.k === 'photo' && s.st === 'ok') o.push(L4(`${s.n} รูป · ${s.sizes} ขนาด`, `${s.n} photo${s.n > 1 ? 's' : ''} · ${s.sizes} size${s.sizes > 1 ? 's' : ''}`), s.bad ? L4(`มี ${s.bad} จุดที่ควรดู`, `${s.bad} to look at`) : '');
+  else if (s.k === 'best' && s.st === 'ok') o.push(s.bad ? L4('ทำไม่ได้ตามเงื่อนไข', 'Not possible as asked') : s.sure ? L4('พิสูจน์แล้วว่าดีที่สุด', 'Proven best') : s.gap != null ? L4(`ดีขึ้นได้อีกไม่เกิน ${s.gap}%`, `At most ${s.gap}% better exists`) : L4('ดีที่สุดที่หาได้', 'Best found'));
+  else if (s.k === 'people' && s.st === 'ok' && s.of) o.push(s.broke ? L4(`ติด ${s.broke} จาก ${s.of} แบบ`, `${s.broke} of ${s.of} get stuck`) : L4(`ใช้ได้ครบ ${s.of} แบบ`, `All ${s.of} got through`));
   else if (s.k === 'rota' && s.st === 'ok') o.push(s.bad ? L4(`เงื่อนไขขัดกัน ${s.bad} ข้อ`, `${s.bad} ${s.bad === 1 ? 'condition clashes' : 'conditions clash'}`) : L4('ผ่านครบทุกเงื่อนไข', 'Every condition is met'));
   else if (s.k === 'law' && s.st === 'ok' && s.n) o.push(L4(`${s.n} มาตรา`, `${s.n} ${s.n === 1 ? 'section' : 'sections'}`));
   else if (s.st === 'bad') o.push(L4('ไม่สำเร็จ', 'Did not work'));
