@@ -1,4 +1,5 @@
 import { logTool } from './toolcost.js';
+import { askedLength, askShorter, bareText, overLength } from './howlong.js';
 import { wire } from './bigbody.js';
 import { beginNative, completeNative, dispatchConnector, sureRead } from './dexrules.js';
 import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.js';
@@ -1627,7 +1628,7 @@ export async function runChat(env, J, send, st) {
     return checkNote(probs, open, touched.size > 0);
   };
   // แชตธรรมดา: ตรวจโค้ดในคำตอบก่อนจบ (เหมือน harness แบบย่อ) · HTML เปิดในเบราว์เซอร์จริงดู error · โค้ดยาวภาษาอื่นให้อ่านทวนหาบั๊ก · ไม่เกิน 2 ครั้งต่อคำตอบ
-  let chatChecked = 0, hid = 0, selfRan = false, madeOver = null; // madeOver = คำตอบรอบนี้หลังแก้โดยไม่ขึ้นจอ · hid = จำนวนครั้งที่แก้แบบนั้น
+  let chatChecked = 0, hid = 0, selfRan = false, lenDone = false, madeOver = null; // madeOver = คำตอบรอบนี้หลังแก้โดยไม่ขึ้นจอ · hid = จำนวนครั้งที่แก้แบบนั้น
   /** เปลี่ยนข้อความของรอบนี้ทั้งบนจอและที่จะบันทึก */
   const remake = async (a, b) => { const at = out.lastIndexOf(a); if (at < 0 || a === b) return false; await swap(out.slice(0, at) + b + out.slice(at + a.length)); lastPart = lastPart.replace(a, () => b); madeOver = b; return true; };
   /** แก้จุดผิดในโค้ดของคำตอบเดิมโดยไม่ขึ้นจอ: โมเดลส่งเฉพาะจุดที่เปลี่ยน → ข้อความใหม่ · part เดิม = โมเดลยืนยันว่าถูกแล้ว · '' = ใส่กลับไม่ได้ (ให้แก้ในคำตอบแบบขึ้นจอ) */
@@ -1677,6 +1678,14 @@ export async function runChat(env, J, send, st) {
     if (pid || ws || J.agent || J.task || J.bg || st.gone || late() || chatChecked >= 2 || !part) return '';
     let blocks, html; const read = t => { part = t; blocks = [...t.matchAll(/```([\w+-]*)([^\n]*)\n([\s\S]*?)```/g)].map(b => [b[0], b[1], b[3], b[2].match(/\bfile=([^\s"'`]+)/)?.[1] || '']); html = blocks.filter(b => isPage(b[1], b[3], b[2])).map(b => b[2]).at(-1); }; read(part);
     if (!chatChecked) { const t = nameBlocks(part, asked.join('\n')); if (t !== part && await remake(part, t)) read(t); }
+    if (!lenDone && !dexRun && !blocks.some(b => b[1] !== 'followups') && bareText(out).length <= bareText(part).length + 2) { // คำตอบเป็นข้อความล้วน: นับความยาวที่สั่งไว้ (howlong.js) เกินแล้วให้เขียนใหม่หนึ่งครั้งโดยไม่ขึ้นจอ
+      lenDone = true; const want = askedLength(qText, hist.slice(0, -1).filter(x => x.role === 'assistant').at(-1)?.content), over = overLength(want, part);
+      if (over) {
+        const S = await begin('mend'), a = (await askOn([{ role: 'assistant', content: part }, { role: 'user', content: askShorter(over.say) }], 90e3, true, 180e3)).trim(), next = a && !/^✓/.test(a) && !/```(?!followups)/.test(a) ? overLength(want, a) : { have: Infinity }, ok = !next || next.have < over.have * .85;
+        const keep = /```followups/.test(a) ? '' : part.match(/\n*```followups[\s\S]*$/)?.[0] || ''; await steps.end(S, ok || /^✓/.test(a)); await event(env, 'chatcheck', model.id, `length ${want.unit}:${want.n} ${over.have}>${ok ? next?.have || 'ok' : /^✓/.test(a) ? 'same' : 'left'}`).catch(() => {});
+        if (st.gone) return ''; if (ok && await remake(part, a + keep)) read(a + keep);
+      }
+    }
     const fix = async (kind, why, tell) => { await event(env, 'chatcheck', model.id, kind).catch(() => {}); const t = await quiet(part, why); if (t) { read(t); return ''; } if (st.gone) return ''; chatChecked++; return `[Automatic check] ${why} ${tell}`; };
     // วงเล็บ/เครื่องหมายคำพูดไม่ครบ: ตรวจได้ทันทีโดยไม่ต้องเปิดเบราว์เซอร์และไม่เสียรอบโมเดลเมื่อโค้ดถูก · ตรวจเฉพาะหน้า HTML กับไฟล์เต็ม (file=) โค้ดตัวอย่างสั้น ๆ มักไม่ครบโดยตั้งใจ
     const broken = (html && htmlWarning(html)) || blocks.map(b => b[3] && !/\.html?$/i.test(b[3]) && codeWarning(b[3], b[2])).map((w, i) => w && `${blocks[i][3]}: ${w}`).find(Boolean);
