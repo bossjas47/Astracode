@@ -8,7 +8,10 @@ const fcp = require('../cut/engine/fcp');
 const S = require('../cut/engine/cut');
 const A = require('../cut/engine/audio');
 
-let FF = null; try { FF = String(require('ffmpeg-static')); } catch { /* ไม่มี ffmpeg = ข้ามเทสต์เสียงจริง */ }
+// ตัวที่มากับแอปก่อน (แพ็กเกจอาจลงไว้แต่ยังไม่ได้โหลดตัวโปรแกรม) แล้วค่อยตัวของเครื่อง · ไม่มีเลย = ข้ามเทสต์เสียงจริง
+const runs = f => { try { return !!f && !require('node:child_process').spawnSync(f, ['-version'], { stdio: 'ignore' }).error; } catch { return false; } };
+let own = ''; try { own = String(require('ffmpeg-static')); } catch { /* ไม่ได้ลงแพ็กเกจ */ }
+const FF = [own, 'ffmpeg'].find(runs) || null;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kcut-'));
 
 // เสียง: พูด 2s · เงียบ 1.5s · พูด 3s · เงียบ 0.3s · พูด 1s · เงียบ 2s · พูด 2s = 11.8s
