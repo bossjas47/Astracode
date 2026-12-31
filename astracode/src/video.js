@@ -114,6 +114,12 @@ export async function videoApi(req, env, u, path, M) {
   if (!m[2] && M === 'DELETE') { if (['queued', 'processing'].includes(v.status)) return err('รอให้สร้างเสร็จก่อนจึงลบได้', 409); await env.SLIPS?.delete(v.kind === 'model' ? `made3d/${resOf(v).id}.glb` : fileKey(v)).catch(() => {}); await DB.prepare('DELETE FROM videos WHERE id=?').bind(v.id).run(); return json({ ok: true }); }
   return err('not found', 404);
 }
+// ลบบัญชี: คลิป รูป ไฟล์ 3 มิติ และข้อความที่สั่ง ต้องหายไปด้วย (ประวัติการเงินอยู่ใน wallet_tx)
+export async function dropVideos(env, uid) {
+  await ensureVideos(env); const made = (await env.DB.prepare("SELECT * FROM videos WHERE user_id=? AND kind='model'").bind(uid).all()).results.map(v => resOf(v).id).filter(Boolean).map(id => `made3d/${id}.glb`);
+  if (env.SLIPS) { if (made.length) await env.SLIPS.delete(made); for (let n = 0; n < 50; n++) { const l = await env.SLIPS.list({ prefix: `video/${uid}/` }); if (!l.objects.length) break; await env.SLIPS.delete(l.objects.map(o => o.key)); if (!l.truncated) break; } }
+  await env.DB.prepare('DELETE FROM videos WHERE user_id=?').bind(uid).run();
+}
 // cron: งานที่ลูกค้าปิดหน้าไปแล้ว ยังเก็บไฟล์/คืนเงินให้ครบ
 export async function cronVideos(env) {
   await ensureVideos(env); const c = await videoConf(env); if (!env.SLIPS) return;
