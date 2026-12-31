@@ -407,7 +407,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/google' && M === 'GET') return googleStatus(env, u);
   if (path === '/api/google' && M === 'DELETE') return googleDisconnect(env, u);
   if (path === '/api/google/connect' && M === 'GET') return googleConnectStart(env, origin(req, env), u, url.searchParams.get('popup') === '1');
-  if (path === '/api/adult' || path === '/api/adult/accept') { // ยอมรับเงื่อนไขสื่อ 18+ (Red Hot) ครั้งเดียว
+  if (path === '/api/adult' || path === '/api/adult/accept') { // ยอมรับเงื่อนไขสื่อ 18+  ครั้งเดียว
     const { adultOk, ensureAdultCol } = await import('./redhot.js');
     if (M === 'GET') return json({ accepted: await adultOk(env, u.id) });
     if (M === 'POST' && path === '/api/adult/accept') {

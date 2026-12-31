@@ -2,8 +2,8 @@
 // สวิตช์ settings.api2_guard = '0' ปิดทั้งหมด: กลับไปข้ามเฉพาะคีย์ที่เพิ่งพัง และเตือนทุกเรื่องทันทีแบบเดิม
 import { DAY, limited, sha } from './core.js';
 import { notify } from './billing.js';
-import { DEF_RATE, domainOf, hostMatch, hostOf, PROVIDERS, TOPUP_DAYS } from './funds.js';
-import { MP_BASE } from './maxplus.js';
+import { accountAt, DEF_RATE, domainOf, hostMatch, hostOf, TOPUP_DAYS } from './funds.js';
+import { lastProviders, NO_PROVIDERS, setProviders } from './provider.js';
 
 const HOUR = 3600e3, HOLD = 120e3, MEMO = 15e3; // HOLD: ไม่มีข้อผิดพลาดใหม่ 2 นาที = ลองก้อนนั้นอีก (เติมเงินแล้วหายเอง ไม่ต้องกดอะไร)
 export const EMPTY = 0.1, STALE = 900e3; // ยอดต่ำกว่านี้คำขอเล็กๆ ก็ไม่ผ่าน · ยอดที่อ่านไว้นานกว่า 15 นาทีไม่ใช้ตัดสินว่าหมด
@@ -20,28 +20,28 @@ export const CREDIT_SQL = "(e.detail LIKE '%upstream 402%' OR e.detail LIKE '%in
 
 // ---------- คีย์ไหนใช้เงินก้อนเดียวกัน ----------
 // เลขบัญชีจริงที่อ่านได้ > บัญชีที่แอดมินเพิ่มไว้ (หน้าต้นทุนสด) > ผู้ให้บริการเดียวกัน
-export function groupMap(rows, kf = {}, W = {}) {
+export function groupMap(rows, kf = {}, W = {}, P = lastProviders()) {
   const out = new Map(), wallets = Object.entries(W.w || {}), accts = Object.entries(kf).filter(([, f]) => f && typeof f === 'object');
   for (const { k, u } of rows) {
     if (!k || out.has(k)) continue;
-    const h = hostOf(u), on = ([name, f]) => hostMatch(h, domainOf(name, f)), a = accts.find(x => x[1].keys?.includes(k) && (!domainOf(...x) || on(x))) || accts.find(on);
+    const h = hostOf(u), on = ([name, f]) => hostMatch(h, domainOf(name, f, P)), a = accts.find(x => x[1].keys?.includes(k) && (!domainOf(...x, P) || on(x))) || accts.find(on);
     let host = ''; try { host = new URL(u).host; } catch { /* ไม่มี URL */ }
-    out.set(k, wallets.find(([, w]) => w.keys?.includes(k))?.[0] || (a ? 'a:' + a[0] : host ? 'd:' + (Object.values(PROVIDERS).find(p => hostMatch(h, p)) || host) : 'k:' + k));
+    out.set(k, wallets.find(([, w]) => w.keys?.includes(k))?.[0] || (a ? 'a:' + a[0] : host ? 'd:' + (P.hosts[accountAt(h, P)] || host) : 'k:' + k));
   }
   return out;
 }
 
 // ---------- สถานะเงิน (จำ 15 วินาทีต่อ isolate) ----------
 const S = new WeakMap(); // แยกตามฐานข้อมูล (เทสต์สร้างฐานใหม่ทุกครั้ง)
-const state = env => { let s = S.get(env.DB); if (!s) S.set(env.DB, s = { t: 0, on: true, v: new Set(), hit: new Map(), cap: new Map(), group: new Map(), rows: [], kf: {}, W: {} }); return s; };
+const state = env => { let s = S.get(env.DB); if (!s) S.set(env.DB, s = { t: 0, on: true, v: new Set(), hit: new Map(), cap: new Map(), group: new Map(), rows: [], kf: {}, W: {}, P: NO_PROVIDERS }); return s; };
 export const supplyStmts = (env, now = Date.now()) => [
-  env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('api2_guard','key_funds','key_wallets')"),
+  env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('api2_guard','key_funds','key_wallets','providers')"),
   env.DB.prepare('SELECT id, key_name k, base_url u, provider p, active a FROM models'),
   env.DB.prepare(`SELECT DISTINCT m.key_name k FROM events e JOIN models m ON m.id=e.model_id WHERE e.kind='error' AND e.created_at>? AND ${CREDIT_SQL}`).bind(now - HOLD),
 ];
 export function supplySet(env, [set, rows, errs], now = Date.now()) {
   const s = state(env), val = Object.fromEntries(set.map(r => [r.key, r.value])), hit = new Set(errs.map(r => r.k).filter(Boolean));
-  Object.assign(s, { t: now, on: val.api2_guard !== '0', rows, kf: parse(val.key_funds), W: parse(val.key_wallets) }); s.group = groupMap(rows, s.kf, s.W);
+  Object.assign(s, { t: now, on: val.api2_guard !== '0', rows, kf: parse(val.key_funds), W: parse(val.key_wallets), P: setProviders(env, val.providers, now) }); s.group = groupMap(rows, s.kf, s.W, s.P);
   if (!s.on) { s.hit.clear(); s.cap.clear(); s.v = hit; return s; }
   for (const [k, until] of s.hit) if (until > now) hit.add(k); else s.hit.delete(k);
   for (const [k, until] of s.cap) if (until <= now) s.cap.delete(k);
@@ -77,7 +77,7 @@ export async function dryModels(env, now = Date.now()) {
 }
 
 // ---------- เตือนแอดมิน ----------
-const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || Object.keys(PROVIDERS).find(p => hostMatch(h, PROVIDERS[p])) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).length }; };
+const acctOf = (s, id) => { const keys = [...s.group].filter(([, g]) => g === id).map(([k]) => k), u = s.rows.find(r => keys.includes(r.k))?.u, h = hostOf(u); const a = Object.entries(s.kf).find(([name, f]) => f && typeof f === 'object' && (hostMatch(h, domainOf(name, f, s.P)) || f.keys?.some(k => keys.includes(k)))); return { name: a?.[0] || accountAt(h, s.P) || h || keys[0] || id.slice(2), rate: a?.[1].rate > 0 ? +a[1].rate : DEF_RATE, models: s.rows.filter(r => r.a && keys.includes(r.k)).length }; };
 const outText = (a, why = '') => `💳 เครดิต ${a.name} หมดหรือไม่พอแล้ว${a.models ? ` · โมเดล ${a.models} ตัวใช้เงินก้อนนี้ ลูกค้าเห็นว่าใช้ไม่ได้ชั่วคราวและไม่ถูกคิดเงิน` : ''} · เติมแล้วกลับมาใช้ได้เอง${why ? '\n' + why : ''}`;
 // เคสจริง: หน้าผู้ให้บริการยังโชว์ว่ามีเครดิต แต่ทุกคำขอถูกปฏิเสธว่าใช้ได้เหลือเศษเดียว เพราะเขากันยอดส่วนหนึ่งไว้ · เดิมเราคิดว่ายังเหลืออีกหลายชั่วโมงแล้วเตือนช้า
 // คำขออื่นที่กำลังรันจองเงินไว้ด้วย และยอดที่อ่านไว้เก่าได้ถึง 5 นาที ทำให้ค่าที่คำนวณได้สูงเกินจริงเสมอ จึงเก็บค่าต่ำสุดที่เคยเห็น
@@ -103,9 +103,9 @@ export async function errorAlert(env, mid, detail, issue) {
 // ---------- ยอดจริง (งานทุก 5 นาที) ----------
 // อ่านด้วยคีย์ที่ใช้เรียกโมเดลอยู่แล้ว · เก็บแค่ยอดกับรหัสย่อของบัญชี ไม่เก็บชื่อหรืออีเมลบัญชี · อ่านไม่ได้ = คงค่าเดิม
 export async function pollWallets(env, now = Date.now()) {
-  const s = await supply(env); if (!s.on) return null;
-  const keys = [...new Set(s.rows.filter(r => r.a && hostMatch(hostOf(r.u), PROVIDERS.maxplus) && /^ccsk-/.test(env[r.k] || '')).map(r => r.k))]; if (!keys.length) return null;
-  const got = new Map(await Promise.all(keys.map(async k => [k, await fetch(MP_BASE + '/v1/me', { headers: { authorization: 'Bearer ' + env[k], accept: 'application/json' }, signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : null)).then(j => (j?.user && j.credit_usd != null && Number.isFinite(+j.credit_usd) ? j : null)).catch(() => null)])));
+  const s = await supply(env), P = s.P; if (!s.on || !P.api) return null;
+  const keys = [...new Set(s.rows.filter(r => r.a && hostMatch(hostOf(r.u), P.hosts[P.main]) && String(env[r.k] || '').startsWith(P.key || '\0')).map(r => r.k))]; if (!keys.length) return null;
+  const got = new Map(await Promise.all(keys.map(async k => [k, await fetch(P.api + '/v1/me', { headers: { authorization: 'Bearer ' + env[k], accept: 'application/json' }, signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : null)).then(j => (j?.user && j.credit_usd != null && Number.isFinite(+j.credit_usd) ? j : null)).catch(() => null)])));
   if (![...got.values()].some(Boolean)) return null;
   const was = s.W.w || {}, w = {}, lim = {};
   for (const [k, j] of got) {
@@ -117,7 +117,7 @@ export async function pollWallets(env, now = Date.now()) {
   }
   for (const [id, x] of Object.entries(was)) { const miss = x.keys.filter(k => got.has(k) && !got.get(k)); if (miss.length) (w[id] ||= { ...x, keys: [] }).keys.push(...miss); }
   const use = new Map((await env.DB.prepare('SELECT m.key_name k, SUM(CASE WHEN g.created_at>=?1 THEN g.cost ELSE 0 END) h6, SUM(g.cost) h24, MAX(CASE WHEN g.tokens_out>0 THEN g.created_at END) last FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>=?2 GROUP BY 1').bind(now - 6 * HOUR, now - DAY).all()).results.map(r => [r.k, r]));
-  s.W = { at: now, w, lim }; s.group = groupMap(s.rows, s.kf, s.W);
+  s.W = { at: now, w, lim }; s.group = groupMap(s.rows, s.kf, s.W, s.P);
   for (const [id, x] of Object.entries(w)) {
     if (x.at !== now) continue;
     if (x.dry && x.keys.some(k => use.get(k)?.last > x.dry.at)) { if (x.dry.was != null) x.floor = x.dry.was; else delete x.floor; delete x.dry; } // มีคำขอผ่านหลังจากที่เขาบอกว่ายอดเป็น 0: ส่วนที่กันไว้กลับไปเท่าที่รู้เดิม

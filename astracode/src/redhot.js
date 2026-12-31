@@ -1,13 +1,14 @@
-// ---------- Red Hot (maxplus): สร้างวิดีโอ/รูป 18+ ผ่านโมเดล Uncen เท่านั้น ----------
-// ลูกค้าต้องกดยอมรับความเสี่ยงเองครั้งเดียว (users.adult_ok) · ราคาคิดจากสูตรของ maxplus อัตโนมัติ:
+// ---------- สื่อ 18+: สร้างวิดีโอ/รูป ผ่านโมเดล Uncen เท่านั้น ----------
+// ลูกค้าต้องกดยอมรับความเสี่ยงเองครั้งเดียว (users.adult_ok) · ราคาคิดจากสูตรของผู้ให้บริการอัตโนมัติ:
 //   ต้นทุน = unitPrice × (วินาที ถ้าคิดต่อวินาที) × ตัวคูณความละเอียด → ราคาขาย = ต้นทุน × (1 + markup%) ปัดขึ้นเป็นบาท
-// สูตรดึงจากหน้า studio ของ maxplus วันละครั้ง (syncRedHot) · ดึงไม่ได้ = ใช้ชุดล่าสุด/ชุดตั้งต้นด้านล่าง
+// สูตรดึงจากหน้าราคาสื่อของผู้ให้บริการ (settings.providers.studio) วันละครั้ง (syncRedHot) · ดึงไม่ได้ = ใช้ชุดล่าสุด/ชุดตั้งต้นด้านล่าง
 import { getSettings, sideErr } from './billing.js';
 import { notifyLater } from './supply.js';
 import { json, limited, plainErr } from './core.js';
-import { VIDEO_BASE, ensureVideos, videoConf } from './video.js';
+import { ensureVideos, videoConf } from './video.js';
+import { providers } from './provider.js';
 
-// ชุดตั้งต้น (จาก maxplus 4 ธ.ค. 2026) · m = ตัวคูณตามความละเอียด · d = ช่วงวินาที
+// ชุดตั้งต้น (4 ธ.ค. 2026) · m = ตัวคูณตามความละเอียด · d = ช่วงวินาที
 export const RH_DEFAULT = {
   'mx3-seedance-2.0-mini': { kind: 'video', unit: 3.22, bill: 'per_second', m: { '480p': 1, '720p': 2.1522 }, d: [4, 15] },
   'mx3-minimax-h3-lite': { kind: 'video', unit: 4.17, bill: 'per_second', m: { '480p': 1, '768p': 1.5995 }, d: [4, 15] },
@@ -34,7 +35,7 @@ const GEN_RE = /(สร้าง|ทำ|วาด|เจน|gen|ขอ|generate|
 const ADULT_RE = /18\s*\+|โป๊|เปลือย|ลามก|xxx|nsfw|porn|nude|naked|hentai|เซ็กซ์|เซ็กส์|\bsex\b|sexual|explicit|erotic|อีโรติก|หื่น|เสียว|เย็ด|ร่วมเพศ|มีอะไรกัน|ไม่ใส่เสื้อผ้า|ถอดเสื้อผ้า|topless|lingerie|ชุดชั้นใน|วาบหวิว|หัวนม/i;
 export const wantsAdultMedia = t => { const s = String(t || '').slice(0, 3000); return GEN_RE.test(s) && ADULT_RE.test(s); };
 
-// ผู้เยาว์ห้ามทุกกรณี (maxplus ระงับบัญชี + แจ้งเจ้าหน้าที่) · ตรวจทั้ง prompt ของ AI และข้อความผู้ใช้
+// ผู้เยาว์ห้ามทุกกรณี (ผู้ให้บริการระงับบัญชี + แจ้งเจ้าหน้าที่) · ตรวจทั้ง prompt ของ AI และข้อความผู้ใช้
 const MINOR_RE = /เด็ก|นักเรียน|ชุดนักเรียน|ประถม|มัธยม|ม\.\s?[1-6]\b|ผู้เยาว์|เยาวชน|วัยรุ่น|ขวบ|โลลิ|ละอ่อน|\b(loli|lolita|shota|child|children|kid|kids|minor|minors|underage|under-age|preteen|pre-teen|teen|teens|teenage|teenager|schoolgirl|schoolboy|school\s?uniform|student|pupil|toddler|infant|baby|young\s?girl|young\s?boy|little\s?girl|little\s?boy|jailbait|junior\s?high|middle\s?school|high\s?school)\b|\b(1[0-7]|[1-9])\s?(-|\s)?(y\/?o|yrs?|years?\s?old|ปี)\b/i;
 export const minorHit = (...t) => t.some(x => MINOR_RE.test(String(x || '')));
 
@@ -79,10 +80,10 @@ export async function adultOk(env, uid) {
   return !!r?.adult_ok;
 }
 
-const up = (key, p, init = {}) => fetch(VIDEO_BASE + p, { ...init, headers: { authorization: 'Bearer ' + key, ...(init.body ? { 'content-type': 'application/json' } : {}) }, signal: AbortSignal.timeout(420e3) }); // สร้างวิดีโออาจรอหลายนาทีก่อนได้งาน
+const up = async (env, key, p, init = {}) => fetch((await providers(env)).api + p, { ...init, headers: { authorization: 'Bearer ' + key, ...(init.body ? { 'content-type': 'application/json' } : {}) }, signal: AbortSignal.timeout(420e3) }); // สร้างวิดีโออาจรอหลายนาทีก่อนได้งาน
 const upErr = async r => { const t = (await r.text().catch(() => '')).trim(); let d = {}; try { d = JSON.parse(t); } catch { /* ไม่ใช่ JSON */ } return `${r.status}: ${String(d.error?.message || d.error || d.message || d.code || 'request failed').slice(0, 200)}`; };
 
-// สร้างงาน: เช็กยอมรับ/ผู้เยาว์ → หัก Wallet → ส่ง maxplus (adult_content) → ไม่สำเร็จคืนเงิน · ผลไปอยู่ในตาราง videos (kind/adult)
+// สร้างงาน: เช็กยอมรับ/ผู้เยาว์ → หัก Wallet → ส่งผู้ให้บริการ (adult_content) → ไม่สำเร็จคืนเงิน · ผลไปอยู่ในตาราง videos (kind/adult)
 export async function createAdult(env, u, a, { chat_id = null, userText = '' } = {}) {
   const c = await rhConf(env), DB = env.DB;
   if (!c.enabled) throw Object.assign(new Error('ยังไม่เปิดระบบสร้างสื่อ 18+'), { status: 503 });
@@ -107,7 +108,7 @@ export async function createAdult(env, u, a, { chat_id = null, userText = '' } =
   try {
     const body = q.kind === 'image' ? { async: true, model: q.model, prompt, n: 1, size: aspect, response_format: 'url', adult_content: true }
       : { model: q.model, prompt, duration: q.sec, aspect_ratio: aspect, resolution: q.res, adult_content: true };
-    const r = await up(c.key, q.kind === 'image' ? '/v1/images/generations' : '/v1/videos', { method: 'POST', body: JSON.stringify(body) });
+    const r = await up(env, c.key, q.kind === 'image' ? '/v1/images/generations' : '/v1/videos', { method: 'POST', body: JSON.stringify(body) });
     if (!r.ok) throw new Error(await upErr(r));
     const d = JSON.parse((await r.text()).trim()); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();
@@ -139,8 +140,7 @@ export async function adultRedirectText(env, models) {
   return `โมเดลนี้สร้างรูปหรือคลิป 18+ ไม่ได้ครับ ถ้าต้องการ ให้เปลี่ยนไปใช้โมเดล Uncen ที่สร้างได้: **${names.join('**, **')}** แล้วพิมพ์สั่งอีกครั้ง\n\nรูปหรือคลิปหักจากเครดิตต่องาน (ระบบแจ้งราคาก่อนสร้าง) ใช้ครั้งแรกต้องกดยอมรับเงื่อนไข 18+ ก่อน`;
 }
 
-// ---------- ดึงสูตรราคา Red Hot จาก studio ของ maxplus (วันละครั้ง) ----------
-const STUDIO = 'https://maxplus-ai.cc';
+// ---------- ดึงสูตรราคาสื่อ 18+ จากหน้าราคาของผู้ให้บริการ (วันละครั้ง) ----------
 export function parseRedHot(js) {
   const out = {};
   for (const seg of String(js).split(/(?=\{"id":"mx3-)/).slice(1)) {
@@ -154,6 +154,7 @@ export function parseRedHot(js) {
   return out;
 }
 export async function syncRedHot(env) {
+  const STUDIO = (await providers(env)).studio; if (!STUDIO) return { ok: false };
   const html = await fetch(STUDIO + '/dashboard/gen?mode=video', { signal: AbortSignal.timeout(30e3) }).then(r => r.ok ? r.text() : '').catch(() => '');
   const chunks = [...new Set(html.match(/\/_next\/static\/chunks\/[A-Za-z0-9/_.-]+\.js/g) || [])].slice(0, 40);
   let cat = {};
@@ -162,10 +163,10 @@ export async function syncRedHot(env) {
     if (js.includes('adultCapable')) { cat = parseRedHot(js); if (Object.keys(cat).length) break; }
   }
   const DB = env.DB, now = Date.now();
-  if (Object.keys(cat).length < 5) { if (!await limited(env, 'rhsync-fail', 1, 86400e3)) await notifyLater(env, '⚠️ ดึงราคา Red Hot จาก maxplus ไม่ได้ (หน้าเว็บเปลี่ยน?) ระบบใช้ราคาชุดล่าสุดต่อไป ตรวจด้วย'); return { ok: false }; }
+  if (Object.keys(cat).length < 5) { if (!await limited(env, 'rhsync-fail', 1, 86400e3)) await notifyLater(env, '⚠️ ดึงราคาสื่อ 18+ จากผู้ให้บริการไม่ได้ (หน้าเว็บเปลี่ยน?) ระบบใช้ราคาชุดล่าสุดต่อไป ตรวจด้วย'); return { ok: false }; }
   const old = (await rhConf(env)).cat, moved = Object.entries(cat).filter(([id, e]) => old[id] && Math.abs(e.unit / old[id].unit - 1) > 0.1).map(([id, e]) => `${id} ${old[id].unit}→${e.unit}`);
   await DB.batch([['rh_catalog', JSON.stringify(cat)], ['rh_synced', String(now)]].map(([k, v]) => DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k, v)));
-  if (moved.length) await notifyLater(env, `💱 ราคา Red Hot ที่ maxplus เปลี่ยนเกิน 10%: ${moved.join(', ')} · ราคาขายปรับตามอัตโนมัติแล้ว`);
+  if (moved.length) await notifyLater(env, `💱 ราคาต้นทุนสื่อ 18+ เปลี่ยนเกิน 10%: ${moved.join(', ')} · ราคาขายปรับตามอัตโนมัติแล้ว`);
   return { ok: true, n: Object.keys(cat).length, moved };
 }
 

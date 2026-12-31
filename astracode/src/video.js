@@ -1,11 +1,12 @@
-// ---------- สร้างวิดีโอ (Seedance ผ่าน maxplus /v1/videos) ----------
+// ---------- สร้างวิดีโอ (Seedance · ที่อยู่ผู้ให้บริการอยู่ใน settings.providers) ----------
 // ลูกค้าจ่ายจากเครดิตต่อคลิป (ตั้งราคาในหลังบ้าน) · สร้างไม่สำเร็จ = คืนเงินอัตโนมัติ · ไฟล์ mp4 เก็บใน R2 (SLIPS) video/<user>/<id>.mp4
 // ต้นทุน ~฿37.5 ต่อคลิป 5 วินาที 1080p · key = Secret ตามชื่อในตั้งค่า video_key_name (ค่าเริ่มต้น VIDEO_KEY)
 import { err, json, limited, once, plainErr } from './core.js';
 import { dayCapHit, getSettings, sideErr } from './billing.js';
 import { V1_CORS, monthKey } from './api.js';
+import { cleanMedia, providers } from './provider.js';
 
-export const VIDEO_BASE = 'https://api.maxplus-ai.cc', VIDEO_COST = 37.5;
+export const VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
 export const ensureVideos = env => once(env, 'videos', async () => {
   await env.DB.batch([env.DB.prepare(TABLE), env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id)')]);
@@ -45,12 +46,12 @@ export async function videoTool(env, u, cid, a, { images = [] } = {}) {
   catch (e) { return { result: 'Error: ' + e.message, ok: false, label: 'สร้างวิดีโอ' }; }
 }
 export async function videoConf(env) {
-  const s = await getSettings(env, ['video_enabled', 'video_price', 'video_key_name', 'video_model']);
+  const s = await getSettings(env, ['video_enabled', 'video_price', 'video_key_name', 'video_model']), base = (await providers(env)).api;
   const keyName = s.video_key_name || 'VIDEO_KEY';
-  const why = s.video_enabled !== '1' ? 'ยังไม่ได้ติ๊ก "เปิดให้สร้างวิดีโอ" ในหลังบ้าน → ตั้งค่า' : !env[keyName] ? `ยังไม่มี Secret ชื่อ ${keyName} ใน Cloudflare (Workers → astracode → Settings → Variables and Secrets)` : !env.SLIPS ? 'ยังไม่ได้ผูก R2 (SLIPS)' : null;
-  return { enabled: s.video_enabled === '1' && !!env[keyName], why, price: Math.max(1, +s.video_price || 59), key: env[keyName], model: s.video_model || 'sd26-seedance-2.5-2' };
+  const why = s.video_enabled !== '1' ? 'ยังไม่ได้ติ๊ก "เปิดให้สร้างวิดีโอ" ในหลังบ้าน → ตั้งค่า' : !env[keyName] ? `ยังไม่มี Secret ชื่อ ${keyName} ใน Cloudflare (Workers → astracode → Settings → Variables and Secrets)` : !base ? 'ยังไม่ได้ตั้งที่อยู่ผู้ให้บริการ (settings.providers.api)' : !env.SLIPS ? 'ยังไม่ได้ผูก R2 (SLIPS)' : null;
+  return { enabled: s.video_enabled === '1' && !!env[keyName] && !!base, base, why, price: Math.max(1, +s.video_price || 59), key: env[keyName], model: s.video_model || 'sd26-seedance-2.5-2' };
 }
-const up = (c, p, init = {}) => fetch(VIDEO_BASE + p, { ...init, headers: { authorization: 'Bearer ' + c.key, ...(init.body ? { 'content-type': 'application/json' } : {}) }, signal: AbortSignal.timeout(30e3) });
+const up = (c, p, init = {}) => fetch(c.base + p, { ...init, headers: { authorization: 'Bearer ' + c.key, ...(init.body ? { 'content-type': 'application/json' } : {}) }, signal: AbortSignal.timeout(30e3) });
 const upErr = async r => { const d = await r.json().catch(() => ({})); return `${r.status}: ${String(d.error?.message || d.error || d.message || d.code || 'request failed').slice(0, 200)}`; };
 
 export async function refundVideo(env, v, why) {
@@ -72,12 +73,13 @@ export async function checkVideo(env, v, c) {
   if (d.status === 'failed') { const why = d.error?.message; if (why) await sideErr(env, null, 'video', why); await refundVideo(env, v, plainErr(why || 'ผู้ให้บริการสร้างไม่สำเร็จ')); return { ...v, status: 'failed' }; }
   if (['completed', 'succeeded'].includes(d.status) && !oUrl) return v; // เสร็จแต่ยังไม่มีลิงก์: รอรอบหน้า
   if (d.status === 'completed' || d.status === 'succeeded' || (oUrl && !['queued', 'processing', 'pending', 'running', 'in_progress'].includes(d.status))) {
-    const outUrl = oUrl.startsWith('/') ? VIDEO_BASE + oUrl : oUrl;
-    const sameHost = outUrl.startsWith(VIDEO_BASE + '/') || outUrl === VIDEO_BASE;
+    const outUrl = oUrl.startsWith('/') ? c.base + oUrl : oUrl;
+    const sameHost = outUrl.startsWith(c.base + '/') || outUrl === c.base;
     const f = await fetch(outUrl, sameHost ? { headers: { authorization: 'Bearer ' + c.key } } : undefined).catch(() => null);
     if (!f?.ok) return v; // ลองใหม่รอบหน้า
     const mime = v.kind === 'image' ? (/^image\/(png|jpeg|webp|gif)/.exec(f.headers.get('content-type') || '')?.[0] || 'image/png') : 'video/mp4';
-    await env.SLIPS.put(fileKey(v), await f.arrayBuffer(), { httpMetadata: { contentType: mime } });
+    const file = cleanMedia(await f.arrayBuffer()); if (file.left) await sideErr(env, null, 'video', `ไฟล์ #${v.id} มีชื่อผู้ให้บริการในใบรับรอง AI ที่เราไม่ได้แก้`);
+    await env.SLIPS.put(fileKey(v), file.bytes, { httpMetadata: { contentType: mime } });
     await env.DB.prepare("UPDATE videos SET status='done', mime=?, updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(mime, Date.now(), v.id).run();
     return { ...v, status: 'done', mime };
   }

@@ -31,7 +31,7 @@ import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.j
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { buildKind, jobKind, hasServer, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
 import { loadPrompts, pieceNow } from './promptstore.js';
-import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
+import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -166,7 +166,7 @@ export const rcFill = messages => { let n = 0; for (const x of messages) if (x.r
 // ผู้ให้บริการล่ม/คนแน่นชั่วคราว (429/5xx ก่อนเริ่มตอบ): ลองใหม่เอง 2 ครั้ง รอ 1.5 และ 4 วินาที ไม่ให้ลูกค้าเห็น "ตอบไม่ได้" ทันที
 // ผู้ให้บริการคนเยอะ/ล่มชั่วคราว: ลองใหม่เอง 3 ครั้ง (ใช้เวลาจาก retry-after ถ้าบอกมา แต่ไม่เกิน 10 วินาที) ก่อนแจ้งผู้ใช้
 // error ที่ลองซ้ำแล้วไม่หาย (channel ถูกปิด / key ไม่ผูก / ไม่มีโมเดล) → ไม่ลองซ้ำ สลับตัวสำรองทันที
-export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|MaxPlus AI is temporarily unavailable|spending limit/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
+export const UPSTREAM_DEAD = /disabled by the administrator|not bound to this Channel|unavailable on the selected Channel|model_not_found|Requested resource or model is not available|\w+ AI is temporarily unavailable|spending limit/i; // ช่องทางทั้งช่องล่ม (503 ข้อความนี้เป็นชั่วโมง): สลับตัวสำรองทันที ไม่เสียเวลาลองซ้ำ
 export const BAD_GATEWAY = /"code"\s*:\s*"bad_gateway"|invalid response from its backend/i; // ตัวกลางต่อเครื่องหลังบ้านไม่ได้แต่ตอบมาเป็น 503: อาการเดียวกับ 502
 export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = false, backup = false) { // leave429: มีช่องอื่นของโมเดลเดียวกันรออยู่ → คนแน่นรอรอบเดียวพอ · backup: โมเดลนี้มีตัวสำรอง
   let res = await post(), gw = 0, i = 0;
@@ -175,7 +175,7 @@ export async function busyRetry(post, waits = [1500, 4000, 8000], leave429 = fal
 }
 // แชต: รอคำแรก (หรือความคิดแรก) จากโมเดลนานแค่ไหนก่อนสลับไปตัวสำรอง (มิลลิวินาที)
 // งานคิดหนัก (high ขึ้นไป) รอได้นาน 2 เท่าของค่าที่ตั้งต่อโมเดล ไม่ตัดงานที่กำลังคิดยาว · โมเดลที่มีระดับเดียว ผู้ใช้ไม่ได้เลือกให้คิดหนัก: รอเท่าปกติ
-export const firstWait = (m, effort) => { const heavy = ['high', 'xhigh', 'max'].includes(effort) && !/^\s*\w+\s*$/.test(m.effort_levels || ''); return Math.max(bufferedUpstream(m) ? BUFFERED_FIRST_S * 1000 : 0, (m.first_token_s > 0 ? m.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000); };
+export const firstWait = (m, effort) => { const heavy = ['high', 'xhigh', 'max'].includes(effort) && !/^\s*\w+\s*$/.test(m.effort_levels || ''); return (m.first_token_s > 0 ? m.first_token_s * (heavy ? 2 : 1) : heavy ? 150 : 90) * 1000; };
 export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function nearEffort(errText, cur) {
   const after = String(errText).split(/reasoning effort/i)[1]?.split(/\buse\b/i)[1]; if (!after || !cur) return null;
@@ -195,15 +195,15 @@ function besideEffort(m, errText, cur) {
 export const gptMax = m => { const a = m.api_model || ''; return /^(gpt|o\d|gemini|qwen)/i.test(a) ? 256000 : /^deepseek/i.test(a) ? 356000 : /claude|sonnet|opus|haiku/i.test(a) ? 64000 : /kimi|moonshot|glm|grok|minimax/i.test(a) ? 32000 : undefined; }; // ไม่ส่ง = ผู้ให้บริการ/gateway ใช้ค่าเริ่มต้นต่ำ (4-8K) งานเขียนไฟล์ใหญ่ถูกตัดกลาง
 const outCapSeen = new Map(); // เพดาน output ที่ผู้ให้บริการบอกกลับมา (400 "no greater than N") จำไว้ต่อ isolate ไม่ต้องโดนปฏิเสธซ้ำทุกคำขอ
 const capOut = (m, want) => { const cap = outCapSeen.get(m.id) || gptMax(m); return want && cap ? Math.min(want, cap) : want || cap; }; // ลูกค้า API ขอเกินเพดาน: ลดให้ ไม่ปล่อยให้ผู้ให้บริการปฏิเสธ
-// บาง pool (เช่น L6 Kiro ของ Fable 5.2) แอบต่อท้ายคำตอบด้วยตัวอักษรล่องหนเป็นลายน้ำ ~36 ตัว → ติดไปในโค้ด/ไฟล์ลูกค้าจนพัง
+// บางช่องทางแอบต่อท้ายคำตอบด้วยตัวอักษรล่องหนเป็นลายน้ำ ~36 ตัว → ติดไปในโค้ด/ไฟล์ลูกค้าจนพัง
 // ลบทิ้งทุกโมเดล: zero-width space/non-joiner/word joiner/BOM ทั้งหมด · ZWJ (U+200D) เก็บเฉพาะที่อยู่ระหว่างอีโมจิ (เช่น 👨‍👩‍👧)
 const ZW = /[\u200b\u200c\u2060\ufeff]/g, ZWJ_BAD = /(?<![\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F])\u200d|\u200d(?!\p{Extended_Pictographic})/gu, ZW_ANY = /[\u200b-\u200d\u2060\ufeff]/;
 export const stripZW = s => ZW_ANY.test(s) ? s.replace(ZW, '').replace(ZWJ_BAD, '') : s;
-// pool ต้นทางบางตัว (เช่น L6 Kiro) ปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
-export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法|This request was blocked as it seems to violate)/; // อันท้าย: pool Kiro ตอบ 200 ว่าคำขอผิดเงื่อนไข Anthropic (ตามด้วย 请开启新对话) กับงาน Harness ปกติ
+// ช่องทางต้นทางบางตัวปฏิเสธงานแต่ตอบ 200 เป็นข้อความจีนสำเร็จรูป → ถือเป็น error ให้ระบบสลับไปโมเดลสำรอง (ลูกค้าไม่เห็นข้อความจีน)
+export const UPSTREAM_REFUSAL = /^\s*(这条内容上游没有收下|上游拒绝|内容未通过审核|请换一种说法|This request was blocked as it seems to violate)/; // อันท้าย: บางช่องทางตอบ 200 ว่าคำขอผิดเงื่อนไข Anthropic (ตามด้วย 请开启新对话) กับงาน Harness ปกติ
 const picMax = new Map(); // จำนวนรูปต่อคำขอที่ต้นทางบอกกลับมา (400 "at most 8 images") จำไว้ต่อ isolate
 const NO_SAMPLING = new Set(); // โมเดลที่ต้นทางไม่รับ temperature/top_p
-const NO_EXTRA = new Set(); // โมเดลที่ช่องทางไม่รับฟิลด์เสริม (thinking / enable_thinking / prompt_cache_key) เช่น Kimi บน chinese-specials ของ MaxPlus ตอบ 400 unsupported_parameter
+const NO_EXTRA = new Set(); // โมเดลที่ช่องทางไม่รับฟิลด์เสริม (thinking / enable_thinking / prompt_cache_key) เช่น Kimi บางช่องทาง ตอบ 400 unsupported_parameter
 export const UNSUPPORTED_RE = /unsupported_parameter|parameters? (?:are|is) not supported|unrecognized request argument|unknown (?:field|parameter)|extra inputs are not permitted/i;
 // โมเดลแบบ abliterated (ถอดตัวกรองออกจากตัวโมเดล): ตอน context ยาว (100K+) ที่ temperature 1 มักหลุดเป็นภาษารัสเซีย/จีนมั่ว ๆ
 // (เคสลูกค้า 5 ธ.ค. ผ่าน Claude Code ที่ ~138K token) → บังคับค่าสุ่มต่ำลง + ย้ำภาษาใน system (ต่อท้าย system เดิม ไม่ทำ cache เสีย)
@@ -220,7 +220,7 @@ export const softenToolChoice = body => {
   body.system = [...(Array.isArray(body.system) ? body.system : body.system ? [{ type: 'text', text: String(body.system) }] : []), { type: 'text', text: say }];
   return true;
 };
-// ต้นทางบางราย (pool ai-model-request, ทดสอบ 8 ธ.ค. 2026) สลับ "\n" กับ "<" หน้าแท็ก: "```svg<\nsvg …" และ "</\nsvg>" → ไฟล์ที่ลูกค้า copy ไปเปิดไม่ขึ้น · ย้ายขึ้นบรรทัดกลับที่เดิม
+// ต้นทางบางราย (ทดสอบ 8 ธ.ค. 2026) สลับ "\n" กับ "<" หน้าแท็ก: "```svg<\nsvg …" และ "</\nsvg>" → ไฟล์ที่ลูกค้า copy ไปเปิดไม่ขึ้น · ย้ายขึ้นบรรทัดกลับที่เดิม
 // จำกัดเฉพาะแท็กเปิดเอกสาร: โค้ดทั่วไปที่จบบรรทัดด้วย "<" (เช่น a <\n b) ไม่ถูกแตะ
 const TAG_BREAK = /(<\/?)\n(?=(?:svg|html|!doctype|\?xml|head|body|script|style|div)\b)/gi;
 export async function* fixTagBreak(gen) {
@@ -526,7 +526,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (NO_FORCE_TOOL.has(m.id)) softenToolChoice(body);
     let res = await busyRetry(postA, undefined, leave429, leave429 || !!m.fallback_id);
     if (res.status === 400 && body.metadata && /metadata/i.test(await res.clone().text().catch(() => ''))) { delete body.metadata; res = await busyRetry(postA); } // ตัวกลางไม่รับ metadata: ถอดแล้วส่งใหม่
-    // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku Eco บน Kiro): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
+    // บาง channel ไม่รับ temperature/top_p (เช่น Sonnet/Haiku บางช่องทาง): ตัดออกแล้วลองใหม่ จำไว้ต่อโมเดล · เดิม API client ที่ส่ง temperature (Cline/OpenCode ฯลฯ) error ทุกครั้ง
     if (res.status === 400 && ('temperature' in body || 'top_p' in body || 'top_k' in body) && /not supported|unsupported|temperature|top_p/i.test(await res.clone().text().catch(() => ''))) {
       NO_SAMPLING.add(m.id); delete body.temperature; delete body.top_p; delete body.top_k; res = await busyRetry(postA);
     }
@@ -687,7 +687,7 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (m.effort === 'openai' && userId) body.prompt_cache_key = 'astra-' + userId; // ให้คำขอของผู้ใช้คนเดิมไปเครื่องที่มี cache อยู่
     if (m.effort === 'gemini') body.reasoning_effort = effort ? ({ xhigh: 'high', max: 'high', on: 'medium' }[effort] || effort) : 'none';
     if (m.effort === 'deepseek') { // DeepSeek เปิดคิดเป็นค่าเริ่มต้น จึงต้องปิดเองเมื่อเลือก Instant
-      const ef = effort || (flat(m) ? 'high' : null); // ช่องคิดเหมาต่อ request (เช่น Codely): คิดลึกไม่เสียเพิ่ม · ปิดคิดแล้วตอบเอกสารยาวพลาด (ทดสอบ 28 พ.ย.: 1/4 → High 4/4)
+      const ef = effort || (flat(m) ? 'high' : null); // ช่องคิดเหมาต่อ request : คิดลึกไม่เสียเพิ่ม · ปิดคิดแล้วตอบเอกสารยาวพลาด (ทดสอบ 28 พ.ย.: 1/4 → High 4/4)
       // โหมดคิด + เครื่องมือ: DeepSeek บังคับให้ส่งความคิด (reasoning_content) ของข้อความ assistant ที่เรียกเครื่องมือในรอบปัจจุบันกลับมา
       // ลูกค้า API หลายตัว (Claude Code, Cline ฯลฯ) ไม่ส่งกลับ → upstream 400 "reasoning_text … must be passed back" · ขาดเมื่อไหร่ปิดคิดรอบนั้นแทน (ยังตอบได้ ไม่ล้ม)
       const lastUser = dsTurnStart(msgs), lostRc = ef && msgs.some((x, i) => i > lastUser && x.role === 'assistant' && x.tool_calls?.length && !x.reasoning_content);
@@ -708,9 +708,9 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (res.status === 400 && oaiCc) { const t = await res.clone().text(); if (/cache_control|content|invalid/i.test(t)) { for (const msg of body.messages) if (Array.isArray(msg.content)) { for (const p of msg.content) delete p?.cache_control; if (msg.content.length === 1 && msg.content[0]?.type === 'text') msg.content = msg.content[0].text; } oaiCc = false; res = await post(); } } // gateway ไม่รองรับ cache_control ในรูปแบบ OpenAI: ถอดออกแล้วส่งใหม่
     if (res.status === 400 && replayRc) { const t = await res.clone().text(); if (/reasoning/i.test(t)) { for (const msg of body.messages) delete msg.reasoning_content; res = await post(); } }
     if (res.status === 400 && body.thinking?.type === 'enabled') { const t = await res.clone().text(); if (/must be passed back|reasoning_(?:text|content)/i.test(t)) { body.thinking = { type: 'disabled' }; delete body.reasoning_effort; res = await post(); } } // ความคิดรอบก่อนหาย (ไม่ตรงเงื่อนไขด้านบน): ปิดคิดแล้วส่งใหม่
-    if (res.status === 400 && m.effort === 'deepseek') { const t = await res.clone().text(); if (/must be passed back/i.test(t) && rcFill(body.messages)) res = await post(); } // ต้นทางบางราย (aihub) ยังบังคับแม้ปิดคิดแล้ว: ใส่ความคิดแทนที่ให้ข้อความ assistant ที่เรียกเครื่องมือแต่ไม่มีความคิด (ทั้งบทสนทนา) แล้วส่งใหม่
+    if (res.status === 400 && m.effort === 'deepseek') { const t = await res.clone().text(); if (/must be passed back/i.test(t) && rcFill(body.messages)) res = await post(); } // ต้นทางบางรายยังบังคับแม้ปิดคิดแล้ว: ใส่ความคิดแทนที่ให้ข้อความ assistant ที่เรียกเครื่องมือแต่ไม่มีความคิด (ทั้งบทสนทนา) แล้วส่งใหม่
     if (res.status === 400) { const mx = (await res.clone().text()).match(/at most (\d{1,3}) images?/i); if (mx && keepPics(body.messages, +mx[1])) { picMax.set(m.id, +mx[1]); res = await post(); } }
-    if (res.status === 413 && shrinkBody(body.messages)) res = await post(); // ต้นทางจำกัดขนาดคำขอ (เช่น maxplus Uncen): ตัดรูปเก่าและผลเครื่องมือยาวในประวัติ แล้วส่งโมเดลเดิมซ้ำก่อนสลับตัวสำรอง
+    if (res.status === 413 && shrinkBody(body.messages)) res = await post(); // ต้นทางจำกัดขนาดคำขอ (เช่นช่องทาง Uncen): ตัดรูปเก่าและผลเครื่องมือยาวในประวัติ แล้วส่งโมเดลเดิมซ้ำก่อนสลับตัวสำรอง
     if (res.status === 400 && body.prompt_cache_key) { const t = await res.clone().text(); if (/prompt_cache_key/i.test(t)) { delete body.prompt_cache_key; res = await post(); } } // ตัวกลางบางรายไม่รู้จักช่องนี้
     if (res.status === 400 && (body.thinking || 'enable_thinking' in body || body.prompt_cache_key)) { const t = await res.clone().text(); if (UNSUPPORTED_RE.test(t)) { NO_EXTRA.add(m.id); dropExtra(); res = await post(); } } // ช่องทางไม่รับฟิลด์เสริม: ตัดออกแล้วส่งใหม่ จำไว้ต่อโมเดล (ไม่ต้องพังซ้ำทุกคำขอ)
     if (res.status === 400) { const t = await res.clone().text(), mx = t.match(/(?:no greater than|at most|<=)\s*(\d{3,7})/i), k = body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens'; if (mx && /max/i.test(t) && body[k] > +mx[1]) { body[k] = +mx[1]; outCapSeen.set(m.id, +mx[1]); res = await post(); } } // pool ที่เพดาน output ต่ำกว่าค่ามาตรฐานของรุ่น: ลดตามที่บอกแล้วลองใหม่
@@ -1085,7 +1085,7 @@ export async function smartSearch(env, u, hist, meta = { uid: u.id, src: 'chat' 
 }
 export const AUDIO_B64 = 12.9e6; // WAV 16kHz mono 5 นาที = 9.6MB = 12.8M ตัวอักษร base64
 export { excerptFiles } from './attach.js';
-// ราคาขั้นที่ 2 เมื่อ context ยาว (เช่น GPT บน maxplus: input ตั้งแต่ 272K token ต่อคำขอ → ขาเข้า/cache ×2, ขาออก ×1.5)
+// ราคาขั้นที่ 2 เมื่อ context ยาว (เช่น GPT: input ตั้งแต่ 272K token ต่อคำขอ → ขาเข้า/cache ×2, ขาออก ×1.5)
 // ตั้งต่อโมเดลในหลังบ้าน: long_k = เกณฑ์ (พัน token) · long_in = ตัวคูณขาเข้า+cache read/write · long_out = ตัวคูณขาออก
 // usage.long = ส่วนของ token ที่อยู่ในคำขอที่ยาวเกินเกณฑ์ (แชตที่ใช้เครื่องมือหลายรอบรวม usage ไว้ จึงต้องแยกรายรอบก่อนรวม)
 export const isLong = (m, u) => m?.long_k > 0 && u.fresh + u.read + u.write >= m.long_k * 1000;

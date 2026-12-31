@@ -132,8 +132,8 @@ test('channel ถูกปิด (503 disabled by the administrator): ไม่�
   fm.close(); good.close();
 });
 
-test('maxplus ทั้งช่องล่ม (503 "MaxPlus AI is temporarily unavailable"): ไม่ลองซ้ำ สลับตัวสำรองทันที', async () => {
-  const { t, fm, m, v1 } = await setup((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'service_unavailable', message: 'MaxPlus AI is temporarily unavailable. Please try again shortly.', code: 'service_error' } })); });
+test('mainsup ทั้งช่องล่ม (503 "Mainsup AI is temporarily unavailable"): ไม่ลองซ้ำ สลับตัวสำรองทันที', async () => {
+  const { t, fm, m, v1 } = await setup((q, res) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'service_unavailable', message: 'Mainsup AI is temporarily unavailable. Please try again shortly.', code: 'service_error' } })); });
   const good = await fakeModel((q, res) => good.sse(res, 'ตอบจากตัวสำรอง'));
   const fb = addModel(t.DB, { name: 'Backup3', base_url: good.url, cost_in: 1, cost_out: 2 });
   t.DB.raw.prepare('UPDATE models SET fallback_id=? WHERE id=?').run(fb.id, m.id);

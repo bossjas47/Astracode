@@ -466,58 +466,58 @@ test('desktop app: chat with local tools gets the tool instructions in the syste
 
 test('admin live cost page: cost per provider key, feed with flags, heavy users, key funds left', async () => {
   const t = await makeEnv(), a = await t.user({ role: 'admin' }), u = await t.user();
-  const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'https://api.maxplus-ai.cc/v1' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
+  const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'https://api.mainsup.test/v1' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
   const now = Date.now();
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,flag) VALUES (?,?,113000,1,0,2.26,2.26,?,'api','gone')").run(u.id, m.id, now - 60e3);
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1000,100,0,1,1,?,'chat')").run(u.id, m.id, now - 2 * 3600e3);
-  assert.equal((await t.json('/api/admin/key-funds', { method: 'PUT', cookie: a.cookie, body: { key: 'maxplus', keys: ['UNCEN_KEY', 'KIRO_KEY'], credits: 300, rate: 3 } })).status, 200);
+  assert.equal((await t.json('/api/admin/key-funds', { method: 'PUT', cookie: a.cookie, body: { key: 'mainsup', keys: ['UNCEN_KEY', 'SLOW_KEY'], credits: 300, rate: 3 } })).status, 200);
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1,1,0,10,10,?,'api')").run(u.id, m.id, Date.now() + 5);
   const { status, data } = await t.json('/api/admin/live', { cookie: a.cookie });
   assert.equal(status, 200);
   const k = data.keys.find(x => x.k === 'UNCEN_KEY');
   assert.ok(Math.abs(k.h1 - 12.26) < 1e-6 && Math.abs(k.d1 - 13.26) < 1e-6, JSON.stringify(k)); assert.equal(k.series.length, 24);
-  const acct = data.accounts.find(x => x.name === 'maxplus'); assert.equal(acct.left, 300 - 10 * 3); assert.equal(k.acct, 'maxplus'); // ต้นทุนหลังกรอกยอด ฿10 = 30 เครดิต
+  const acct = data.accounts.find(x => x.name === 'mainsup'); assert.equal(acct.left, 300 - 10 * 3); assert.equal(k.acct, 'mainsup'); // ต้นทุนหลังกรอกยอด ฿10 = 30 เครดิต
   assert.equal(data.feed.find(r => r.flag === 'gone').tin, 113000);
   assert.equal(data.hot[0].uid, u.id);
   assert.equal((await t.json('/api/admin/live', { cookie: u.cookie })).status, 403);
 });
 
-test('admin maxplus page: real per-key usage from the management API, matched to our secrets by key preview, gap = leak', async () => {
-  const secret = 'ccsk-1a2b3c4' + 'x'.repeat(30) + '5d6e7f';
-  const t = await makeEnv({ MAXPLUS_USAGE_TOKEN: 'ccmk-test', UNCEN_KEY: secret }), a = await t.user({ role: 'admin' }), u = await t.user();
+test('admin mainsup page: real per-key usage from the management API, matched to our secrets by key preview, gap = leak', async () => {
+  const secret = 'msk-1a2b3c4' + 'x'.repeat(30) + '5d6e7f';
+  const t = await makeEnv({ SUPPLY_USAGE_TOKEN: 'mgr-test', UNCEN_KEY: secret }), a = await t.user({ role: 'admin' }), u = await t.user();
   const m = addModel(t.DB, { name: 'Uncen X', provider: 'openai', base_url: 'http://x' }); t.DB.raw.prepare("UPDATE models SET key_name='UNCEN_KEY' WHERE id=?").run(m.id);
   t.DB.raw.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src) VALUES (?,?,1000,100,0,10,10,?,'chat')").run(u.id, m.id, Date.now() - 60e3);
   const real = globalThis.fetch, seen = [];
   globalThis.fetch = async (url, o = {}) => {
-    const s = String(url); if (!s.startsWith('https://api.maxplus-ai.cc')) return real(url, o);
-    seen.push([s.slice(25), o.headers?.authorization]);
-    if (s.endsWith('/v1/api-keys')) return Response.json({ data: [{ id: 'k1', name: 'Uncen', key_preview: 'ccsk-1a2b3c4...5d6e7f', pool: 'uncen', active: true }, { id: 'k2', name: 'Gpt Full', key_preview: 'ccsk-zzz...yyy', active: true }] });
+    const s = String(url); if (!s.startsWith('https://api.mainsup.test')) return real(url, o);
+    seen.push([s.slice(24), o.headers?.authorization]);
+    if (s.endsWith('/v1/api-keys')) return Response.json({ data: [{ id: 'k1', name: 'Uncen', key_preview: 'msk-1a2b3c4...5d6e7f', pool: 'uncen', active: true }, { id: 'k2', name: 'Gpt Full', key_preview: 'msk-zzz...yyy', active: true }] });
     if (s.includes('/k1/usage')) return Response.json({ period: '7d', totals: { request_count: 5, total_cost: 45, input_tokens: 9000, output_tokens: 300, cache_read_tokens: 100 } });
     if (s.includes('/k2/usage')) return Response.json({ totals: { request_count: 50, total_cost: 400 } });
     return new Response('nf', { status: 404 });
   };
   try {
-    const { status, data } = await t.json('/api/admin/maxplus?period=7d', { cookie: a.cookie });
+    const { status, data } = await t.json('/api/admin/supply-report?period=7d', { cookie: a.cookie });
     assert.equal(status, 200, JSON.stringify(data));
-    assert.ok(seen.every(([, h]) => h === 'Bearer ccmk-test'), 'management token sent as Bearer');
+    assert.ok(seen.every(([, h]) => h === 'Bearer mgr-test'), 'management token sent as Bearer');
     assert.ok(seen.some(([p]) => p === '/v1/api-keys/k1/usage?period=7d'));
     assert.equal(data.keys[0].name, 'Gpt Full', 'biggest spender first'); assert.equal(data.keys[0].ours_key, null, 'key not used by us stays unmatched');
     const k1 = data.keys.find(k => k.id === 'k1');
-    assert.equal(k1.ours_key, 'UNCEN_KEY'); assert.equal(k1.ours.credits, 30, '฿10 at 3 credits per baht'); assert.equal(k1.gap, 15, 'maxplus charged 15 credits more than we logged');
+    assert.equal(k1.ours_key, 'UNCEN_KEY'); assert.equal(k1.ours.credits, 30, '฿10 at 3 credits per baht'); assert.equal(k1.gap, 15, 'mainsup charged 15 credits more than we logged');
     assert.equal(data.total.cost, 445);
-    assert.equal((await t.json('/api/admin/maxplus', { cookie: u.cookie })).status, 403);
+    assert.equal((await t.json('/api/admin/supply-report', { cookie: u.cookie })).status, 403);
     // token ที่ติ๊กแค่ usage:read: list key โดน 403 → หา id ของ key เราเองผ่าน /v1/me
     globalThis.fetch = async (url, o = {}) => {
-      const s = String(url); if (!s.startsWith('https://api.maxplus-ai.cc')) return real(url, o);
+      const s = String(url); if (!s.startsWith('https://api.mainsup.test')) return real(url, o);
       if (s.endsWith('/v1/api-keys')) return Response.json({ error: 'forbidden' }, { status: 403 });
-      if (s.endsWith('/v1/me')) return o.headers?.authorization === 'Bearer ' + secret ? Response.json({ key: { id: 'k1', name: 'Uncen', key_preview: 'ccsk-1a2b3c4...5d6e7f' } }) : new Response('', { status: 401 });
+      if (s.endsWith('/v1/me')) return o.headers?.authorization === 'Bearer ' + secret ? Response.json({ key: { id: 'k1', name: 'Uncen', key_preview: 'msk-1a2b3c4...5d6e7f' } }) : new Response('', { status: 401 });
       if (s.includes('/k1/usage')) return Response.json({ totals: { request_count: 5, total_cost: 45 } });
       return new Response('nf', { status: 404 });
     };
-    const lim = (await t.json('/api/admin/maxplus?period=1d', { cookie: a.cookie })).data;
+    const lim = (await t.json('/api/admin/supply-report?period=1d', { cookie: a.cookie })).data;
     assert.ok(lim.note, 'says only our own keys are visible'); assert.equal(lim.keys.length, 1); assert.equal(lim.keys[0].ours_key, 'UNCEN_KEY'); assert.equal(lim.keys[0].gap, 15);
     const none = await makeEnv(), a2 = await none.user({ role: 'admin' });
-    assert.equal((await none.json('/api/admin/maxplus', { cookie: a2.cookie })).data.configured, false);
+    assert.equal((await none.json('/api/admin/supply-report', { cookie: a2.cookie })).data.configured, false);
   } finally { globalThis.fetch = real; }
 });
 

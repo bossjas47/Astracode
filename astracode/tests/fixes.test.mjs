@@ -408,8 +408,8 @@ test('callModel: upstream rejects forced tool_choice → retry with auto + syste
 });
 
 test('upstreamBadRequest: upstream 400 → client message without provider name; others → null', async () => {
-  const { upstreamBadRequest } = await import('../src/api.js');
-  assert.equal(upstreamBadRequest('upstream 400: {"type":"error","error":{"type":"invalid_request_error","message":"MaxPlus AI: image could not be decoded"}}'), 'upstream: image could not be decoded');
+  const { upstreamBadRequest } = await import('../src/api.js'), { providers } = await import('../src/provider.js'), { makeEnv } = await import('./helpers.mjs'); await providers((await makeEnv()).env);
+  assert.equal(upstreamBadRequest('upstream 400: {"type":"error","error":{"type":"invalid_request_error","message":"Mainsup AI: image could not be decoded"}}'), 'upstream: image could not be decoded');
   assert.equal(upstreamBadRequest('upstream 400: {"error":{"message":"The request is invalid for this endpoint. Check your model name, messages, tools, and parameters.","code":"invalid_requ'), 'The request is invalid for this endpoint. Check your model name, messages, tools, and parameters.');
   assert.equal(upstreamBadRequest('upstream 400: <html>'), 'The request was rejected by the model.');
   assert.equal(upstreamBadRequest('upstream 503: x'), null);

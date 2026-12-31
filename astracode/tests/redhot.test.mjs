@@ -20,7 +20,7 @@ test('redhot: minors blocked, adults pass', () => {
   for (const t of ['a schoolgirl in uniform', 'girl, 17 years old', 'นักเรียนหญิง', 'loli anime', 'เด็กผู้หญิง']) assert.equal(minorHit(t), true, t);
   for (const t of ['a 25 years old woman on a beach', 'adult couple, nineteen', 'ผู้หญิงอายุ 30 ปี']) assert.equal(minorHit(t), false, t);
 });
-test('redhot: price = maxplus formula × markup, rounded up', () => {
+test('redhot: price = mainsup formula × markup, rounded up', () => {
   const c = { cat: RH_DEFAULT, tiers: RH_TIERS, markup: 50, rate: 1 };
   const eco = rhQuote(c, { kind: 'video', quality: 'eco', resolution: '480p', duration: 5 });
   assert.deepEqual([eco.model, eco.res, eco.sec, eco.cost, eco.price], ['mx3-seedance-2.0-mini', '480p', 5, 16.1, 25]);
@@ -33,7 +33,7 @@ test('redhot: price = maxplus formula × markup, rounded up', () => {
   const lite = rhQuote({ ...c, tiers: { ...RH_TIERS, eco: 'mx3-minimax-h3-lite' } }, { kind: 'video', resolution: '1080p' });
   assert.equal(lite.res, '768p'); // ไม่มี 1080p: ใช้ความละเอียดสูงสุดที่ไม่เกินที่ขอ
 });
-test('redhot: parses maxplus studio catalog', () => {
+test('redhot: parses mainsup studio catalog', () => {
   const js = `x=JSON.parse('{"Ki":[{"id":"mx3-wan3.0","adapter":"g","label":"Wan 3.0 \\xb7 Red Hot","notes":["adult_terms"],"unitPrice":5.49,"adultCapable":true,"fields":["model"],"durations":[2,3,30],"billingMode":"per_second","priceMultipliers":{"480p":1,"720p":2,"1080p":3.994535519125683}},{"id":"mx3-seedream-5.5","unitPrice":4.67,"adultCapable":true,"billingMode":"per_image"},{"id":"mx3-other","unitPrice":1,"billingMode":"per_second"}]}')`;
   const c = parseRedHot(js);
   assert.deepEqual(Object.keys(c), ['mx3-wan3.0', 'mx3-seedream-5.5']);
