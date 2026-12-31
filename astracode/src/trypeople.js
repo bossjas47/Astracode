@@ -1,6 +1,6 @@
 // เครื่องมือ try_people: ให้คนหลายแบบลองใช้หน้าเดียวกันจนจบงาน (ผู้สูงอายุ เน็ตช้า จอเล็ก คีย์บอร์ดอย่างเดียว โปรแกรมอ่านจอ ตาบอดสี อ่านไทยไม่ออก คนรีบ) แล้วบอกว่าใครติดตรงไหนพร้อมภาพ
 // ข้อจำกัดของแต่ละคนเป็นของจริงในเบราว์เซอร์ ไม่ใช่ให้โมเดลเดา · ไม่เรียกโมเดล · คำขอที่เขียนข้อมูล (POST …) ไม่ถูกส่งออกไปเลย ลองกี่คนก็ไม่มีออเดอร์ปลอม
-/* global document, location, Event, getComputedStyle, innerWidth, innerHeight, Buffer, O_OPEN, O_FIND, O_BIG, O_TARGET, O_VIEW */ // ของฝั่งเบราว์เซอร์
+/* global document, location, Event, getComputedStyle, innerWidth, innerHeight, Buffer, O_OPEN, O_FIND, O_BIG, O_TARGET, O_MARK, O_FOCUS, O_RING, O_TICK, O_VIEW */ // ของฝั่งเบราว์เซอร์
 import { limited } from './core.js';
 import { CAP_SEE, PHONE_UA, VIEWS, blockedSite, browserMs, runBrowser } from './browser.js';
 import { safeUrl } from './dexwatch.js';
@@ -26,6 +26,23 @@ function bigger(k) {
   const m = l.map(e => { const c = getComputedStyle(e), p = e.parentElement && e.parentElement.closest('[data-kyb-big]'); return [e, parseFloat(c.fontSize), parseFloat(c.lineHeight), p && getComputedStyle(p).fontSize === c.fontSize]; });
   for (const [e, f, h, done] of m) { e.dataset.kybBig = '1'; if (done || !f) continue; e.style.setProperty('font-size', f * k + 'px', 'important'); if (h) e.style.setProperty('line-height', h * k + 'px', 'important'); }
 }
+/** ทำเครื่องหมายของที่ต้องไปให้ถึงด้วยคีย์บอร์ด (ป้ายของช่อง = ช่องนั้น) */
+function mark(e) {
+  document.querySelectorAll('[data-kyb-t]').forEach(q => q.removeAttribute('data-kyb-t')); const lab = e.closest('label'); (e.closest('button,a[href],input,select,textarea,summary,[tabindex]') || (lab && lab.control) || e).setAttribute('data-kyb-t', '1');
+}
+/** ตอนนี้โฟกัสอยู่ไหน: [ถึงแล้ว, อยู่ตรงไหน, อยู่ในกลุ่มเดียวกับของที่ต้องการ (กลุ่มที่เลื่อนด้วยลูกศรตามมาตรฐาน: ปุ่มวงกลม แท็บ เมนู รายการ)] */
+function focusAt() {
+  const a = document.activeElement, t = document.querySelector('[data-kyb-t]'), id = a && a.getAttribute('aria-activedescendant'), d = id && document.getElementById(id), box = '[role=radiogroup],[role=tablist],[role=menu],[role=menubar],[role=listbox],[role=toolbar],[role=tree],[role=grid]';
+  const mate = !!(a && t && a !== t && (a.type === 'radio' && t.type === 'radio' ? a.name && a.name === t.name && a.form === t.form : a.closest(box) && a.closest(box) === t.closest(box)));
+  return [!!t && (a === t || t.contains(a) || !!d && (d === t || t.contains(d))), a ? a.tagName + '|' + (a.id || a.className || a.name || '') + '|' + (a.innerText || '').slice(0, 20) : '', mate];
+}
+/** หน้าตาของสิ่งที่เลือกอยู่และของรอบตัวมัน (กรอบโฟกัสมักอยู่ที่ป้ายหรือกล่องข้างช่อง) */
+function ring(e) {
+  const m = document.querySelector('[data-kyb-t]'), l = new Set([e, m, e.closest('label'), m && m.nextElementSibling, m && m.closest('label')].filter(Boolean));
+  return [...l].flatMap(x => ['', '::before', '::after'].map(q => { const c = getComputedStyle(x, q || null); return q && (c.content === 'none' || c.content === 'normal') ? '' : [c.outlineStyle === 'none' || parseFloat(c.outlineWidth) === 0 ? '' : c.outlineColor + c.outlineWidth, c.boxShadow, c.borderColor, c.backgroundColor, c.textDecorationLine, c.transform].join('|'); })).join('~');
+}
+/** ติ๊กหรือเลือกอยู่ไหม (null = ไม่ใช่ของที่ติ๊กได้) */
+const ticked = () => { const t = document.querySelector('[data-kyb-t]'); return !t ? null : /^(?:checkbox|radio)$/.test(t.type || '') ? t.checked : t.hasAttribute('aria-checked') ? t.getAttribute('aria-checked') === 'true' : null; };
 /** ของที่กำลังจะกดหรือกรอก เป็นอย่างไรสำหรับคนแต่ละแบบ */
 function target(e, off) {
   const b = e.closest('button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=option],[role=radio]') || e, r = b.getBoundingClientRect(), t = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -36,7 +53,7 @@ function target(e, off) {
   const by = id => id ? id.split(/\s+/).map(i => { const n = document.getElementById(i); return n ? t(n.textContent) : ''; }).join(' ').trim() : '', field = /^(?:INPUT|SELECT|TEXTAREA)$/.test(b.tagName) && !/^(?:submit|button|reset)$/.test(b.type), lab = b.labels && b.labels[0] ? t(b.labels[0].textContent) : '';
   const name = by(b.getAttribute('aria-labelledby')) || t(b.getAttribute('aria-label')) || lab || (field ? '' : t(b.textContent) || t([...b.querySelectorAll('img[alt],svg title')].map(i => i.getAttribute('alt') || i.textContent).join(' ')) || t(b.value)) || t(b.title);
   const native = /^(?:BUTTON|SELECT|TEXTAREA|INPUT|SUMMARY)$/.test(b.tagName) || (b.tagName === 'A' && b.hasAttribute('href')) || (b.tagName === 'LABEL' && b.control), role = b.getAttribute('role') || '';
-  return { tag: b.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height), con, miss, name, hint: field && !name ? t(b.placeholder) : '', can: !!(native || /^(?:button|link|tab|menuitem|checkbox|switch|option|radio)$/.test(role)), focus: b.tabIndex >= 0 || !!native, hidden: !!b.closest('[aria-hidden=true],[inert]'), field, text: t(b.innerText || b.value || lab || b.placeholder).slice(0, 60), off: !!b.disabled };
+  return { tag: b.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height), con, miss, name, hint: field && !name ? t(b.placeholder) : '', can: !!(native || /^(?:button|link|tab|menuitem|checkbox|switch|option|radio)$/.test(role)), focus: b.tabIndex >= 0 || !!native, hidden: !!b.closest('[aria-hidden=true],[inert]'), field, text: t(b.innerText || b.value || lab || b.placeholder).slice(0, 60), off: !!b.disabled, tick: /^(?:checkbox|radio)$/.test((b.control || b).type || '') || /^(?:checkbox|radio|switch)$/.test(role) };
 }
 /** สิ่งที่เห็นบนจอตอนนี้ */
 function view() {
@@ -101,12 +118,12 @@ async function people(x, O) {
             else if (!T.name && !T.hint) await stuck(n, name, `${T.field ? 'the field' : 'the button'} has no name: only "${T.tag === 'a' ? 'link' : T.field ? 'edit text' : 'button'}" is said`, l); else if (!T.name && T.hint) hard(`the field "${short(T.hint)}" has no label: the hint is gone once something is typed`, n);
           }
           if (who === 'keyboard') {
-            await l.evaluate(e => { document.querySelectorAll('[data-kyb-t]').forEach(q => q.removeAttribute('data-kyb-t')); (e.closest('button,a[href],input,select,textarea,summary,[tabindex]') || e).setAttribute('data-kyb-t', '1'); }).catch(() => {}); const on = () => pg.evaluate(() => { const a = document.activeElement, t = document.querySelector('[data-kyb-t]'); return [!!t && (a === t || t.contains(a)), a ? a.tagName + '|' + (a.id || a.className || a.name || '') + '|' + (a.innerText || '').slice(0, 20) : '']; }).catch(() => [false, '']);
-            const look1 = () => l.evaluate(e => { const c = getComputedStyle(e.closest('[data-kyb-t]') || e); return [c.outlineStyle === 'none' || parseFloat(c.outlineWidth) === 0 ? '' : c.outlineColor + c.outlineWidth, c.boxShadow, c.borderColor, c.backgroundColor, c.textDecorationLine, c.transform].join('|'); }).catch(() => ''), before = await look1(); let hit = (await on())[0], k = 0, same = 0, prev = '';
-            while (!hit && k < 90) { await pg.keyboard.press('Tab'); k++; const [h, w] = await on(); hit = h; same = w === prev && w && !/^BODY/.test(w) ? same + 1 : 0; prev = w; if (same > 3) break; }
-            if (!hit) { await stuck(n, name, same > 3 ? `the Tab key is caught in ${prev.split('|')[0].toLowerCase()} "${short(prev.split('|')[2] || prev.split('|')[1])}" and never gets to ${called}` : `the Tab key never gets to ${called}${T.can ? '' : ` (it is a <${T.tag}>, use <button> or <a href>)`}`, l); await l.focus().catch(() => {}); }
+            await l.evaluate(O_MARK).catch(() => {}); const on = () => pg.evaluate(O_FOCUS).catch(() => [false, '', false]), tick = () => pg.evaluate(O_TICK).catch(() => null), was0 = T.tick ? await tick() : null;
+            const look1 = () => l.evaluate(O_RING).catch(() => ''), before = await look1(); let hit = (await on())[0], k = 0, same = 0, prev = '', group = false;
+            while (!hit && k < 90) { await pg.keyboard.press('Tab'); k++; let [h, w, mate] = await on(); if (!h && mate) group = true; if (!h && mate) for (const key of ['ArrowDown', 'ArrowRight', 'ArrowLeft']) { for (let q = 0; q < 40 && !h; q++) { await pg.keyboard.press(key); const [h2, w2, m2] = await on(); h = h2; if (h || !m2 || q > 2 && w2 === w) break; } if (h) break; } hit = h; same = w === prev && w && !/^BODY/.test(w) ? same + 1 : 0; prev = w; if (same > 3) break; }
+            if (!hit) { await stuck(n, name, same > 3 ? `the Tab key is caught in ${prev.split('|')[0].toLowerCase()} "${short(prev.split('|')[2] || prev.split('|')[1])}" and never gets to ${called}` : `${group ? 'neither the Tab key nor the arrow keys get' : 'the Tab key never gets'} to ${called}${T.can ? '' : ` (it is a <${T.tag}>, use <button> or <a href>)`}`, l); await l.focus().catch(() => {}); }
             else { if (k > 25) hard(`${k} presses of Tab to get to ${called}`, n); await nap(180); if (k && before && before === await look1()) hard(`nothing shows that ${called} is chosen (no focus ring)`, n); }
-            if (hit) { if (s.do === 'fill') { await pg.keyboard.press('Control+A'); await pg.keyboard.type(s.text); await big(); await nap(150); continue; } if (s.do === 'click') { const v0 = await see(); await pg.keyboard.press(T.field && /checkbox|radio/.test(T.tag) ? 'Space' : 'Enter'); await nap(700); const v1 = await see(); if (v0 && v1 && v0.url === v1.url && v0.n === v1.n && v0.lines.join() === v1.lines.join() && out.calls.length === calls) { await pg.keyboard.press('Space'); await nap(500); const v2 = await see(); if (v2 && v2.lines.join() === v1.lines.join() && v2.n === v1.n && v2.url === v1.url && out.calls.length === calls && O.moved.includes(n)) { await stuck(n, name, `pressing Enter or Space on ${called} does nothing (it works with a mouse only)`, l); await l.click({ timeout: 3000 }).catch(() => {}); } } was = await look(n) || was; continue; } }
+            if (hit) { if (s.do === 'fill') { await pg.keyboard.press('Control+A'); await pg.keyboard.type(s.text); await big(); await nap(150); continue; } if (s.do === 'click' && T.tick) { if (await tick() === was0) { await pg.keyboard.press('Space'); await nap(500); } if (await tick() === was0 && was0 === false) { await stuck(n, name, `pressing Space on ${called} does not choose it`, l); await l.click({ timeout: 3000 }).catch(() => {}); } was = await look(n) || was; continue; } if (s.do === 'click') { const v0 = await see(); await pg.keyboard.press('Enter'); await nap(700); const v1 = await see(); if (v0 && v1 && v0.url === v1.url && v0.n === v1.n && v0.lines.join() === v1.lines.join() && out.calls.length === calls) { await pg.keyboard.press('Space'); await nap(500); const v2 = await see(); if (v2 && v2.lines.join() === v1.lines.join() && v2.n === v1.n && v2.url === v1.url && out.calls.length === calls && O.moved.includes(n)) { await stuck(n, name, `pressing Enter or Space on ${called} does nothing (it works with a mouse only)`, l); await l.click({ timeout: 3000 }).catch(() => {}); } } was = await look(n) || was; continue; } }
           }
           if (T.off && s.do === 'click') { await stuck(n, name, `${called} is turned off and nothing says why`, l); break; }
           const cover = e => { const m = /<([^>]{1,80})>[^\n]*intercepts pointer events/.exec(String((e && e.message) || e)); return m ? `it is covered by <${m[1]}>` : ''; };
@@ -140,7 +157,7 @@ async function people(x, O) {
   if (pics.length) { const ctx = await x.browser.newContext({ viewport: { width: Math.min(4, pics.length) * 316 + 16, height: 600 } }), pg = await ctx.newPage(); await pg.setContent(`<body style="margin:16px;background:#e9e9e4;font:600 17px sans-serif;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${pics.map(r => `<div style="width:300px"><div style="padding:0 0 6px;color:${r.stuck ? '#b3141b' : '#1c1c1a'}">${r.who}${r.stuck ? ': stuck' + (r.stuck.n ? ' at step ' + r.stuck.n : '') : ''}</div><img style="width:100%;display:block;border:1px solid #999" src="data:image/jpeg;base64,${r.pic}"></div>`).join('')}</body>`); await nap(200); sheet = await pg.screenshot({ type: 'jpeg', quality: 70, fullPage: true, timeout: 9000 }).then(b64).catch(() => ''); await ctx.close().catch(() => {}); }
   for (const r of res) delete r.pic; delete base.pic; return { base, res, pic: sheet };
 }
-const code = O => remote(people, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_FIND', () => `(${findOn.toString()})`).replace('O_BIG', () => `(${bigger.toString()})`).replace('O_TARGET', () => `(${target.toString()})`).replaceAll('O_VIEW', () => `(${view.toString()})`);
+const code = O => remote(people, O).replace('O_OPEN', () => `(${openPage.toString()})`).replace('O_FIND', () => `(${findOn.toString()})`).replace('O_BIG', () => `(${bigger.toString()})`).replace('O_TARGET', () => `(${target.toString()})`).replace('O_MARK', () => `(${mark.toString()})`).replace('O_FOCUS', () => `(${focusAt.toString()})`).replace('O_RING', () => `(${ring.toString()})`).replace('O_TICK', () => `(${ticked.toString()})`).replaceAll('O_VIEW', () => `(${view.toString()})`);
 
 // ---------- อ่านผล ----------
 const cutS = (s, n = 60) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s));
