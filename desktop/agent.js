@@ -372,7 +372,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
         else if (p) out = `${out.slice(0, 6000)}\n\n…(ตัดกลาง: ผลเต็ม ${out.length.toLocaleString()} ตัวอักษร ${out.split('\n').length.toLocaleString()} บรรทัด เก็บไว้ที่ ${p} · อ่านเฉพาะส่วนด้วย read_file (offset/limit) หรือ grep)…\n\n${out.slice(-3000)}`;
       }
       if (out.length > TOOL_OUT_MAX) out = out.slice(0, TOOL_OUT_MAX / 2) + '\n…(ตัดกลาง เหลือ ' + TOOL_OUT_MAX + ' ตัวอักษร)…\n' + out.slice(-TOOL_OUT_MAX / 2);
-      const seen = track(state, name, args, out, ok), note = recall && depth === 0 && schemas.has('recipes') ? await recipeNote(state, seen, out, recall) : '';
+      const seen = track(state, name, args, out, ok), note = recall && depth === 0 && schemas.has('recipes') ? await recipeNote(state, { ...seen, failed: seen.failed || name === 'bash' && BROKE.test(out) }, out, recall) : '';
       onEvent({ type: 'tool_result', id: tc.id, name, ok, preview: out.slice(0, 3000) });
       return { role: 'tool', tool_call_id: tc.id, content: (out || '(ไม่มีผลลัพธ์)') + note, _sig: name + '|' + raw, _err: ok ? null : name + '|' + out.slice(0, 200) };
     };
@@ -511,6 +511,8 @@ function track(state, name, args, out, ok) {
 }
 const ANSWERS = new Set([...READ_TOOLS, 'ask_user', 'recipes', 'project_notes', 'reach_goal', 'try_ways', 'edit_file', 'multi_edit', 'apply_patch']); // ล้มเพราะหาไม่เจอหรือใส่ค่าผิด ไม่ใช่อาการของโค้ด
 /** คลังวิธีแก้: ตรวจแล้วล้ม = ดูว่าเคยแก้แบบนี้ไหม (ไม่เกิน 3 ครั้งต่องาน เฉพาะที่เข้ากันชัด) · ล้มหลายรอบแล้วผ่าน = ชวนเก็บไว้ (ครั้งเดียว) · ต่อท้ายผลเครื่องมือ จึงไม่กระทบแคช */
+// คำสั่งที่ต่อท้ายด้วย | head หรือ ; echo ออกมาเป็น 0 ทั้งที่ข้างในพัง: ดูจากบรรทัดพังแทน (ใช้กับการค้นสูตรเท่านั้น ไม่นับเป็นงานค้าง)
+const BROKE = /^(?:Uncaught )?(?:[\w.]*(?:Error|Exception)(?: \[[^\]\n]+\])?: \S|Traceback \(most recent call last\)|npm (?:ERR!|error) |panic: |fatal: |error(?:\[\w+\])?: |not ok \d|FAIL(?:ED)?\b|PHP (?:Fatal|Parse) error)/m;
 async function recipeNote(state, seen, out, recall) {
   if (seen.failed && (state.recalls || 0) < 3) { state.recalls = (state.recalls || 0) + 1; const r = await Promise.race([Promise.resolve(recall(out)).catch(() => 'NONE'), new Promise(ok => setTimeout(ok, 6000, '').unref?.())]); if (r === 'NONE') state.recalls = 3; else if (r) return `\n\n[Kyber Harness] ${r}`; }
   if (seen.healed >= 2 && !state.saveTold) { state.saveTold = 1; return `\n\n[Kyber Harness] This failed ${seen.healed} times and passes now. If the cause was not plain and can come up again in other work, keep the way with recipes (action save, run = the command that passes now). If it was a slip of your own, go on without it.`; }
