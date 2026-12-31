@@ -73,6 +73,8 @@ const UPDW = (() => {
     same: () => `<b>${L('ที่ยังเหมือนเดิม', 'Still the same')}</b>${rows([['yes', ok + L('ราคาแพลน', 'Plan prices')], ['yes', ok + L('ลิมิตทั้งเดือน', 'Monthly limits')], ['yes', ok + L('รอบที่จ่ายไว้แล้ว', 'Time already paid')]])}`,
     cli: () => `<b>${L('Codex ในคอมคุณ', 'Codex on your computer')}</b><p>codex -m gpt-6.2-sol</p>${rows([['yes', ok + L('แก้ไฟล์', 'Edits files')], ['yes', ok + L('รันคำสั่ง', 'Runs commands')], ['yes', ok + L('รันเทสต์', 'Runs tests')]])}`,
     names: () => `<b>${L('ชื่อโมเดลที่ใช้ได้', 'Model names that work')}</b>${rows([['', 'gpt-6.3-astra'], ['', 'gpt-6.2-sol'], ['', 'gpt-6-luna']])}`,
+    glow: () => `<b>Glow</b><strong>฿259</strong><p><del>฿349</del> ${L('ถึง 6 ม.ค.', 'until 6 Jan')}</p><small>${L('ราคาต่อเดือน', 'Per month')}</small>`,
+    sizes: () => `<b>${L('เลือกได้ 6 ขนาด', 'Six sizes')}</b>${rows([['', 'Glow', '฿259'], ['', 'Beam', '฿699'], ['', 'Flare', '฿1,490'], ['', 'Blaze', '฿3,490']])}<small>${L('และ Radiant กับ Zenith', 'and Radiant and Zenith')}</small>`,
     ver: v => dots(digits(v), 26, 'big'),
   };
   const art = x => { const cols = x.art?.length ? x.art : [['ver']]; return `<div class="v-ua${x.art?.length ? '' : ' one'}" aria-hidden="true">${cols.map((c, i) => `<div class="v-uac" style="--c:${i}">${c.filter(k => TILE[k]).map(k => `<div class="v-uat t-${k}">${TILE[k](x.v)}</div>`).join('')}</div>`).join('')}</div>`; };
