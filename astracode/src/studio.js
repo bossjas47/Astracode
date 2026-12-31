@@ -5,6 +5,7 @@
 // โมเดล ต้นทุน และชื่อรุ่นที่ส่งไปผู้ให้บริการอยู่ใน settings.studio_models (JSON) ห้ามเขียนลงโค้ดหรือเอกสาร
 // settings.studio_on = '1' เปิดให้ทุกคน · ไม่ตั้ง = เห็นเฉพาะแอดมิน (ลองก่อนเปิดขาย)
 import { BUSY_MSG, PERIOD, err, json, limited, plainErr, schemaOnce, walletBusy, walletIdle } from './core.js';
+import { mediaPost, wallCheck } from './mediawall.js';
 import { blockedText, getSetting, getSettings, sideErr, walletAdd } from './billing.js';
 import { ensureVideos, fileKey, refundVideo } from './video.js';
 import { providers } from './provider.js';
@@ -112,12 +113,10 @@ export async function undoMedia(env, p, toCredit) {
 
 // ── สั่งงาน ──
 const PIC = /^(data:image\/(png|jpe?g|webp);base64,|https:\/\/)/, SND = /^(data:audio\/|https:\/\/)/;
-// หน้านี้ทำสื่อทั่วไปเท่านั้น: เนื้อหาทางเพศโจ่งแจ้งส่งไม่ได้ (ทั้งที่เกี่ยวกับผู้เยาว์และผู้ใหญ่)
-const SEXUAL = /โป๊|18\s?\+|(?:ไม่|ไร้|ถอด|เปลื้อง)(?:ได้)?(?:ใส่|สวม)?(?:เสื้อผ้า|ผ้าผ่อน)|แก้ผ้า|without (?:any )?cloth|\bunclothed\b|(?<!ปูน|อิฐ|คอนกรีต|ผนัง|หลอด|ไฟ|ไม้)เปลือย|ลามก|อนาจาร|ร่วมเพศ|มีเซ็กส์|เซ็กซ์|หนังเอ็กซ์|หนังผู้ใหญ่|\b(nude|naked|nsfw|porn\w*|hentai|sex(ual|ually)?|erotic\w*|topless|genital\w*|intercourse|undress\w*|orgasm\w*)\b/i;
 const RUNNING = "status IN ('new','queued','processing') AND COALESCE(kind,'video')<>'model'";
 const same = (a, b) => Math.abs(a - b) < 0.005;
 
-/** @param {{ model?: string, kind?: string, prompt: string, seconds?: number, res?: string, aspect?: string, images?: string[], audios?: string[], pay?: 'plan'|'credit', price?: number, chat_id?: number }} a */
+/** @param {{ model?: string, kind?: string, prompt: string, seconds?: number, res?: string, aspect?: string, images?: string[], audios?: string[], pay?: 'plan'|'credit', price?: number, chat_id?: number, said?: string[], door?: string }} a */
 export async function makeMedia(env, u, a) {
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const c = await studioConf(env), DB = env.DB;
   if (!canUse(c, u)) throw bad('ยังไม่เปิดให้ใช้', 503); if (!c.ready) throw bad('ระบบสร้างวิดีโอและรูปยังไม่พร้อม', 503);
@@ -125,7 +124,7 @@ export async function makeMedia(env, u, a) {
   if (!m) throw bad('ไม่พบโมเดลนี้ หรือปิดใช้แล้ว', 404);
   if (m.state === 'down') { const alt = c.models.find(x => x.id === m.like && x.state !== 'down'); throw bad(`${m.name} หยุดให้บริการชั่วคราว${alt ? ` ลองใช้ ${alt.name}` : ''}`, 503, { alt: alt?.id }); }
   const prompt = String(a.prompt || '').trim().slice(0, 4000); if (prompt.length < 5) throw bad('อธิบายสิ่งที่อยากได้ก่อน');
-  if (SEXUAL.test(prompt) || await blockedText(env, prompt)) throw bad('หน้านี้ทำเนื้อหาทางเพศไม่ได้ แก้ข้อความแล้วลองใหม่');
+  if (await blockedText(env, prompt)) throw bad('ข้อความนี้มีคำที่ใช้ไม่ได้ แก้แล้วลองใหม่');
   const res = m.res[a.res] ? a.res : m.base, aspect = m.ar.includes(a.aspect) ? a.aspect : m.ar[0];
   const seconds = m.kind === 'image' ? null : Math.min(m.max, Math.max(m.min, Math.round(+a.seconds || m.def)));
   const images = (Array.isArray(a.images) ? a.images : []).filter(x => typeof x === 'string' && PIC.test(x)), audios = (Array.isArray(a.audios) ? a.audios : []).filter(x => typeof x === 'string' && SND.test(x));
@@ -135,6 +134,7 @@ export async function makeMedia(env, u, a) {
   const sub = await mediaSub(env, u.id), cost = costOf(m, res, seconds), price = creditPrice(m.res[res] * c.markup, unitsOf(m, seconds)), plan = !!sub && a.pay !== 'credit';
   if (!plan && a.price != null && !same(+a.price, price)) throw bad(`ราคาเปลี่ยนเป็น ฿${price} แล้ว กดสร้างอีกครั้งเพื่อยืนยัน`, 409, { price });
   if (plan && sub.left < cost) throw bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true });
+  const pass = await wallCheck(env, u, { prompt, refs: images, sounds: audios, said: a.said || [], door: a.door || 'studio', kind: m.kind }); // กำแพงกันสื่อ 18+: ไม่ผ่าน = หยุดก่อนตัดเงิน
   const jobs = sub ? sub.jobs : c.jobs, now = Date.now();
   // จองคิวก่อนตัดเงิน: นับงานที่ค้างกับเพิ่มแถวในคำสั่งเดียว กดรัวพร้อมกันก็ไม่เกินจำนวนของแพลน
   const v = await DB.prepare(`INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration,model,kind,res,src,round,spec)
@@ -155,8 +155,8 @@ export async function makeMedia(env, u, a) {
     throw plan ? bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true }) : bad(`เครดิตไม่พอ (งานนี้ ฿${price})`, 402, { price });
   }
   Object.assign(v, { status: 'queued', charged: plan ? 0 : price });
-  const body = bodyOf(m, { prompt, aspect, seconds, res, images, audios });
-  await send(env, c, v, m, body, true);
+  const body = bodyOf(m, { prompt, aspect, seconds, res, images: [...pass.refs], audios: [...pass.sounds] });
+  await send(env, c, v, m, body, pass);
   const after = (await DB.prepare('SELECT status,error FROM videos WHERE id=?').bind(v.id).first()) || {};
   if (after.status === 'failed') throw bad(`เริ่มงานไม่สำเร็จ (${plan ? 'คืนลิมิตแล้ว' : 'คืนเงินแล้ว'}): ${after.error || ''}`, 502);
   return { id: v.id, kind: m.kind, name: m.name, seconds, plan, price: plan ? 0 : price, pct: plan ? r2(cost / sub.limit * 100) : null, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan ? undefined : paid.results[0].balance };
@@ -171,11 +171,14 @@ export function bodyOf(m, { prompt, aspect, seconds, res, images = [], audios = 
 const reqKey = v => fileKey(v).replace(/\.\w+$/, '.req');
 const LATER = s => s === 429 || s === 408 || s >= 500; // ผู้ให้บริการแน่นหรือสะดุด: เก็บไว้ในคิวแล้วส่งใหม่
 /** ส่งงานหนึ่งชิ้น · เต็มโควตาต่อนาทีหรือผู้ให้บริการแน่น = เก็บคำสั่งไว้ใน R2 ให้คิวส่งต่อ · ถูกปฏิเสธ = คืนเงิน */
-async function send(env, c, v, m, q, first) {
-  const DB = env.DB, keep = () => (first ? env.SLIPS.put(reqKey(v), JSON.stringify(q)) : null), drop = () => (first ? null : env.SLIPS.delete(reqKey(v)).catch(() => {}));
+async function send(env, c, v, m, q, pass) { // pass = บัตรผ่านกำแพง · ไม่มี = งานที่รอในคิว ต้องตรวจใหม่ก่อนส่ง (บัตรเก็บข้ามคำขอไม่ได้)
+  const DB = env.DB, first = !!pass, keep = () => (first ? env.SLIPS.put(reqKey(v), JSON.stringify(q)) : null), drop = () => (first ? null : env.SLIPS.delete(reqKey(v)).catch(() => {}));
   if (await limited(env, `studio-rpm:${m.key || c.keyName}`, c.rpm, 60e3)) { await keep(); return; }
+  if (!pass) { const L = k => [].concat(q.body[k] || []).filter(x => typeof x === 'string');
+    try { pass = await wallCheck(env, { id: v.user_id }, { prompt: q.body.prompt, refs: L(m.send.images || 'images'), sounds: L(m.send.audios || 'audios'), door: 'studio', kind: m.kind }); }
+    catch (e) { if (e.wall === 'dead') return; await refundVideo(env, v, e.message); await drop(); return; } } // ตัวตรวจไม่ตอบ = รอรอบหน้า
   let r, d = {};
-  try { r = await fetch(c.base + q.path, { method: 'POST', headers: { authorization: 'Bearer ' + keyOf(env, c, m), 'content-type': 'application/json' }, body: JSON.stringify(q.body), signal: AbortSignal.timeout(45e3) }); d = await r.json().catch(() => ({})); }
+  try { r = await mediaPost(env, pass, c.base + q.path, { json: q.body, headers: { authorization: 'Bearer ' + keyOf(env, c, m) }, timeout: 45e3 }); d = await r.json().catch(() => ({})); }
   catch (e) { await sideErr(env, null, 'video', e); await refundVideo(env, v, plainErr(e)); await drop(); return; } // ไม่รู้ว่าผู้ให้บริการรับงานไปหรือยัง: ไม่ส่งซ้ำ
   if (r.ok && d.id) { await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=? AND status='queued'").bind(String(d.id), Date.now(), v.id).run(); await drop(); return; }
   const why = `${r.status}: ${String(d.error?.message || d.error || d.message || d.code || 'request failed').slice(0, 200)}`; await sideErr(env, null, 'video', why);

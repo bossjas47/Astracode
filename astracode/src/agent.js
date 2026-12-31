@@ -7,7 +7,8 @@ import { loadPrompts } from './promptstore.js';
 import { limitFull, DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, isUncenAny, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
-import { b64 } from './projects.js';
+import { b64, unb64 } from './projects.js';
+import { mediaPost, wallCheck, wallPicture } from './mediawall.js';
 import { sendPush } from './push.js';
 import { htmlErrors, htmlShot } from './browser.js';
 import { event, getSetting, getSettings, mail, mailBox, sideErr, siteUrl } from './billing.js';
@@ -36,13 +37,15 @@ async function makeImages(env, u, plan, pid, list) {
     const lim = await usageStatus(env, u, plan); if (limitFull(lim)) { text += `\n\nสร้าง ${it.path} ไม่ได้: ลิมิตเต็ม`; continue; }
     if (await limited(env, 'img:' + u.id, 10, 3600e3)) { text += `\n\nสร้าง ${it.path} ไม่ได้: สร้างรูปได้ชั่วโมงละ 10 รูป ใช้ CSS หรือ SVG แทน`; continue; }
     try {
-      const go = extra => fetch(s.image_base_url.replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env[s.image_key_name] }, body: JSON.stringify({ model: s.image_model, prompt: it.prompt, n: 1, size: '512x512', ...extra }), signal: AbortSignal.timeout(90000) });
+      const pass = await wallCheck(env, u, { prompt: it.prompt, door: 'agent' });
+      const go = extra => mediaPost(env, pass, s.image_base_url.replace(/\/$/, '') + '/images/generations', { headers: { authorization: 'Bearer ' + env[s.image_key_name] }, json: { model: s.image_model, prompt: it.prompt, n: 1, size: '512x512', ...extra }, timeout: 90000 });
       let r = await go({ output_format: 'jpeg', output_compression: 70 }); if (r.status === 400) r = await go({}); // ผู้ให้บริการบางรายไม่รับพารามิเตอร์ข้างบน
       const d = await r.json().catch(() => ({})); if (!r.ok) { await event(env, 'error', null, 'agent image: ' + (d.error?.message || r.status)); throw new Error('ผู้ให้บริการสร้างรูปตอบ ' + r.status); }
       const item = d.data?.[0]; let data;
       if (item?.b64_json) data = `data:${item.b64_json.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'};base64,` + item.b64_json;
       else if (item?.url) { const bytes = new Uint8Array(await (await fetch(item.url, { signal: AbortSignal.timeout(30000) })).arrayBuffer()); data = 'data:image/jpeg;base64,' + b64(bytes); }
       else throw new Error('ไม่ได้รูปกลับมา');
+      await wallPicture(env, { bytes: unb64(data.slice(data.indexOf(',') + 1)), mime: data.slice(5, data.indexOf(';')), uid: u.id, door: 'agent', prompt: it.prompt });
       if (data.length > FILE_LIMIT) throw new Error(`รูปใหญ่เกิน ${Math.round(FILE_LIMIT / 1000)}KB (ได้ ${Math.round(data.length / 1000)}KB)`);
       const wr = await applyChanges(env, pid, [{ path: it.path, content: data }], true); if (wr.problems.length) throw new Error(wr.problems[0]);
       const now = Date.now(); await touchWindows(env, u.id, now, plan);

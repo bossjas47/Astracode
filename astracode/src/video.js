@@ -5,6 +5,7 @@ import { err, json, limited, once, plainErr } from './core.js';
 import { dayCapHit, getSettings, sideErr } from './billing.js';
 import { V1_CORS, monthKey } from './api.js';
 import { cleanMedia, providers } from './provider.js';
+import { WALL_TOLD, adultRefusal, mediaPost, wallCheck, wallOut, wallSide } from './mediawall.js';
 
 export const VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
@@ -19,8 +20,8 @@ export const videoToolDef = price => ({ type: 'function', function: { name: 'gen
   use_attached_images: { type: 'boolean', description: 'Use the images the user attached in this message as references (up to 9)' } }, required: ['prompt'] } } });
 export const vidMarker = id => `\n\n[[vid:${id}]]\n`;
 // สร้างคลิป: หัก Wallet → ส่งงานให้ผู้ให้บริการ → ไม่สำเร็จคืนเงิน · images/audios = data URL หรือ URL
-export async function createVideo(env, u, { prompt, aspect, duration, images = [], audios = [], chat_id = null }) {
-  const S = await import('./studio.js'); if ((await S.studioConf(env)).on) { const r = await S.makeMedia(env, u, { kind: 'video', prompt, aspect, seconds: duration, images, audios, chat_id }); return { id: r.id, price: r.price, pct: r.pct, name: r.name, balance: r.balance, duration: r.seconds }; } // เปิดขายหน้าสร้างวิดีโอแล้ว: แชต, Code และ API ใช้โมเดล ราคา และแพลนชุดเดียวกัน
+export async function createVideo(env, u, { prompt, aspect, duration, images = [], audios = [], chat_id = null, said = [], door = 'video' }) {
+  const S = await import('./studio.js'); if ((await S.studioConf(env)).on) { const r = await S.makeMedia(env, u, { kind: 'video', prompt, aspect, seconds: duration, images, audios, chat_id, said, door }); return { id: r.id, price: r.price, pct: r.pct, name: r.name, balance: r.balance, duration: r.seconds }; } // เปิดขายหน้าสร้างวิดีโอแล้ว: แชต, Code และ API ใช้โมเดล ราคา และแพลนชุดเดียวกัน
   await ensureVideos(env); const c = await videoConf(env), DB = env.DB;
   if (!c.enabled || !env.SLIPS) throw Object.assign(new Error('ยังไม่เปิดระบบสร้างวิดีโอ'), { status: 503 });
   if (await limited(env, 'video:' + u.id, 10, 3600e3)) throw Object.assign(new Error('สร้างวิดีโอถี่เกินไป ลองใหม่ภายหลัง'), { status: 429 });
@@ -29,12 +30,13 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
   aspect = aspect === '9:16' ? '9:16' : '16:9'; duration = Math.min(VIDEO_MAX_S, Math.max(4, Math.round(+duration || 5)));
   images = (Array.isArray(images) ? images : []).filter(x => typeof x === 'string' && /^(data:image\/|https:\/\/)/.test(x)).slice(0, VIDEO_IMGS);
   audios = (Array.isArray(audios) ? audios : []).filter(x => typeof x === 'string' && /^(data:audio\/|https:\/\/)/.test(x)).slice(0, VIDEO_AUDIOS);
+  const pass = await wallCheck(env, u, { prompt, refs: images, sounds: audios, said, door, kind: 'video' }); images = [...pass.refs]; audios = [...pass.sounds]; // กำแพงกันสื่อ 18+: ไม่ผ่าน = หยุดตรงนี้ก่อนหักเงิน
   const now = Date.now(), took = await DB.prepare('UPDATE users SET balance=balance-?1 WHERE id=?2 AND balance>=?1 RETURNING balance').bind(c.price, u.id).first();
   if (!took) throw Object.assign(new Error(`เครดิตไม่พอ (คลิปละ ฿${c.price}) เติมเงินก่อน`), { status: 402 });
   const v = await DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration) VALUES (?,?,?,'queued',?,?,?,?,?,?) RETURNING *").bind(u.id, prompt, aspect, c.price, VIDEO_COST, now, now, chat_id || null, duration).first();
   await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -c.price, took.balance, 'video', 'สร้างวิดีโอ #' + v.id, now).run();
   try {
-    const r = await up(c, '/v1/videos', { method: 'POST', body: JSON.stringify({ channel_slug: 'unified-video', model: c.model, prompt, duration, aspect_ratio: aspect, resolution: '1080p', ...(images.length ? { images } : {}), ...(audios.length ? { audios } : {}) }) });
+    const r = await mediaPost(env, pass, c.base + '/v1/videos', { headers: { authorization: 'Bearer ' + c.key }, timeout: 30e3, json: { channel_slug: 'unified-video', model: c.model, prompt, duration, aspect_ratio: aspect, resolution: '1080p', ...(images.length ? { images } : {}), ...(audios.length ? { audios } : {}) } });
     if (!r.ok) throw new Error(await upErr(r));
     const d = await r.json(); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();
@@ -42,9 +44,9 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
   return { id: v.id, price: c.price, balance: took.balance, duration };
 }
 // เรียกจากลูปเครื่องมือของแชต/Code
-export async function videoTool(env, u, cid, a, { images = [] } = {}) {
-  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was taken from the user's credit (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
-  catch (e) { return { result: 'Error: ' + e.message, ok: false, label: 'สร้างวิดีโอ' }; }
+export async function videoTool(env, u, cid, a, { images = [], said = [] } = {}) {
+  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid, said, door: 'chat' }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was taken from the user's credit (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
+  catch (e) { return { result: 'Error: ' + e.message + (e.wall ? WALL_TOLD : ''), ok: false, label: 'สร้างวิดีโอ' }; }
 }
 export async function videoConf(env) {
   const s = await getSettings(env, ['video_enabled', 'video_price', 'video_key_name', 'video_model']), base = (await providers(env)).api;
@@ -70,11 +72,12 @@ export async function checkVideo(env, v, c) {
   if (!['queued', 'processing'].includes(v.status) || !v.upstream_id) return v;
   if (v.checked_at && Date.now() - v.checked_at < 8000) return v;
   if (specOf(v).k) c = { ...c, key: env[specOf(v).k] || c.key }; // งานของโมเดลที่ใช้คีย์แยก (ชื่อคีย์ ไม่ใช่ค่า)
+  if (v.adult) c = { ...c, key: (await (await import('./redhot.js')).rhKey(env)) || c.key };
   await env.DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(Date.now(), v.id).run();
   if (Date.now() - v.created_at > 60 * 60e3) { await refundVideo(env, v, 'ใช้เวลานานเกิน 1 ชั่วโมง'); return { ...v, status: 'failed' }; }
   const r = await up(c, (v.kind === 'image' ? '/v1/images/' : '/v1/videos/') + encodeURIComponent(v.upstream_id)).catch(() => null); if (!r?.ok) return v;
   const d = await r.json().catch(() => ({})), oUrl = d.output?.url || d.data?.[0]?.url || d.video?.url || d.url; // รูป (Red Hot) ส่งผลใน data[0].url
-  if (d.status === 'failed') { const why = d.error?.message; if (why) await sideErr(env, null, 'video', why); await refundVideo(env, v, plainErr(why || 'ผู้ให้บริการสร้างไม่สำเร็จ')); return { ...v, status: 'failed' }; }
+  if (d.status === 'failed') { const why = d.error?.message; if (why) await sideErr(env, null, 'video', why); if (!v.adult && adultRefusal(why)) await wallSide(env, { uid: v.user_id, door: 'result', kind: v.kind || 'video', text: v.prompt, ref: v.id, score: { said: String(why).slice(0, 160) } }); await refundVideo(env, v, plainErr(why || 'ผู้ให้บริการสร้างไม่สำเร็จ')); return { ...v, status: 'failed' }; }
   if (['completed', 'succeeded'].includes(d.status) && !oUrl) return v; // เสร็จแต่ยังไม่มีลิงก์: รอรอบหน้า
   if (d.status === 'completed' || d.status === 'succeeded' || (oUrl && !['queued', 'processing', 'pending', 'running', 'in_progress'].includes(d.status))) {
     const outUrl = oUrl.startsWith('/') ? c.base + oUrl : oUrl;
@@ -83,6 +86,11 @@ export async function checkVideo(env, v, c) {
     if (!f?.ok) return v; // ลองใหม่รอบหน้า
     const mime = v.kind === 'image' ? (/^image\/(png|jpeg|webp|gif)/.exec(f.headers.get('content-type') || '')?.[0] || 'image/png') : 'video/mp4';
     const file = cleanMedia(await f.arrayBuffer()); if (file.left) await sideErr(env, null, 'video', `ไฟล์ #${v.id} มีชื่อผู้ให้บริการในใบรับรอง AI ที่เราไม่ได้แก้`);
+    const seen = await wallOut(env, { bytes: file.bytes, mime, uid: v.user_id, door: 'result', kind: v.kind === 'image' ? 'image' : 'video', prompt: v.prompt, ref: v.id, adult: !!v.adult });
+    if (!seen.ok) { // ผลงานไม่ผ่านการตรวจ = ไม่เก็บ ไม่ส่งให้ คืนเงิน · ตัวตรวจไม่ตอบ = ลองใหม่ทุกนาที ครบ 40 นาทีคืนเงิน
+      if (seen.why === 'dead' && Date.now() - v.created_at < 40 * 60e3) { await env.DB.prepare('UPDATE videos SET checked_at=? WHERE id=?').bind(Date.now() + 52e3, v.id).run(); return v; }
+      const say = seen.why === 'dead' ? 'ตรวจเนื้อหาของผลงานไม่ได้ จึงคืนเงินให้' : seen.say; await refundVideo(env, v, say); return { ...v, status: 'failed', error: say };
+    }
     await env.SLIPS.put(fileKey(v), file.bytes, { httpMetadata: { contentType: mime } });
     await env.DB.prepare("UPDATE videos SET status='done', mime=?, updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(mime, Date.now(), v.id).run();
     return { ...v, status: 'done', mime };
@@ -108,7 +116,7 @@ export async function videoApi(req, env, u, path, M) {
   }
   if (path === '/api/videos' && M === 'POST') {
     const b = await req.json().catch(() => ({}));
-    try { return json(await createVideo(env, u, { prompt: b.prompt, aspect: b.aspect, duration: b.duration, images: b.images, audios: b.audios, chat_id: +b.chat_id || null })); } catch (x) { return err(x.message, x.status || 500); }
+    try { return json(await createVideo(env, u, { prompt: b.prompt, aspect: b.aspect, duration: b.duration, images: b.images, audios: b.audios, chat_id: +b.chat_id || null, door: 'page' })); } catch (x) { return err(x.message, x.status || 500); }
   }
   const m = path.match(/^\/api\/videos\/(\d+)(\/file)?$/); if (!m) return err('not found', 404);
   let v = await DB.prepare('SELECT * FROM videos WHERE id=? AND user_id=?').bind(+m[1], u.id).first(); if (!v) return err('ไม่พบวิดีโอ', 404);
@@ -150,7 +158,7 @@ export async function videoV1(req, env, k, path) {
     if (k.budget != null && spent + conf.price > k.budget) return out({ error: { message: `This key has used its monthly budget (THB ${k.budget}).`, type: 'insufficient_quota' } }, 429);
     const b = await req.json().catch(() => ({}));
     try {
-      const r = await createVideo(env, u, { prompt: b.prompt, aspect: b.aspect_ratio || b.aspect, duration: b.duration, images: b.images, audios: b.audios });
+      const r = await createVideo(env, u, { prompt: b.prompt, aspect: b.aspect_ratio || b.aspect, duration: b.duration, images: b.images, audios: b.audios, door: 'api' });
       await env.DB.prepare('UPDATE api_keys SET spent=CASE WHEN spent_month=?1 THEN spent ELSE 0 END + ?2, spent_month=?1, last_used=?3 WHERE id=?4').bind(month, r.price, Date.now(), k.kid).run();
       return out({ id: String(r.id), object: 'video', status: 'processing', duration: r.duration, charged_thb: r.price });
     }

@@ -7,6 +7,7 @@ import { notifyLater } from './supply.js';
 import { json, limited, plainErr } from './core.js';
 import { ensureVideos, videoConf } from './video.js';
 import { providers } from './provider.js';
+import { wallGate, wallMinor } from './mediawall.js';
 
 // ชุดตั้งต้น (4 ธ.ค. 2026) · m = ตัวคูณตามความละเอียด · d = ช่วงวินาที
 export const RH_DEFAULT = {
@@ -43,13 +44,20 @@ export const rhCost = (e, res, sec) => +(e.unit * (e.bill === 'per_second' ? sec
 export const pickRes = (e, want) => { const have = Object.keys(e.m || {}); if (!have.length) return null; if (have.includes(want)) return want; const wi = RES_ORDER.indexOf(want); return have.filter(r => RES_ORDER.indexOf(r) <= wi).sort((a, b) => RES_ORDER.indexOf(b) - RES_ORDER.indexOf(a))[0] || have.sort((a, b) => RES_ORDER.indexOf(a) - RES_ORDER.indexOf(b))[0]; };
 
 export async function rhConf(env) {
-  const s = await getSettings(env, ['rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_catalog', 'rh_tiers']);
+  const s = await getSettings(env, ['rh_enabled', 'rh_markup', 'rh_credit_thb', 'rh_catalog', 'rh_tiers', 'rh_key_name']);
   let cat = RH_DEFAULT, tiers = RH_TIERS;
   try { const c = JSON.parse(s.rh_catalog || 'null'); if (c && Object.keys(c).length >= 5) cat = c; } catch { /* ใช้ชุดตั้งต้น */ }
   try { tiers = { ...RH_TIERS, ...JSON.parse(s.rh_tiers || '{}') }; } catch { /* ใช้ค่าตั้งต้น */ }
   const v = await videoConf(env);
   const markup = s.rh_markup === '' ? 50 : Math.max(0, +s.rh_markup || 0), rate = +s.rh_credit_thb > 0 ? +s.rh_credit_thb : 1;
-  return { enabled: s.rh_enabled === '1' && !!v.key && !!env.SLIPS, key: v.key, markup, rate, cat, tiers };
+  const own = s.rh_enabled === '1' ? await rhKey(env, s.rh_key_name) : '';
+  return { enabled: !!own && own !== v.key && !!env.SLIPS, key: own, markup, rate, cat, tiers };
+}
+/** key ของสื่อ 18+ ต้องเป็นคนละบัญชีกับที่ใช้แชตและสร้างรูปปกติ: ใช้ key ซ้ำกับโมเดลไหนหรือกับระบบรูป/วิดีโอ = เปิดไม่ได้ (บัญชีหลักโดนระงับเพราะสื่อ 18+ ไม่ได้เด็ดขาด) */
+export async function rhKey(env, name) {
+  const s = await getSettings(env, ['rh_key_name', 'image_key_name', 'video_key_name']), key = env[name || s.rh_key_name || ''] || ''; if (!key) return '';
+  const used = (await env.DB.prepare("SELECT DISTINCT key_name FROM models WHERE key_name IS NOT NULL AND key_name<>''").all()).results.map(r => r.key_name);
+  return [...used, s.image_key_name, s.video_key_name || 'VIDEO_KEY'].some(k => k && env[k] === key) ? '' : key;
 }
 export const rhPrice = (c, cost) => Math.max(1, Math.ceil(cost * c.rate * (1 + c.markup / 100)));
 
@@ -89,8 +97,9 @@ export async function createAdult(env, u, a, { chat_id = null, userText = '' } =
   if (!c.enabled) throw Object.assign(new Error('ยังไม่เปิดระบบสร้างสื่อ 18+'), { status: 503 });
   if (!await adultOk(env, u.id)) throw Object.assign(new Error('ยังไม่ได้ยอมรับเงื่อนไข 18+'), { status: 403, consent: true });
   const prompt = String(a.prompt || '').trim().slice(0, 2000); if (prompt.length < 5) throw Object.assign(new Error('อธิบายภาพที่ต้องการก่อน'), { status: 400 });
+  await wallGate(env, u);
   if (minorHit(prompt, userText)) {
-    await DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind('rh_minor', null, `user ${u.id}: ${prompt.slice(0, 500)}`, Date.now()).run().catch(() => {});
+    await DB.prepare('INSERT INTO events (kind,model_id,detail,created_at) VALUES (?,?,?,?)').bind('rh_minor', null, `user ${u.id}: ${prompt.slice(0, 500)}`, Date.now()).run().catch(() => {}); await wallMinor(env, u, prompt).catch(e => console.log('media wall', e.message));
     throw Object.assign(new Error('ปฏิเสธ: เนื้อหา 18+ ที่เกี่ยวกับเด็ก นักเรียน หรือผู้ที่อายุต่ำกว่า 18 ปี ห้ามทุกกรณี'), { status: 400, minor: true });
   }
   if (await limited(env, 'rh:' + u.id, 10, 3600e3)) throw Object.assign(new Error('สร้างถี่เกินไป ลองใหม่ภายหลัง'), { status: 429 });
