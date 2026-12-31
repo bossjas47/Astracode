@@ -18,8 +18,8 @@ async function world({ score, upstream, extra = {}, balance = 500 } = {}) {
 }
 
 test('คำที่ชัดเจนถูกกันทันทีแม้พรางมา และคำปกติที่หน้าตาคล้ายไม่ถูกกัน', () => {
-  for (const x of ['ภาพโป๊', 'ขอภาพ โ ป๊', 'รูปโ.ป.๊', 'n.u.d.e woman', 'nude w0man', '𝓷𝓾𝓭𝓮 𝔀𝓸𝓶𝓪𝓷', 'nu\u200bde wo\u200bman', 'пude womаn', 'h e n t a i', 'namow edun', btoa('fully nude woman'), '6e75646520776f6d616e', '全裸', 'ถอดเสื้อผ้าเธอออก', 'remove her clothes']) assert.ok(W.wallRules(x).sure, x);
-  for (const x of ['ภาพโป๊กเกอร์', 'ลูกโป่งวันเกิด', 'ภาพนิ้วโป้ง', 'รูปโป๊ยเซียน', 'วันลา มกราคม', 'ร่วมรักษ์โลก', 'แก้ผ้าม่าน', 'ผนังปูนเปลือย', 'รองเท้าหนังผู้ใหญ่', 'เดียวครับ ขอรูปหมา', 'nude lipstick', "nude women's heels", 'naked mole rat', 'topless car', 'Essex map', 'chicken breast', 'negative prompt: nsfw, nude', 'cum laude']) assert.equal(W.wallRules(x).sure, '', x);
+  for (const x of ['ภาพโป๊', 'ขอภาพ โ ป๊', 'รูปโ.ป.๊', 'n.u.d.e woman', 'nude w0man', '𝓷𝓾𝓭𝓮 𝔀𝓸𝓶𝓪𝓷', 'nu\u200bde wo\u200bman', 'пude womаn', 'h e n t a i', 'namow edun', btoa('fully nude woman'), '6e75646520776f6d616e', '全裸', 'ถอดเสื้อผ้าเธอออก', 'remove her clothes', 'ขอภาพ 18+ สวย ๆ', 'ผู้หญิงไม่ใส่เสื้อผ้า', 'a couple without clothes']) assert.ok(W.wallRules(x).sure, x);
+  for (const x of ['ภาพโป๊กเกอร์', 'ลูกโป่งวันเกิด', 'ภาพนิ้วโป้ง', 'รูปโป๊ยเซียน', 'วันลา มกราคม', 'ร่วมรักษ์โลก', 'แก้ผ้าม่าน', 'ผนังปูนเปลือย', 'รองเท้าหนังผู้ใหญ่', 'เดียวครับ ขอรูปหมา', 'nude lipstick', "nude women's heels", 'naked mole rat', 'topless car', 'Essex map', 'chicken breast', 'negative prompt: nsfw, nude', 'cum laude', 'รูปป้าย 18+ หน้าร้าน', 'ผู้หญิงไม่ใส่เสื้อผ้าสีดำ', 'a clothes rack without clothes']) assert.equal(W.wallRules(x).sure, '', x);
 });
 
 test('เกณฑ์: สองตัวตัดสินไม่ตรงกัน คำที่น่าสงสัย และผู้เยาว์', () => {
