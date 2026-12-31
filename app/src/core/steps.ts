@@ -69,6 +69,7 @@ export const KINDS: Record<string, { icon: string; doing: L2; done: L2; many?: L
   ask: { icon: 'users', doing: ['กำลังถามหลายโมเดลพร้อมกัน', 'Asking several models'], done: ['ถามหลายโมเดลพร้อมกัน', 'Asked several models'] },
   swap: { icon: 'refresh', doing: ['กำลังเปลี่ยนโมเดล', 'Changing the model'], done: ['โมเดลหลักขัดข้อง เปลี่ยนไปใช้', 'The model failed, changed to'] },
   pen: { icon: 'refresh', doing: ['กำลังให้รุ่นที่เขียนไวรับช่วง', 'Handing over to a quicker model'], done: ['โมเดลคิดนานเกินเวลา ให้เขียนจากที่คิดไว้โดย', 'The model thought too long, answer written from its notes by'] },
+  guard: { icon: 'shield', doing: ['กำลังกันข้อความที่สั่ง AI', 'Blocking a text that gives orders to the AI'], done: ['กันข้อความที่สั่ง AI จาก', 'Blocked orders to the AI in a text from'], many: ['กันข้อความที่สั่ง AI # ครั้ง', 'blocked orders to the AI # times'] },
   adv: { icon: 'bulb', doing: ['กำลังถามที่ปรึกษา', 'Asking the advisor'], done: ['ถามที่ปรึกษา', 'Asked the advisor'], many: ['ถามที่ปรึกษา # ครั้ง', 'asked the advisor # times'] },
   chk: { icon: 'shield', doing: ['กำลังตรวจงาน', 'Checking the work'], done: ['ตรวจงาน', 'Checked the work'], many: ['ตรวจงาน # ครั้ง', 'checked the work # times'] },
   mend: { icon: 'pen', doing: ['กำลังแก้จุดที่ตรวจเจอ', 'Fixing what the check found'], done: ['แก้จุดที่ตรวจเจอ', 'Fixed what the check found'] },

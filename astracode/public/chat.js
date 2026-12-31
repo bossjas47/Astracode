@@ -2586,11 +2586,13 @@ async function connInChat() {
     dd.querySelector('[data-pc]')?.addEventListener('click', () => { close(); mcpHub(); });
   });
 }
+const cutTail = t => t.length <= 8000 ? t : t.slice(0, 7200) + '\n…\n' + t.slice(-780); // ท้ายผลมีป้ายปิดของ Kyber ที่บอกว่าเป็นข้อความจากแอป ต้องอยู่ครบ
 const APPROVE_RE = /\[\[approve:(\d+)\|([^\]\n]{1,120})\]\]/g, APPR = new Map(), APPR_RES = '[ผลจากเครื่องมือที่อนุญาต]';
 function approveHTML(a) {
   const st = APPR.get(a.id); if (!st) { api('/connectors/approve/' + a.id).then(v => { APPR.set(a.id, v); renderAll(); }).catch(() => { APPR.set(a.id, { status: 'gone' }); renderAll(); }); }
   const v = st || { status: 'loading' }, args = v.args ? Object.entries(v.args).slice(0, 6).map(([k, x]) => `<div><span class="muted">${esc(k)}</span> ${esc(typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 300)}</div>`).join('') : '';
-  const body = v.status === 'pending' ? `<div class="ap-args">${args || '<span class="muted">ไม่มีรายละเอียด</span>'}</div><div class="ap-btns"><button type="button" class="btn blue sm" data-appr="${a.id}" data-d="once">อนุญาตครั้งนี้</button><button type="button" class="btn out sm" data-appr="${a.id}" data-d="always">อนุญาตเสมอ</button><button type="button" class="btn out sm" data-appr="${a.id}" data-d="all" title="ไม่ถามอีกสำหรับทุกเครื่องมือของแอปนี้ · เปลี่ยนกลับได้ที่ Connectors">อนุญาตทุกเครื่องมือ</button><button type="button" class="btn out sm" data-appr="${a.id}" data-d="deny">ไม่อนุญาต</button></div>`
+  const why = !v.why ? '' : `<p class="ap-why" role="note">${v.why.k === 'to' ? L4('ปลายทาง <b data-notr>' + esc(v.why.th) + '</b> มาจากข้อความที่คนอื่นเขียน คุณไม่ได้พิมพ์เอง ตรวจก่อนอนุญาต', 'The address <b data-notr>' + esc(v.why.from) + '</b> comes from a text somebody else wrote, not from you. Check it before you allow this.') : L4('AI อ่านข้อความจาก <b data-notr>' + esc(v.why.th) + '</b> ที่มีคำสั่งถึง AI แฝงอยู่ Kyber จึงถามอีกครั้ง ตรวจรายละเอียดก่อนอนุญาต', 'The AI read a text from <b data-notr>' + esc(v.why.from) + '</b> that gives orders to an AI, so Kyber asks again. Check the details before you allow this.')}</p>`;
+  const body = v.status === 'pending' ? `${why}<div class="ap-args">${args || '<span class="muted">ไม่มีรายละเอียด</span>'}</div><div class="ap-btns"><button type="button" class="btn blue sm" data-appr="${a.id}" data-d="once">อนุญาตครั้งนี้</button>${v.why ? '' : `<button type="button" class="btn out sm" data-appr="${a.id}" data-d="always">อนุญาตเสมอ</button><button type="button" class="btn out sm" data-appr="${a.id}" data-d="all" title="ไม่ถามอีกสำหรับทุกเครื่องมือของแอปนี้ · เปลี่ยนกลับได้ที่ Connectors">อนุญาตทุกเครื่องมือ</button>`}<button type="button" class="btn out sm" data-appr="${a.id}" data-d="deny">ไม่อนุญาต</button></div>`
     : `<div class="muted">${{ loading: 'กำลังโหลด…', running: 'กำลังทำ…', done: '✓ ทำแล้ว ส่งผลให้ AI แล้ว', denied: 'ไม่อนุญาต', failed: 'ทำไม่สำเร็จ', expired: 'หมดเวลา', gone: 'คำขอนี้ไม่มีแล้ว' }[v.status] || esc(v.status)}</div>`;
   return `<div class="approve ${v.status}"><div class="ap-h">${ic(v.status === 'pending' ? 'hand' : v.status === 'done' ? 'check' : 'alert', 'sm')}<b>AI ขอใช้ <span data-notr>${esc(a.label.replace(/^My tools · /, ''))}</span></b></div>${body}</div>`;
 }
@@ -2601,7 +2603,7 @@ document.addEventListener('click', async e => {
     const v = await api('/connectors/approve/' + id, { method: 'POST', body: { decision: dec } }); APPR.set(id, v); renderAll();
     if (dec === 'deny') return;
     const t = $('#t'), keep = [t.value, chat.files, chat.images]; // ผลกลับไปให้ AI ทำต่อ (แบบเดียวกับผลรัน Python)
-    t.value = `${APPR_RES}\n${v.server} · ${v.tool}\n${String(v.result || '').slice(0, 8000)}`; chat.files = []; chat.images = []; chat.pyAuto = true;
+    t.value = `${APPR_RES}\n${v.server} · ${v.tool}\n${cutTail(String(v.result || ''))}`; chat.files = []; chat.images = []; chat.pyAuto = true;
     const p = send(); [t.value, chat.files, chat.images] = keep; drawThumbs(); await p;
   } catch (x) { toast(x.message, 'bad'); APPR.delete(id); renderAll(); }
 });

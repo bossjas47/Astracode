@@ -112,7 +112,7 @@ export function Todo({ text, state }: { text: string; state: string }) {
 }
 
 // ---------- คำขออนุญาตในแชต ----------
-type Approval = { status: string; server?: string; tool?: string; args?: Record<string, unknown> };
+type Approval = { status: string; server?: string; tool?: string; args?: Record<string, unknown>; why?: { k: string; from: string; th: string } };
 const known = new Map<number, Approval>();
 function Approve({ id, label }: { id: number; label: string }) {
   const { c } = useTheme(), whole = useWhole(), { conv } = useKyber(), [v, set] = useState<Approval>(known.get(id) ?? { status: 'loading' }), [sent, setSent] = useState(false), keep = (a: Approval) => { known.set(id, a); set(a); };
@@ -124,9 +124,10 @@ function Approve({ id, label }: { id: number; label: string }) {
     <View style={[s.card, { backgroundColor: c.solid, borderColor: v.status === 'pending' ? c.accent : c.line, borderWidth: 1, padding: 16, gap: 10 }]} testID={'approve-' + id}>
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="hand" size={20} color={v.status === 'pending' ? c.accentText : c.muted} /><Txt kind="name" style={{ flex: 1 }}>{L('The AI asks to use ', 'AI ขอใช้ ') + (v.tool ? [v.server, v.tool].filter(Boolean).join(' · ') : label)}</Txt></View>
       {v.status === 'pending' ? <>
+        {v.why && <Txt kind="small">{v.why.k === 'to' ? L(`The address ${v.why.from} comes from a text somebody else wrote, not from you. Check it before you allow this.`, `ปลายทาง ${v.why.th} มาจากข้อความที่คนอื่นเขียน คุณไม่ได้พิมพ์เอง ตรวจก่อนอนุญาต`) : L(`The AI read a text from ${v.why.from} that gives orders to an AI, so Kyber asks again. Check the details before you allow this.`, `AI อ่านข้อความจาก ${v.why.th} ที่มีคำสั่งถึง AI แฝงอยู่ Kyber จึงถามอีกครั้ง ตรวจรายละเอียดก่อนอนุญาต`)}</Txt>}
         <Args args={v.args ?? {}} whole={whole} /><MoreButton whole={whole} />
         <View style={{ flexDirection: 'row', gap: 10 }}><Button title={L('Do not allow', 'ไม่อนุญาต')} disabled={sent} onPress={() => go('deny')} style={{ flex: 1 }} testID="approve-deny" />{whole.hidden ? <Button main title={L('Show everything', 'ดูทั้งหมด')} onPress={whole.show} style={{ flex: 1 }} testID="approve-see" /> : <Button main title={L('Allow once', 'อนุญาตครั้งนี้')} busy={sent} onPress={() => go('once')} style={{ flex: 1 }} testID="approve-once" />}</View>
-        {!whole.hidden && <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />}
+        {!whole.hidden && !v.why && <Button quiet title={L('Always allow this tool', 'อนุญาตเครื่องมือนี้เสมอ')} disabled={sent} onPress={() => go('always')} />}
       </> : v.status === 'unread' ? <Button title={L('Could not load. Try again', 'โหลดไม่ได้ ลองใหม่')} icon="refresh" onPress={() => { set({ status: 'loading' }); void look(); }} testID="approve-again" /> : <Txt kind="small" tone="muted">{word}</Txt>}
     </View>
   );

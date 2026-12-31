@@ -368,6 +368,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/links' || path.startsWith('/api/admin/links/')) return (await import('./links.js')).linksAdmin(req, env, M, path, url, ctxAudit);
   if (path === '/api/admin/prompts' || path.startsWith('/api/admin/prompts/')) return (await import('./promptadmin.js')).promptAdmin(req, env, path, url, M, me, ctxAudit); // เฉพาะแอดมินหลัก (staffMay ใน worker.js)
   if (path === '/api/admin/search') return (await import('./searchadmin.js')).searchAdmin(req, env, M, me, ctxAudit);
+  if (path === '/api/admin/shield') { const { shieldAdmin } = await import('./shield.js'); return shieldAdmin(req, env, M, ctxAudit); } // กันข้อความจากคนนอกสั่ง AI
   if (path === '/api/admin/wall') { const { wallAdmin } = await import('./mediawall.js'); return json(await wallAdmin(req, env, M, me, ctxAudit)); } // กำแพงกันรูปและคลิป 18+
   if (path === '/api/admin/token-packs') { const { packsAdmin } = await import('./packs.js'); return packsAdmin(req, env, M, ctxAudit); }
   if (path === '/api/admin/coupons') {

@@ -84,7 +84,7 @@ const lastText = msgs => [...msgs].reverse().find(m => m.role === 'assistant' &&
 // → { plan, report } หรือ null (แบ่งไม่ได้/งานเล็ก: ให้ผู้เรียกทำแบบตัวเดียว)
 async function runSwarm({ task, n = 3, root = '', runAgent, agent, system, tools, readTools, callTool, onEvent = () => {}, signal, workerRounds = 45, workerMs = 25 * 60e3 }) {
   const info = text => onEvent({ type: 'info', text });
-  const common = { base: agent.base, key: agent.key, model: agent.model, effort: agent.effort ?? null, fetchImpl: agent.fetchImpl, spill: agent.spill, signal, depth: 1, verifyGate: false };
+  const common = { base: agent.base, key: agent.key, model: agent.model, effort: agent.effort ?? null, fetchImpl: agent.fetchImpl, spill: agent.spill, watch: agent.watch, doubt: agent.doubt, signal, depth: 1, verifyGate: false };
   // 1) หัวหน้าวางแผน
   info(`ทีม ${n} ตัว: หัวหน้ากำลังสำรวจและแบ่งงาน`);
   const leadMsgs = [{ role: 'system', content: system + '\n\n' + leadPrompt(n) }, { role: 'user', content: task }];

@@ -4,6 +4,7 @@
 import { limited, rand } from './core.js';
 import { LOGO_NOTE, SEARCH_DOWN, noPage, readLinks, webSearch } from './ai.js';
 import { event } from './billing.js';
+import { fence, shieldList, shieldWeb } from './shield.js';
 import { SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, pkgTool } from './pkgcheck.js';
 import { canRun, devTools, runDevTool } from './devtools.js';
@@ -25,9 +26,9 @@ export async function searchFor(env, k, query, { only = [], not = [] } = {}) {
   const found = await webSearch(env, only.length ? `${q} ${only.slice(0, 2).join(' ')}` : q, false, { uid: k.id, src: 'api' });
   if (found.down) return { list: [], error: SEARCH_DOWN };
   const list = found.filter(x => (!only.length || inside(x.url, only)) && !(not.length && inside(x.url, not)));
-  return { list, note: found.note || (found.length && !list.length ? 'Pages were found, but none on the domains you asked for.' : '') };
+  return { list: await shieldList(env, list, { uid: k.id, door: 'api' }), note: found.note || (found.length && !list.length ? 'Pages were found, but none on the domains you asked for.' : '') };
 }
-export const asText = ({ list, note, error }) => error || [note, ...list.map((x, i) => `[${i + 1}] ${x.title || x.url}\n${x.url}\n${String(x.content || '').trim()}`), list.length && LOGO_NOTE].filter(Boolean).join('\n\n') || 'Nothing was found for this query. Try other words, the exact name, or English.';
+export const asText = ({ list, note, error }, wrap = x => x) => error || [note, list.length && wrap(list.map((x, i) => `[${i + 1}] ${x.title || x.url}\n${x.url}\n${String(x.content || '').trim()}`).join('\n\n')), list.length && LOGO_NOTE].filter(Boolean).join('\n\n') || 'Nothing was found for this query. Try other words, the exact name, or English.';
 
 // ---------- WebSearch ของ Claude Code ----------
 const ASK = /^\s*Perform a web search for the query:\s*/i;
@@ -114,6 +115,7 @@ async function devTool(env, k, name, a, via = '') {
   const r = await runDevTool(name, a, { env, who: 'k' + k.kid, uid: k.id, paid: k.balance > 0 || !!k.plan_id && k.plan_expires > Date.now(), sees: true, files: folder ? up.files : null, pictures: up.pictures, ...(name === 'compare_pages' && { store: upBefore(env, k.kid) }) }); for (const f of [r.save || []].flat()) r.result += `\n\nWrite it to ${f.path}:\n\`\`\`${/\.(\w+)$/.exec(f.path)?.[1] || ''}\n${f.text}\n\`\`\``;
   const age = Math.round((Date.now() - up.at) / 60e3); return { text: r.result + (folder ? `\n\nThis was done on the ${up.files.size} files sent ${age < 1 ? 'just now' : age === 1 ? '1 minute ago' : age + ' minutes ago'}. After you change files, send them again before the next call, in the same folder:\ntar czf - --exclude=node_modules --exclude=.git --exclude='.env*' . | curl -sS --data-binary @- '${link}'` : ''), pics: r.pics, bad: !r.ok };
 }
+const OUTSIDE = new Set(['use_page', 'find_fix', 'version_docs', 'check_sources', 'site_errors', 'webhook_box', 'site_style']); // ผลมีข้อความที่คนนอกเขียนปนอยู่ (shield.js)
 async function useTool(env, k, name, a, adv) {
   if (name === 'ask_advisor' && adv?.m) {
     if (await limited(env, 'vadv:' + k.kid, ASK_HOUR, 3600e3)) return { text: `Advisor limit reached: ${ASK_HOUR} questions an hour for this API key. Decide yourself.`, bad: true };
@@ -126,18 +128,18 @@ async function useTool(env, k, name, a, adv) {
     return { text: `The advisor gave no answer${why ? ': ' + why : ''}. Decide yourself and go on.`, bad: true };
   }
   if (name === 'check_package') { if (await limited(env, 'vpk:' + k.kid, PKG_HOUR, 3600e3)) return { text: `Package check limit reached: ${PKG_HOUR} an hour for this API key.`, bad: true }; const r = await checkPackages(a); return { text: r.text, bad: !r.list.length }; }
-  if (name === 'see_page') { const r = await seePage(env, a, { who: 'k' + k.kid, max: SEE_HOUR }); return { text: r.result, pics: r.pics, bad: !r.ok }; }
+  if (name === 'see_page') { const r = await seePage(env, a, { who: 'k' + k.kid, max: SEE_HOUR }); return { text: await shieldWeb(env, r.result, { uid: k.id, url: a.url, bare: true }), pics: r.pics, bad: !r.ok }; }
   if (name === 'tools_3d') {
     const pick = String(a.tool || ''), d = IN_3D.includes(pick) && DEV().get(pick); if (!d) return { text: `Error: tool must be one of ${IN_3D.join(', ')}.`, bad: true }; let args = a.args; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = null; } if (!args) { const { tool: _, args: __, ...flat } = a; args = Object.keys(flat).length ? flat : null; }
     if (!args || (d.parameters.required || []).some(x => args[x] === undefined)) return { text: `How to use ${pick}: ${LOCAL[pick] || d.description}\nargs: ${JSON.stringify(d.parameters.properties)}${d.parameters.required?.length ? `\nrequired: ${d.parameters.required.join(', ')}` : ''}`, bad: !!args }; if (!canRun(env, pick)) return { text: 'Error: this tool is not available now.', bad: true }; return devTool(env, k, pick, args, 'tools_3d');
   }
   if (name === 'recipes') { if (await limited(env, 'vrec:' + k.kid, 240, 3600e3)) return { text: 'Error: too many calls to recipes this hour.', bad: true }; const { proof, ...rest } = a, r = await recipeTool(env, k.id, rest, { proof: String(proof || ''), src: 'program' }); return { text: r.result, bad: !r.ok }; } // เรียกจากแอปคอม Cloud และชุดในเครื่อง ซึ่งรันหลักฐานเองก่อนส่งมา (deeptools.js) · ไม่อยู่ในรายการเครื่องมือของคนที่ต่อตรง
-  if (TITLE[name]) return devTool(env, k, name, a);
-  if (name === 'web_search') { const r = await searchFor(env, k, a.query, { only: (Array.isArray(a.domains) ? a.domains : []).filter(x => typeof x === 'string').slice(0, 5) }); return { text: asText(r), bad: !!r.error }; }
+  if (TITLE[name]) { const r = await devTool(env, k, name, a); return OUTSIDE.has(name) && r.text ? { ...r, text: await shieldWeb(env, r.text, { uid: k.id, url: a.url, bare: true }) } : r; }
+  if (name === 'web_search') { const r = await searchFor(env, k, a.query, { only: (Array.isArray(a.domains) ? a.domains : []).filter(x => typeof x === 'string').slice(0, 5) }); return { text: asText(r, fence), bad: !!r.error }; }
   if (name === 'web_fetch') {
     if (await limited(env, 'vwf:' + k.kid, FETCH_HOUR, 3600e3)) return { text: `Page limit reached: ${FETCH_HOUR} pages an hour for this API key.`, bad: true };
     const p = (await readLinks(String(a.url || ''), { max: 30000, start: Math.max(0, Math.floor(+a.start) || 0) }))[0];
-    return p?.text ? { text: `${p.title ? p.title + '\n' : ''}${p.url}\n\n${p.text}` } : { text: 'Error: ' + noPage(a.url), bad: true };
+    return p?.text ? { text: `${p.title ? p.title + '\n' : ''}${p.url}\n\n${await shieldWeb(env, p.text, { uid: k.id, url: p.url })}` } : { text: 'Error: ' + noPage(a.url), bad: true };
   }
   return null;
 }
