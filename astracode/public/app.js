@@ -781,7 +781,6 @@ const k4Xf = p => p.x_free;
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
 const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
-const onlyD = (p, more) => p.only ? L4(`ลิมิตใช้กับโมเดล ${esc(p.only)} เท่านั้น`, `The limit covers ${esc(p.only)} models only`) + (more ? L4(' โมเดลค่ายอื่นจ่ายจากเครดิต', '. Other models are paid from credit') : '') : ''; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว
 const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
 // แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~10–20', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่ · ตัวเลขมาจากการใช้จริง วิธีวัดอยู่ใน HANDOFF.md
 function planBuys(p) {
@@ -854,7 +853,7 @@ async function landing() {
   const L = L4, byP = (a, b) => a.price - b.price, cheapest = plans.filter(p => p.price > 0).sort(byP)[0], price = cheapest ? fmtPlanPrice(cheapest.price) : '';
   if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ } // ราคาเริ่มต้นในแถบประกาศของหน้าสาธารณะอื่น (k5Top)
   // การ์ด 4 ใบ = แพลนเดี่ยวราคาต่ำสุด (มีแพลนแนะนำเสมอ) · ที่เหลือพับไว้ในตาราง "View all plans"
-  const solo = plans.filter(p => !(p.seats > 1) && !p.only).sort(byP), feat = solo.find(p => p.featured);
+  const solo = plans.filter(p => !(p.seats > 1)).sort(byP), feat = solo.find(p => p.featured);
   let cards = solo.slice(0, 4); if (feat && !cards.includes(feat)) cards = [...cards.slice(0, 3), feat];
   const rest = plans.filter(p => !cards.includes(p)).sort((a, b) => (a.seats > 1) - (b.seats > 1) || byP(a, b));
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา
