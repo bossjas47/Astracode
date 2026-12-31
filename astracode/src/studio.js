@@ -241,3 +241,41 @@ export async function studioApi(req, env, u, path, M) {
   }
   return err('not found', 404);
 }
+
+// ── หลังบ้าน: แพลน โมเดล กำไร และสวิตช์เปิดขาย (/api/admin/media) ──
+const SET = { studio_on: v => (v ? '1' : '0'), studio_markup: v => (+v >= 1 && +v <= 10 ? String(+v) : null), studio_jobs: v => (+v >= 1 && +v <= 20 ? String(Math.floor(+v)) : null), studio_rpm: v => (+v >= 1 && +v <= 600 ? String(Math.floor(+v)) : null) };
+export async function mediaAdmin(req, env, M, me, audit) {
+  await Promise.all([ensureStudio(env), ensureVideos(env)]); const DB = env.DB;
+  if (M === 'GET') {
+    const [c, raw, plans, subs, d30] = await Promise.all([studioConf(env), getSetting(env, 'studio_models'), DB.prepare('SELECT * FROM media_plans ORDER BY sort,id').all().then(r => r.results),
+      DB.prepare('SELECT s.user_id,u.email,s.plan_id,p.name plan,s.cap+s.extra cap,s.used,s.starts_at,s.expires_at FROM media_subs s JOIN users u ON u.id=s.user_id LEFT JOIN media_plans p ON p.id=s.plan_id WHERE s.expires_at>? ORDER BY s.used DESC LIMIT 300').bind(Date.now() - 7 * 864e5).all().then(r => r.results),
+      DB.prepare("SELECT status, COUNT(*) n FROM videos WHERE src IS NOT NULL AND created_at>? GROUP BY status").bind(Date.now() - 30 * 864e5).all().then(r => r.results)]);
+    const all = parseModels(raw);
+    return json({ on: c.on, ready: c.ready, markup: c.markup, jobs: c.jobs, rpm: c.rpm, key: c.keyName, key_set: !!env[c.keyName], raw: me.role === 'admin' ? raw || '' : null,
+      models: all.map(m => ({ id: m.id, name: m.name, kind: m.kind, unit: m.unit, base: m.base, on: m.on, state: c.models.find(x => x.id === m.id)?.state || 'ok', res: Object.entries(m.res).map(([k, cost]) => ({ k, cost, sell: creditPrice(cost * c.markup, 1) })) })),
+      plans: plans.map(p => ({ ...p, sold: subs.filter(x => x.plan_id === p.id && x.expires_at > Date.now()).length, gives: planView(p, c.models) })), holders: subs, jobs30: Object.fromEntries(d30.map(r => [r.status, r.n])) });
+  }
+  const b = await req.json().catch(() => ({}));
+  if (M === 'PUT') { // ตั้งค่า · รายการโมเดลต้องอ่านได้และมีต้นทุนครบ ไม่งั้นไม่บันทึก (โมเดลหายจากหน้าเว็บเงียบ ๆ แย่กว่าขึ้นข้อความ)
+    const w = [];
+    for (const [k, f] of Object.entries(SET)) if (k in b) { const v = f(b[k]); if (v == null) return err('ค่าที่ใส่ไม่ถูกต้อง: ' + k); w.push([k, v]); }
+    if ('studio_models' in b) {
+      let list; try { list = JSON.parse(b.studio_models || '[]'); } catch { return err('รายการโมเดลไม่ใช่ JSON ที่ถูกต้อง'); }
+      if (!Array.isArray(list)) return err('รายการโมเดลต้องเป็น [ ... ]');
+      const good = parseModels(JSON.stringify(list)); if (good.length !== list.length) return err(`มี ${list.length - good.length} โมเดลที่ขาด id ชื่อ ต้นทุน หรือชื่อรุ่น`);
+      if (new Set(good.map(m => m.id)).size !== good.length) return err('มี id ซ้ำกัน'); w.push(['studio_models', JSON.stringify(list)]);
+    }
+    if (b.studio_on) { const c = await studioConf(env); if (!c.ready) return err('ยังเปิดไม่ได้: ต้องมีโมเดล key และที่เก็บไฟล์ให้ครบก่อน'); }
+    if (!w.length) return err('ไม่มีอะไรให้บันทึก'); await audit('update studio', w.map(([k]) => k));
+    await DB.batch(w.map(([k, v]) => DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind(k, v))); return json({ ok: true });
+  }
+  if (M !== 'POST') return err('method', 405);
+  const name = String(b.name || '').trim().slice(0, 40), price = +b.price, cap = +b.cap, jobs = Math.floor(+b.jobs), row = [name, price, cap, jobs, String(b.lead || '').slice(0, 60) || null, b.featured ? 1 : 0, b.active ? 1 : 0, Math.floor(+b.sort) || 0];
+  if (!name) return err('ใส่ชื่อแพลน'); if (!(price >= 1 && price <= 1e5)) return err('ราคาไม่ถูกต้อง'); if (!(jobs >= 1 && jobs <= 20)) return err('จำนวนงานพร้อมกันต้องอยู่ระหว่าง 1 ถึง 20');
+  if (!(cap > 0 && cap < price)) return err('ลิมิตต้นทุนต้องมากกว่า 0 และต่ำกว่าราคาขาย');
+  if (await DB.prepare('SELECT 1 FROM media_plans WHERE name=? AND id<>?').bind(name, +b.id || 0).first()) return err('มีแพลนชื่อนี้แล้ว');
+  await audit(b.id ? 'update media plan' : 'create media plan', { id: +b.id || null, name, price, cap, active: !!b.active });
+  if (b.id) await DB.prepare('UPDATE media_plans SET name=?,price=?,cap=?,jobs=?,lead=?,featured=?,active=?,sort=? WHERE id=?').bind(...row, +b.id).run(); // คนที่ถืออยู่ใช้ลิมิตเดิมจนครบรอบที่จ่าย (cap อยู่ใน media_subs)
+  else await DB.prepare('INSERT INTO media_plans (name,price,cap,jobs,lead,featured,active,sort,created_at) VALUES (?,?,?,?,?,?,?,?,?)').bind(...row, Date.now()).run();
+  return json({ ok: true });
+}

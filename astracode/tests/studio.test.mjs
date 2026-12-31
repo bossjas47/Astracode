@@ -158,3 +158,19 @@ test('studio: once open, the chat tool and the old video address use the same mo
     assert.equal(x.S.calls.at(-1).body.model, 'up-breeze');
   } finally { x.end(); }
 });
+
+test('back office: plans and models can be set, a plan that would lose money or a model without a cost is refused, staff cannot see supplier names', async () => {
+  const x = await setup({ on: '0' }), A = (method, body, who = x.adm) => x.t.json('/api/admin/media', { method, cookie: who.cookie, body });
+  try {
+    const d = (await A('GET')).data; assert.equal(d.on, false); assert.deepEqual(d.plans.map(p => p.name), ['Small', 'Large', 'Closed']); assert.equal(d.models[0].res[0].sell, 2); assert.match(d.raw, /up-breeze/);
+    assert.equal((await A('POST', { name: 'Loss', price: 100, cap: 120, jobs: 2 })).status, 400); assert.equal((await A('POST', { name: 'Small', price: 100, cap: 50, jobs: 2 })).status, 400, 'ชื่อซ้ำ');
+    assert.equal((await A('POST', { name: 'Extra', price: 500, cap: 300, jobs: 3, lead: 'gale', active: true })).status, 200);
+    const e = x.raw.prepare("SELECT * FROM media_plans WHERE name='Extra'").get(); assert.equal(e.cap, 300); assert.equal(e.lead, 'gale'); assert.equal(e.active, 1);
+    assert.equal((await A('POST', { id: e.id, name: 'Extra', price: 600, cap: 300, jobs: 3 })).status, 200); assert.equal(x.raw.prepare('SELECT price,active FROM media_plans WHERE id=?').get(e.id).active, 0);
+    assert.equal((await A('PUT', { studio_models: '[{"id":"a","name":"A","up":"u"}]' })).status, 400, 'ไม่มีต้นทุน'); assert.equal((await A('PUT', { studio_models: '{oops' })).status, 400); assert.equal((await A('PUT', { studio_markup: 0.5 })).status, 400);
+    assert.equal((await A('PUT', { studio_on: true, studio_markup: '1.7' })).status, 200); assert.equal((await A('GET')).data.on, true);
+    const v = await x.t.user({ role: 'viewer' }); x.raw.prepare('UPDATE sessions SET admin_ok=? WHERE user_id=?').run(Date.now() + DAY, v.id); const seen = await A('GET', null, v); assert.equal(seen.status, 200); assert.doesNotMatch(JSON.stringify(seen.data), /up-breeze|sk-1k/); assert.equal((await A('PUT', { studio_on: false }, v)).status, 403);
+    assert.doesNotMatch(JSON.stringify((await x.t.json('/api/admin/settings', { cookie: v.cookie })).data), /up-breeze/);
+    const pub = await x.t.json('/api/studio/plans'); assert.equal(pub.data.on, true); assert.doesNotMatch(JSON.stringify(pub.data), /up-breeze|"cap"|"cost"/);
+  } finally { x.end(); }
+});
