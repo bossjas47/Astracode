@@ -2,7 +2,7 @@
 // ล็อกอิน: แอปเปิด /app/auth?c=<SHA-256 ของรหัสลับ>&s=<ค่ากันสลับ> ในเบราว์เซอร์ของเครื่อง → ผู้ใช้ล็อกอินวิธีไหนก็ได้ → กดยืนยัน
 //   → ตั๋วกลับเข้าแอปทาง App Links (/app/return ผูกกับลายเซ็นแอป) → แอปส่งตั๋ว + รหัสลับมาแลกโทเคน kya_…
 // แอปอื่นในเครื่องเปิดหน้านี้ด้วยรหัสของตัวเองได้ จึงต้องไม่มีทางไหนที่เปิดลิงก์เฉย ๆ แล้วได้ตั๋ว และต้องไม่ส่งตั๋วกลับทาง scheme ที่ใครก็ประกาศรับได้
-import { APP_TTL, DAY, err, getUser, ip, json, limited, openSession, rand, schemaOnce, sessionCookie, sha } from './core.js';
+import { APP_TTL, DAY, getUser, ip, json, limited, openSession, rand, schemaOnce, sessionCookie, sha } from './core.js';
 import { whyCard } from './shield.js';
 import { origin } from './billing.js';
 import { safeNext } from './move.js';

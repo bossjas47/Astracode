@@ -195,7 +195,7 @@ async function plansPage() {
         ${cmpTable(plans.filter(x => x.price > 0 && (aud === 'team' ? x.seats > 1 : x.seats <= 1)))}
         ${p ? '' : '<p class="muted" style="text-align:center">แตะแพลนเพื่อชำระเงิน</p>'}
         <p class="shop-quote"><button type="button" class="btn out" id="quote">ขอใบเสนอราคาสำหรับองค์กร</button> <a class="btn out" href="/pricing">See per-token pricing</a></p>`
-      : `<div class="k6 k7 k7-in k7-top"><div class="k7-amt">${site.topup_promo ? `<p class="k6-by k7-promo"><span class="k6-dot ok"></span><b>${esc(site.topup_promo.label)}</b>&nbsp;· เติมตั้งแต่ ฿${site.topup_promo.min} แถมเพิ่ม ${site.topup_promo.pct}% เข้าเป็นเครดิตอัตโนมัติ</p>` : ''}
+      : `<div class="k6 k7 k7-in k7-top"><div class="k7-amt">
           <label for="amt">จำนวนเงิน (บาท)</label><div class="k7-amt-in"><span>฿</span><input id="amt" type="number" inputmode="decimal" min="${+site.topup_min || 10}" max="50000" step="1" value="${amt0}"></div>
           <div class="k6-chips">${[100, 300, 500, 1000].map(v => `<button type="button" data-amt="${v}">฿${v}</button>`).join('')}</div>
           <p class="k6-sub">เครดิตใช้กับ API สำหรับนักพัฒนา ใช้ต่อเมื่อลิมิตแพลนเต็ม (เปิดได้ในหน้าบัญชี) และจ่ายค่าแพลน</p>

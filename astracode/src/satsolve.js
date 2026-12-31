@@ -22,7 +22,7 @@ export function solver() {
     atLeast(L, k) { if (k <= 0) return; if (L.length < k) { dead = true; return; } if (k === 1) S.add(L); else if (L.length === k) for (const l of L) S.add([l]); else S.atMost(L.map(not), L.length - k); },
     on: l => val(l) === 1,
     /** true = ได้คำตอบ · false = พิสูจน์แล้วว่าไม่มี · null = ครบจำนวนขั้นก่อนรู้ผล */
-    solve(max = 4e7) { if (dead || run()) return false; work = 0; let conf = 0, left = 100, turn = 1, cap = 4000; for (;;) { const c = run(); if (c) { conf++; left--; if (!lim.length) { dead = true; return false; } const { l, b, lbd } = learn(c); back(b); if (l.length === 1) set(l[0], null); else { const x = { l, lbd }; learnt.push(x); W[l[0]].push(x); W[l[1]].push(x); set(l[0], x); } inc *= 1.05; if (work > max) return null; continue; }
+    solve(max = 4e7) { if (dead || run()) return false; work = 0; let left = 100, turn = 1, cap = 4000; for (;;) { const c = run(); if (c) { left--; if (!lim.length) { dead = true; return false; } const { l, b, lbd } = learn(c); back(b); if (l.length === 1) set(l[0], null); else { const x = { l, lbd }; learnt.push(x); W[l[0]].push(x); W[l[1]].push(x); set(l[0], x); } inc *= 1.05; if (work > max) return null; continue; }
       if (left <= 0) { left = 100 * luby(++turn); back(0); if (learnt.length > cap) { trim(); cap += 400; } continue; } let v = -1; while (heap.length) { v = pop(); if (!A[v]) break; v = -1; } if (v < 0) return true; lim.push(trail.length); set(v * 2 + (ph[v] > 0 ? 0 : 1), null); } },
   };
   return S;

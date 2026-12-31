@@ -1,7 +1,7 @@
 // ---------- Connectors: สารบบบริการที่เชื่อมได้ (แอดมินจัดการ) + การเชื่อมของผู้ใช้ (แถว mcp_servers) ----------
 // แบบ Claude: กดเชื่อม → ป๊อปอัปล็อกอินกับผู้ให้บริการ (MCP OAuth: ค้นหา auth server เอง ลงทะเบียนแอปอัตโนมัติ PKCE) → ใช้ได้ทุกแชต
 // token เก็บแบบเข้ารหัส (seal) และต่ออายุเองก่อนหมด / เมื่อเซิร์ฟเวอร์ตอบ 401
-import { err, json, once, rand, same, userErr } from './core.js';
+import { err, json, once, rand, userErr } from './core.js';
 import { seal, unseal } from './projects.js';
 import { isSafeMcpUrl, mcpSync, mcpCall, READ_NAME } from './ai.js';
 import { connectionAddress, connectorFetch } from './dexconn.js';

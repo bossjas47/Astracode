@@ -1,6 +1,5 @@
 // เครื่องมือ thai_law: ค้นตัวบทกฎหมายไทยจริง · คลังอยู่ใน public/law/ (สร้างด้วย tools/law.mjs จากข้อมูลเปิดของสำนักงานคณะกรรมการกฤษฎีกา)
 // คลังเป็นภาพ ณ วันหนึ่ง: ฉบับที่ประกาศหลังจากนั้นอ่านจากราชกิจจานุเบกษา (ข้อมูลเปิด CC BY 4.0) วันละครั้ง แล้วแสดงคู่กับมาตราที่ถูกแก้ ผู้ใช้จึงไม่ได้ตัวบทเก่าโดยไม่รู้ตัว
-import { DAY } from './core.js';
 export const SHARDS = 64;
 const seg = new Intl.Segmenter('th', { granularity: 'word' }), STOP = new Set('การ ความ ที่ ซึ่ง อัน และ หรือ ของ ใน ให้ ได้ เป็น มี ตาม แห่ง โดย ว่า จะ ต้อง ไม่ แก่ กับ จาก ถึง นั้น นี้ ผู้ ใด ดังกล่าว เพื่อ แต่ ถ้า เมื่อ ก็ แล้ว อยู่ ด้วย มาตรา พระราชบัญญัติ วรรค หนึ่ง'.split(' '));
 export const digits = s => String(s ?? '').replace(/[๐-๙]/g, c => '๐๑๒๓๔๕๖๗๘๙'.indexOf(c));
@@ -82,8 +81,8 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n) + ` …(cut, ${s.length} ch
 /** ค้นทั้งคลังด้วยคำ → [คะแนน, ลำดับมาตรา] */
 async function search(env, I, q, only) {
   const ws = [...new Set(wordsOf(q))].slice(0, 14), sh = new Map(); await Promise.all([...new Set(ws.map(shardOf))].map(async s => sh.set(s, await (await unzip(env, `w${s}.bin`)).json())));
-  const score = new Map(), hits = new Map(), found = ws.map(w => [w, sh.get(shardOf(w))[w]]).filter(x => x[1]), lens = new Uint8Array(await (await unzip(env, 'len.bin')).arrayBuffer()); let max = 0;
-  for (const [, l] of found) { const idf = Math.log(1 + I.n / l.length); max += idf; let g = 0; for (const d of l) { g += d; if (only && (g < only.g || g >= only.g + only.n)) continue; score.set(g, (score.get(g) || 0) + idf); hits.set(g, (hits.get(g) || 0) + 1); } }
+  const score = new Map(), hits = new Map(), found = ws.map(w => [w, sh.get(shardOf(w))[w]]).filter(x => x[1]), lens = new Uint8Array(await (await unzip(env, 'len.bin')).arrayBuffer());
+  for (const [, l] of found) { const idf = Math.log(1 + I.n / l.length); let g = 0; for (const d of l) { g += d; if (only && (g < only.g || g >= only.g + only.n)) continue; score.set(g, (score.get(g) || 0) + idf); hits.set(g, (hits.get(g) || 0) + 1); } }
   const laws = I.laws.filter(l => l.n).sort((a, b) => a.g - b.g), at = g => { let a = 0, b = laws.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (laws[m].g <= g) a = m; else b = m - 1; } return laws[a]; };
   const pre = [...score].map(([g, s]) => [s * (0.55 + 0.45 * hits.get(g) / Math.max(1, found.length)) / (1 + Math.log10(1 + lens[g] / 12) * 0.35), g]).sort((a, b) => b[0] - a[0]).slice(0, 400);
   const w = found.map(x => x[0]), list = pre.map(([s, g]) => { const l = at(g), t = w.filter(x => l.c.includes(x)).length; return [s * (1 + 0.16 * t) * ({ C: 1.35, K: 1.05, O: 0.95, A: 1.08, E: 1, D: 0.8, M: 0.72 }[l.k] || 1) * (l.k !== 'D' && l.k !== 'M' && COMMON.test(l.t) ? 1.3 : 1), g, l]; }).sort((a, b) => b[0] - a[0]);
@@ -125,4 +124,3 @@ export async function thaiLaw(args, ctx) {
   const tail = [law?.late?.length ? `The text here is older than these amending acts, whose changes are not in it: ${law.late.map(x => `${x[0]} (${day(x[1])})`).join('; ')}. Tell the user and point to the official page.` : '', am.length ? `Amending acts after the date of this text: ${am.map(a => `${a.t} (${day(a.d)}, ${a.u})`).join('; ')}.` : '', law && !secs.length && !find && others.length ? `Other laws with a similar name: ${others.join('; ')}.` : '', `Text: Office of the Council of State (สำนักงานคณะกรรมการกฤษฎีกา), consolidated as of ${day(law?.as || I.made)}; amendments checked in the Royal Gazette up to ${day(N.last)}.`, 'For the user: quote the wording above exactly inside quotation marks with law and section number, give the link, say as of which date, and say that this is information, not legal advice. Never cite a section you have not read here.'].filter(Boolean).join('\n');
   return { ok: n > 0, label: (law ? law.t + (secs.length ? ' ม.' + secs.join(', ') : '') : find || name).slice(0, 90), q: (law ? law.t.replace(/^พระราชบัญญัติ/, 'พ.ร.บ.') + (secs.length ? ' มาตรา ' + secs.join(', ') : find ? ' · ' + find : '') : find || name).slice(0, 120), n, sources: src.slice(0, 10), result: out.join('\n\n') + '\n\n' + tail };
 }
-export const _law = { reset: () => { IDX = NEW = null; packs.clear(); }, later }; // ห้ามอ่านค่าจาก core.js ตรงนี้: โมดูล import วนกัน ตอนโหลดยังไม่มีค่า

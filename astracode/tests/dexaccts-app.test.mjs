@@ -2,7 +2,7 @@
 // สองฝั่งมีเทสต์ของตัวเองที่เล่นเป็นอีกฝั่ง ไฟล์นี้จับชื่อช่องและความหมายที่สองฝั่งเข้าใจไม่ตรงกัน
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 import { makeEnv, addModel, addPlan, fakeModel, sha } from './helpers.mjs';
-const require = createRequire(import.meta.url), { computer, until } = require('../../desktop/test/fake/programs'), { createCliRuns } = require('../../desktop/cliruns'), { createDexJobs } = require('../../desktop/dexjobs');
+const require = createRequire(import.meta.url), { computer } = require('../../desktop/test/fake/programs'), { createCliRuns } = require('../../desktop/cliruns'), { createDexJobs } = require('../../desktop/dexjobs');
 const DAY = 864e5, read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
 
 async function world(t, { on = true, bins = { claude: 'claude', codex: 'codex' } } = {}) {

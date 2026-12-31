@@ -154,11 +154,9 @@ test('fenceBare wraps unfenced code runs for display and leaves prose and fenced
   const short = 'const a = 1;\nconst b = 2;'; assert.equal(fb(short), short, 'two lines are not wrapped');
 });
 
-test('generated images get a download button; vote, speak and memory buttons use icons instead of emoji', () => {
-  const d = join(dirname(fileURLToPath(import.meta.url)), '../public'), app = readFileSync(join(d, 'app.js'), 'utf8'), chat = readFileSync(join(d, 'chat.js'), 'utf8');
-  assert.ok(app.includes('class="img-dl"') && app.includes("closest('.img-dl')"));
-  for (const k of ['thumbup', 'thumbdown', 'volume', 'bulb']) assert.ok(new RegExp(`"${k}":"<`).test(app), 'icon ' + k);
-  assert.ok(!/[\u{1F44D}\u{1F44E}\u{1F50A}\u{1F4A1}\u{1F4C4}]/u.test(chat), 'no emoji left in the chat page buttons');
+test('the chat page uses icons instead of emoji on its buttons', () => {
+  const chat = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/chat.js'), 'utf8');
+  assert.ok(!/[\u{1F44D}\u{1F44E}\u{1F50A}\u{1F4A1}\u{1F4C4}]/u.test(chat));
 });
 
 test('per-hunk diff: separate changes become separate hunks; applying only some keeps the rest as before', () => {
@@ -231,6 +229,8 @@ test('chat display: callouts, charts, follow-up buttons and summary fold', () =>
   const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/app.js'), 'utf8');
   const code = app.slice(app.indexOf('const esc'), app.indexOf('\n', app.indexOf('const esc'))) + '\n' + app.slice(app.indexOf('const ICONS'), app.indexOf('// แยกบล็อกคำถามของ AI'));
   const { md, parseFollow, followHTML, splitSummary, chartData } = new Function('pageName', 'L4', `${code}\nreturn { md, parseFollow, followHTML, splitSummary, chartData };`)(() => 'chat', th => th);
+  // รูปที่ AI สร้าง: มีปุ่มดาวน์โหลดเป็นไอคอน · รูปจากที่อื่นไม่ได้กรอบนี้
+  assert.match(md('![แมว](/api/img/1/a.png)'), /<img class="gen" src="\/api\/img\/1\/a\.png"[^>]*><button type="button" class="img-dl"[^>]*><svg/); assert.ok(!md('![x](https://example.com/a.png)').includes('genfig'));
   // ตารางระหว่างที่ AI ยังพิมพ์ไม่จบ: เป็นตารางตั้งแต่หัวแถว ไม่มี | ดิบโผล่ให้เห็น
   const T = '| เมนู | ทุน |\n| --- | --- |\n| ชาไทย | 21 |', plain = h => h.replace(/<[^>]+>/g, ' ');
   assert.match(md(T), /<th>เมนู<\/th><th>ทุน<\/th><\/tr><tr><td>ชาไทย<\/td><td>21<\/td><\/tr><\/table>/);

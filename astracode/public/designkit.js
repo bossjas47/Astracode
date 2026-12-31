@@ -122,7 +122,7 @@ window.KDK = (() => {
   function usage(all) { // ตัวแปรสีแต่ละตัวถูกใช้เป็นพื้น ตัวหนังสือ หรือเส้น
     const u = new Map(), add = (v, r) => { if (!u.has(v)) u.set(v, new Set()); u.get(v).add(r); };
     for (const css of all) for (const [, p, , v] of css.matchAll(DECL)) for (const x of v.match(VARS) || []) add(x, isBg(p) ? 'bg' : isInk(p) ? 'ink' : isEdge(p) ? 'edge' : p.startsWith('--') ? '>' + p : '');
-    for (let i = 0; i < 3; i++) for (const [v, s] of u) for (const r of [...s]) if (r.startsWith('>')) for (const y of u.get(r.slice(1)) || []) if (!y.startsWith('>')) s.add(y); // ตัวแปรที่อ้างต่อกัน
+    for (let i = 0; i < 3; i++) for (const s of u.values()) for (const r of [...s]) if (r.startsWith('>')) for (const y of u.get(r.slice(1)) || []) if (!y.startsWith('>')) s.add(y); // ตัวแปรที่อ้างต่อกัน
     return u;
   }
   function flip(css, dark, use) {

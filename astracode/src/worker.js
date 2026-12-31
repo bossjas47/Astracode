@@ -4,12 +4,12 @@ import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { priceDue, priceSoon, priceTick } from './planprice.js';
-import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
+import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
 import { handoffApi } from './handoff.js';
-import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, origin, pay, priceOf, promoOn, useToken } from './billing.js';
-import { gh, github, projects, seal, unseal } from './projects.js';
+import { event, getSetting, getSettings, mail, mailBox, notify, pay, priceOf, promoOn, useToken } from './billing.js';
+import { gh, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
 import { bgApi, dropTasks } from './bg.js';
@@ -17,9 +17,9 @@ import { workApi } from './workstate.js';
 import { toolsApi } from './mytools.js';
 import { clarifyApi } from './clarify.js';
 import { contextApi, estimateApi, modelStatsApi } from './context.js';
-import { abuseApi, recordSignal, signalApi } from './abuse.js';
+import { abuseApi, signalApi } from './abuse.js';
 import { autoJoinTeam, oauth, totpOk, userRoutes } from './user.js';
-import { slug, v1 } from './api.js';
+import { v1 } from './api.js';
 import { pushApi } from './push.js';
 import { passkeyApi, passkeyPublic } from './passkey.js';
 import { schedApi } from './schedules.js';
@@ -110,7 +110,7 @@ export async function dlFile(env, req, name, tag, type = 'application/octet-stre
 const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIPS.get('dl/' + name).catch(() => null); return o ? o.text() : fetch(GH_DL + tag + '/' + name).then(r => r.ok ? r.text() : '').catch(() => ''); };
 export default {
   async fetch(req, env, ctx) { try { return await serve(req, env, ctx); } catch (e) { return crashed(req, env, ctx, e); } },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message)), import('./mediatry.js').then(T => T.mediaTry(env)).catch(e => console.log('media try', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message)), import('./mediatry.js').then(T => T.mediaTry(env)).catch(e => console.log('media try', e.message)), import('./injudge.js').then(J => J.judgeTry(env)).catch(e => console.log('injection judge', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 async function serve(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, M = req.method; let r;
@@ -301,7 +301,7 @@ export async function route(req, env, ctx, url, path, M) {
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
         const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
-        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
+        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
         await ensureRoadmap(env); const me0 = await getUser(req, env).catch(() => null);

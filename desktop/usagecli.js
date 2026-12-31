@@ -11,8 +11,9 @@ function formatUsage(d, c = {}) {
   out.push('', k('bold', 'ลิมิต'));
   const p = q.plan, rest = x => Math.max(0, Math.round(100 - (+x || 0))), col = r => r < 15 ? 'red' : r < 35 ? 'yellow' : 'blue';
   if (p) {
-    if (p.use4h) out.push(` ${pad('แพลน ' + p.name, 16)}${pad('4 ชม.', 7)}${k(col(rest(p.pct4h)), bar(rest(p.pct4h)))}  เหลือ ${rest(p.pct4h)}% · ${left(p.reset4h)}`);
-    out.push(` ${pad(p.use4h ? '' : 'แพลน ' + p.name, 16)}${pad('เดือน', 7)}${k(col(rest(p.pctMonth)), bar(rest(p.pctMonth)))}  เหลือ ${rest(p.pctMonth)}% · ${left(p.resetMonth)}`);
+    // รอบที่แพลนนี้ใช้จริง สั้นไปยาว · แพลนเก่าไม่มีรอบสัปดาห์ (use7d)
+    [p.use4h && ['4 ชม.', p.pct4h, p.reset4h], p.use7d && ['สัปดาห์', p.pct7d, p.reset7d], ['เดือน', p.pctMonth, p.resetMonth]].filter(Boolean)
+      .forEach(([n, pct, at], i) => out.push(` ${pad(i ? '' : 'แพลน ' + p.name, 16)}${pad(n, 7)}${k(col(rest(pct)), bar(rest(pct)))}  เหลือ ${rest(pct)}% · ${left(at)}`));
   } else out.push(' ' + k('dim', 'ยังไม่มีแพลนที่เสียเงิน'));
   for (const x of q.packs) {
     const tok = x.tokens_total > 0, tot = tok ? x.tokens_total : x.amount, lf = tok ? x.tokens : x.left, r = tot > 0 ? lf / tot * 100 : 0;

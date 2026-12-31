@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('os'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { runAgent, compact, repairHistory, validateArgs, maskSecrets, retryAfterMs, backoffMs, SPILL_AT } = require('../agent');
-const { Workspace, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, applyEdits, wantsAndroid, toolsFor, toolRegistry, agentSystem } = require('../agenttools');
+const { Workspace, AGENT_TOOLS, ASK_TOOL, READ_ONLY, SUB_TOOLS, applyEdits, wantsAndroid, toolsFor, agentSystem } = require('../agenttools');
 
 // โมเดลปลอม: แต่ละรอบ = { text, calls: [[name, args|rawString]], status, headers, usage } · ส่งเป็น SSE แบบ /v1/chat/completions
 const enc = s => new TextEncoder().encode(s);
@@ -261,12 +261,9 @@ test('tools: android_tools is offered only for Android work; tool registry and s
   for (const n of ['multi_edit', 'git_inspect', 'check_syntax']) assert.ok(AGENT_TOOLS.some(t => t.function.name === n), n);
   assert.ok(READ_ONLY.has('git_inspect') && SUB_TOOLS.has('check_syntax') && !READ_ONLY.has('multi_edit'));
   assert.equal(ASK_TOOL.function.name, 'ask_user'); assert.ok(!AGENT_TOOLS.some(t => t.function.name === 'ask_user')); // เครื่องเสมือนบนคลาวด์มี ask_user ของตัวเอง (กันชื่อซ้ำ)
-  const reg = toolRegistry(new Workspace(d));
-  const me = reg.get('multi_edit');
-  assert.deepEqual(Object.keys(me).sort(), ['execute', 'formatPreview', 'kind', 'name', 'schema', 'validate']);
-  assert.equal(me.kind, 'edit'); assert.match(me.validate({ path: 'a' }), /missing "edits"/); assert.equal(me.validate({ path: 'a', edits: [{ old_string: 'a', new_string: 'b' }] }), null);
-  assert.equal(reg.get('grep').formatPreview({ pattern: 'TODO' }), 'grep TODO');
-  assert.match(await reg.get('list_dir').execute({ path: '.' }), /\[dir\] app/);
+  const many = AGENT_TOOLS.find(t => t.function.name === 'multi_edit').function.parameters;
+  assert.match(validateArgs(many, { path: 'a' }), /missing "edits"/); assert.equal(validateArgs(many, { path: 'a', edits: [{ old_string: 'a', new_string: 'b' }] }), null);
+  assert.match(await new Workspace(d).call('list_dir', { path: '.' }), /\[dir\] app/);
   assert.match(agentSystem({ root: d, os: "x" }), /# Before you finish\n[\s\S]*git_inspect/);
 });
 

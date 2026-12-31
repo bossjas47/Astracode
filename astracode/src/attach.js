@@ -2,7 +2,7 @@
 // เดิมไฟล์อยู่ในข้อความที่แนบเท่านั้น: คุยเกินหน้าต่างประวัติแล้วไฟล์หลุดไปเลย (zip เปิดไม่ได้อีก) และไฟล์ยาวถูกตัดเหลือท่อนที่เดาว่าเกี่ยวกับคำถาม
 // ตอนนี้: ไฟล์ที่หลุดไปแล้วมีรายชื่อบอกไว้ต้นบทสนทนา (olderNote) · ไฟล์ยาวในข้อความเก่าเหลือท่อนคงที่ + ท่อนที่ตรงคำถามล่าสุด (shortenFiles) · ที่เหลือ AI เปิดเองด้วย read_file / grep_files (loadFiles, attTool)
 export const FILE_BLOCK = /\[\[file:([^\]\n]+)\]\]\n([\s\S]*?)\n\[\[\/file\]\]/g;
-const OPEN = '[[file:', CLOSE = '\n[[/file]]', ZIP_ID = /\[\[zipref:([0-9a-f]{16})\]\]/, MADE = /\[\[pyfile:[0-9a-f]{16}\]\]/;
+const OPEN = '[[file:', ZIP_ID = /\[\[zipref:([0-9a-f]{16})\]\]/, MADE = /\[\[pyfile:[0-9a-f]{16}\]\]/;
 export const filesOf = content => [...String(content || '').matchAll(FILE_BLOCK)].map(([, name, body]) => ({ name, body, zip: body.match(ZIP_ID)?.[1] || null }));
 export const zipIdsIn = hist => hist.filter(x => x.role === 'user').flatMap(x => [...String(x.content).matchAll(/\[\[zipref:([0-9a-f]{16})\]\]/g)].map(y => y[1]));
 

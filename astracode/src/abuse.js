@@ -1,7 +1,7 @@
 // ---------- จับแอคหลุม/บัญชีที่เอามาโจมตี (เช่น คู่แข่งเปิดหลายแอคมาโพสต์ด่า/รีวิวปลอม/ปั่นสลิป) + เก็บหลักฐาน ----------
 // แนวคิด: ทุกครั้งที่มีการล็อกอิน/สมัคร เก็บสัญญาณต่ออุปกรณ์ (IP เต็ม, user-agent, ลายนิ้วมือเบราว์เซอร์) ไว้ในตารางที่เห็นเฉพาะแอดมิน
 // แล้วหา "วง" (ring) ของบัญชีที่ใช้ IP/อุปกรณ์เดียวกัน สมัครไล่ๆ กัน หรือเชื่อมด้วยการแนะนำ/สลิปที่ถูกปฏิเสธ → ให้คะแนนความเสี่ยง + ส่งออกหลักฐาน
-import { ip, json, err, coarseIp } from './core.js';
+import { ip, json, err } from './core.js';
 
 const TBL = `CREATE TABLE IF NOT EXISTS account_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, ip TEXT, ua TEXT, fp TEXT, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS account_signals_user ON account_signals(user_id, id);

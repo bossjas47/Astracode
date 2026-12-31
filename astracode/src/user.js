@@ -4,13 +4,11 @@ export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { fullRound, limitFull, COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN, HALF_PCT } from './core.js';
 import { keepSeen, sawUpdate, updateNotices } from './updates.js';
 import { priceShown, priceTick } from './planprice.js';
-import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
+import { callModel, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
-import { b64, projects, seal, unb64, unseal } from './projects.js';
+import { b64, seal, unb64, unseal } from './projects.js';
 import { mediaPost, wallCheck, wallPicture } from './mediawall.js';
-import { admin } from './admin.js';
 import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
-import { status } from './jobs.js';
 import { cloudApi, pyApi } from './cloud.js';
 import { ensureBg } from './bg.js';
 import { ensureMine } from './mytools.js';
@@ -659,7 +657,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (ch.meta.changes) { await audit(env, u, 'revoke member api key', { key: r[2] ? +r[2] : 'all', member: +r[1], n: ch.meta.changes }); await teamLog(env, own.team_id, u.id, 'revoke api key', JSON.stringify({ member: +r[1], key: r[2] ? +r[2] : 'all' })); }
     return ch.meta.changes ? json({ ok: true }) : err('ไม่พบ key', 404);
   }
-  if ((path === '/api/team/invite' || path === '/api/team/add') && M === 'POST') { // ส่งคำเชิญทางอีเมล: ลิงก์พาไปล็อกอินแล้วเข้าทีมด้วยโค้ด
+  if (path === '/api/team/invite' && M === 'POST') { // ส่งคำเชิญทางอีเมล: ลิงก์พาไปล็อกอินแล้วเข้าทีมด้วยโค้ด
     const tm = await DB.prepare("SELECT t.* FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.role='owner' AND t.expires>?").bind(u.id, Date.now()).first();
     if (!tm) return err('เฉพาะหัวหน้าทีมที่ยังไม่หมดอายุเท่านั้น', 403);
     const email = String((await req.json()).email || '').trim().toLowerCase();

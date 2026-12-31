@@ -67,4 +67,4 @@ async function androidTools({ log = () => {} } = {}) {
     ...notes.map(n => '⚠ ' + n),
   ].join('\n');
 }
-module.exports = { androidTools, ANDROID_DIR: DIR };
+module.exports = { androidTools };

@@ -1,11 +1,11 @@
 import { capsStart, resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
-import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
+import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
-import { lossModels, status } from './jobs.js';
+import { lossModels } from './jobs.js';
 import { backup, verifyBackup } from './backup.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 import { toolTotals } from './toolcost.js';
@@ -914,8 +914,8 @@ export async function profitForecast(env, now = Date.now()) {
   ]);
   // โปรที่กำลังจัดอยู่ และวันจบ (ไม่ตั้งวันจบ = ไม่รู้ว่าจบเมื่อไร: คิดให้จบสิ้นเดือนในตัวเลขทั้งเดือน)
   const inWin = x => (!x.promo_start || x.promo_start <= now) && (!x.promo_end || now <= x.promo_end);
-  const priceP = ms.results.filter(x => promoOn(x, now)), multP = ms.results.filter(x => x.promo_mult != null && inWin(x)), tp = topupPromo(now);
-  const ends = [boost?.until, ...priceP.map(x => x.promo_end || mEnd), ...multP.map(x => x.promo_end || mEnd), tp?.end].filter(Boolean);
+  const priceP = ms.results.filter(x => promoOn(x, now)), multP = ms.results.filter(x => x.promo_mult != null && inWin(x));
+  const ends = [boost?.until, ...priceP.map(x => x.promo_end || mEnd), ...multP.map(x => x.promo_end || mEnd)].filter(Boolean);
   const promoEnd = ends.length ? Math.min(mEnd, Math.max(...ends)) : now, untilEnd = Math.max(0, (promoEnd - now) / DAY);
   const left = Math.max(0, (mEnd - now) / DAY), elapsed = Math.max(1 / 24, (now - mStart) / DAY);
   const costDay = r.cost / 3, walletDay = r.wallet_rev / 3;
@@ -947,7 +947,7 @@ export async function profitForecast(env, now = Date.now()) {
   return { month: new Date(mStart + BKK).toISOString().slice(0, 7), elapsed, left, so_far: { cost: m.cost, plan_rev: m.plan_rev, wallet_rev: m.wallet_rev, cash_in: m.plan_cash + m.topups, bonus: m.bonus, profit: m.plan_rev + m.wallet_rev - m.cost },
     rate: { cost_day: costDay, wallet_day: walletDay }, proj: { cost: projCost, rev: projRev, profit: projRev - projCost },
     promo: { active: ends.length > 0, end: ends.length ? promoEnd : null, boost: boost ? { until: boost.until, x4h: boost.x4h, xweek: boost.xweek, label: boost.label } : null,
-      price: priceP.map(x => ({ name: x.name, pct: x.promo_pct, end: x.promo_end || null })), mult: multP.map(x => ({ name: x.name, mult: x.promo_mult, normal: x.use_mult ?? 1, end: x.promo_end || null })), topup: tp ? { pct: tp.pct, end: tp.end } : null },
+      price: priceP.map(x => ({ name: x.name, pct: x.promo_pct, end: x.promo_end || null })), mult: multP.map(x => ({ name: x.name, mult: x.promo_mult, normal: x.use_mult ?? 1, end: x.promo_end || null })) },
     after: { cost_day: costDayAfter, wallet_day: walletDayAfter, plan_day: planDay, plan_cost_now: planNow, plan_cost_after: planAfter, profit_day: planDay + walletDayAfter - costDayAfter, profit_30: (planDay + walletDayAfter - costDayAfter) * 30,
       month: { cost: afCost, rev: afRev, profit: afRev - afCost } },
     subs: { n: people.length, owed, worst_owed: worstOwed, at_risk: people.filter(x => x.profit < 0).length }, people: people.slice(0, 15) };

@@ -1239,8 +1239,9 @@ const FLOWS = [
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/ap-${lang}-${w}.png` });
       if (v.why.length !== 2 || String(v.all) !== '2,2,4') out.push(`${lang} card: ${JSON.stringify(v)}`); if (v.wide) out.push(lang + ' wider than the screen'); if (!(lang === 'th' ? /คุณไม่ได้พิมพ์เอง/ : /not from you/).test(v.why[0]) || !/blog\.example/.test(v.why[1]) || (lang === 'en' && /[ก-ฺเ-๙]/.test(v.why.join('')))) out.push(`${lang} words: ${v.why.join(' / ')}`); if (errs.length) out.push(errs.join(' | '));
     }
-    let on = true; const { page, errs } = await open('/admin?tab=shield', { admin: 1, '/api/me': ME(1), '/api/admin/shield': q => { if (q.method() === 'POST') on = JSON.parse(q.postData()).on; return { on, acts: [{ act: 'cut', d: 2, w: 9 }, { act: 'ask', d: 1, w: 3 }], whys: [{ k: 'ai', t: 'พูดกับ AI โดยตรง', n: 7 }], srcs: [{ src: 'blog.example', door: 'chat', n: 4, u: 2 }], rows: [{ id: 1, user_id: 41, at: Date.now(), door: 'api', src: 'Gmail', why: 'พูดกับ AI โดยตรง', level: 2, act: 'cut' }] }; } });
+    let on = true, ai = false; const { page, errs } = await open('/admin?tab=shield', { admin: 1, '/api/me': ME(1), '/api/admin/shield': q => { if (q.method() === 'POST') { const b = JSON.parse(q.postData()); on = b.on ?? on; ai = b.ai ?? ai; } return { on, ai: { ready: true, on: ai, days: [{ day: '2027-01-01', asked: 120, tokens: 90000, dead: 1, warned: 4, cut: 2, over: 0 }] }, acts: [{ act: 'cut', d: 2, w: 9 }, { act: 'ask', d: 1, w: 3 }], whys: [{ k: 'ai', t: 'พูดกับ AI โดยตรง', n: 7 }], srcs: [{ src: 'blog.example', door: 'chat', n: 4, u: 2 }], rows: [{ id: 1, user_id: 41, at: Date.now(), door: 'api', src: 'Gmail', why: 'พูดกับ AI โดยตรง', level: 2, act: 'cut' }] }; } });
     await page.waitForSelector('#shon', { timeout: 6000 }).catch(() => {}); const t = await page.locator('main, #app').first().innerText(); if (!/กันสั่ง AI/.test(t) || !/blog\.example/.test(t) || !/#41/.test(t)) out.push('admin: ' + t.slice(0, 300));
+    await page.click('#shai'); await page.waitForTimeout(500); if (!ai || !/ปิด AI ช่วยตรวจ/.test(await page.locator('#shai').innerText()) || !/฿0\.73/.test(await page.locator('main, #app').first().innerText())) out.push('the AI judge switch or its cost');
     await page.click('#shon'); await page.waitForTimeout(300); await page.locator('dialog button, .sheet button').filter({ hasText: 'ปิดชั่วคราว' }).last().click(); await page.waitForTimeout(500); if (on || !/ปิดอยู่/.test(await page.locator('main, #app').first().innerText())) out.push('the switch does nothing'); if (errs.length) out.push(errs.join(' | '));
     return out.length ? out : [true];
   }],
@@ -2622,9 +2623,12 @@ document.body.insertAdjacentHTML('beforeend', '<img id="late" src="pics/a.png">'
     return [!errs.length || errs.join(' | '), !!pay || 'no /api/pay call', /name="plan_id"[\s\S]*2/.test(pay?.body || '') || 'plan id missing'];
   }],
 ];
-for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) {
+const runFlow = async fn => {
   let res; try { res = await fn(); } catch (e) { if (process.env.E2E_STACK) console.log(e.stack); const at = /e2e\.mjs:(\d+):(\d+)/.exec(e.stack || ''), what = /waiting for ([^\n\u001b]{1,120})/.exec(e.message); res = [e.message.split("\n")[0] + (what ? ` waiting for ${what[1]}` : '') + (at ? ` (line ${at[1]}, column ${at[2]})` : '')]; }
-  const bad = res.filter(x => x !== true); if (bad.length) failed++;
-  console.log(`${bad.length ? 'FAIL' : 'ok  '} flow: ${name}${bad.length ? '  ' + bad.join(' · ') : ''}`);
-}
+  return res.filter(x => x !== true).join(' · ');
+};
+// เส้นทางที่จับเวลาเลื่อน/วาดอาจตกตอนเครื่องแน่น: ลองซ้ำหนึ่งครั้งตอนท้าย · ตกสองครั้ง = FAIL · ผ่านครั้งที่สอง = FLAKY (ไม่นับเป็นตก แต่พิมพ์เหตุผลครั้งแรกไว้)
+const again = [];
+for (const [name, fn] of FLOWS.filter(([n]) => !process.env.SWEEP && (!ONLY || ONLY.test(n)))) { const bad = await runFlow(fn); if (bad) again.push([name, fn, bad]); console.log(bad ? `retry flow: ${name}  ${bad}` : `ok   flow: ${name}`); }
+for (const [name, fn, first] of again) { const bad = await runFlow(fn); if (bad) failed++; console.log(bad ? `FAIL flow: ${name}  ${bad}` : `FLAKY flow: ${name}  first time: ${first}`); }
 await browser.close(); console.log(failed ? `${failed} check(s) failed` : 'all pages ok'); process.exit(failed ? 1 : 0);

@@ -1,5 +1,5 @@
 // ช่วยลูกค้า /v1 ไม่ให้สะดุด: ข้อความลิมิต/Wallet ที่บอกเวลาและลิงก์จ่ายเงิน · เตือนก่อนเต็ม · ชื่อโมเดลเก่า/พิมพ์ผิด · โมเดลใกล้เคียงเมื่อล่ม
-import { LOW_PCT, WEEK, H4, fullRound, BKK, DAY, HALF_PCT, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
+import { LOW_PCT, WEEK, H4, BKK, DAY, HALF_PCT, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
 import { getSetting, isMember, mail, mailBox, memberPrice, priceOf, ref12Conf, ref12Price, siteUrl, walletPrice } from './billing.js';
 import { isClaudeEco } from './credits.js';
 import { brokeKeys, isUncenAny, modelDown, nameIs } from './ai.js';

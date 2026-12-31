@@ -56,7 +56,7 @@ function register({ h, getSettings, SITE, userData, getMain, appVersion }) {
   const report = async (acc, e, w) => { let shot = null; try { shot = (await electronDriver(w).screenshot()).toString('base64'); } catch { /* ไม่มีภาพ */ } api('/v1/tiktok/report', { method: 'POST', body: JSON.stringify({ step: e.step || 'unknown', msg: e.message, url: w?.webContents.getURL() || '', shot, app: appVersion, flow: flow.version || 0 }) }).catch(() => {}); };
 
   async function postOne(acc, file) {
-    const s = store.get(), name = path.basename(file), w = winOf(acc, false);
+    const name = path.basename(file), w = winOf(acc, false);
     log(acc, `เตรียมคลิป ${name}`);
     let cap = { product: '', caption: '' };
     const side = (() => { try { return fs.readFileSync(file + '.caption.txt', 'utf8').trim(); } catch { return ''; } })(); // คลิปที่ส่งมาจาก Kyber Harness มีแคปชันที่ AI ตัดคลิปเขียนไว้แล้ว

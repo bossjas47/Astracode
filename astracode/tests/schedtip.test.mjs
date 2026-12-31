@@ -12,9 +12,16 @@ test('recurring-type questions match, one-off questions do not', () => {
 });
 
 test('tip is gated: monthly paid plans only, once per day, once per chat, opens the prefilled form', () => {
-  assert.match(src, /if \(!me\?\.plan\?\.paid \|\| me\.plan\.once\) return;/);
-  assert.match(src, /'schtip:' \+ new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/);
-  assert.match(src, /chat\.schedTipped/);
-  assert.match(src, /schedForm\(null, \[/);
-  assert.match(src, /firstTip\(\); schedTip\(\);/);
+  const body = src.slice(src.indexOf('function schedTip() {'), src.indexOf('function firstTip() {')), saved = {}, forms = [];
+  const run = (me, text, chat = { msgs: [{ role: 'user', content: text }] }) => { // คืนปุ่มถ้าขึ้นคำแนะนำ
+    const btn = {}, box = { html: '', insertAdjacentHTML(_, h) { this.html += h; }, lastElementChild: { querySelector: () => btn, remove() {} } };
+    new Function('me', 'chat', '$', 'ic', 'schedForm', 'localStorage', 'SCHED_RE', body + '\nschedTip();')(me, chat, () => box, () => '', (...a) => forms.push(a), { getItem: k => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } }, RE);
+    return box.html ? btn : null;
+  };
+  const paid = { plan: { paid: true } }, q = 'สรุปข่าวเทคโนโลยีวันนี้', chat = { msgs: [{ role: 'user', content: q }] };
+  for (const me of [null, {}, { plan: { paid: false } }, { plan: { paid: true, once: 1 } }]) assert.equal(run(me, q), null);
+  assert.equal(run(paid, 'เขียนเกมงูด้วย python'), null); assert.deepEqual(saved, {}, 'nothing used up yet');
+  const b = run(paid, q, chat); assert.ok(b); b.onclick(); assert.equal(forms[0][0], null); assert.equal(forms[0][1][1], q);
+  assert.equal(run(paid, q), null, 'once per day');
+  for (const k in saved) delete saved[k]; assert.equal(run(paid, q, chat), null, 'once per chat'); assert.ok(run(paid, q), 'another chat, another day');
 });

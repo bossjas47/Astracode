@@ -892,7 +892,7 @@ function head() {
   ctl.textContent = chat.chats.find(c => c.id === chat.id)?.title || (isTask() ? 'งานใหม่' : 'Chat');
   let tb = $('#taskfold'); if (isTask() && chat.id) { if (!tb) { tb = Object.assign(document.createElement('button'), { type: 'button', id: 'taskfold', className: 'btn out sm task-fold', innerHTML: ic('folder', 'sm') + ' โฟลเดอร์งาน' }); tb.onclick = () => taskFolder(chat.id); ctl.after(tb); } } else tb?.remove();
   // แถบ context: ใช้ไปเท่าไรจากขนาด context ของโมเดล (จากคำตอบล่าสุด) · เกิน 70% มีปุ่มย่อแชต
-  const cx = chat.ctx?.id === chat.id ? chat.ctx : null, pct = cx ? Math.min(100, cx.used / cx.max * 100) : 0, pctT = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct); // context ใหญ่ (1M): ปัดเป็นจำนวนเต็มจะค้างที่ 0% นาน
+  const cx = chat.ctx?.id === chat.id ? chat.ctx : null, pct = cx ? Math.min(100, cx.used / cx.max * 100) : 0;
   const kx = $('#k4ctx'); if (kx) { kx.hidden = !cx; if (cx) kx.innerHTML = `<i class="k4-ring" style="--p:${Math.round(pct)}"></i>${kTok(cx.used)} / ${kTok(cx.max).replace('.0k', 'k')}`; }
   $('#ctok').innerHTML = cx ? `${pct >= 70 && chat.id ? '<button type="button" class="linkb" id="cmpct">ย่อแชต</button>' : ''}` : '';
   if (UI1) $('#msgs').dataset.title = chat.msgs.length && chat.id ? ctl.textContent : '';

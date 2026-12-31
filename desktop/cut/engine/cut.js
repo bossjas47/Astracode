@@ -6,7 +6,6 @@
 const fcp = require('./fcp');
 const A = require('./audio');
 const C = require('./cutcore');
-const last = a => a[a.length - 1];
 const flat = a => [].concat.apply([], a);
 const call = (f, ...x) => { if (typeof f === 'function') f(...x); };
 const aborted = s => !!(s && s.aborted);

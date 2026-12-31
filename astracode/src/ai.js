@@ -4,7 +4,6 @@ import { wire } from './bigbody.js';
 import { beginNative, completeNative, dispatchConnector, sureRead } from './dexrules.js';
 import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.js';
 import { readDexPage } from './dexassets.js';
-import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { ownSearch, remember } from './search.js';
 import { readThread, shutSite, threadNote, threadOf, threadShut } from './threads.js';
@@ -31,10 +30,10 @@ import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.j
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { buildKind, jobKind, hasServer, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
 import { loadPrompts, pieceNow } from './promptstore.js';
-import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
-import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
+import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN, lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
+import { blockedText, dayCapHit, event, getSetting, getSettings, notify, priceOf, REF12_TAG, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
-import { b64, projects, unb64, unseal } from './projects.js';
+import { b64, unb64 } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
@@ -54,11 +53,10 @@ import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
-import { admin } from './admin.js';
 import { begin as workOn, finish as workOff } from './workstate.js';
 import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, answering, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, dryModels, guardOn, noteBroke, outOfCredit } from './supply.js';
-import { slug, slugIs, v1 } from './api.js';
+import { slug, slugIs } from './api.js';
 import { safeTools, shieldFor } from './shield.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ
@@ -1388,7 +1386,7 @@ export async function runChat(env, J, send, st) {
     pid && useTools ? openErrors(env, u.id, pid).catch(() => 0) : 0,
     promptsP,
   ]);
-  const S0 = await guardP, sources = S0.found(sources0), links = links0.map(l => ({ ...l, title: S0.line(l.title, 'the page'), text: S0.page(l.text, l.url, l.title) })); memP.then(x => S0.keep(x.sys + x.tail, 'memory')).catch(() => {});
+  const S0 = await guardP, [sources] = await Promise.all([S0.look.found(sources0), S0.look.pages(links0)]), links = links0.map(l => ({ ...l, title: S0.line(l.title, 'the page'), text: S0.page(l.text, l.url, l.title) })); memP.then(x => S0.keep(x.sys + x.tail, 'memory')).catch(() => {});
   if (sources.length) await send({ sources: sources.map(({ title, url }) => ({ title, url })) });
   if (sources.down) await send({ mcp: { server: 'เว็บ', tool: SEARCH_DOWN_LABEL, ok: false } });
   const projFile = projRows[0]?.content?.trim() || ''; // ไฟล์กติกาในโปรเจกต์ (แก้ได้เอง/ให้ AI แก้ และซิงก์ GitHub ได้)
@@ -2003,12 +2001,12 @@ export async function runChat(env, J, send, st) {
             const q = String(args.query || '').slice(0, 400), pre = spec; spec = null; // ผลค้นล่วงหน้าใช้กับการค้นครั้งแรกเท่านั้น
             let found = pre ? await pre : [];
             if ((!found.length || found.weak) && !found.down && searchOn && q) { searchesLeft--; const again = await webSearch(env, q, false, { ...webMeta, see: hs => steps.grow(S, { hosts: hs }, 250) }); if (again.length || !found.length) found = again; }
-            found = S0.found(found); if (found.length) srcSets.push([...found]); for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
+            found = await S0.look.found(found); if (found.length) srcSets.push([...found]); for (const f of found) if (!sources.some(x => x.url === f.url)) sources.push(f);
             if (found.length) await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) });
             await steps.end(S, found.length > 0, { n: found.length, no: 1, hosts: hostsOf(found), l: pagesOf(found), r: found.length ? '' : found.down ? SEARCH_DOWN : found.note }); r = { result: found.length ? resultText(found, sources, S0.wrap) : found.down ? 'Error: ' + SEARCH_DOWN : found.stop ? found.note : `${found.note ? found.note + ' ' : ''}No results. Try one other wording at most; if that finds nothing either, tell the user plainly that you could not find it.`, ok: found.length > 0, label: found.down ? SEARCH_DOWN_LABEL : 'ค้นเว็บ ' + q.slice(0, 60) };
           } else {
             const page = String(args.url || '').trim(), again = dexRun && dead.has(page), pg = again ? null : studio?.draft ? await readDexPage(args.url) : (await readLinks(String(args.url || ''), { env, ...webMeta, max: studio ? 12000 : 30000, start: Math.max(0, Math.floor(+args.start) || 0) }).catch(() => []))[0];
-            if (pg) { pg.text = S0.page(pg.text, pg.url, pg.title); pg.title = S0.line(pg.title, hostOfUrl(pg.url)); }
+            if (pg) { pg.text = await S0.look.page(pg.text, pg.url, pg.title); pg.title = S0.line(pg.title, hostOfUrl(pg.url)); }
             if (pg && !links.some(x => x.url === pg.url)) { links.push(pg); await send({ sources: [...sources, ...links].map(({ title, url }) => ({ title, url })) }); }
             r = { result: pg ? `${pg.title ? pg.title + '\n' : ''}${pg.text}` : again ? 'Error: this page already failed to open in this run. Do not open it again: use another source, or go on without it and do the task.' : 'Error: ' + noPage(args.url), ok: !!pg, label: 'เปิด ' + String(args.url || '').slice(0, 60) }; if (!pg) dead.add(page);
           }
@@ -2022,7 +2020,7 @@ export async function runChat(env, J, send, st) {
           else if (r.emit && (/^(?:make_dashboard|best_plan)$/.test(tname) || /\[\[[gu]f:/.test(r.emit))) { const nx = sameCard(out, r.emit); await send(nx.cut ? { cut: nx.cut, t: nx.t } : { t: r.emit }); out = nx.out; lastKind = 't'; }
           else if (r.emit) { out += r.emit; await send({ t: r.emit }); lastKind = 't'; }
           if (r.label) { doing.push(r.label); await send({ mcp: { server: ws ? 'ไฟล์' : 'เว็บ', tool: r.label, ok: r.ok } }); } // todo_write ไม่ขึ้นเป็นขั้นตอน (แสดงเป็นรายการงานแทน)
-          if (tname === 'search_chats') S0.keep(r.result, 'earlier chats'); if (r.ok && ws && (tname === 'read_file' || tname === 'grep_files')) r.result = S0.file(r.result, String(args.path || 'of the project').slice(0, 80)); else r.result = S0.tool(tname, r.result, args);
+          if (tname === 'search_chats') S0.keep(r.result, 'earlier chats'); if (r.ok && ws && (tname === 'read_file' || tname === 'grep_files')) r.result = S0.file(r.result, String(args.path || 'of the project').slice(0, 80)); else r.result = await S0.look.tool(tname, r.result, args);
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.result });
           continue;
         }
@@ -2043,7 +2041,7 @@ export async function runChat(env, J, send, st) {
           const lk = S0.leak(a), r = lk ? { ok: false, result: lk, label: tc.function.name } : ++apiCalls > 10 ? { ok: false, result: 'Error: at most 10 API calls per run.', label: tc.function.name } : await (await import('./dexopenapi.js')).apiTool(env, u, studio, tc.function.name, a);
           if (r.marker) { out += r.marker; await send({ t: r.marker }); lastKind = 't'; askStop = true; }
           await steps.end(S, r.marker ? 'ask' : r.ok, { q: r.label, app: 'API', ...(!r.marker && { r: r.result }) }); await send({ mcp: { server: 'API', tool: r.label, ok: r.ok } });
-          outside = true; msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.ok && !r.marker ? S0.app(r.result, r.label || 'API') : r.result }); continue;
+          outside = true; msgs.push({ role: 'tool', tool_call_id: tc.id, content: r.ok && !r.marker ? await S0.look.app(r.result, r.label || 'API') : r.result }); continue;
         }
         const meta = mcpMap.get(tc.function?.name);
         let resText = 'ไม่พบเครื่องมือนี้', ok = false, waits = false; // waits = ยังไม่ได้ทำ รอผู้ใช้กดอนุญาต: ข้อความที่ได้เขียนถึง AI ไม่ใช่ผลของงาน
@@ -2053,7 +2051,7 @@ export async function runChat(env, J, send, st) {
         else if (meta && J.dexPolicy) {
           const action = await dispatchConnector(env, { ...J.dexPolicy, callId: tc.id }, cid, held ? { ...meta, permission: 'ask', doubt: held } : meta, tc.function.arguments);
           if (action.effect === 'ask') askStop = waits = true;
-          resText = action.result || action.reason; ok = action.effect !== 'deny' && action.status !== 'failed'; if (action.result && !meta.local) { outside = true; resText = S0.app(resText, meta.server); } if (held && action.effect === 'ask' && action.approval_id) await S0.asked(action.approval_id, held);
+          resText = action.result || action.reason; ok = action.effect !== 'deny' && action.status !== 'failed'; if (action.result && !meta.local) { outside = true; resText = await S0.look.app(resText, meta.server); } if (held && action.effect === 'ask' && action.approval_id) await S0.asked(action.approval_id, held);
           await send({ mcp: { server: meta.server, tool: meta.name, ok: action.effect !== 'deny' && action.status !== 'failed' } });
         } else if (meta) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
@@ -2064,7 +2062,7 @@ export async function runChat(env, J, send, st) {
             resText = 'Not done yet: this action needs the user\'s approval and they now see Allow / Deny buttons. Do not call any more tools. The result will arrive in the next message if they allow it.';
             await send({ mcp: { server: meta.server, tool: (meta.title || meta.name) + ' · รออนุญาต', ok: true } });
           } else {
-            try { resText = await connCall(env, meta.sv, meta.name, args); ok = true; if (!meta.local) { outside = true; resText = S0.app(resText, meta.server); } } // local = เครื่องมือของฉันที่ไม่ออกเน็ต ผลจึงไม่ใช่ข้อความจากคนนอก
+            try { resText = await connCall(env, meta.sv, meta.name, args); ok = true; if (!meta.local) { outside = true; resText = await S0.look.app(resText, meta.server); } } // local = เครื่องมือของฉันที่ไม่ออกเน็ต ผลจึงไม่ใช่ข้อความจากคนนอก
             catch (err) { resText = 'Error: ' + err.message; }
             await send({ mcp: { server: meta.server, tool: meta.title || meta.name, ok } });
           }
