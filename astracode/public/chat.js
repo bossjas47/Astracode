@@ -1810,7 +1810,7 @@ function kdLocks(said) {
 // งานรูปสินค้า (product_photo): ส่งรูปละเอียดกว่าปกติ สินค้าที่ตัดพื้นหลังแล้วจะได้ไม่เบลอ · ต้นฉบับอยู่ในหน่วยความจำของหน้าเท่านั้น
 const PIC_RAW = new Map(), SHOP_SAY = /พื้นหลัง|พื้น\s?ขาว|ไดคัท|(?:รูป|ภาพ)สินค้า|ลงขาย|shopee|lazada|ช้อปปี้|ลาซาด้า|tiktok shop|background|cut ?out|product (?:photo|picture|image|shot)/i;
 const bigPics = async () => { bigPics.on = true; try { chat.images = await Promise.all(chat.images.map(async u => { const f = PIC_RAW.get(u); if (!f) return u; PIC_RAW.delete(u); try { const b = await createImageBitmap(f), s = Math.min(1, 2048 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); for (const q of [.9, .8, .68]) { const x = c.toDataURL('image/jpeg', q); if (x.length < 19e5) return x; } } catch { /* ใช้รูปที่ย่อไว้ */ } return u; })); } finally { bigPics.on = false; } };
-async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null } = {}) { // own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
+async function send({ regenerate = false, resume = false, edit_id = null, edit_text = '', model: forced = null, own = null, slot = 0 } = {}) { const relay = !!chat.pyAuto; // relay = ผลรันที่ส่งต่อเอง · slot = รอคิวมากี่ครั้งแล้ว · own = ข้อความจาก Kyber Design (จุดที่วง หรือผลที่ AI เปิดดูงานตัวเอง) ไม่แตะช่องพิมพ์
   if (own) { if (chat.busy) return; } else if (!regenerate && !resume && !edit_id && window.KD?.art.marked() && !chat.busy && !chat.images.length && !chat.files.length) { const t = $('#t'), x = t.value.trim(); t.value = ''; t.oninput?.(); return KD.art.send('edit', x); } // วงจุดไว้แล้วพิมพ์สั่งในช่องแชต = สั่งกับจุดที่วง
   if (!own && !regenerate && !resume && !edit_id && acTake($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return; } // /autocompact (app.js)
   if (!own && !regenerate && !resume && !edit_id && /^\/usage\s*$/i.test($('#t').value)) { $('#t').value = ''; $('#t').oninput?.(); return SLASH_BUILTIN[0].run(); } // พิมพ์ /usage แล้วกดส่ง: เปิดหน้าการใช้งาน ไม่ส่งให้ AI
@@ -1919,6 +1919,10 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       const att = audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
       if (own) { /* งานของ Kyber Design ไม่เข้าคิว */ } else if (att) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } else if (!quiet) CQ.set(k, [{ text, images: imgs, files }, ...(CQ.get(k) || [])]);
       setBusy(false); renderAll(); if (quiet || att || own) showErr(x.message); if (x.live) return void liveJoin(); bgWatch().catch(() => {}); return;
+    }
+    else if (!started && !quiet && !own && relay && slot < 60 && /กำลังตอบพร้อมกันครบ/.test(x.message)) { // เปิดหลายแชตจนเต็มช่อง: ผลรันที่ส่งต่อเองต้องรอคิวแล้วไปต่อ เดิมงานหยุดกลางทางโดยผลค้างในช่องพิมพ์
+      const at = chat.id; chat.msgs.splice(-2, 2); setBusy(false); renderAll(); showErr('ตอบพร้อมกันเต็มแล้ว กำลังรอคิว แล้วจะทำต่อให้เอง'); await new Promise(r => setTimeout(r, 5000)); if (chat.id !== at || chat.busy) return;
+      const keep = [t.value, chat.files, chat.images]; t.value = text; chat.files = files; chat.images = imgs; chat.pyAuto = true; const p = send({ model: forced, slot: slot + 1 }); [t.value, chat.files, chat.images] = keep; drawThumbs(); return p;
     }
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่
       chat.msgs.splice(-2, 2); if (!own) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } setBusy(false); renderAll(); showErr(x.message); return;

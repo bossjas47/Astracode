@@ -1714,7 +1714,7 @@ window.I18N_WHOLE = {
 "ใช้เครดิตครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี":"You have reached the daily credit cap you set. You can change it on the account page.",
 "ส่งเร็วเกินไป รอสักครู่":"Sending too fast. Wait a moment.",
 "กำลังตอบข้อความก่อนหน้าอยู่":"The last message is still being answered",
-"กำลังตอบพร้อมกันครบ # แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน":"# chats are being answered at once, the most allowed. Wait for one to finish.",
+"ตอบพร้อมกันเต็มแล้ว กำลังรอคิว แล้วจะทำต่อให้เอง":"The most chats at once are being answered. Waiting for a place, then it goes on by itself.","กำลังตอบพร้อมกันครบ # แชตแล้ว รอให้แชตใดแชตหนึ่งตอบเสร็จก่อน":"# chats are being answered at once, the most allowed. Wait for one to finish.",
 "ไม่พบข้อความที่จะแก้ไข":"The message to edit was not found",
 "ไม่มีข้อความให้ตอบใหม่":"There is no message to answer again",
 "ไม่มีข้อความให้ตอบ":"There is no message to answer",
