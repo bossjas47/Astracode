@@ -50,7 +50,7 @@ test('best_plan: takes the list from a spreadsheet, saves real files, and a new 
   const out = 'ก่อน\n[[uf:9|1|แผน.xlsx]]\n[[art:4|1|แผน]]\nกลาง'; const s = sameCard(out, '[[uf:9|2|แผน.xlsx]]\n[[art:4|2|แผน]]'); assert.doesNotMatch(typeof s === 'string' ? s : s.out ?? out.replace(/\[\[(?:uf:9|art:4)[^\]]*\]\]\n?/g, ''), /\|1\|/);
 });
 test('best_plan is offered for planning work only, in Chat and in OpenDex', () => {
-  const f = s => fitOffice({ asked: s, all: s }).includes('best_plan'); for (const s of ['วางแผนส่งของ 12 จุด รถ 2 คัน', 'ตัดเหล็กเส้น 6 เมตรให้เหลือเศษน้อยที่สุด', 'มีแป้ง 20 กิโล ทำเค้กกับคุกกี้อย่างละเท่าไหร่ได้กำไรสูงสุด', 'แบ่งงานให้พนักงาน 5 คน', 'จัดคิวเครื่องซีเอ็นซี', 'best delivery route for 9 stops', 'cut list for plywood', 'maximize my profit']) assert.ok(f(s), s);
+  const f = s => fitOffice({ asked: s, all: s }).includes('best_plan'); for (const s of ['วางแผนส่งของ 12 จุด รถ 2 คัน', 'ตัดเหล็กเส้น 6 เมตรให้เหลือเศษน้อยที่สุด', 'มีแป้ง 20 กิโล ทำเค้กกับคุกกี้อย่างละเท่าไหร่ได้กำไรสูงสุด', 'แบ่งงานให้พนักงาน 5 คน', 'จัดคิวเครื่องซีเอ็นซี', 'best delivery route for 9 stops', 'cut list for plywood', 'maximize my profit', 'How many cakes should I bake for the most profit?', 'Put these jobs in the order that finishes first']) assert.ok(f(s), s);
   for (const s of ['สวัสดี', 'โค้ดนี้พังตรงไหน', 'เส้นทางของ API นี้คืออะไร', 'optimize this function', 'ตัดผมทรงไหนดี', 'สรุปข่าววันนี้', 'ช่วยคิดชื่อร้าน 10 ชื่อ', 'จัดตารางเวรเดือนหน้า']) assert.ok(!f(s), s);
   assert.ok(KIT.includes('best_plan')); assert.ok(!TOOL_NAMES.includes('best_plan')); assert.ok(fitTools(KIT, { role: 'custom', goal: 'ฝ่ายขนส่ง' }, { text: 'จัดเส้นทางส่งของพรุ่งนี้' }).includes('best_plan'));
 });
