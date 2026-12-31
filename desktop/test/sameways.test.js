@@ -1,6 +1,6 @@
 // โค้ดเทียบเท่าที่ same_results ยื่นให้โมเดล: เทียบกับ PHP และ Python ของจริงทีละค่า
 const { test } = require('node:test'), assert = require('node:assert/strict'), { spawnSync } = require('child_process');
-const { waysFor, _ways } = require('../sameways');
+const { waysFor, waysOf, _ways } = require('../sameways');
 const has = (c, a) => spawnSync(c, a).status === 0, PHP = has('php', ['-r', 'exit(PHP_VERSION_ID >= 80000 ? 0 : 1);']), PYTHON = ['python3', 'python'].find(c => has(c, ['-c', 'import sys; sys.exit(sys.version_info < (3, 6))']));
 const NUMS = [0, 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 0.125, 0.375, 1.005, 2.675, 1.115, 10.075, 1234.565, -1234.565, 5.055, 1.45, 8.345, 33.335, 0.285, 1e6, 1234567.891, 99999.995, 0.005, 0.004, -0.004, 100, 19.99, 59.97, 4.1979, 64.1679, 1e-7, 123456789.125, 0.1 + 0.2, 1.1 * 3, -7.555]; for (let i = 1; i < 400; i++) NUMS.push(+(i * 1.07 / 8).toFixed(6), i * 0.07, i * 0.005);
 const TEXT = ['', '0', 'Hello World', 'ภาษาไทย ABC', ' \t x \n', '\u00a0nbsp\u00a0', '<a href="x">\'&\'</a>', 'a/b?c=d e~f*(g)!', 'éÀz', '12abc', '-3.9', 'emoji 😀 x', 'price-', '--x--'];
@@ -30,4 +30,12 @@ test('only what the old file calls is given, comments do not count, other langua
   const w = waysFor('old/price.php', "<?php\n// number_format() is not used\nfunction a($x) { return round($x * 1.07, 2); }\nfunction s($t) { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($t)), '-'); }");
   for (const n of ['phpRound', 'const trim', 'strtolower']) assert.ok(w.includes(n), n); for (const n of ['numberFormat', 'jsonEncode', 'strlen']) assert.ok(!w.includes(n), n); assert.match(w, /without the u flag works on bytes/);
   assert.equal(waysFor('a.php', '<?php function f($a) { return $a . "x"; }'), ''); assert.equal(waysFor('a.rb', 'x.round(2)'), ''); assert.equal(waysFor('a.php', '<?php $o->round(3); Money::round(2);'), '');
+});
+test('what an included file calls counts too: PHP, Python, a server command, no way out of the project', async () => {
+  const go = (files, run) => { const asked = []; return waysOf(async f => { asked.push(f); return files[f] ?? null; }, run).then(w => ({ w, asked })); };
+  const shop = { 'old/price.php': "<?php\nrequire_once __DIR__ . '/money.php';\nuse App\\Tax;\nfunction p($x) { return round2($x) + Tax::of($x); }", 'old/money.php': '<?php\nfunction round2($x) { return round($x, 2); }\nfunction baht($x) { return number_format($x, 2); }', 'old/Tax.php': '<?php class Tax { static function of($x) { return empty($x); } }', 'old/index.php': "<?php require 'price.php'; require('../lib/out.php'); include 'vendor/big.php';", 'lib/out.php': '<?php echo json_encode($x);', 'old/vendor/big.php': '<?php strlen("x");' };
+  const a = await go(shop, { file: 'old/price.php' }); for (const n of ['phpRound', 'numberFormat', 'const empty']) assert.ok(a.w.includes(n), n); assert.ok(!a.w.includes('jsonEncode'));
+  for (const start of ['php -S 127.0.0.1:8123 -t old', 'php -S 127.0.0.1:$PORT old/index.php', 'cd old && php -S 0.0.0.0:80 index.php', 'cd old && php -S 0.0.0.0:80']) { const b = await go(shop, { start }); assert.ok(b.w.includes('phpRound') && b.w.includes('jsonEncode'), start); assert.ok(!b.w.includes('strlen'), 'vendor is not the user\'s code'); assert.ok(!b.asked.some(f => f.startsWith('..') || f.startsWith('/')), b.asked.join()); }
+  const py = { 'old/app.py': 'from .util import money\nimport lib.text as t\n', 'old/util/__init__.py': '', 'old/util/money.py': 'def m(x):\n  return round(x, 2)\n', 'lib/text.py': 'def n(s):\n  return len(s)\n' }; const c = await go(py, { command: 'python3 old/app.py' }); assert.ok(c.w.includes('pyRound') && c.w.includes('const len'));
+  assert.equal((await go({}, { start: 'npm start' })).w, ''); assert.equal((await go({ 'a.php': "<?php require 'a.php'; require '../../../etc/x.php';" }, { file: 'a.php' })).w, '');
 });

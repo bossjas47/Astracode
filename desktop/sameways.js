@@ -1,6 +1,7 @@
 // โค้ดเทียบเท่าของฟังก์ชันที่ภาษาเดิมทำไม่เหมือน JavaScript (ปัดเศษ ความยาวข้อความ ค่าว่าง ตัวคั่นหลักพัน)
 // ให้เฉพาะตัวที่ไฟล์เดิมเรียกใช้จริง · ทุกตัวเทียบกับ PHP และ Python ของจริงใน test/sameways.test.js
 // ที่มา: วัดจริง 31 ธ.ค. โมเดลเล็กใช้ 8 นาทีคิดเรื่อง round() ของ PHP แล้วไปโหลดซอร์สของ PHP มาอ่าน ทั้งที่คำตอบมีสามบรรทัด
+const path = require('path');
 const call = n => new RegExp(`(?<![\\w$>:.\\\\])\\\\?${n}\\s*\\(`, 'i');
 const PHP = {
   round: { when: call('round'), needs: [], js: `// PHP round(): halves go away from zero, 1.005 and 2.675 go up
@@ -54,6 +55,23 @@ function waysFor(file, text) {
   const src = lang === 'php' ? text.replace(/\/\*[^]*?\*\//g, ' ').replace(/(^|\s)(?:\/\/|#(?!\[))[^\n]*/g, '$1') : text.replace(/("""|''')[^]*?\1/g, "''").replace(/(^|\s)#[^\n]*/g, '$1'), set = SETS[lang], hit = r => (typeof r === 'function' ? r(src) : r.test(src)), names = new Set();
   for (const [k, w] of Object.entries(set)) if (hit(w.when)) { for (const n of w.needs) names.add(n); names.add(k); }
   const code = Object.keys(set).filter(k => names.has(k)).map(k => (typeof set[k].js === 'function' ? set[k].js(src) : set[k].js)), notes = NOTES[lang].filter(([r]) => r.test(src)).map(([, t]) => '- ' + t);
-  return [code.length && `If the new code is JavaScript or TypeScript, copy these as they are for what this file calls. They were checked against real ${lang === 'php' ? 'PHP 8' : 'Python 3'}, so there is nothing to work out:\n\`\`\`js\n${code.join('\n')}\n\`\`\``, notes.length && `Also different in ${lang === 'php' ? 'PHP' : 'Python'}:\n${notes.join('\n')}`].filter(Boolean).join('\n');
+  return [code.length && `If the new code is JavaScript or TypeScript, copy these as they are for what the old program calls. They were checked against real ${lang === 'php' ? 'PHP 8' : 'Python 3'}, so there is nothing to work out:\n\`\`\`js\n${code.join('\n')}\n\`\`\``, notes.length && `Also different in ${lang === 'php' ? 'PHP' : 'Python'}:\n${notes.join('\n')}`].filter(Boolean).join('\n');
 }
-module.exports = { waysFor, _ways: { PHP, PY } };
+/** ไฟล์เดิมกับทุกไฟล์ในโปรเจกต์ที่มันดึงเข้ามา: ตัวปัดเศษมักอยู่ในไฟล์ช่วย ไม่ใช่ไฟล์ที่ถูกอัด · read(ชื่อ) → ข้อความหรือ null */
+async function sourcesOf(read, start) {
+  const got = new Map(), q = [...start], tidy = p => path.posix.normalize(String(p).replace(/\\/g, '/')).replace(/^\.?\//, '');
+  for (let n = 0; q.length && got.size < 40 && n < 400; n++) {
+    const f = tidy(q.shift()); if (got.has(f) || /^\.\.(?:\/|$)|(?:^|\/)(?:vendor|node_modules|site-packages|\.?venv)\//.test(f)) continue; const t = await read(f); if (t == null) continue; got.set(f, t); const dir = path.posix.dirname(f), near = p => q.push(path.posix.join(dir, p));
+    if (/\.php$/i.test(f)) { for (const m of t.matchAll(/\b(?:require|include)(?:_once)?\b[^;'"]*(['"])([^'"]+\.php)\1/gi)) { const p = m[2].replace(/^\//, ''); near(p); near('../' + p); q.push(p); } for (const m of t.matchAll(/(?:\bnew\s+|\\|(?<![\w$>]))([A-Z]\w+)(?=\s*(?:::|\(|;))/g)) near(m[1] + '.php'); }
+    else if (/\.py$/i.test(f)) for (const m of t.matchAll(/^[ \t]*(?:from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+\(?([\w, \t]+)|import[ \t]+([\w.]+))/gm)) { const at = '../'.repeat(Math.max(0, (m[1] || '').length - 1)), mod = (m[2] || m[4] || '').replace(/\./g, '/'), names = (m[3] || '').split(',').map(x => x.trim().split(/\s/)[0]).filter(Boolean); for (const p of [mod && mod + '.py', mod && mod + '/__init__.py', ...names.map(x => (mod ? mod + '/' : '') + x + '.py')].filter(Boolean)) { near(at + p); if (!m[1]) q.push(p); } }
+  }
+  return got;
+}
+/** วิธีรันของเก่า → ไฟล์ตั้งต้น · คำสั่งเช่น php -S 127.0.0.1:8000 -t old หรือ python old/app.py ก็หาไฟล์ให้ */
+function startOf(run) {
+  if (run.file) return [run.file]; const c = run.command || run.start || '', cd = /\bcd\s+([^\s&;]+)/.exec(c)?.[1], l = [...c.matchAll(/[^\s'"=]+\.(?:php|py)\b/gi)].map(m => m[0]), t = /\s-t\s+([^\s'"]+)/.exec(c)?.[1]; if (t) l.push(t + '/index.php'); else if (/\bphp\b.*\s-S\s/.test(c) && !l.length) l.push('index.php');
+  return cd ? [...l.map(x => cd + '/' + x), ...l] : l;
+}
+/** โค้ดเทียบเท่าสำหรับโปรแกรมเก่าทั้งก้อน */
+async function waysOf(read, run) { const got = await sourcesOf(read, startOf(run)); return ['php', 'py'].map(x => { const l = [...got].filter(([f]) => f.toLowerCase().endsWith('.' + x)); return l.length ? waysFor('all.' + x, l.map(([, t]) => t).join('\n')) : ''; }).filter(Boolean).join('\n'); }
+module.exports = { waysFor, waysOf, _ways: { PHP, PY, sourcesOf, startOf } };

@@ -8,7 +8,7 @@ const OLD = "const vat = 0.07;\nfunction total(price, qty) { if (qty <= 0) throw
 test('same_results is offered when code moves to another language, not for other kinds of moving', async () => {
   const names = o => toolsFor(o).map(t => t.function.name); assert.ok(!names({}).includes('same_results')); assert.ok(names({ port: true }).includes('same_results')); const x = await make({ 'a.txt': 'a' });
   try { assert.equal((await toolFit(x.dir, 'ย้ายระบบราคาจาก PHP เป็น Node')).port, true); assert.equal((await toolFit(x.dir, 'ต่อเลย', { port: true })).port, true, 'stays on'); } finally { await x.end(); }
-  for (const t of ['rewrite this in go', 'port the parser to rust', 'migrate from express to fastify', 'เขียนใหม่ด้วย TypeScript']) assert.ok(PORT.test(t), t); for (const t of ['แปลงไฟล์เป็น PDF', 'move the button to the top', 'translate it to Thai', 'ย้ายปุ่มไปทางขวา']) assert.ok(!PORT.test(t), t);
+  for (const t of ['ทำระบบนี้เป็นภาษา Go แทน Python', 'rewrite this in go', 'port the parser to rust', 'migrate from express to fastify', 'เขียนใหม่ด้วย TypeScript']) assert.ok(PORT.test(t), t); for (const t of ['ทำเว็บด้วย React ให้หน่อย', 'สร้าง API ด้วย Express', 'แปลงไฟล์เป็น PDF', 'move the button to the top', 'translate it to Thai', 'ย้ายปุ่มไปทางขวา']) assert.ok(!PORT.test(t), t);
 });
 test('functions: record the old program, find what the new one does differently, then all the same', async () => {
   const x = await make({ 'old/price.cjs': OLD, 'new/price.mjs': NEW.replace('* 100) / 100', '* 10) / 10') }); try {
