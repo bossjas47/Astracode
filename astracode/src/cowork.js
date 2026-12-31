@@ -2,7 +2,7 @@
 // งาน 1 งาน = Durable Object AgentBox 'cw:<id>' + เครื่องเสมือน 1 เครื่อง (Chromium, Python, ไฟล์ออฟฟิศ) · คุยต่อได้หลายข้อความ
 // ไฟล์งานเก็บใน R2 (SLIPS) cowork/<user>/<task>/<path> · โมเดลล็อก Claude Sonnet 5.5 Eco · ใช้ได้เฉพาะแพลนที่เปิด cowork (Plus ขึ้นไป)
 // ค่าโมเดล: เครื่องเรียก /v1 ด้วย key ชั่วคราว "Cloud Agent" ของลูกค้า (หักลิมิตแพลน) · key ถูกเพิกถอนเมื่อจบแต่ละรอบ
-import { err, json, limited, plainErr, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
+import { limitFull, err, json, limited, plainErr, planOf, rand, reqUnits, sha, allowedModels, touchWindows } from './core.js';
 import { slug } from './api.js';
 import { siteUrl, getSetting, sideErr } from './billing.js';
 import { checkRun } from './checker.js';
@@ -308,7 +308,7 @@ export async function coworkV1(req, env, k, path, url, out, fail) {
     const { cutTranscribeGate, cutAiRefund } = await import('./cut.js'), cg = voice ? null : await cutTranscribeGate(env, k, audio); // เปิด Kyber Cut แล้ว: ใช้โควตาชั่วโมงของ Kyber Cut แทนลิมิตแพลน
     if (cg?.error) return fail(cg.error, cg.status, 'insufficient_quota');
     const plan = await planOf(env, k);
-    if (!cg) { const st = await usageStatus(env, k, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota'); }
+    if (!cg) { const st = await usageStatus(env, k, plan); if (limitFull(st)) return fail('ลิมิตเต็มแล้ว', 429, 'insufficient_quota'); }
     const sys = `You transcribe one part of a video's audio for subtitles. Output ONLY JSON lines, one per short phrase (max ~12 words or ~40 Thai characters, so each fits one subtitle line), nothing else:
 {"t": <start second within THIS audio part>, "e": <end second>, "x": "<exact words>"}
 Rules: transcribe in the language actually spoken (Thai stays Thai); do not translate or summarize; leave out pure filler sounds; timestamps must be accurate to ~0.3 s. If there is no speech, output nothing.`;

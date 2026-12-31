@@ -296,7 +296,7 @@ const V1 = (() => {
   const groupKey = m => { const v = vendorKey(m?.name); return m?.id !== 'auto' && v !== 'deepseek' && isUncen(m) ? 'uncen' : v; }; // กลุ่มในหน้าเลือกโมเดล: DeepSeek Uncen อยู่กับ DeepSeek (เจ้าของสั่ง) · Uncen ของค่ายอื่นอยู่ด้วยกันในช่อง Uncen
   const short = name => { const s = String(name || ''), w = s.trim().split(/\s+/); return w.length > 1 && !/^(auto|อัตโนมัติ)$/i.test(w[0]) && w.slice(1).join(' ').length > 1 && /\p{L}/u.test(w.slice(1).join(' ')) ? w.slice(1).join(' ') : s; }; // เหลือแต่ตัวเลข ("Orbit 4.7") = ใช้ชื่อเต็ม
   const vlogo = (name, cls = '') => vendorKey(name) === 'auto' ? `<span class="vlogo ${cls}">${vi('sparkles', 18)}</span>` : vendorLogo(name, cls);
-  const left = () => { const u = (typeof curSub === 'function' && curSub()) || me?.usage || {}, p = u.use4h === false ? u.pctWeek : Math.max(+u.pct4h || 0, +u.pctWeek || 0); return clamp(1 - (+p || 0) / 100); }; // ส่วนของลิมิตที่เหลือ 0–1 (ลูกค้าเห็นเฉพาะรอบที่แพลนใช้จริง)
+  const left = () => { const u = (typeof curSub === 'function' && curSub()) || me?.usage || {}, p = limMost(u).pct; return clamp(1 - (+p || 0) / 100); }; // ส่วนของลิมิตที่เหลือ 0–1 (ลูกค้าเห็นเฉพาะรอบที่แพลนใช้จริง)
   const pct = p => { const v = clamp(p) * 100; return (v > 0 && v < 10 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)) + '%'; };
 
   // ── แผงที่งอกจากปุ่ม: แก้วพองจากกรอบของปุ่มไปเป็นแผง เนื้อหาไม่ถูกยืด · เปิดได้ทีละหนึ่ง ──
@@ -455,7 +455,11 @@ const V1 = (() => {
   }
 
   // ── ปุ่มกลมขวาบน: ลิมิตที่เหลือ และเรื่องของแชตนี้ ──
-  const meterHTML = () => { const l = left(), u = (typeof curSub === 'function' && curSub()) || me.usage || {}, r = u.use4h === false ? u.resetWeek : (+u.pct4h || 0) >= (+u.pctWeek || 0) ? u.reset4h : u.resetWeek; return `<div class="v-meter${l <= .2 ? ' low' : ''}"><div><span>${u.use4h === false ? T('ลิมิตเดือนนี้เหลือ', 'Left this month') : T('ลิมิตเหลือ', 'Limit left')}</span><b>${pct(l)}</b></div>${bar(l)}<small><span>${r ? T('รีเซ็ต ', 'Resets ') + when(r) : T('เริ่มนับเมื่อส่งข้อความแรก', 'Starts with your first message')}</span><span>${esc(me.plan?.name || '')} · ${T('เครดิต', 'Credit')} ฿${baht(me.balance)}</span></small></div>`; };
+  // แพลนที่มีรอบ 4 ชม./รอบสัปดาห์: แสดงทุกรอบ จะได้รู้ว่าติดที่รอบไหนและใช้ต่อได้เมื่อไร
+  const meterHTML = () => {
+    const u = (typeof curSub === 'function' && curSub()) || me.usage || {}, rs = limRounds(u), many = rs.length > 1, foot = `<span>${esc(me.plan?.name || '')} · ${T('เครดิต', 'Credit')} ฿${baht(me.balance)}</span>`;
+    return rs.map((r, i) => { const l = clamp(1 - r.pct / 100); return `<div class="v-meter${l <= .2 ? ' low' : ''}"><div><span>${many ? `${limName(r.k)} ${T('เหลือ', 'left')}` : T('ลิมิตเดือนนี้เหลือ', 'Left this month')}</span><b>${pct(l)}</b></div>${bar(l)}<small><span>${r.reset ? (r.pct >= 100 && many ? T('ใช้ต่อได้ ', 'Usable again ') : T('รีเซ็ต ', 'Resets ')) + when(r.reset) : T('เริ่มนับเมื่อส่งข้อความแรก', 'Starts with your first message')}</span>${i === rs.length - 1 ? foot : ''}</small></div>`; }).join('');
+  };
   function ring(btn, extra) { // extra(ปิด) = { html, bind }: เรื่องของหน้านั้น เช่น แชตที่เปิดอยู่
     const x = extra?.() || {};
     return open(btn, { w: wide() ? 344 : 400, cover: true, align: 'right', cls: 'v-ringp', label: T('ลิมิตการใช้งาน', 'Usage limit'), html: `<div class="v-phead"><span>${T('ลิมิตการใช้งาน', 'Usage limit')}</span><button type="button" class="v-rb" data-x aria-label="${T('ปิด', 'Close')}">${vi('x')}</button></div><div class="v-scroll">${meterHTML()}<div class="v-duo"><a class="v-btn" href="/plans?topup=1">${vi('wallet', 18)}${T('เติมเงิน', 'Top up')}</a>${me.plan?.paid && !me.plan.once && !me.subs?.length && me.usage?.pctWeek >= 100 ? `<a class="v-btn" href="/plans?plan=${me.plan.id}">${T('ต่ออายุ เริ่มรอบใหม่', 'Renew, new limit')}</a>` : `<a class="v-btn" href="/plans">${T('ดูแพลน', 'Plans')}</a>`}</div>${it('limit', 'clock', T('รายละเอียดและรีเซ็ตลิมิต', 'Details and resets'))}${x.html || ''}</div>`,

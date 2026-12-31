@@ -124,7 +124,7 @@ test('ระดับการคิดที่เลือกได้ แล�
   for (const v of saved) { const X = web('th', v); for (const effort of kinds) for (const effort_levels of levels) { const m = { effort, effort_levels } as unknown as Model; same(effortsOf(m), X.modelEfforts!(m)); if (effortsOf(m).length) assert.equal(effortFor(m, v as Effort | null), X.effortFor!(m, v ?? ''), JSON.stringify([m, v])); } }
 });
 test('เหตุผลที่ส่งไม่ได้: ข้อความของเซิร์ฟเวอร์ทุกข้อใน chat() มีรหัสให้แอปแปล', () => {
-  const src = file('src/ai.js'), fn = (grab(src, 'export async function chat(', '\nexport async function runChat') + grab(src, 'export async function runChat', '\n}\n')).replace(/(?:doing|why|result): (?:`[^`]*`|'[^']*'|\w+ \? '[^']*' : '[^']*')/g, '');
+  const src = file('src/ai.js'), fn = (grab(src, 'export async function chat(', '\nexport async function runChat') + grab(src, 'export async function runChat', '\n}\n')).replace(/(?:doing|why|result): (?:`[^`]*`|'[^']*'|\w+(?: === '\w+')? \? '[^']*' : '[^']*')/g, '');
   const texts = [...fn.matchAll(/(?:err|fail)\(\s*(?:b\.project_id \? )?'([^']*[ก-๙][^']*)'/g), ...fn.matchAll(/error: (?:ephemeral \? )?['`]([^'`]*[ก-๙][^'`]*)['`]/g), ...fn.matchAll(/[?:] ['`]([^'`]*[ก-๙][^'`]*)['`] \}\);/g)].map(m => m[1]!); assert.ok(texts.length > 18, String(texts.length));
   const lost = texts.filter(t => codeOf(t) === 'other' && !/ข้อความว่าง|vote|^Not run/.test(t)); assert.deepEqual(lost, []);
   const core = readFileSync(new URL('../../astracode/src/core.js', import.meta.url), 'utf8'), plain = core.slice(core.indexOf('export const plainErr'), core.indexOf('\n};', core.indexOf('export const plainErr'))), said = [...plain.matchAll(/return '([^']+)'/g)].map(m => m[1]!); // ประโยคที่ลูกค้าเห็นแทนข้อความดิบของผู้ให้บริการ

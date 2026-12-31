@@ -3,7 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { ApiError } from '@/core/api';
 import type { Conversation } from '@/core/chat';
 import { offers, packOf, pastWord, scope, subNow, tokens, usageNow, type Pack, type Past, type Quote, type Right, type Sub } from '@/core/limits';
-import type { Me, Usage } from '@/core/models';
+import { roundName } from '@/core/banners';
+import { roundsOf, type Me, type Usage } from '@/core/models';
 import { baht, day, L, lang, time, until } from '@/i18n';
 import { Button, Line, Row, Txt } from '../bits';
 import { kyber, useChats, useKyber } from '../kyber';
@@ -30,7 +31,7 @@ export function Meter({ label, used, reset, requests }: { label: string; used: n
   );
 }
 function Bar({ left }: { left: number }) { const { c } = useTheme(); return <View style={{ gap: 3 }}>{[0, 25].map(from => <View key={from} style={{ flexDirection: 'row', gap: 3 }}>{Array.from({ length: 25 }, (_, i) => <View key={i} style={{ flex: 1, height: 6, borderRadius: 1.5, backgroundColor: from + i < Math.ceil(left / 2) ? (left <= 10 ? c.red : c.accent) : c.off }} />)}</View>)}</View>; }
-export function Meters({ usage: u }: { usage: Usage }) { return <View style={{ gap: 8 }}>{u.use4h !== false && <Meter label={L('This 4 hours', 'รอบ 4 ชั่วโมง')} used={u.pct4h} reset={u.reset4h} requests={u.req?.left4} />}<Meter label={L('This month', 'เดือนนี้')} used={u.pctWeek} reset={u.resetWeek} requests={u.req?.left} /></View>; }
+export function Meters({ usage: u }: { usage: Usage }) { return <View style={{ gap: 8 }}>{roundsOf(u).map(r => <Meter key={r.k} label={L(roundName(r.k, false), roundName(r.k, true))} used={r.pct} reset={r.reset} requests={r.left} />)}</View>; }
 const wallet = (me: Me) => `${L('Credit', 'เครดิต')} ${baht(me.balance)}${me.wallet_overflow ? L(' · keeps going when the limit is used up', ' · ใช้ต่อเมื่อลิมิตเต็ม') : ''}`;
 /** ลิมิตเต็มและต่ออายุแพลนเดิมได้: จ่ายแล้วได้รอบใหม่ทันที (เงื่อนไขเดียวกับเว็บ) */
 const renews = (me: Me) => me.plan.paid && !me.plan.once && !me.subs?.length && me.usage.pctWeek >= 100;

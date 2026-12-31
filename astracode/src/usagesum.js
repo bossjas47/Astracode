@@ -69,7 +69,7 @@ export async function usageSummary(env, u, plan, range = '7') {
       list: byModel.map(m => { const t = (m.tin || 0) + (m.tout || 0) + (m.tc || 0); return { name: m.name || 'อื่นๆ', n: m.n, tin: (m.tin || 0) + (m.tc || 0), tout: m.tout || 0, cache_pct: (m.tin || 0) + (m.tc || 0) ? Math.round((m.tc || 0) / ((m.tin || 0) + (m.tc || 0)) * 100) : 0, pct: tokens ? Math.round(t / tokens * 1000) / 10 : 0 }; }),
     },
     quotas: {
-      plan: plan?.price > 0 && st ? { name: plan.name, use4h: plan.use_4h !== 0 && st.use4h !== false, pct4h: st.pct4h, reset4h: st.reset4h, pctMonth: st.pctWeek, resetMonth: st.resetWeek, expires: u.plan_expires || null } : null,
+      plan: plan?.price > 0 && st ? { name: plan.name, use4h: plan.use_4h !== 0 && st.use4h !== false, pct4h: st.pct4h, reset4h: st.reset4h, pctMonth: st.pctWeek, resetMonth: st.resetWeek, use7d: !!st.use7d, pct7d: st.pct7d ?? 0, reset7d: st.reset7d ?? null, expires: u.plan_expires || null } : null,
       packs, wallet: { balance: Math.round((u.balance || 0) * 100) / 100, spent7: Math.round((spent7?.x || 0) * 100) / 100, overflow: !!u.wallet_overflow }, status,
     },
   };

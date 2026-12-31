@@ -10,9 +10,9 @@ const NRU = "COALESCE(u.no_report,0)=0 AND u.role='user' AND COALESCE(u.banned,0
 const HORIZON = 30;
 
 // จำลองต่อคน · คืน [ต้นทุนรายวัน 30 วัน] สำหรับกรณีน่าจะเป็น และยอดรวมกรณีแย่สุด
-export function simulate(x, now, boost) {
+export function simulate(x, now) {
   const daysLeft = Math.max(0, (x.plan_expires - now) / DAY), unitCost = x.units7 > 0 ? x.cost7 / x.units7 : x.count_req ? x.price / x.limit_week : 1; // ยังไม่มีข้อมูล: แพลนเหมา request แย่สุด = ต้นทุนเท่าราคาขายต่อครั้ง
-  const limOf = t => x.limit_week * (boost && !x.once && t < boost.until ? boost.xweek : 1); // ลิมิตของรอบ (หน่วย) ช่วงโปรได้เพิ่ม
+  const limOf = () => x.limit_week; // ลิมิตของรอบ (หน่วย) · โปรเพิ่มลิมิตขยายเฉพาะรอบ 4 ชม./รอบสัปดาห์ ยอดทั้งเดือนเท่าเดิม
   const ws = x.week_start && now < x.week_start + PERIOD && x.week_start >= (x.r0 || 0) ? x.week_start : null;
   const left = ws ? Math.max(0, limOf(now) - x.uw) : limOf(now); // หน่วยลิมิตที่เหลือในรอบนี้ (ยังไม่เริ่มรอบ = เต็ม)
   const end = Math.min(x.plan_expires, now + HORIZON * DAY), firstNext = ws ? ws + PERIOD : now + PERIOD;
@@ -55,13 +55,13 @@ export async function runway(env, now = Date.now()) {
   const subs = subsQ.results, curve = new Array(HORIZON).fill(0), buckets = [[0, 7], [7, 14], [14, 21], [21, 31]].map(([a, b]) => ({ from: a, to: b, n: 0, cost_day: 0 }));
   const plans = new Map(); let worstPlans = 0;
   for (const x of subs) {
-    const s = simulate(x, now, boost);
+    const s = simulate(x, now);
     s.daily.forEach((v, i) => { curve[i] += v; }); worstPlans += s.worst;
     const b = buckets.find(k => s.daysLeft >= k.from && s.daysLeft < k.to) || buckets[buckets.length - 1];
     b.n++; b.cost_day += s.daily[0];
     // ลิมิตของรอบปัจจุบัน (เทียบลิมิตปกติของแพลน) และความเร็ว = % ที่ใช้ ÷ % ของรอบที่ผ่านไป
     const ws = x.week_start && now < x.week_start + PERIOD && x.week_start >= x.r0 ? x.week_start : null;
-    const lim = x.limit_week * (boost && !x.once ? boost.xweek : 1), pct = ws && x.limit_week > 0 ? (x.uw / x.limit_week) * 100 : 0;
+    const lim = x.limit_week, pct = ws && x.limit_week > 0 ? (x.uw / x.limit_week) * 100 : 0;
     const el = ws ? (now - ws) / PERIOD : 0, pace = el > 0.05 ? pct / (el * 100) : null;
     const p = plans.get(x.plan_id) || { plan: x.plan, price: x.price, n: 0, pct: 0, hi: 0, full: 0, paceSum: 0, paceN: 0, cost_day: 0 };
     p.n++; p.pct += pct; if (pct >= 80) p.hi++; if (ws && x.uw >= lim - 1e-6) p.full++; if (pace != null) { p.paceSum += pace; p.paceN++; } p.cost_day += s.daily[0];

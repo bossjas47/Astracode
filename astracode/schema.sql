@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   plan_expires INTEGER,                     -- unix ms
   banned INTEGER NOT NULL DEFAULT 0,
   usage_reset_at INTEGER NOT NULL DEFAULT 0, -- แอดมินรีเซ็ตลิมิต
+  caps_at INTEGER,                          -- รอบ 4 ชม./รอบสัปดาห์เริ่มใช้กับลูกค้าคนนี้เมื่อไร (ว่าง = จ่ายไว้ก่อนมีรอบย่อย ใช้กติกาเดิม)
   sess_start INTEGER, week_start INTEGER,   -- เริ่มรอบ 4 ชม. / รอบสัปดาห์ของผู้ใช้ (NULL = ยังไม่มีรอบที่นับอยู่)
   gh_token TEXT,                            -- GitHub token (เข้ารหัส)
   gh_login TEXT,
@@ -49,6 +50,8 @@ CREATE TABLE IF NOT EXISTS plans (
   price REAL NOT NULL DEFAULT 0,            -- บาท / เดือน
   limit_4h REAL NOT NULL,                   -- งบต้นทุนจริงต่อรอบ 4 ชม. (บาท)
   use_4h INTEGER,                           -- 0 = ปิดรอบ 4 ชม. (ว่าง/1 = เปิด)
+  cap4_pct REAL,                            -- รอบ 4 ชม.: ใช้ได้ไม่เกินกี่ % ของยอดทั้งเดือน (ว่าง = ไม่มี · มีผลกับคนที่จ่ายตั้งแต่ 1 ม.ค. 2027)
+  cap7_pct REAL,                            -- รอบสัปดาห์: ใช้ได้ไม่เกินกี่ % ของยอดทั้งเดือน (ว่าง = ไม่มี)
   limit_week REAL NOT NULL,                 -- งบต้นทุนจริงต่อสัปดาห์ (บาท)
   description TEXT NOT NULL DEFAULT '',
   price_year REAL,

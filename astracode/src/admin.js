@@ -1,4 +1,4 @@
-import { resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
+import { capsStart, resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
@@ -52,7 +52,7 @@ export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / D
 // ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
 export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|SEARCHIDX|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
-  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
+  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'cap4_pct', 'cap7_pct', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'public', 'note', 'cats', 'fallback_id', 'fast_id', 'lax_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
@@ -169,6 +169,8 @@ export async function admin(req, env, path, url, me) {
     if (t === 'models' && b.promo_pct != null && !(b.promo_pct >= 0 && b.promo_pct <= 100)) return err('โปรลดราคาต้องอยู่ระหว่าง 0–100%');
     if (t === 'models' && [b.use_mult, b.promo_mult].some(v => v != null && !(v >= 0 && v <= 100))) return err('ตัวคูณลิมิตต้องอยู่ระหว่าง 0–100');
     if (t === 'models' && b.promo_start && b.promo_end && b.promo_end < b.promo_start) return err('วันจบโปรต้องอยู่หลังวันเริ่ม');
+    if (t === 'models' && !b.risk_ok) { const w = await promoRisk(env, b, id); if (w) return json({ error: w, risk: true }, 409); }
+    if (t === 'plans' && [b.cap4_pct, b.cap7_pct].some(v => v != null && !(v > 0 && v <= 100))) return err('รอบ 4 ชม. และรอบสัปดาห์ต้องอยู่ระหว่าง 1–100% (เว้นว่าง = ไม่มีรอบนั้น)');
     await ctxAudit((M === 'POST' ? 'create ' : 'update ') + t, { id, name: b.name || b.title });
     let pid = id;
     if (M === 'POST') pid = (t === 'posts' ? await DB.prepare(`INSERT INTO posts (${cols},created_at) VALUES (${cols.map(() => '?')},?) RETURNING id`).bind(...vals, Date.now()).first()
@@ -305,7 +307,7 @@ export async function admin(req, env, path, url, me) {
     if ('plan_id' in b) { // ให้แพลน: ลิมิตเดือนเต็มอยู่ = เริ่มรอบใหม่ให้ด้วย (ไม่งั้นได้แพลนแต่ใช้ไม่ได้) · ให้แพลนเดิมซ้ำ ไม่ทำให้วันหมดอายุที่จ่ายไว้แล้วสั้นลง
       const t = b.plan_id && await DB.prepare('SELECT * FROM users WHERE id=?').bind(r[1]).first(), pl = b.plan_id && await DB.prepare('SELECT * FROM plans WHERE id=?').bind(b.plan_id).first();
       const now = Date.now(), exp = b.plan_id ? now + (b.days || 30) * DAY : null, fresh = t && pl && await roundFull(env, t, pl).catch(() => 0);
-      await DB.prepare(`UPDATE users SET plan_id=?1, plan_expires=?2${fresh ? `, usage_reset_at=${now}, sess_start=NULL, week_start=NULL` : ''} WHERE id=?3`).bind(b.plan_id || null, t && t.plan_id === +b.plan_id ? Math.max(exp, t.plan_expires || 0) : exp, r[1]).run();
+      await DB.prepare(`UPDATE users SET plan_id=?1, plan_expires=?2, caps_at=?4${fresh ? `, usage_reset_at=${now}, sess_start=NULL, week_start=NULL` : ''} WHERE id=?3`).bind(b.plan_id || null, t && t.plan_id === +b.plan_id ? Math.max(exp, t.plan_expires || 0) : exp, r[1], t && pl ? capsStart(t, pl, fresh ? now : t.plan_expires || now, now, now) : null).run();
     }
     if (b.banned) await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r[1]).run();
     return json(scopedRows == null ? { ok: true } : { ok: true, rows: scopedRows });
@@ -836,6 +838,14 @@ const BENCH_TOOLS = [
   { type: 'function', function: { name: 'grep', description: 'Search all files for text', parameters: { type: 'object', properties: { pattern: { type: 'string' } }, required: ['pattern'] } } },
   { type: 'function', function: { name: 'edit_file', description: 'Replace exact text in a file (old_string must appear once)', parameters: { type: 'object', properties: { path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' } }, required: ['path', 'old_string', 'new_string'] } } },
 ];
+// ก่อนเปิดโปร "ใช้ลิมิตน้อยลง" ของโมเดล: ถ้าลูกค้าใช้แต่โมเดลนี้จนลิมิตเต็ม ต้นทุนถึงราคาแพลนไหม (ลิมิตนับ ต้นทุน × ตัวคูณ → ต้นทุนสูงสุด = ลิมิต ÷ ตัวคูณ) · คืนข้อความเตือน หรือ null
+export async function promoRisk(env, b, id, now = Date.now()) {
+  const set = v => v != null && v !== '' && +v < 1, on = set(b.promo_mult) && !(b.promo_end && b.promo_end < now); if (!on && !set(b.use_mult)) return null; // ตัวคูณตั้งแต่ 1 ขึ้นไป ต้นทุนสูงสุดไม่เกินลิมิต
+  const mult = Math.min(...[on && +b.promo_mult, set(b.use_mult) && +b.use_mult].filter(x => x !== false)), rows = (await env.DB.prepare('SELECT p.name, p.price, p.limit_week FROM plans p JOIN plan_models pm ON pm.plan_id=p.id WHERE pm.model_id=? AND p.active=1 AND p.price>0 AND COALESCE(p.count_req,0)=0 ORDER BY p.price').bind(id || 0).all()).results;
+  const bad = rows.map(p => ({ ...p, max: mult > 0 ? p.limit_week / mult : Infinity })).filter(p => p.max >= p.price - 0.5); if (!bad.length) return null;
+  const say = p => p.max === Infinity ? `${p.name} ไม่จำกัด` : `${p.name} ฿${Math.round(p.max)} จากราคา ฿${p.price}`;
+  return `ตัวคูณนี้อาจขาดทุน: ลูกค้าที่ใช้แต่โมเดลนี้จนลิมิตเต็ม ต้นทุนจะถึงหรือเกินราคาแพลน (${bad.slice(0, 4).map(say).join(' · ')}${bad.length > 4 ? ` และอีก ${bad.length - 4} แพลน` : ''}) ยังไม่รวมส่วนลดหรือคูปองอื่น`;
+}
 async function agentBench(env, me, m) {
   const t0 = Date.now(); let score = 0, cost = 0; const detail = [];
   for (const [task, check] of BENCH_TASKS) {
@@ -913,7 +923,7 @@ export async function profitForecast(env, now = Date.now()) {
     const start = x.paid_at || x.plan_expires - 30 * DAY, periodLeft = Math.max(0, (x.plan_expires - now) / DAY);
     const spent = (await DB.prepare('SELECT COALESCE(SUM(cost),0) c FROM usage WHERE user_id=? AND units>0 AND created_at>=?').bind(x.id, start).first()).c;
     const usedDays = Math.min(7, x.first7 ? Math.max(1, (now - x.first7) / DAY) : 7), costRate = x.cost7 / usedDays;
-    const capNow = x.limit_week * (boost && !x.once ? boost.xweek : 1) / 7, capAfter = x.limit_week / 7; // ลิมิตเป็นหน่วย (ต้นทุน × ตัวคูณโมเดล) ต่อวัน · แพลนทดลอง (once) ไม่ได้โปรเพิ่มลิมิต
+    const capNow = x.limit_week / 7, capAfter = capNow; // ลิมิตเป็นหน่วย (ต้นทุน × ตัวคูณโมเดล) ต่อวัน · โปรเพิ่มลิมิตไม่เพิ่มยอดทั้งเดือน
     const scale = (u, cap) => u > cap && u > 0 ? cap / u : 1; // ใช้เกินลิมิตไม่ได้: ต้นทุนถูกตัดตามสัดส่วน
     const rate = costRate * scale(x.units7 / usedDays, capNow), rateAfter = costRate * scale(x.units_after7 / usedDays, capAfter);
     planNow += rate; planAfter += rateAfter;

@@ -4,7 +4,7 @@
 import { webSkills, memoryBlockWeb, MEM_PATH, THREE_RE } from './skills.js';
 import { lateText, systemText } from './layers.js';
 import { loadPrompts } from './promptstore.js';
-import { DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
+import { limitFull, DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, isUncenAny, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
 import { b64 } from './projects.js';
@@ -33,7 +33,7 @@ async function makeImages(env, u, plan, pid, list) {
   const s = await getSettings(env, ['image_enabled', 'image_base_url', 'image_model', 'image_key_name', 'image_cost']); let text = '[ผลการสร้างรูป]';
   for (const it of list) {
     if (s.image_enabled !== '1' || !env[s.image_key_name]) { text += `\n\nสร้าง ${it.path} ไม่ได้: ระบบสร้างรูปยังไม่เปิดใช้ ให้ใช้ CSS หรือ SVG แทน`; continue; }
-    const lim = await usageStatus(env, u, plan); if (lim.pct4h >= 100 || lim.pctWeek >= 100) { text += `\n\nสร้าง ${it.path} ไม่ได้: ลิมิตเต็ม`; continue; }
+    const lim = await usageStatus(env, u, plan); if (limitFull(lim)) { text += `\n\nสร้าง ${it.path} ไม่ได้: ลิมิตเต็ม`; continue; }
     if (await limited(env, 'img:' + u.id, 10, 3600e3)) { text += `\n\nสร้าง ${it.path} ไม่ได้: สร้างรูปได้ชั่วโมงละ 10 รูป ใช้ CSS หรือ SVG แทน`; continue; }
     try {
       const go = extra => fetch(s.image_base_url.replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env[s.image_key_name] }, body: JSON.stringify({ model: s.image_model, prompt: it.prompt, n: 1, size: '512x512', ...extra }), signal: AbortSignal.timeout(90000) });
@@ -183,7 +183,7 @@ async function ask(env, u, plan, m, jobId, system, content, maxTokens, effort = 
 async function runResearch(env, J, u, plan, m) {
   const DB = env.DB, log = []; let status = 'done', report = '', sources = [];
   const stop = async () => (await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(J.id).first())?.status === 'stopping';
-  const full = async () => { const l = await usageStatus(env, u, plan); return l.pct4h >= 100 || l.pctWeek >= 100 || await teamOver(env, u, plan, J); };
+  const full = async () => { const l = await usageStatus(env, u, plan); return limitFull(l) || await teamOver(env, u, plan, J); };
   try {
     if (!m || !(plan?.price > 0)) throw new Error('ไม่พบโมเดล หรือแพลนไม่รองรับ');
     let topics = null;
@@ -280,8 +280,8 @@ export async function runAgent(env, jobId, st = { gone: false }) {
     for (; round < AGENT_MAX_ROUNDS; ) {
       if ((await DB.prepare('SELECT status FROM agent_jobs WHERE id=?').bind(jobId).first())?.status === 'stopping' || st.gone) { status = 'stopped'; break; }
       if (Date.now() - t0 > AGENT_MAX_MS) { status = 'timeout'; usageNote = 'ใช้เวลานานเกินกำหนด (12 นาที) หยุดไว้ก่อน'; break; }
-      let lim = await usageStatus(env, u, plan); if ((lim.pct4h >= 100 || lim.pctWeek >= 100) && plan?._subs?.length > 1) { plan = await pickBucket(env, u, plan, m.id); lim = await usageStatus(env, u, plan); } // ใบนี้เต็มกลางงาน: สลับใบถัดไป
-      if (lim.pct4h >= 100 || lim.pctWeek >= 100) { status = 'limit'; usageNote = 'ลิมิตของแพลนเต็ม หยุดไว้ก่อน (ไฟล์ที่แก้แล้วยังอยู่)'; break; }
+      let lim = await usageStatus(env, u, plan); if (limitFull(lim) && plan?._subs?.length > 1) { plan = await pickBucket(env, u, plan, m.id); lim = await usageStatus(env, u, plan); } // ใบนี้เต็มกลางงาน: สลับใบถัดไป
+      if (limitFull(lim)) { status = 'limit'; usageNote = 'ลิมิตของแพลนเต็ม หยุดไว้ก่อน (ไฟล์ที่แก้แล้วยังอยู่)'; break; }
       if (cumIn >= AGENT_MAX_IN) { status = 'limit'; usageNote = 'ใช้ token ครบเพดานต่อคำสั่งแล้ว (1.5 ล้าน)'; break; }
       if (lead && await teamOver(env, u, plan, lead)) { status = 'limit'; usageNote = 'ทีมใช้ลิมิตครบเพดานต่องานแล้ว หยุดไว้ก่อน (ไฟล์ที่แก้แล้วยังอยู่)'; break; }
       round++; await setJob(env, jobId, { rounds: round, doing: round === 1 ? 'กำลังอ่านงานและวางแผน' : 'กำลังดูผลรอบก่อนแล้วทำต่อ' }); const fcache = {};
@@ -464,7 +464,7 @@ export async function agentApi(req, env, u, path) {
     if (!b.research && !await projectFor(env, +b.project_id, u.id)) return err('ไม่พบโปรเจกต์', 404);
     if (b.model_id === 'auto') b.model_id = await autoModel(env, plan, u, { text: prompt, images: [], files: [], effort: 'high' }); // Auto: งาน Agent/ค้นคว้าใช้ตัวเก่งที่แพลนมี
     const model = (await allowedModels(env, plan._planIds || plan.id)).find(x => x.id === +b.model_id && !['image', 'embedding'].includes(x.provider)); if (!model) return err('แพลนของคุณใช้โมเดลนี้ไม่ได้', 403);
-    const lim = await usageStatus(env, u, plan); if (lim.pct4h >= 100 || lim.pctWeek >= 100) return err('ลิมิตเต็มแล้ว', 429);
+    const lim = await usageStatus(env, u, plan); if (limitFull(lim)) return err('ลิมิตเต็มแล้ว', 429);
     if (await DB.prepare("SELECT 1 FROM agent_jobs WHERE user_id=? AND ((status IN ('queued','running','stopping') AND COALESCE(started_at,created_at)>?) OR status IN ('waiting','team','reviewing','plan'))").bind(u.id, Date.now() - 20 * 60e3).first()) return err('มีงาน Agent ที่กำลังทำอยู่ รอให้เสร็จหรือกดหยุดก่อน', 409);
     if (await limited(env, 'agent:' + u.id, 12, DAY)) return err('สั่ง Agent วันนี้ครบแล้ว (12 งานต่อวัน)', 429);
     const effort = model.effort && model.effort !== 'none' && ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'on'].includes(b.effort) ? b.effort : null; // ระดับการคิดที่เลือกในหน้าเว็บ (ลูกทีมใช้ค่าเริ่มต้นของโมเดล)

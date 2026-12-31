@@ -518,7 +518,7 @@ function acctMenu(btn, host) {
   if (old) { old.remove(); btn?.setAttribute('aria-expanded', 'false'); return; }
   const u = me.usage || {}, bar = (label, v) => `<div class="ap-bar"><span>${label}</span><span>${Math.round(v || 0)}%</span><i><b style="width:${Math.min(100, Math.max(2, v || 0))}%"></b></i></div>`;
   const pop = document.createElement('div'); pop.className = 'acct-pop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', 'Account menu');
-  pop.innerHTML = `<div class="ap-head"><div class="ap-who"><span>${esc(me.email)}</span><em>${esc(me.plan?.name || '')}</em></div>${u.use4h === false ? '' : bar('4-hour window', u.pct4h)}${bar('This week', u.pctWeek)}</div>
+  pop.innerHTML = `<div class="ap-head"><div class="ap-who"><span>${esc(me.email)}</span><em>${esc(me.plan?.name || '')}</em></div>${limRounds(u).map(r => bar(limName(r.k), r.pct)).join('')}</div>
     <button type="button" role="menuitem" data-ap="settings">${ic('settings')}<span>Settings</span></button>
     <a role="menuitem" href="/plans">${ic('layers')}<span>Plans &amp; upgrade</span></a>
     <a role="menuitem" href="/pricing">${ic('tag')}<span>Pricing (ราคาต่อโมเดล)</span></a>
@@ -652,10 +652,19 @@ function packMeter(c) {
     <div class="pk-row"><span>ใช้ไป ${f(used)} (${Math.round(100 - pct)}%)</span><span>เหลือ ${Math.round(pct)}%</span></div>
     <div class="muted pk-note">${fore}<br>ใช้กับ ${esc(c.names)} · หักจากแพ็กก่อนลิมิตแพลนและเครดิต</div>`;
 }
+// รอบลิมิตที่แพลนนี้ใช้จริง เรียงสั้นไปยาว (เซิร์ฟเวอร์บอก use4h/use7d) · limMost = รอบที่ตัดสินว่าใช้ต่อได้ไหม: เต็มหลายรอบ = รอบที่จบช้าสุด ไม่งั้นรอบที่ใช้ไปมากสุด
+const limRounds = u => [u?.use4h !== false && { k: 'h4', pct: +u?.pct4h || 0, reset: u?.reset4h, left: u?.req?.left4 }, u?.use7d && { k: 'w7', pct: +u.pct7d || 0, reset: u.reset7d }, { k: 'mo', pct: +u?.pctWeek || 0, reset: u?.resetWeek, left: u?.req?.left }].filter(Boolean);
+const limMost = u => { const r = limRounds(u), f = r.filter(x => x.pct >= 100); return f.length ? f.reduce((a, b) => (b.reset || 0) >= (a.reset || 0) ? b : a) : r.reduce((a, b) => b.pct >= a.pct ? b : a); };
+const limName = k => ({ h4: L4('รอบ 4 ชม.', '4-hour window'), w7: L4('รอบสัปดาห์', 'Weekly window'), mo: L4('รอบเดือน', 'Monthly window') })[k];
+// รอบย่อยของแพลน เป็นประโยคเดียว (ก่อนจ่ายเงิน และหน้าบัญชี)
+const capsLine = c => !c ? '' : [c.h4 && L4(`ใช้ได้ไม่เกิน ${c.h4}% ของลิมิตแพลนในแต่ละรอบ 4 ชั่วโมง`, `up to ${c.h4}% of the plan limit in each 4-hour window`), c.d7 && L4(`${c.h4 ? '' : 'ใช้ได้'}ไม่เกิน ${c.d7}%${c.h4 ? '' : ' ของลิมิตแพลน'} ในแต่ละสัปดาห์`, `up to ${c.d7}%${c.h4 ? '' : ' of the plan limit'} in each week`)].filter(Boolean).join(L4(' และ', ' and '));
+const capsFrom = c => c?.from > Date.now() ? L4(' (เริ่มกับยอดที่ชำระตั้งแต่ 1 ม.ค. 2027)', ' (for payments made from 1 Jan 2027)') : '';
+const capsPlan = p => !(p?.price > 0) || p.req ? '' : p.caps ? capsLine(p.caps) + capsFrom(p.caps) : L4('ใช้ลิมิตทั้งก้อนได้เลย ไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', 'Use the whole limit whenever you like, with no 4-hour or weekly window');
 const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 const FAQ = [
   [L4('ใช้ฟรีได้ไหม', 'Is there a free plan?'), L4('สมัครไม่เสียเงิน แต่จะใช้ AI ได้ต้องมีแพลนหรือเติมเครดิตไว้ เติมเท่าที่จะใช้ก็ได้ ไม่ต้องซื้อแพลน', 'Signing up is free. To use the AI you need a plan or some credit. You can top up a small amount without buying a plan.')],
-  ['ลิมิตนับยังไง', 'ลิมิตเป็นรายเดือน จ่ายจบ ไม่มีเพดานรายสัปดาห์ ใช้หนักวันไหนก็ได้ แสดงเป็น % ด้านบนหน้าแชต เริ่มนับรอบเมื่อส่งข้อความแรกและรีเซ็ตทุก 30 วัน ถ้าเต็มก่อน ต่ออายุแพลนแล้วเริ่มรอบใหม่ได้ทันที'],
+  ['ลิมิตนับยังไง', L4('แต่ละแพลนมีลิมิตรายเดือน แสดงเป็น % บนหน้าแชต เริ่มนับเมื่อส่งข้อความแรกและรีเซ็ตทุก 30 วัน ถ้าลิมิตเดือนเต็มก่อน ต่ออายุแพลนแล้วเริ่มรอบใหม่ได้ทันที', 'Each plan has a monthly limit, shown as a percentage in chat. It starts with your first message and resets every 30 days. If you use up the month early, renewing starts a new one right away.')],
+  [L4('ทำไมบางแพลนมีรอบ 4 ชั่วโมงและรอบสัปดาห์', 'Why do some plans have 4-hour and weekly windows?'), L4('เพื่อให้ลิมิตอยู่กับคุณตลอดเดือน และไม่หมดไปกับงานชิ้นเดียว ลิมิตรวมของเดือนเท่าเดิม แพลน Plus และ Pro ใช้ได้ไม่เกิน 20% ของลิมิตแพลนในแต่ละรอบ 4 ชั่วโมง และไม่เกิน 50% ในแต่ละสัปดาห์ แพลน Max 7 วันมีเฉพาะรอบ 4 ชั่วโมง (20%) แพลน Max และ Max x5 มีเฉพาะรอบสัปดาห์ (50%) แพลน Go, Lite, Team และ Eternal ไม่มีรอบย่อย รอบไหนเต็ม หน้าแชตจะบอกเวลาที่ใช้ต่อได้ หรือใช้เครดิตต่อได้ทันที เริ่มกับยอดที่ชำระตั้งแต่ 1 มกราคม 2027 ยอดที่ชำระก่อนหน้านั้นใช้แบบเดิมจนครบเวลาที่ซื้อไว้', 'So your limit lasts the whole month instead of going to one job. The monthly total stays the same. Plus and Pro allow up to 20% of the plan limit in each 4-hour window and up to 50% in each week. Max 7 days has only the 4-hour window (20%). Max and Max x5 have only the weekly window (50%). Go, Lite, Team and Eternal have neither. When a window is full, chat shows when you can continue, or you can keep going with credit right away. This applies to payments made from 1 January 2027. Time you paid for earlier keeps the old rule until it ends.')],
   ['ทำไมแต่ละโมเดลใช้ลิมิตไม่เท่ากัน', 'โมเดลที่เก่งกว่ามีต้นทุนสูงกว่า จึงกิน % เร็วกว่า DeepSeek ใช้ได้เยอะที่สุด'],
   ['Instant / Low / High / Max คืออะไร', 'คือระดับความคิดของ AI: Instant ตอบทันทีไม่คิดก่อน ส่วน Low, High และ Max ให้ AI คิดก่อนตอบ ยิ่งสูงยิ่งตอบโจทย์ยากได้ดี แต่ช้ากว่าและใช้ลิมิตมากกว่า'],
   ['จ่ายเงินยังไง', 'เลือกแพลน (รายเดือน 30 วัน หรือรายปี 365 วัน) แล้วสแกน QR PromptPay อัปโหลดสลิป ระบบตรวจสลิปอัตโนมัติและเปิดแพลนให้ทันที (หรือแอดมินตรวจให้) หรือจ่ายจากเครดิตที่มีก็ได้'],
@@ -737,7 +746,7 @@ function k4Head({ here = '', home = false } = {}) {
   if (UI1) return k4Art('defs') + (me && !home ? V1.nav(here) : V1.head({ here, home }));
   const a = (h, t) => `<a href="${h}"${here === h ? ' aria-current="page"' : ''}>${t}</a>`, dark = document.documentElement.dataset.theme === 'dark';
   if (me && arguments[0]?.app) { // ล็อกอินแล้ว (บัญชี แพลน ช่วยเหลือ API): ตาม billing.html / account.html
-    const pct = Math.round(+me.usage?.pctWeek || 0), nm = esc(me.email.split('@')[0]), av = esc((me.email || 'A')[0].toUpperCase());
+    const pct = Math.round(limMost(me.usage).pct), nm = esc(me.email.split('@')[0]), av = esc((me.email || 'A')[0].toUpperCase());
     return `${k4Art('defs')}<header class="site-head"><div class="k-wrap head-inner">
     <a class="brand" href="/chat" aria-label="Kyber">${k4i('mark', 'k-logo mark')}Kyber</a>
     <nav aria-label="Main" id="k4Nav">${a('/chat', 'Chat')}${a('/code', 'Code')}${a('/dex', 'OpenDex')}${a('/plans', 'Plans and top-up')}${a('/developers', 'API')}${a('/account', 'Account')}<span class="k4-navx">${a('/support', 'Support')}</span><span class="k4-navx">${langSeg()}</span></nav>
@@ -765,8 +774,8 @@ const k4Closing = home => `<section class="closing k-wrap reveal" aria-labelledb
 const k4Faq = list => `<div class="faq-list reveal">${list.map(([q, a], i) => `<details name="k4faq"${i ? '' : ' open'}><summary>${q} ${k4i('plus', 'icon plus')}</summary><p>${a}</p></details>`).join('')}</div>`;
 const k4Cur = () => `<div class="currency" role="group" aria-label="Currency"><button type="button" data-cur="THB" aria-pressed="${getCur() === 'THB'}">฿ THB</button><button type="button" data-cur="USD" aria-pressed="${getCur() === 'USD'}">$ USD</button></div>`;
 // การ์ดแพลน (หน้าแรก + /plans): ตัวเลขทั้งหมดมาจาก /api/plans
-const k4Promo = p => p.price > 0 && !p.once && promoOn();
-const k4Xf = p => k4Promo(p) ? Math.round(p.x_free * site.promo.xweek) : p.x_free;
+const k4Promo = p => p.price > 0 && !p.once && !!p.caps && promoOn(); // โปรเพิ่มลิมิตขยายเฉพาะรอบ 4 ชม./รอบสัปดาห์ ยอดเดือนเท่าเดิม
+const k4Xf = p => p.x_free;
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
 const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
@@ -797,7 +806,7 @@ const k4PlanRow = (p, period = 'month') => `<tr><th scope="row">${esc(p.name)}</
   <td>${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
   <td><a class="k-icon-btn" href="${k4Href(p)}" aria-label="Choose ${esc(p.name)}">${k4i('arrow', 'icon arrow')}</a></td></tr>`;
 const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิต', 'Limit')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
-const k4PromoNote = plans => plans.some(k4Promo) ? `<p class="plan-note k4-promo">${L4(`โปรถึง ${promoEnd()} · ลิมิตเดือน x${site.promo.xweek} ทุกแพลนที่ชำระเงิน`, `Promotion until ${promoEnd()}: monthly limits ×${site.promo.xweek} on every paid plan.`)}</p>` : '';
+const k4PromoNote = plans => plans.some(k4Promo) ? `<p class="plan-note k4-promo">${L4(`โปรถึง ${promoEnd()} · รอบ 4 ชม. ×${site.promo.x4h} และรอบสัปดาห์ ×${site.promo.xweek} ลิมิตเดือนเท่าเดิม`, `Promotion until ${promoEnd()}: 4-hour window ×${site.promo.x4h} and weekly window ×${site.promo.xweek}. The monthly limit stays the same.`)}</p>` : '';
 // ผูกปุ่มของแถบหัว/ท้าย 4.0 (เรียกหลัง page()) · สลับธีม เมนูมือถือ ลิงก์เลื่อนในหน้า สถานะระบบที่ท้ายหน้า
 function k4Bind() {
   const nav = $('#k4Nav'), tg = $('#k4NavToggle'), th = $('#k4Theme');
@@ -1064,9 +1073,11 @@ const kcPut = (id, list) => { try {
 const kcOwner = () => { try { if (!me || localStorage.getItem(KC + 'own') !== me.email) { kcClear(); if (me) localStorage.setItem(KC + 'own', me.email); } } catch { /* */ } };
 const loadMe = async () => { me = await api('/me').catch(() => null); kcOwner(); if (me?.plan) me.plan = biLang(me.plan); try { me ? localStorage.setItem('li', '1') : localStorage.removeItem('li'); } catch { /* ไม่มีที่เก็บ */ } }; // li = เคยล็อกอิน: theme.js ขอข้อมูลแชตล่วงหน้าเฉพาะคนที่ล็อกอิน
 
+// ลูกค้าที่จ่ายไว้ก่อนมีรอบย่อย: บอกว่าแบบเดิมใช้ได้ถึงวันไหน
+const capsNote = u => u?.capsAt > Date.now() && me?.plan?.caps ? L4(` · ลิมิตแบบเดิมใช้ได้ถึง ${when(u.capsAt)} รอบที่จ่ายหลังจากนั้น ${capsLine(me.plan.caps)}`, ` · You keep today’s rule until ${when(u.capsAt)}. After that, ${capsLine(me.plan.caps)}`) : '';
 function meters(u) {
   const m = (label, p, reset) => `<div class="meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" title="รีเซ็ต ${when(reset)}">${label} ${p}%<div class="track"><div class="fill" style="width:${p}%"></div></div></div>`;
-  return (u.use4h === false ? '' : m('4 ชม.', u.pct4h, u.reset4h)) + m('เดือน', u.pctWeek, u.resetWeek);
+  return limRounds(u).map(r => m(limName(r.k), r.pct, r.reset)).join('');
 }
 // ---------- แนบไฟล์: แปลงเป็นข้อความในเบราว์เซอร์ก่อนส่ง ----------
 const CDN = 'https://cdn.jsdelivr.net/npm/', PDFJS = CDN + 'pdfjs-dist@3.11.174/';
@@ -1244,7 +1255,7 @@ const TERMS = [
   ['3. แพลนและการชำระเงิน', 'แพลนแบบชำระเงินมีอายุ 30 วัน (รายเดือน) หรือ 365 วัน (รายปี) นับจากวันที่ชำระเงินได้รับการอนุมัติ การต่ออายุแพลนเดิมจะบวกเวลาต่อจากวันหมดอายุเดิม ถ้าลิมิตรอบเดือนเต็มแล้วตอนชำระเงิน ระบบเริ่มลิมิตรอบใหม่ให้ทันที และนับเวลาใหม่จากวันนั้นแทนส่วนที่เหลือของรอบที่ใช้หมดแล้ว ชำระได้ทั้งผ่าน PromptPay (แนบสลิปเพื่อตรวจอัตโนมัติ/โดยแอดมิน) หรือหักจากเครดิตที่เติมไว้ สลิปปลอม สลิปซ้ำ หรือยอดไม่ตรงจะไม่ได้รับการอนุมัติ'],
   ['4. การคืนเงิน', 'ไม่คืนเงินหลังเปิดใช้แพลนแล้ว ยกเว้นกรณีระบบขัดข้องจนใช้งานไม่ได้ต่อเนื่องเกิน 72 ชั่วโมงโดยเป็นความผิดของเรา ซึ่งจะคืนเงินหรือชดเชยวันใช้งานตามสัดส่วน ติดต่อแอดมินภายใน 7 วันนับจากวันที่เกิดปัญหา'],
   ['4.1 เครดิตและ API', 'เครดิต (เดิมเรียกว่า Wallet) คือยอดเงินบาทในบัญชีของคุณ ใช้จ่ายค่าแพลน ค่า API สำหรับนักพัฒนา และค่าใช้งานเมื่อลิมิตแพลนเต็ม (ถ้าเปิดไว้) คิดตามราคาต่อ token ที่แสดงในหน้าราคา เครดิตไม่มีวันหมดอายุ แต่ถอนเป็นเงินสดไม่ได้ ส่วนที่ได้จากคูปองและการชวนเพื่อนไม่มีมูลค่าเป็นเงิน'],
-  ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตรายเดือน (รอบ 30 วัน) แสดงเป็น % ในหน้าแชต โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
+  ['5. ลิมิตการใช้งาน', 'แต่ละแพลนมีลิมิตรายเดือน (รอบ 30 วัน) แสดงเป็น % ในหน้าแชต บางแพลนกำหนดสัดส่วนที่ใช้ได้ในแต่ละรอบ 4 ชั่วโมงและในแต่ละสัปดาห์ด้วย ตามที่แสดงในหน้าแพลนก่อนชำระเงิน โมเดลที่ต้นทุนสูงกว่าและโหมดคิด (Low / High / Max) ใช้ลิมิตมากกว่า จำนวนข้อความที่แสดงในหน้าแพลนเป็นค่าประมาณ เราอาจปรับลิมิต ราคา หรือโมเดลในแพลนได้ โดยจะแจ้งล่วงหน้าบนเว็บไซต์ การเปลี่ยนแปลงมีผลกับรอบที่ชำระครั้งถัดไป'],
   ['6. การใช้งานที่ห้าม', 'ห้ามใช้บริการเพื่อกิจกรรมที่ผิดกฎหมาย หลอกลวง ละเมิดสิทธิ์ผู้อื่น สร้างมัลแวร์ หรือเนื้อหาที่ผิดนโยบายของผู้ให้บริการ AI ห้ามใช้โปรแกรมอัตโนมัติยิงคำขอ หรือพยายามเลี่ยงลิมิต'],
   ['6.1 เบราว์เซอร์ของ AI และการทดสอบความปลอดภัย', 'ในแอปคอม AI เปิดเว็บและกดใช้งานในเบราว์เซอร์ของตัวเองได้ ผู้ใช้ต้องกดยอมรับข้อตกลงก่อนใช้ครั้งแรก และรับผิดชอบต่อเว็บที่สั่งให้ AI เปิดและสิ่งที่ AI ทำบนเว็บนั้น ห้ามใช้ AI เข้าถึง ทดสอบเจาะ หรือรบกวนระบบที่ไม่ได้เป็นเจ้าของหรือไม่ได้รับอนุญาตจากเจ้าของ การทดสอบความปลอดภัย (เช่น SQL injection, XSS) และการรันโค้ดในหน้าเว็บทำได้เฉพาะเว็บในเครื่องหรือวงแลนของผู้ใช้ เบราว์เซอร์ของ AI ไม่เปิดเว็บหน่วยงานรัฐ ทหาร สถานศึกษา ธนาคาร การชำระเงิน และโรงพยาบาล ไม่พิมพ์รหัสผ่าน ข้อมูลบัตร หรือ OTP และไม่แก้ captcha หากฝ่าฝืน เราอาจระงับบัญชีโดยไม่คืนเงิน'],
   ['7. คำตอบจาก AI', 'คำตอบสร้างโดย AI อาจไม่ถูกต้อง ไม่ครบถ้วน หรือล้าสมัย ผู้ใช้ควรตรวจสอบก่อนนำไปใช้ โดยเฉพาะเรื่องการแพทย์ กฎหมาย และการเงิน เราไม่รับผิดชอบความเสียหายจากการนำคำตอบไปใช้'],
@@ -1309,7 +1320,7 @@ const subSel = () => { try { return +localStorage.getItem('subSel') || 0; } catc
 const curSub = () => { const s = me?.subs; if (!s || s.length < 2) return null; return s.find(x => x.id === subSel()) || s.find(x => x.primary) || s[0]; };
 // ปุ่มเลือกโมเดลในช่องพิมพ์: จอแคบแสดงชื่อสั้น (ตัดชื่อค่ายออก เพราะโลโก้บอกค่ายแล้ว) · CSS สลับ .mn-f / .mn-s
 const mdlHTML = m => { const lg = m ? vendorLogo(m.name, 'xs') : '', n = m?.name || 'เลือกโมเดล', sh = lg ? n.replace(/^\S+\s+(?=\S)/, '') : n; return `${lg}<span class="mn-f">${esc(n)}</span><span class="mn-s" aria-hidden="true">${esc(sh)}</span>${ic('down', 'sm')}`; };
-const limHTML = u0 => { if (UI1) return V1.ringHTML(); const cs = curSub(), u = cs || u0, p = Math.max(u.pct4h, u.pctWeek); return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
+const limHTML = u0 => { if (UI1) return V1.ringHTML(); const cs = curSub(), u = cs || u0, p = limMost(u).pct; return (cs ? `<span class="lname">${esc(cs.name)}</span>` : '') + limHTML0(u, p); };
 const limHTML0 = (u, p) => { return `<span class="lim-k">Limit</span><i class="lmini ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" style="--p:${Math.min(100, p)}"><b></b></i>${Math.round(p)}%${me?.reset_credits > 0 ? '<i class="gdot" title="มีสิทธิ์รีเซ็ตลิมิต"></i>' : ''}`; };
 const EFFORT_INFO = { // [ชื่อ, คำอธิบายไทย, อังกฤษ]
   '': ['Instant', 'ตอบทันที ไม่คิดก่อน เหมาะกับคำถามสั้น ๆ', 'Answers at once, without thinking first. Good for short questions'],
@@ -1986,8 +1997,8 @@ async function usageSheet(tab = 'ov', range = '7') {
     const ST = { ok: ['ok', '✓ ปกติ'], partial: ['warn', '! บางตัวล่ม'], some: ['warn', L4('! ตอบได้บางคำขอ', '! Some requests only')], down: ['bad', '✕ ล่ม'] };
     const p = q.plan, rest = x => Math.max(0, Math.round(100 - (+x || 0)));
     return `<div class="uz-q">
-      ${p ? `<div class="uz-qc"><h4>แพลน ${esc(p.name)} ${(p.use4h && p.pct4h >= 100) || p.pctMonth >= 100 ? '<span class="uz-pill bad">✕ เต็ม</span>' : (p.use4h && p.pct4h >= 80) || p.pctMonth >= 80 ? '<span class="uz-pill warn">! ใกล้เต็ม</span>' : '<span class="uz-pill ok">✓ ปกติ</span>'}</h4>
-        ${p.use4h ? `<div class="uz-qr"><span>รอบ 4 ชม.</span><b>เหลือ ${rest(p.pct4h)}%${left(p.reset4h)}</b></div>${bar(rest(p.pct4h), rest(p.pct4h) < 15)}` : ''}
+      ${p ? `<div class="uz-qc"><h4>แพลน ${esc(p.name)} ${(p.use4h && p.pct4h >= 100) || (p.use7d && p.pct7d >= 100) || p.pctMonth >= 100 ? '<span class="uz-pill bad">✕ เต็ม</span>' : (p.use4h && p.pct4h >= 80) || (p.use7d && p.pct7d >= 80) || p.pctMonth >= 80 ? '<span class="uz-pill warn">! ใกล้เต็ม</span>' : '<span class="uz-pill ok">✓ ปกติ</span>'}</h4>
+        ${p.use4h ? `<div class="uz-qr"><span>รอบ 4 ชม.</span><b>เหลือ ${rest(p.pct4h)}%${left(p.reset4h)}</b></div>${bar(rest(p.pct4h), rest(p.pct4h) < 15)}` : ''}${p.use7d ? `<div class="uz-qr"><span>รอบสัปดาห์</span><b>เหลือ ${rest(p.pct7d)}%${left(p.reset7d)}</b></div>${bar(rest(p.pct7d), rest(p.pct7d) < 15)}` : ''}
         <div class="uz-qr"><span>เดือนนี้</span><b>เหลือ ${rest(p.pctMonth)}%${left(p.resetMonth)}</b></div>${bar(rest(p.pctMonth), rest(p.pctMonth) < 15)}</div>` : `<div class="uz-qc"><h4>แพลน</h4><p class="muted" style="margin:0;font-size:13px">ยังไม่มีแพลนที่เสียเงิน</p><a class="btn blue sm" href="/plans" style="margin-top:10px">ดูแพลน</a></div>`}
       <div class="uz-qc"><h4>เครดิต <b class="uz-num">฿${baht(q.wallet.balance)}</b></h4><div class="uz-qr"><span>ใช้ไป 7 วัน</span><b>฿${baht(q.wallet.spent7)}</b></div><div class="uz-qr"><span>ใช้ต่อเมื่อลิมิตแพลนเต็ม</span><b>${q.wallet.overflow ? 'เปิดอยู่' : 'ปิดอยู่'}</b></div><a class="btn out sm" href="/plans?topup=1" style="margin-top:10px">เติมเงิน</a></div>
       ${q.packs.map(c => `<div class="uz-qc wide">${packMeter(c)}</div>`).join('')}
@@ -2179,15 +2190,15 @@ function limitSheet() {
     return `<div class="ls-card lq ${lv}"><div class="lq-top"><span class="lq-l">${label}</span><span class="lq-r">${lv === 'full' ? 'เต็มแล้ว' : n != null ? `เหลือ <b>${num(n)}</b> request` : `เหลือ <b>${f(rest)}%</b>`}</span></div><div class="lq-num"><b>${f(v)}</b><span>% ใช้ไปแล้ว</span></div><div class="ls-bar lq-bar" role="progressbar" aria-label="${label}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v}%"></i></div><div class="lq-t">${ic('clock', 'sm')}<span>${left(t)}</span></div></div>`; };
   const multi = me.subs?.length > 1, sel = subSel(), cs = curSub();
   const subCard = x => `<div class="ls-sub${x.id === cs?.id ? ' on' : ''}"><div class="ls-head"><span class="ls-plan">${esc(x.name)}${x.primary ? ' <span class="pill">ใบหลัก</span>' : ''}</span><span class="muted">หมดอายุ ${when(x.expires)}</span></div>
-    ${x.use4h === false ? '' : card('รอบ 4 ชั่วโมง', x.pct4h, x.reset4h, x.req?.left4)}${card('เดือนนี้', x.pctWeek, x.resetWeek, x.req?.left)}
+    ${limRounds(x).map(r => card(limName(r.k), r.pct, r.reset, r.left)).join('')}
     <div class="ls-sub-acts"><button type="button" class="btn sm ${sel === x.id ? 'blue' : 'out'}" data-subuse="${x.id}">${sel === x.id ? ic('check', 'sm') + ' ใช้ใบนี้อยู่' : 'ใช้ใบนี้'}</button>${x.primary ? '' : `<button type="button" class="btn out sm" data-subprim="${x.id}">ตั้งเป็นใบหลัก</button>`}</div></div>`;
   sheet('ลิมิตการใช้งาน', `<div class="ls">
     ${(me.model_credits || []).filter(c => c.pack).map(c => `<a class="ls-card ls-pack ls-pack-top" href="/plans?packs=1">${packMeter(c)}</a>`).join('')}
     ${multi ? `<div class="ls-head"><span class="ls-plan">แพลนของคุณ ${me.subs.length} ใบ</span><span class="muted">เครดิต ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     <button type="button" class="btn sm ${sel ? 'out' : 'blue'} ls-auto" data-subuse="0">${sel ? '' : ic('check', 'sm') + ' '}อัตโนมัติ: ใบหลักก่อน เต็มแล้วสลับใบถัดไป</button>
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">เครดิต ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
-    ${u.use4h === false ? '' : card('รอบ 4 ชั่วโมง', u.pct4h, u.reset4h, u.req?.left4)}${card('เดือนนี้', u.pctWeek, u.resetWeek, u.req?.left)}`}
-    <p class="muted ls-note">${(cs || u).req ? 'แพลนนี้นับเป็นจำนวน request: ส่ง 1 ครั้ง = 1 request ทุกโมเดล AI เรียกเครื่องมือกี่รอบนับเท่านั้น' : 'ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า'}</p>${reset}
+    ${limRounds(u).map(r => card(limName(r.k), r.pct, r.reset, r.left)).join('')}`}
+    <p class="muted ls-note">${(cs || u).req ? 'แพลนนี้นับเป็นจำนวน request: ส่ง 1 ครั้ง = 1 request ทุกโมเดล AI เรียกเครื่องมือกี่รอบนับเท่านั้น' : 'ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า'}${limRounds(u).length > 1 && me.plan?.caps ? L4(` · รอบ 4 ชม. และรอบสัปดาห์แบ่งมาจากลิมิตเดือนก้อนเดียวกัน (${capsLine(me.plan.caps)})`, ` · The shorter windows share the same monthly limit (${capsLine(me.plan.caps)})`) : capsNote(u)}</p>${reset}
     ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจากเครดิต · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {
@@ -2392,7 +2403,7 @@ function updateNote() {
 }
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
   if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
-  const t = promoOn() ? (site.promo.label || `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${site.promo.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${site.promo.xweek})`) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
+  const t = promoOn() ? (site.promo.label || L4(`โปรเดือนนี้: ลิมิตเดือนเท่าเดิม ใช้ได้มากขึ้นในแต่ละรอบ (รอบ 4 ชม. ×${site.promo.x4h} · รอบสัปดาห์ ×${site.promo.xweek})`, `This month: the same monthly limit with more room in each window (4-hour ×${site.promo.x4h}, weekly ×${site.promo.xweek})`)) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;
   b.querySelector('button').onclick = () => { localStorage.setItem('ann', t); b.remove(); };

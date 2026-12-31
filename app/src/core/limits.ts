@@ -16,7 +16,7 @@ export const subToSend = (me: Me | null, chosen = 0): number | undefined => (me?
 /** ลิมิตใหม่หลังส่งข้อความ: ของบัญชี และของแพลนใบที่ถูกหัก */
 export function withUsage(me: Me, u: Usage): Me {
   const usage: Usage = { ...me.usage, ...u };
-  return { ...me, usage, ...(u.sub_id && me.subs ? { subs: me.subs.map(x => x.id === u.sub_id ? { ...x, pct4h: usage.pct4h, pctWeek: usage.pctWeek, reset4h: usage.reset4h, resetWeek: usage.resetWeek, req: u.req } : x) } : {}) };
+  return { ...me, usage, ...(u.sub_id && me.subs ? { subs: me.subs.map(x => x.id === u.sub_id ? { ...x, pct4h: usage.pct4h, pctWeek: usage.pctWeek, pct7d: usage.pct7d, reset4h: usage.reset4h, resetWeek: usage.resetWeek, reset7d: usage.reset7d, use7d: usage.use7d, req: u.req } : x) } : {}) };
 }
 
 const THAI = /[\u0E01-\u0E3E\u0E40-\u0E7F]/; // ไม่นับ ฿

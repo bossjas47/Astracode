@@ -1,10 +1,10 @@
 // ช่วยลูกค้า /v1 ไม่ให้สะดุด: ข้อความลิมิต/Wallet ที่บอกเวลาและลิงก์จ่ายเงิน · เตือนก่อนเต็ม · ชื่อโมเดลเก่า/พิมพ์ผิด · โมเดลใกล้เคียงเมื่อล่ม
-import { BKK, DAY, HALF_PCT, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
+import { LOW_PCT, WEEK, H4, fullRound, BKK, DAY, HALF_PCT, PERIOD, flat, freeCap, isFreeModel, limited, limMult, usageStatus } from './core.js';
 import { getSetting, isMember, mail, mailBox, memberPrice, priceOf, ref12Conf, ref12Price, siteUrl, walletPrice } from './billing.js';
 import { isClaudeEco } from './credits.js';
 import { brokeKeys, isUncenAny, modelDown, nameIs } from './ai.js';
 
-export const TOPUP_AMT = 100, LOW_PCT = 80, WALLET_LOW = 20;
+export const TOPUP_AMT = 100, WALLET_LOW = 20;
 export const topupUrl = (env, amt = TOPUP_AMT) => `${siteUrl(env)}/topup?amt=${amt}`;
 
 // ---------- เวลา ----------
@@ -25,10 +25,12 @@ export const nextMonth = (now = Date.now()) => { const t = new Date(now + BKK); 
 // ---------- ข้อความเมื่อถูกปฏิเสธเพราะลิมิต/เงิน ----------
 // head = [อังกฤษ, ไทย] ประโยคแรก (แอปเดสก์ท็อปจับคำจากประโยคนี้ ห้ามเปลี่ยน) · ต่อท้ายด้วยเวลารีเซ็ต โมเดลฟรีที่ยังใช้ได้ และลิงก์
 // promo = ข้อความสั้นที่ Codex แสดงต่อจาก "You've hit your usage limit." (header รับเฉพาะ ASCII)
-export function quotaText(env, { head, reset, link = 'topup', amt = TOPUP_AMT, balance = 0, free = [], action }) {
+// round = รอบที่เต็ม (week | h4): บอกว่าเต็มแค่รอบนี้ ยอดทั้งเดือนยังเหลือ
+const ROUND_NOTE = { h4: ['This is the 4-hour window. The rest of your monthly limit opens again after it.', 'เต็มเฉพาะรอบ 4 ชม. ยอดของเดือนยังเหลือ'], week: ['This is the weekly window. The rest of your monthly limit opens again after it.', 'เต็มเฉพาะรอบสัปดาห์ ยอดของเดือนยังเหลือ'] };
+export function quotaText(env, { head, reset, link = 'topup', amt = TOPUP_AMT, balance = 0, free = [], action, round }) {
   const w = whenText(reset), site = siteUrl(env), url = link === 'topup' ? (balance >= 1 ? `${site}/topup` : topupUrl(env, amt)) : link ? site + link : null;
   const act = action || (link !== 'topup' ? null : balance >= 1 ? [`Turn on your credit (THB ${balance.toFixed(2)} left) to keep going now`, `เปิดใช้เครดิตที่มีอยู่ (฿${balance.toFixed(2)}) แล้วใช้ต่อได้ทันที`] : ['Top up with a QR code to keep going now', 'สแกน QR เติมเงินแล้วใช้ต่อได้ทันที']);
-  const parts = i => [head[i], w && (i ? `รีเซ็ต${w[1]}` : `Resets ${w[0]}.`), free.length && (i ? `โมเดลฟรีในแพลนที่ยังใช้ได้: ${free.join(', ')}` : `Still free on your plan: ${free.join(', ')}.`), act && url && `${act[i]}: ${url}`].filter(Boolean).join(i ? ' · ' : ' ');
+  const parts = i => [head[i], ROUND_NOTE[round]?.[i], w && (i ? `รีเซ็ต${w[1]}` : `Resets ${w[0]}.`), free.length && (i ? `โมเดลฟรีในแพลนที่ยังใช้ได้: ${free.join(', ')}` : `Still free on your plan: ${free.join(', ')}.`), act && url && `${act[i]}: ${url}`].filter(Boolean).join(i ? ' · ' : ' ');
   const promo = [free.length && `${free[0]} is still free on your plan.`, act && url && `${act[0].replace(/ now$/, '')} at ${url}`].filter(Boolean).join(' ').replace(/[^\x20-\x7e]/g, '');
   return { en: parts(0), th: parts(1), url, promo, resets_at: reset > Date.now() ? Math.ceil(reset / 1000) : null };
 }
@@ -43,7 +45,11 @@ export async function freeLeft(env, uid, plan, models, skip) {
 export const isCodex = req => /codex/i.test(req.headers.get('user-agent') || '') || /^codex/i.test(req.headers.get('originator') || '');
 export const codexLimit = (q, headers = {}) => new Response(JSON.stringify({ error: { type: 'usage_limit_reached', message: q.en, message_th: q.th, ...(q.resets_at ? { resets_at: q.resets_at } : {}) } }), { status: 429, headers: { 'content-type': 'application/json', ...headers, ...(q.promo ? { 'x-codex-promo-message': q.promo } : {}) } });
 // % ที่ใช้ไปของแพลน: Codex เตือนเองเมื่อเหลือน้อยกว่า 25% · ตั้งแต่ 90% ไม่ส่ง เพราะ Codex จะชวนสลับไปโมเดลของ OpenAI ที่ Kyber ไม่มี
-export const codexUsage = st => st?.pctWeek > 0 && st.pctWeek < 90 && st.resetWeek ? { 'x-codex-primary-used-percent': String(st.pctWeek), 'x-codex-primary-window-minutes': String(PERIOD / 60e3), 'x-codex-primary-reset-at': String(Math.ceil(st.resetWeek / 1000)) } : {};
+// แพลนที่มีรอบ 4 ชม./รอบสัปดาห์: ส่งรอบที่ใกล้เต็มที่สุด
+export function codexUsage(st) {
+  const [pct, reset, ms] = [[st?.pctWeek, st?.resetWeek, PERIOD], [st?.pct7d, st?.reset7d, WEEK], [st?.pct4h, st?.reset4h, H4]].filter(r => r[0] > 0 && r[1]).sort((a, b) => b[0] - a[0])[0] || [];
+  return pct < 90 ? { 'x-codex-primary-used-percent': String(pct), 'x-codex-primary-window-minutes': String(ms / 60e3), 'x-codex-primary-reset-at': String(Math.ceil(reset / 1000)) } : {};
+}
 
 // ---------- เตือนก่อนเต็ม ----------
 // ครั้งเดียวต่อระดับต่อรอบ (ตาราง rate) · จำใน isolate ด้วย คำขอถัดไปไม่ต้องเขียน D1 ซ้ำ · ดูจาก "ถึงระดับแล้ว" ไม่ใช่ "เพิ่งข้าม" เพราะคำขอพร้อมกันอาจข้ามเส้นโดยไม่มีคำขอไหนเห็น
@@ -93,21 +99,21 @@ export function tipText(t, now = Date.now()) {
     part, advice: !top ? null : part ? [`${top} used the most. For everyday work, ${t.alt.name} uses ${part[0]}`, `${top} ใช้ไปมากที่สุด งานทั่วไปลองใช้ ${t.alt.name} แทน ${part[1]}`] : [`${top} used the most`, `${top} ใช้ไปมากที่สุด`] };
 }
 // ใช้ร่วมกันทั้ง /v1 และแชตเว็บ (key เดียวกัน = ไม่เตือนซ้ำสองทาง) · add = % ที่คำขอนี้เพิ่ม { wk, h4 } → อ่านสถานะหลังหักจริงก่อนเตือน (รอบเพิ่งเริ่มยังไม่มีเวลารีเซ็ตใน st)
-// ลิมิตเดือนเตือนที่ 50% (ใช้กับโมเดลไหน จะเต็มเมื่อไร) 80% และ 100% = push + อีเมล · ลิมิต 4 ชม. เตือนที่ 80% และ 100% = push อย่างเดียว และเงียบเมื่อลิมิตเดือนถึงระดับเดียวกันแล้ว
+// ลิมิตเดือนเตือนที่ 50% (ใช้กับโมเดลไหน จะเต็มเมื่อไร) 80% และ 100% = push + อีเมล · รอบสัปดาห์และรอบ 4 ชม. เตือนที่ 80% และ 100% = push อย่างเดียว และเงียบเมื่อรอบที่ยาวกว่าถึงระดับเดียวกันแล้ว
 export async function limitAlert(env, k, plan, st, add = null) {
-  const mark = x => [['wk', monthLevel((x.pctWeek || 0) + (add?.wk || 0)), x.resetWeek], ['h4', level((x.pct4h || 0) + (add?.h4 || 0)), x.reset4h]].filter(([w, l], i, a) => l && (w === 'wk' || l > a[0][1]))
+  const mark = x => [['wk', monthLevel((x.pctWeek || 0) + (add?.wk || 0)), x.resetWeek], ['w7', level((x.pct7d || 0) + (add?.w7 || 0)), x.reset7d], ['h4', level((x.pct4h || 0) + (add?.h4 || 0)), x.reset4h]].filter(([, l], i, a) => l && a.slice(0, i).every(b => l > b[1]))
     .map(([w, l, reset]) => ({ w, l, reset, key: limKey(k.id, plan, w, l, reset) }));
   let hits = mark(st || {}); if (!hits.length) return null;
   if (add) { if (hits.every(h => told.get(env.DB)?.has(h.key))) return null; st = await usageStatus(env, k, plan); add = null; hits = mark(st); }
   for (const h of hits) {
-    if (!h.reset || !await once(env, h.key, h.w === 'wk' ? PERIOD : 4 * 3600e3)) continue;
+    if (!h.reset || !await once(env, h.key, { wk: PERIOD, w7: WEEK, h4: H4 }[h.w])) continue;
     if (h.l === HALF_PCT) { // ครึ่งทาง: ยังไม่ต้องเติมเงิน บอกว่าใช้กับอะไรและใช้ตัวไหนแทนได้
       const x = (await limitTip(env, k, plan, st))?.say; if (!x) continue; const say = i => [x.title[i], [x.pace[i], x.advice?.[i]].filter(Boolean).join(' · ')];
       await tell(env, k, ...say(1), 'ดูว่าใช้กับโมเดลไหน', '/account', true, { en: say(0), th: say(1) }); continue;
     }
-    const full = h.l === 100, wk = h.w === 'wk', w = whenText(h.reset), url = k.balance >= 1 ? '/topup' : `/topup?amt=${TOPUP_AMT}`, over = k.wallet_overflow && k.balance >= 1, name = wk ? 'ลิมิตแพลน' : 'ลิมิต 4 ชม.';
-    await tell(env, k, full ? `${name}เต็มแล้ว` : `ใช้${name}ไป ${Math.floor(wk ? st.pctWeek : st.pct4h)}% แล้ว`,
-      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? 'เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที' : 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง'}`, 'ใช้ต่อด้วยเครดิต', url, wk);
+    const full = h.l === 100, wk = h.w === 'wk', w = whenText(h.reset), url = k.balance >= 1 ? '/topup' : `/topup?amt=${TOPUP_AMT}`, over = k.wallet_overflow && k.balance >= 1, name = { wk: 'ลิมิตแพลน', w7: 'ลิมิตรอบสัปดาห์', h4: 'ลิมิต 4 ชม.' }[h.w];
+    await tell(env, k, full ? `${name}เต็มแล้ว` : `ใช้${name}ไป ${Math.floor({ wk: st.pctWeek, w7: st.pct7d, h4: st.pct4h }[h.w])}% แล้ว`,
+      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? `${wk ? '' : 'รอให้ถึงเวลานั้นแล้วใช้ต่อได้เอง หรือ'}เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที` : wk ? 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง' : 'งานทั่วไปใช้โมเดลที่เบากว่าได้ จะใช้ได้นานขึ้น'}`, 'ใช้ต่อด้วยเครดิต', url, wk);
   }
   return hits[0]?.l || null;
 }
