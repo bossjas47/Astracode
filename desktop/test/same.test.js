@@ -8,7 +8,7 @@ const OLD = "const vat = 0.07;\nfunction total(price, qty) { if (qty <= 0) throw
 test('same_results is offered when code moves to another language, not for other kinds of moving', async () => {
   const names = o => toolsFor(o).map(t => t.function.name); assert.ok(!names({}).includes('same_results')); assert.ok(names({ port: true }).includes('same_results')); const x = await make({ 'a.txt': 'a' });
   try { assert.equal((await toolFit(x.dir, 'ย้ายระบบราคาจาก PHP เป็น Node')).port, true); assert.equal((await toolFit(x.dir, 'ต่อเลย', { port: true })).port, true, 'stays on'); } finally { await x.end(); }
-  for (const t of ['rewrite this in go', 'port the parser to rust', 'migrate from express to fastify', 'เขียนใหม่ด้วย TypeScript']) assert.ok(PORT.test(t), t); for (const t of ['แปลงไฟล์เป็น PDF', 'move the button to the top', 'translate it to Thai', 'ย้ายปุ่มไปทางขวา']) assert.ok(!PORT.test(t), t);
+  for (const t of ['ทำระบบนี้เป็นภาษา Go แทน Python', 'rewrite this in go', 'port the parser to rust', 'migrate from express to fastify', 'เขียนใหม่ด้วย TypeScript']) assert.ok(PORT.test(t), t); for (const t of ['ทำเว็บด้วย React ให้หน่อย', 'สร้าง API ด้วย Express', 'แปลงไฟล์เป็น PDF', 'move the button to the top', 'translate it to Thai', 'ย้ายปุ่มไปทางขวา']) assert.ok(!PORT.test(t), t);
 });
 test('functions: record the old program, find what the new one does differently, then all the same', async () => {
   const x = await make({ 'old/price.cjs': OLD, 'new/price.mjs': NEW.replace('* 100) / 100', '* 10) / 10') }); try {
@@ -44,6 +44,13 @@ test('zero times a negative number is tried and named', async () => {
     const r = await x.go({ action: 'compare', part: 'm', run: { file: 'new/m.mjs' } }); assert.match(r, /line\(0, -1\)[^\n]*\n[^\n]*was "?0\.00"?, now "?-0\.00/); assert.match(r, /- minus zero: 0 times a negative number is -0/);
   } finally { await x.end(); }
 });
+test('rows with the same number and other names are tried by itself: the new sort must keep their order', async () => {
+  const x = await make({ 'old/t.cjs': 'exports.top = l => [...l].sort((a, b) => b.sold - a.sold).slice(0, 3);\n', 'new/bad.mjs': 'export const top = l => [...l].reverse().sort((a, b) => b.sold - a.sold).slice(0, 3);\n' }); try {
+    await x.go({ action: 'record', part: 't', run: { file: 'old/t.cjs' }, cases: [{ call: 'top', args: [[{ name: 'a', sold: 5 }, { name: 'b', sold: 12 }, { name: 'c', sold: 7 }, { name: 'd', sold: 20 }]] }] });
+    const tie = JSON.parse(await x.read('same-results/t.json')).cases.find(c => c.auto && c.in.args[0].length === 4 && c.in.args[0].every(r => r.sold === 5)); assert.deepEqual(tie.out.value.map(r => r.name), ['a', 'b', 'c']);
+    const r = await x.go({ action: 'compare', part: 't', run: { file: 'new/bad.mjs' } }); assert.doesNotMatch(r, /^SAME/m); assert.match(r, /was "?a"?, now "?d/, r);
+  } finally { await x.end(); }
+});
 test('recording a part again adds cases; a part that is the same does not end the job while others wait', async () => {
   const x = await make({ 'old/a.cjs': 'module.exports = { one: n => n + 1, two: n => n * 2 };\n', 'old/b.cjs': 'module.exports = { three: n => n * 3 };\n', 'new/a.mjs': 'export const one = n => n + 1, two = n => n * 2;\n' }); try {
     await x.go({ action: 'plan', path: 'old' }); const run = { file: 'old/a.cjs' }; await x.go({ action: 'record', part: 'a', run, cases: [{ call: 'one', args: [1] }] }); const first = JSON.parse(await x.read('same-results/a.json')).cases;
@@ -61,4 +68,14 @@ test('PHP to Node: rounding, text length in bytes and thousands commas are named
   const x = await make({ 'old/f.php': "<?php\nfunction bill($n, $name) { return ['total' => number_format($n * 1.07, 2), 'len' => strlen($name)]; }\n", 'new/f.mjs': "export const bill = (n, name) => ({ total: (n * 1.07).toFixed(2), len: String(name ?? '').length });" }); try {
     assert.match(await x.go({ action: 'record', part: 'bill', run: { file: 'old/f.php' }, cases: [{ call: 'bill', args: [1500, 'สมชาย'] }] }), /^RECORDED bill/); const d = await x.go({ action: 'compare', part: 'bill', run: { file: 'new/f.mjs' } }); assert.match(d, /^DIFFERENT in bill/); assert.match(d, /bytes/i); assert.match(d, /1,605\.00/);
   } finally { await x.end(); }
+});
+test('the first recording of a file brings equivalents for what it calls; not again, and not for a move to another language', async t => {
+  try { execFileSync('php', ['-v'], { stdio: 'ignore' }); } catch { return t.skip('no php here'); }
+  const files = { 'old/f.php': "<?php\nfunction bill($n) { return number_format(round($n * 1.07, 2), 2); }\n" }, rec = { action: 'record', part: 'bill', run: { file: 'old/f.php' }, cases: [{ call: 'bill', args: [1500] }] };
+  for (const [said, want] of [['', true], ['ย้าย PHP เป็น Node ให้หน่อย', true], ['go ahead, move this PHP to JavaScript', true], ['ok go on', true], ['ย้ายไป Go ให้หน่อย', false], ['port it to Go', false], ['ย้ายจาก PHP ไป Python', false], ['move it to Laravel', false], ['Java ไม่เอา ขอเป็น TypeScript', true]]) {
+    const x = await make(files); try {
+      if (said) x.ws.hear(said); const r = await x.go(rec); assert.match(r, /^RECORDED bill/); assert.equal(r.includes('const phpRound'), want, said); assert.equal(r.includes('const numberFormat'), want, said);
+      if (want) assert.ok(!(await x.go({ ...rec, cases: [{ call: 'bill', args: [7] }] })).includes('const phpRound'), 'given twice');
+    } finally { await x.end(); }
+  }
 });

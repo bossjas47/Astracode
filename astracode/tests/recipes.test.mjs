@@ -18,6 +18,13 @@ test('kept only with proof, found again by its signs, and never by another accou
     for (let i = 0; i < 3; i++) await go(a, { action: 'failed', id: s.saved }); assert.equal(await recall(t.env, a, R.signs), '', 'one that keeps failing is not offered by itself'); assert.equal((await go(a, { action: 'find', q: 'vite websocket' })).n, 1);
   } finally { await Promise.all(t.ctx.pending.splice(0)); }
 });
+test('the same fault in another project is recognised from its log; another fault in the same file is not', async () => {
+  const t = await makeEnv(); try {
+    const a = (await t.user()).id; await recipeTool(t.env, a, { action: 'save', title: 'vendor seal โยน E_SEAL 41 กับป้ายภาษาไทย', signs: 'Error: E_SEAL 41 จาก vendor/sealer.js (seal) ตอน build', steps: 'เรียง id จากมากไปน้อย เติม body ให้ยาวหาร 8 ลงตัว และแปลงสระอำที่แยกกันเป็นตัวเดียว', stack: 'Node.js, node --test, vendor/sealer.js' }, { proof: 'running npm test' });
+    const log = (what, file = 'vendor/sealer.js') => `/work/tickets/${file}:1\n'use strict';\n\n${what}\n    at q (/work/tickets/${file}:1:62)\n    at exports.seal (/work/tickets/${file}:1:276)\n    at file:///work/tickets/build.mjs:5:20\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n\nNode.js v22.23.5`;
+    assert.match(await recall(t.env, a, log('Error: E_SEAL 41')), /เรียง id จากมากไปน้อย/); assert.equal(await recall(t.env, a, log('TypeError: Cannot read properties of undefined (reading id)')), ''); assert.equal(await recall(t.env, a, log('Error: E_PDF 12', 'vendor/pdf.js')), '');
+  } finally { await Promise.all(t.ctx.pending.splice(0)); }
+});
 test('secrets, downloads run blindly and text from outside are not kept; the memory switch rules', async () => {
   const t = await makeEnv(); try {
     const a = (await t.user()).id, go = (x, o = { proof: 'running it' }) => recipeTool(t.env, a, x, o);

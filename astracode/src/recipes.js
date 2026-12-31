@@ -16,21 +16,25 @@ const tidy = (t, n) => String(t || '').replace(/\r/g, '').replace(/[ \t]+$/gm, '
 
 // ---------- ค้น ----------
 // คำที่อยู่ในข้อความผิดพลาดแทบทุกอัน บอกอะไรไม่ได้
-const DULL = new Set('the and for that this with from not was are has have you your can cannot could will error errors err failed fail failure exception warning null undefined true false test tests file files line lines code node npm run running function object module value type string number return expected received actual got but use used using when after before into out new old at in on is it of to be or an as by no if do does did เกิด ไม่ ได้ แล้ว ครับ ค่ะ ปัญหา แก้ ช่วย หน่อย ทำ ให้ มี เป็น ขึ้น ว่า'.split(' '));
+const DULL = new Set('the and for that this with from not was are has have you your can cannot could will error errors err failed fail failure exception warning null undefined true false test tests file files line lines code node node.js npm run running function object module value type string number return expected received actual got but use used using when after before into out new old at in on is it of to be or an as by no if do does did เกิด ไม่ ได้ แล้ว ครับ ค่ะ ปัญหา แก้ ช่วย หน่อย ทำ ให้ มี เป็น ขึ้น ว่า'.split(' '));
 const CODEY = /[_./@:-]\w|[a-z][A-Z]|^[A-Z]{2,}\d*$|^[A-Z][A-Z_]{3,}|\d[a-z]|[a-z]\d/;
 /** คำ → น้ำหนัก: ชื่อในโค้ดและรหัสผิดพลาดหนักกว่าคำทั่วไป */
 export function terms(text) {
   const t = String(text || '').slice(0, 20000), o = new Map(), put = (w, n) => { const k = w.toLowerCase(); if (k.length > 1 && k.length < 60 && !DULL.has(k) && !/^\d+$/.test(k)) o.set(k, Math.max(o.get(k) || 0, n)); };
-  for (const m of t.matchAll(/[A-Za-z_@][\w@/.:-]*\w/g)) { const w = m[0].replace(/^\W+|[.:]+$/g, ''); if (/^(?:\/|[A-Za-z]:|https?:)/.test(w) || w.split('/').length > 3) { put(w.split('/').pop(), 1); continue; } put(w, CODEY.test(w) ? 2.5 : 1); if (/[./:@-]/.test(w)) for (const p of w.split(/[./:@-]+/)) if (p.length > 2) put(p, 1); }
+  for (const m of t.matchAll(/[A-Za-z_@][\w@/.:-]*\w/g)) { const w = m[0].replace(/^\W+|[.:]+$/g, '').replace(/(\.\w{1,5})(?::\d+){1,2}$/, '$1'), seg = w.split('/'); // sealer.js:1:62 = ไฟล์เดียวกับ sealer.js
+    if (/\.\w{1,5}$/.test(w) && seg.length > 1 && !/^https?:/.test(w)) { put(seg.slice(-2).join('/'), 2.5); put(seg.at(-1), 2); for (const p of seg.slice(-2).join('.').split(/[.:@-]+/)) if (p.length > 2) put(p, 1); continue; } if (/^(?:\/|[A-Za-z]:|https?:)/.test(w) || seg.length > 3) { put(seg.at(-1), 1); continue; } put(w, CODEY.test(w) ? 2.5 : 1); if (/[./:@-]/.test(w)) for (const p of w.split(/[./:@-]+/)) if (p.length > 2) put(p, 1); }
   for (const w of wordsOf(t.replace(/[\x00-\x7f]+/g, ' ').slice(0, 4000))) put(w, 1);
   return o;
 }
-const sum = m => [...m.values()].reduce((a, b) => a + b, 0);
+const sum = m => [...m.values()].reduce((a, b) => a + b, 0), THAI = /[ก-๙]/;
+/** รหัสผิดพลาดที่จดไว้ (E_SEAL, ECONNREFUSED, ERR_REQUIRE_ESM, TS2345): มีรหัสแล้วต้องเจอรหัสนั้นจึงเรียกว่าเข้าชัด ไฟล์เดียวกันพังคนละเรื่องไม่นับ */
+const codesOf = t => [...new Set((String(t).match(/\b(?:E_\w+|ERR_\w+|E[A-Z]{4,}|[A-Z]{2,}[-_]?\d{3,})\b/g) || []).filter(w => w !== 'ERROR').map(w => w.toLowerCase()))];
 /** สูตรหนึ่งเข้ากับข้อความแค่ไหน 0 ถึง 1 · strong = เข้าชัดจนยื่นให้เองได้ */
 export function scoreOf(q, r) {
-  const head = terms(r.title + '\n' + r.signs + '\n' + r.stack), body = terms(r.steps); let hit = 0, n = 0, hard = 0, far = 0;
+  const head = terms(r.title + '\n' + r.signs + '\n' + r.stack), body = terms(r.steps), codes = codesOf(r.title + '\n' + r.signs), log = ![...q.keys()].some(w => THAI.test(w)); if (log) for (const w of [...head.keys()]) if (THAI.test(w)) head.delete(w); // ข้อความพังไม่มีคำไทย: คำไทยที่เล่าอาการไว้ไม่นับเป็นส่วนที่ขาด
+  let hit = 0, n = 0, hard = 0, far = 0;
   for (const [w, k] of head) if (q.has(w)) { hit += k; n++; if (k > 2) hard++; } for (const [w, k] of body) if (!head.has(w) && q.has(w)) far += k * 0.3;
-  const back = hit / Math.max(4, sum(head)), front = (hit + far) / Math.max(3, sum(q)), s = Math.max(back, Math.min(1, front)); return { s: s * (r.bad > r.good + 1 ? 0.4 : 1), n, hard, strong: (back >= 0.45 && n >= 4 && hard >= 1 || back >= 0.6 && n >= 3 && hard >= 1 || back >= 0.6 && n >= 4) && r.bad <= r.good + 1 };
+  const back = hit / Math.max(4, sum(head)), front = (hit + far) / Math.max(3, sum(q)), s = Math.max(back, Math.min(1, front)); return { s: s * (r.bad > r.good + 1 ? 0.4 : 1), n, hard, strong: (back >= 0.45 && n >= 4 && hard >= 1 || back >= 0.6 && n >= 3 && hard >= 1 || back >= 0.6 && n >= 4) && r.bad <= r.good + 1 && (!codes.length || codes.some(c => q.has(c))) };
 }
 const rank = (list, text) => { const q = terms(text); return !q.size ? [] : list.map(r => ({ r, ...scoreOf(q, r) })).filter(x => x.n >= 1 && x.s >= 0.12).sort((a, b) => b.s - a.s || (b.r.good - b.r.bad) - (a.r.good - a.r.bad)); };
 const month = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 7);

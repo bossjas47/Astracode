@@ -691,7 +691,7 @@ const wantsUnused = t => /(?:ไม่(?:ได้|มีใคร|ถูก|เ
 const wantsUpgrade = t => /(?:อัป|อัพ)เกรด|(?:อัปเดต|อัพเดต|อัปเดท|อัพเดท).{0,24}(?:แพ็ก|แพค|แพ็ค|ไลบรารี|เวอร์ชัน|เวอร์ชั่น|dep|package|npm)|(?:แพ็กเกจ|แพคเกจ|แพ็คเกจ|ไลบรารี).{0,24}(?:เก่า|ใหม่|ล่าสุด|เวอร์)|\bupgrad(?:e|es|ing)\b|\boutdated\b|\b(?:update|bump|newer|latest)\b.{0,40}\b(?:packages?|dependenc|deps|librar|versions?)|\bnpm (?:update|audit)\b|\bvulnerab/i.test(String(t || ''));
 const WAYS_NOTE = '[The user asked for several ways: work out 2 to 4 really different fixes, then call try_ways once with all of them and the command that proves the fix.]';
 /** /goal <งาน> หรือบอกเป้าเป็นตัวเลขเอง · คืน { on, cmd, text } */
-const LIMIT = '(?:ให้(?:ได้|ถึง|ต่ำ|เหลือ|เกิน|ไม่)|จน|เหลือ|ต่ำกว่า|ไม่เกิน|น้อยกว่า|มากกว่า|เกิน|อย่างน้อย|ภายใน|\\bunder|\\bbelow|\\bless than|\\bover|\\babove|\\bat least|\\bwithin|\\buntil|\\bdown to|\\bup to|\\breach(?:es)?)', NUMBER = new RegExp(LIMIT + '[^\\d\\n]{0,14}\\d[\\d.,]*\\s*(?:ms\\b|มิลลิวินาที|วินาที|วิ(?![ก-๙])|s(?:ec(?:onds?)?)?\\b|kb\\b|mb\\b|กิโลไบต์|เมกะไบต์|%|เปอร์เซ็นต์|คะแนน|points?\\b|fps\\b|rps\\b|req)', 'i'), BETTER = /เร็ว|ช้า|โหลด|เล็กลง|ลด(?!ราคา)|ขนาด|ปรับ|คะแนน|แม่นยำ|บิลด์|optimi[sz]|speed|fast|slow|small|shrink|reduce|improve|score|accura|performance|coverage|bundle|build|load/i;
+const LIMIT = '(?:ให้(?:ได้|ถึง|ต่ำ|เหลือ|เกิน|ไม่)|จน|เหลือ|ต่ำกว่า|เร็วกว่า|สูงกว่า|เล็กกว่า|ไม่เกิน|น้อยกว่า|มากกว่า|เกิน|อย่างน้อย|ภายใน|\\bunder|\\bbelow|\\bless than|\\bover|\\babove|\\bat least|\\bwithin|\\buntil|\\bdown to|\\bup to|\\breach(?:es)?)', NUMBER = new RegExp(LIMIT + '[^\\d\\n]{0,14}\\d[\\d.,]*\\s*(?:ms\\b|มิลลิวินาที|วินาที|วิ(?![ก-๙])|s(?:ec(?:onds?)?)?\\b|kb\\b|mb\\b|กิโลไบต์|เมกะไบต์|%|เปอร์เซ็นต์|คะแนน|points?\\b|fps\\b|rps\\b|req)|\\d[\\d.,]*\\s*(?:%|เปอร์เซ็นต์|คะแนน)\\s*ขึ้นไป|(?<!ใหญ่|โต)(?:ขึ้น|ลง|กว่าเดิม)\\s*\\d[\\d.]*\\s*(?:เท่า|%|เปอร์เซ็นต์)', 'i'), BETTER = /เร็ว|ช้า|โหลด|เล็กลง|ลด(?!ราคา)|ขนาด|ปรับ|คะแนน|แม่น|เทสต?์?[^\n]{0,12}ผ่าน|บิลด์|optimi[sz]|speed|fast|slow|small|shrink|reduce|improve|score|accura|performance|coverage|bundle|build|load/i;
 /** ผู้ใช้บอกเองว่าลองได้กี่รอบ (รอบต่อวันหรือครั้งละ เป็นเรื่องของงาน ไม่ใช่จำนวนรอบที่ให้ลอง) */
 const ROUNDS = /(?:(?:ลอง|วน|ทำซ้ำ|แก้|ปรับ)[^\d\n]{0,24}\d+\s*(?:รอบ|ครั้ง)|\d+\s*รอบ)(?!\s*(?:ต่อ|ละ|\/))|\b\d+\s*(?:rounds?|tries|iterations?)\b(?!\s*(?:per|a|\/)\b)|\btry[^\d\n]{0,24}\d+\s*times\b/i;
 const ANY_NUMBER = new RegExp(LIMIT + '[^\\d\\n]{0,14}\\d', 'i');
@@ -699,7 +699,7 @@ function goalOf(text) { const t = String(text || ''), m = /^\s*\/goal(?=\s|$)\s*
 const GOAL_NOTE = '[The user set a goal with a number. Call reach_goal start with what to measure, the target and the number of rounds the user gave (said = their words), with the tests of the project in keep. Then one idea per round until the target or the last round. No number of rounds from the user: ask for it first.]';
 const LANGS = '(?:node(?:\\.?js)?|javascript|typescript|js|ts|python|golang|go|rust|php|laravel|ruby|rails|java|kotlin|c#|\\.net|express|fastify|hono|nest(?:\\.?js)?|next(?:\\.?js)?|nuxt|django|flask|fastapi|react|vue|svelte|deno|bun|dart|elixir)(?![a-z])';
 /** ผู้ใช้จะย้ายโค้ดไปภาษาหรือเฟรมเวิร์กอื่น */
-const PORT = new RegExp(`(?:แปลง|ย้าย|เขียนใหม่|เขียน[^\\n]{0,20}ใหม่|พอร์ต|รีไรต์|เปลี่ยน)[^\\n]{0,70}(?:เป็น|ไป(?:เป็น|ใช้|ที่)?|มาเป็น|ด้วย|ใช้)\\s*(?:ภาษา\\s*)?${LANGS}|\\b(?:port(?:ing|ed)?|rewrit(?:e|ing|ten)|convert(?:ing|ed)?|migrat(?:e|ing|ion)|translat(?:e|ing)|mov(?:e|ing)|switch(?:ing)?)\\b[^\\n]{0,70}\\b(?:to|into|in)\\s+${LANGS}`, 'i');
+const PORT = new RegExp(`(?:ทำ|เขียน|สร้าง)[^\\n]{0,40}(?:เป็น|ด้วย)\\s*(?:ภาษา\\s*)?${LANGS}[^\\n]{0,12}แทน|(?:แปลง|ย้าย|เขียนใหม่|เขียน[^\\n]{0,20}ใหม่|พอร์ต|รีไรต์|เปลี่ยน)[^\\n]{0,70}(?:เป็น|ไป(?:เป็น|ใช้|ที่)?|มาเป็น|ด้วย|ใช้)\\s*(?:ภาษา\\s*)?${LANGS}|\\b(?:port(?:ing|ed)?|rewrit(?:e|ing|ten)|convert(?:ing|ed)?|migrat(?:e|ing|ion)|translat(?:e|ing)|mov(?:e|ing)|switch(?:ing)?)\\b[^\\n]{0,70}\\b(?:to|into|in)\\s+${LANGS}`, 'i');
 const PORT_NOTE = '[The user moves code and wants the same results. For each part: read the old file in full, it is the specification. If the old program can run here, call same_results record once (a few cases that matter to this business; it adds the odd ones itself and keeps the real answers), write the new part at once in the plain way, then same_results compare: it names each case that differs and why, and you mend only those. Do not work out by hand how the old language treats odd values, and do not look into how that language itself is built: the recording already has the answers. Pages without logic do not need this.]';
 /** เป้าเป็นตัวเลขกับจำนวนรอบอยู่ในคำสั่งแล้ว ไม่ได้พิมพ์ /goal */
 const GOAL_HINT = '[The user gave a target number and how many rounds to try. If that number can be measured by a command, start with reach_goal start (said = their words about the rounds, the tests of the project in keep), then one idea per round. It keeps the best round and puts back a worse one.]';
@@ -710,7 +710,7 @@ function manyPoints(text) { const t = String(text || ''); if (t.length > 3000) r
 const MIGRATE = /\b(?:alter\s+table|drop\s+(?:table|column)|migrat\w*|rename\s+(?:the\s+)?(?:column|table)|add\s+(?:a\s+)?column|schema\s+change)\b|มิเกรชัน|ไมเกรต|(?:เปลี่ยน|แก้|เพิ่ม|ลบ|ย้าย|ปรับ)\s?(?:ชื่อ)?\s?(?:โครงสร้าง|คอลัมน์|ตาราง|ฐานข้อมูล|สคีมา)/i;
 const DOCS = /(?:คู่มือ|เอกสาร|วิธีใช้)[^\n]{0,24}(?:api|เอพีไอ|เส้นทาง)|(?:api|เอพีไอ)[^\n]{0,24}(?:คู่มือ|เอกสาร)|\b(?:api (?:docs?|documentation|reference|manual)|(?:docs?|documentation|document(?:ing)?)\b[^\n]{0,30}\b(?:api|endpoints?|routes?)|openapi|swagger)\b/i;
 const HOOK = /\bweb ?hooks?\b|เว็บฮุก|x-line-signature|stripe-signature|\bcallback url\b/i;
-const PEOPLE = /ผู้ใช้จำลอง|จำลองผู้ใช้|(?:คน|ผู้ใช้|ลูกค้า)(?:หลาย|ทุก|แต่ละ)(?:แบบ|กลุ่ม|วัย|ประเภท)|ผู้สูงอายุ|คน(?:แก่|สูงวัย|เฒ่า|ตาบอด|พิการ)|ตาบอดสี|โปรแกรมอ่าน(?:จอ|หน้าจอ)|ใช้(?:งาน)?(?:ง่าย|ยาก)(?:ไหม|มั้ย|หรือ|รึ|แค่|ตรง|สำหรับ|กับ)|ใครใช้(?:ไม่ได้|ได้บ้าง)|\b(?:accessib\w+|a11y|wcag|usability|user test\w*|personas?|screen ?readers?|elderly|older (?:people|users|visitors)|seniors|colou?r.?blind|keyboard.only|different (?:kinds|types) of (?:people|users|visitors))\b/i;
+const PEOPLE = /ผู้ใช้จำลอง|จำลองผู้ใช้|(?:คน|ผู้ใช้|ลูกค้า)(?:หลาย|ทุก|แต่ละ)(?:แบบ|กลุ่ม|วัย|ประเภท)|ผู้สูงอายุ|คน(?:แก่|สูงวัย|เฒ่า|ตาบอด|พิการ)|(?:คน|ผู้ใช้|ลูกค้า)[^\n]{0,14}(?:เน็ต|อินเทอร์เน็ต|สัญญาณ)\s?(?:ช้า|อ่อน|ไม่ดี)|(?:ใช้|กด)[^\n]{0,10}(?:คีย์บอร์ด|แป้นพิมพ์)[^\n]{0,10}(?:อย่างเดียว|ล้วน|เท่านั้น)|(?:ฝรั่ง|ต่างชาติ|คนไม่รู้ภาษาไทย)[^\n]{0,24}(?:รู้เรื่อง|เข้าใจ|ใช้(?:ได้|เป็น|เว็บ|งาน))|ตาบอดสี|โปรแกรมอ่าน(?:จอ|หน้าจอ)|ใช้(?:งาน)?(?:ง่าย|ยาก)(?:ไหม|มั้ย|หรือ|รึ|แค่|ตรง|สำหรับ|กับ)|ใครใช้(?:ไม่ได้|ได้บ้าง)|\b(?:accessib\w+|a11y|wcag|usability|user test\w*|personas?|screen ?readers?|elderly|older (?:people|users|visitors)|seniors|colou?r.?blind|keyboard.only|different (?:kinds|types) of (?:people|users|visitors))\b/i;
 const TROUBLE = /ค้าง|เน็ต(?:ช้า|หลุด|ไม่ดี)|เซิร์ฟเวอร์ล่ม|โหลดไม่(?:ขึ้น|ได้|เสร็จ)|หน้าว่าง|ไม่มีข้อมูล|ข้อความยาว|\b(?:offline|slow (?:net|network|connection)|loading state|empty state|error state|server (?:is )?down|edge cases?|hangs?)\b/i;
 /** ค่าที่โมเดลใส่ผิดชนิด → ชนิดที่ประกาศไว้: รายการหรือออบเจกต์ที่ส่งมาเป็นข้อความ JSON · true ในช่องที่เป็นข้อความ (start: true) = ไม่ได้ระบุ · "true" · "30" */
 function fitArgs(args, props = {}) {
@@ -2333,12 +2333,93 @@ const CALLERS = [[/\.(?:js|cjs|mjs)$/i, { name: 'node', bin: 'node', pre: ['--no
 module.exports = { callerOf: f => CALLERS.find(([re]) => re.test(String(f)))?.[1] || null };
 };
 
+parts['./sameways'] = (module, exports, require) => {
+// โค้ดเทียบเท่าของฟังก์ชันที่ภาษาเดิมทำไม่เหมือน JavaScript (ปัดเศษ ความยาวข้อความ ค่าว่าง ตัวคั่นหลักพัน)
+// ให้เฉพาะตัวที่ไฟล์เดิมเรียกใช้จริง · ทุกตัวเทียบกับ PHP และ Python ของจริงใน test/sameways.test.js
+// ที่มา: วัดจริง 31 ธ.ค. โมเดลเล็กใช้ 8 นาทีคิดเรื่อง round() ของ PHP แล้วไปโหลดซอร์สของ PHP มาอ่าน ทั้งที่คำตอบมีสามบรรทัด
+const path = require('path');
+const call = n => new RegExp(`(?<![\\w$>:.\\\\])\\\\?${n}\\s*\\(`, 'i');
+const PHP = {
+  round: { when: call('round'), needs: [], js: `// PHP round(): halves go away from zero, 1.005 and 2.675 go up
+const phpRound = (v, p = 0) => { const f = 10 ** Math.abs(p), x = p < 0 ? v / f : v * f, r = Math.sign(x) * Math.round(+Math.abs(x).toPrecision(15)); return (p < 0 ? r * f : r / f) || 0; };` },
+  number_format: { when: call('number_format'), needs: ['round'], js: `const numberFormat = (v, d = 0, point = '.', comma = ',') => { const [i, f] = Math.abs(phpRound(+v, d)).toFixed(d).split('.'), s = i.replace(/\\B(?=(\\d{3})+$)/g, comma) + (f ? point + f : ''); return v < 0 && /[1-9]/.test(s) ? '-' + s : s; };` },
+  empty: { when: call('empty'), needs: [], js: `// empty(): '0' counts as empty, and so does an array or object without entries
+const empty = v => !v || v === '0' || (typeof v === 'object' && !Object.keys(v).length);` },
+  int: { when: /\(int(?:eger)?\)|(?<![\w$>:.])intval\s*\(/i, needs: [], js: `// (int) and intval(): cut towards zero, '12abc' is 12, text without a number is 0
+const toInt = v => (v === true ? 1 : Math.trunc(typeof v === 'number' ? v : parseFloat(String(v ?? '').trim())) || 0);` },
+  float: { when: /\((?:float|double)\)|(?<![\w$>:.])floatval\s*\(/i, needs: [], js: `const toFloat = v => (v === true ? 1 : (typeof v === 'number' ? v : parseFloat(String(v ?? '').trim())) || 0);` },
+  strlen: { when: call('strlen'), needs: [], js: `// strlen() counts bytes: one Thai letter is 3
+const strlen = s => Buffer.byteLength(String(s));` },
+  substr: { when: call('substr'), needs: [], js: `// substr() counts bytes
+const substr = (s, from, n) => { const b = Buffer.from(String(s)), a = from < 0 ? Math.max(0, b.length + from) : from; return b.subarray(a, n == null ? undefined : n < 0 ? Math.max(a, b.length + n) : a + n).toString(); };` },
+  strtolower: { when: call('strtolower'), needs: [], js: `// strtolower() changes A to Z only
+const strtolower = s => String(s).replace(/[A-Z]+/g, x => x.toLowerCase());` },
+  strtoupper: { when: call('strtoupper'), needs: [], js: `// strtoupper() changes a to z only
+const strtoupper = s => String(s).replace(/[a-z]+/g, x => x.toUpperCase());` },
+  ucfirst: { when: call('ucfirst'), needs: [], js: `const ucfirst = s => String(s).replace(/^[a-z]/, x => x.toUpperCase());` },
+  trim: { when: call('trim'), needs: [], js: `// trim(s, chars): without chars it takes space, tab, line ends, \\0 and \\v, not the other blanks JavaScript trims
+const trim = (s, chars = ' \\n\\r\\t\\v\\0') => { let a = 0, b = String(s).length; s = String(s); while (a < b && chars.includes(s[a])) a++; while (b > a && chars.includes(s[b - 1])) b--; return s.slice(a, b); };` },
+  htmlspecialchars: { when: call('htmlspecialchars'), needs: [], js: `const htmlspecialchars = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]);` },
+  urlencode: { when: call('urlencode'), needs: [], js: `const urlencode = s => encodeURIComponent(String(s)).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+');` },
+  json_encode: { when: s => call('json_encode').test(s) && !/JSON_UNESCAPED_SLASHES[^;]*JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_UNICODE[^;]*JSON_UNESCAPED_SLASHES/.test(s), needs: [], js: s => `// json_encode() with the flags of this file${/JSON_UNESCAPED_SLASHES/.test(s) ? '' : ': / becomes \\/'}${/JSON_UNESCAPED_UNICODE/.test(s) ? '' : `${/JSON_UNESCAPED_SLASHES/.test(s) ? ': ' : ', '}Thai becomes \\uXXXX`}
+const jsonEncode = v => JSON.stringify(v)${/JSON_UNESCAPED_SLASHES/.test(s) ? '' : ".replace(/\\//g, '\\\\/')"}${/JSON_UNESCAPED_UNICODE/.test(s) ? '' : ".replace(/[\\u0080-\\uffff]/g, c => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))"};` },
+};
+const PY = {
+  round: { when: call('round'), needs: [], js: `// Python round(): works on the exact stored value, a true half goes to the even number
+const pyRound = (v, d = 0) => { const a = Math.abs(v), up = +a.toFixed(d), half = d >= 0 && /^50*$/.test(a.toFixed(d + 30).split('.')[1].slice(d)), n = Math.round(up * 10 ** d); return (half && n % 2 ? (n - 1) / 10 ** d : up) * Math.sign(v) || 0; };` },
+  format: { when: /:,?\.\d+f\}|%\.\d+f|format\s*\([^)]*\.\d+f/, needs: ['round'], js: `// f'{v:.2f}' and, with commas, f'{v:,.2f}'
+const fixed = (v, d = 2, commas = false) => { const [i, f] = Math.abs(pyRound(v, d)).toFixed(d).split('.'); return (v < 0 || Object.is(v, -0) ? '-' : '') + (commas ? i.replace(/\\B(?=(\\d{3})+$)/g, ',') : i) + (f ? '.' + f : ''); };` },
+  floordiv: { when: s => /[\w)\]]\s*\/\/=?\s*[\w(]/.test(s), needs: [], js: `// a // b goes down, also for negative numbers
+const floorDiv = (a, b) => Math.floor(a / b);` },
+  mod: { when: s => /[\w)\]]\s%\s*[\w(]/.test(s), needs: [], js: `// a % b has the sign of b
+const mod = (a, b) => ((a % b) + b) % b;` },
+  len: { when: call('len'), needs: [], js: `// len() of text counts code points, .length counts an emoji as 2
+const len = v => (typeof v === 'string' ? [...v].length : Array.isArray(v) ? v.length : Object.keys(v).length);` },
+  sorted: { when: s => call('sorted').test(s) || /\.sort\s*\(/.test(s), needs: [], js: `// sorted(): numbers as numbers, text by code point (JavaScript sort() turns numbers into text)
+const byValue = (a, b) => (a < b ? -1 : a > b ? 1 : 0);` },
+  dumps: { when: s => /json\.dumps\s*\(/.test(s) && !/separators|indent/.test(s), needs: [], js: s => `// json.dumps(): a space after , and :${/ensure_ascii\s*=\s*False/.test(s) ? '' : ', other letters as \\uXXXX'}
+const dumps = v => { const w = x => (x === null || x === undefined ? 'null' : Array.isArray(x) ? '[' + x.map(w).join(', ') + ']' : typeof x === 'object' ? '{' + Object.entries(x).map(([k, y]) => JSON.stringify(k) + ': ' + w(y)).join(', ') + '}' : JSON.stringify(x)); return w(v)${/ensure_ascii\s*=\s*False/.test(s) ? '' : ".replace(/[\\u007f-\\uffff]/g, c => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))"}; };` },
+};
+const NOTES = {
+  php: [[/preg_\w+\s*\(\s*(['"])([/#~]).*?\2[a-tv-z]*\1/i, 'a pattern without the u flag works on bytes: a Thai letter is three "characters" for it'], [call('array_filter'), 'array_filter() keeps the old keys, so as JSON a list with gaps becomes an object'], [call('array_unique'), 'array_unique() keeps the old keys and compares as text'], [call('date'), "date() uses the server's time zone"], [/(?<![=!<>])==(?!=)/, '== compares loosely: "1" == 1, 0 == "" is false since PHP 8'], [call('(?:usort|sort|asort|arsort|ksort)'), 'numeric text is sorted as numbers']],
+  py: [[/\bif\s+(?:not\s+)?\w+\s*[:&|]|\bor\b/, 'an empty list, dict or text counts as false, in JavaScript only the empty text does'], [/\bdatetime\b/, 'datetime without a zone is the time of the server'], [/\bstr\s*\(/, "str(True) is 'True', str(1.0) is '1.0', str(None) is 'None'"]],
+};
+const SETS = { php: PHP, py: PY };
+/** ไฟล์เดิม → โค้ดเทียบเท่าของฟังก์ชันที่มันเรียก ('' = ไม่มีอะไรต้องเตือน) */
+function waysFor(file, text) {
+  const lang = /\.php$/i.test(file) ? 'php' : /\.py$/i.test(file) ? 'py' : ''; if (!lang) return '';
+  const src = lang === 'php' ? text.replace(/\/\*[^]*?\*\//g, ' ').replace(/(^|\s)(?:\/\/|#(?!\[))[^\n]*/g, '$1') : text.replace(/("""|''')[^]*?\1/g, "''").replace(/(^|\s)#[^\n]*/g, '$1'), set = SETS[lang], hit = r => (typeof r === 'function' ? r(src) : r.test(src)), names = new Set();
+  for (const [k, w] of Object.entries(set)) if (hit(w.when)) { for (const n of w.needs) names.add(n); names.add(k); }
+  const code = Object.keys(set).filter(k => names.has(k)).map(k => (typeof set[k].js === 'function' ? set[k].js(src) : set[k].js)), notes = NOTES[lang].filter(([r]) => r.test(src)).map(([, t]) => '- ' + t);
+  return [code.length && `If the new code is JavaScript or TypeScript, copy these as they are for what the old program calls. They were checked against real ${lang === 'php' ? 'PHP 8' : 'Python 3'}, so there is nothing to work out:\n\`\`\`js\n${code.join('\n')}\n\`\`\``, notes.length && `Also different in ${lang === 'php' ? 'PHP' : 'Python'}:\n${notes.join('\n')}`].filter(Boolean).join('\n');
+}
+/** ไฟล์เดิมกับทุกไฟล์ในโปรเจกต์ที่มันดึงเข้ามา: ตัวปัดเศษมักอยู่ในไฟล์ช่วย ไม่ใช่ไฟล์ที่ถูกอัด · read(ชื่อ) → ข้อความหรือ null */
+async function sourcesOf(read, start) {
+  const got = new Map(), q = [...start], tidy = p => path.posix.normalize(String(p).replace(/\\/g, '/')).replace(/^\.?\//, '');
+  for (let n = 0; q.length && got.size < 40 && n < 400; n++) {
+    const f = tidy(q.shift()); if (got.has(f) || /^\.\.(?:\/|$)|(?:^|\/)(?:vendor|node_modules|site-packages|\.?venv)\//.test(f)) continue; const t = await read(f); if (t == null) continue; got.set(f, t); const dir = path.posix.dirname(f), near = p => q.push(path.posix.join(dir, p));
+    if (/\.php$/i.test(f)) { for (const m of t.matchAll(/\b(?:require|include)(?:_once)?\b[^;'"]*(['"])([^'"]+\.php)\1/gi)) { const p = m[2].replace(/^\//, ''); near(p); near('../' + p); q.push(p); } for (const m of t.matchAll(/(?:\bnew\s+|\\|(?<![\w$>]))([A-Z]\w+)(?=\s*(?:::|\(|;))/g)) near(m[1] + '.php'); }
+    else if (/\.py$/i.test(f)) for (const m of t.matchAll(/^[ \t]*(?:from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+\(?([\w, \t]+)|import[ \t]+([\w.]+))/gm)) { const at = '../'.repeat(Math.max(0, (m[1] || '').length - 1)), mod = (m[2] || m[4] || '').replace(/\./g, '/'), names = (m[3] || '').split(',').map(x => x.trim().split(/\s/)[0]).filter(Boolean); for (const p of [mod && mod + '.py', mod && mod + '/__init__.py', ...names.map(x => (mod ? mod + '/' : '') + x + '.py')].filter(Boolean)) { near(at + p); if (!m[1]) q.push(p); } }
+  }
+  return got;
+}
+/** วิธีรันของเก่า → ไฟล์ตั้งต้น · คำสั่งเช่น php -S 127.0.0.1:8000 -t old หรือ python old/app.py ก็หาไฟล์ให้ */
+function startOf(run) {
+  if (run.file) return [run.file]; const c = run.command || run.start || '', cd = /\bcd\s+([^\s&;]+)/.exec(c)?.[1], l = [...c.matchAll(/[^\s'"=]+\.(?:php|py)\b/gi)].map(m => m[0]), t = /\s-t\s+([^\s'"]+)/.exec(c)?.[1]; if (t) l.push(t + '/index.php'); else if (/\bphp\b.*\s-S\s/.test(c) && !l.length) l.push('index.php');
+  return cd ? [...l.map(x => cd + '/' + x), ...l] : l;
+}
+/** โค้ดเทียบเท่าสำหรับโปรแกรมเก่าทั้งก้อน */
+async function waysOf(read, run) { const got = await sourcesOf(read, startOf(run)); return ['php', 'py'].map(x => { const l = [...got].filter(([f]) => f.toLowerCase().endsWith('.' + x)); return l.length ? waysFor('all.' + x, l.map(([, t]) => t).join('\n')) : ''; }).filter(Boolean).join('\n'); }
+module.exports = { waysFor, waysOf, _ways: { PHP, PY, sourcesOf, startOf } };
+};
+
 parts['./sameresults'] = (module, exports, require) => {
 // same_results: ย้ายโปรแกรมไปภาษาหรือเฟรมเวิร์กอื่นโดยผลต้องเหมือนเดิม (แอปคอม Kyber Cloud และชุดเครื่องมือในเครื่อง)
 // plan = ลำดับไฟล์ที่ควรย้าย · record = จดผลของโปรแกรมเก่าไว้ใน same-results/<part>.json · compare = เอาโปรแกรมใหม่มาเทียบทีละเคส
 // ผลที่เปลี่ยนเองทุกครั้ง (เวลา เลขสุ่ม เลขแถว) รู้ได้จากการรันโปรแกรมเก่าสองรอบ ส่วนนั้นไม่เทียบ · เรียกได้สามแบบ: คำสั่ง เซิร์ฟเวอร์ และฟังก์ชันในไฟล์ (callers.js)
 const fs = require('fs/promises'), { constants: fsc } = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const kit = require('./codekit'), api = require('./apikit'), W = require('./worktools'), { callerOf } = require('./callers');
+const { waysOf } = require('./sameways');
 const DIR = 'same-results', MOST = 300, MORE = 40, BIG = 200000;
 const fwd = p => String(p).split(path.sep).join('/'), cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s)), show = v => cut(v === undefined ? 'nothing' : JSON.stringify(v), 160), many = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 const inRoot = (ws, p) => { const r = W.relOf(ws, p); return r.startsWith('..') || path.isAbsolute(r) ? null : r; };
@@ -2406,10 +2487,12 @@ function judge(cases, got, opt = {}) {
 }
 
 // ---------- เคสที่แถมให้ ----------
+// รายการที่ตัวเลขเท่ากันทุกแถวแต่ชื่อต่างกัน: เห็นทันทีว่าการเรียงของใหม่สลับลำดับของที่เท่ากันไหม (วัด 31 ธ.ค. หลุดข้อนี้ข้อเดียวจาก 155)
+const ties = v => { const a = v[0], n = a && typeof a === 'object' && !Array.isArray(a) ? Object.keys(a).filter(k => typeof a[k] === 'number') : []; return n.length && v.slice(1).every(r => r && typeof r === 'object') ? [v.map(r => ({ ...r, ...Object.fromEntries(n.map(k => [k, a[k]])) }))] : []; };
 const nudge = v => {
   if (typeof v === 'number') return [0, -v || -1, ...(Number.isInteger(v) ? [v + 1, v * 1000003] : [Math.trunc(v), 0.005, 1.005, 2.675]), 0.5];
   if (typeof v === 'string') return ['', ` ${v} `, 'ภาษาไทย ๑๒', ...(/^-?\d+(?:\.\d+)?$/.test(v) ? ['0', '-1', '1.005', 'abc'] : [v.toUpperCase(), `<b>&'"\\/`])];
-  if (typeof v === 'boolean') return [!v]; if (Array.isArray(v)) return [[], ...(v.length > 1 ? [v.slice(0, 1), [...v].reverse(), [...v, v[0]]] : []), ...(v.length ? nudge(v[0]).slice(0, 4).map(x => [x, ...v.slice(1)]) : [])];
+  if (typeof v === 'boolean') return [!v]; if (Array.isArray(v)) return [[], ...(v.length > 1 ? [v.slice(0, 1), ...ties(v), [...v].reverse(), [...v, v[0]]] : []), ...(v.length ? nudge(v[0]).slice(0, 4).map(x => [x, ...v.slice(1)]) : [])];
   if (v && typeof v === 'object') { const out = [{}]; for (const [k, x] of Object.entries(v).slice(0, 8)) { const { [k]: _, ...rest } = v; out.push(rest, ...nudge(x).slice(0, 5).map(y => ({ ...v, [k]: y }))); } return out; } return ['', 0];
 };
 /** สลับกันมาทีละช่อง เพื่อให้ช่องหลัง ๆ ได้ลองด้วยเมื่อถึงเพดาน */
@@ -2517,9 +2600,13 @@ async function recordIn(ws, a, { run, cases }, g) {
   let moved = 0; const kept = [], shaky = [], fresh = new Set(); for (const [i, c] of all.entries()) { const x = one.got[i], y = two.got[i]; if (!x || !y) continue; const o = hide(x), m = maskOf(o, hide(y)), hard = !!x.error !== !!y.error || x.status !== y.status || x.ok !== y.ok; if (hard) { if (!c.auto) shaky.push([c, x, y]); if (c.auto) continue; } if (Object.keys(m).length) moved++; const { auto, ...rest } = c; kept.push({ in: rest, ...(auto && { auto: true }), ...(hard && { loose: 'the old program answers differently the second time' }), out: o, ...(Object.keys(m).length && { mask: m }) }); if (i >= prior.length) fresh.add(kept.at(-1)); }
   if (!kept.length) return 'Error: no case could be run.'; const times = prior.length && !was.now ? (was.times || 1) + 1 : 1, f = partFile(a.part), data = { part: String(a.part), old: run, at: at.toISOString(), ignore: a.ignore || was?.ignore || [], tolerance: +a.tolerance || was?.tolerance || 0, sum: digest(kept), ...(prior.length && was.now && { now: was.now }), ...(times > 1 && { times }), cases: kept }; const full = path.join(ws.root, f); await ws.keep(full); await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, JSON.stringify(data, null, 1));
   const auto = kept.filter(c => c.auto), stops = kept.filter(c => c.out.error || c.out.ok === false || c.out.status >= 400), empty = kept.filter(c => 'value' in c.out && c.out.value === null), files = run.file ? await W.projectFiles(ws) : null, defs = run.file ? kit.readCode(run.file, files.get(run.file) || '')?.defs.filter(d => d.kind !== 'class' && !/^(?:__construct|constructor|__init__|initialize)$/.test(d.name)).map(d => d.name) || [] : [], used = new Set(kept.map(c => String(c.in.call || '').split(/::|\.|->/).pop())), without = [...new Set(defs)].filter(n => !used.has(n));
-  const line = c => `- ${inOf(run.kind, c.in)} → ${outOf(c.out)}`; return [`RECORDED ${a.part}: ${many(kept.length, 'case')} of the old program (${kept.length - auto.length} of yours${auto.length ? `, ${auto.length} tried on top: zero, negative, empty, very big, half values, Thai text` : ''}${prior.length ? `; ${prior.length} were recorded before and stay` : ''}), saved in ${f}.`,
+  const line = c => `- ${inOf(run.kind, c.in)} → ${outOf(c.out)}`;
+  // โค้ดเทียบเท่าของ round() number_format() ฯลฯ ให้ครั้งแรกที่อัดส่วนนั้น รวมของไฟล์ที่ถูกดึงเข้ามา เว้นแต่ผู้ใช้บอกว่าย้ายไปภาษาอื่นที่ไม่ใช่ JavaScript
+  const said = String(ws.heard || ''), other = !/\b(?:node|js|jsx|tsx|javascript|typescript|react|next|express|hono|nest|bun|deno|vue|svelte)\b/i.test(said) && (/(?:\b(?:to|into|in)\s+|เป็น\s*|ไป\s*|ภาษา\s*)go\b(?!\s+(?:on|ahead|back))|\b(?:golang|rust|java|kotlin|swift|ruby|laravel|django|flask|fastapi)\b|c#|\.net/i.test(said) || (/\.php\b|\bphp\b/i.test(nameRun(run) || '') && /\bpython\b/i.test(said)));
+  const ways = !prior.length && !other ? await waysOf(f => fs.readFile(path.join(ws.root, f), 'utf8').catch(() => null), run) : ''; return [`RECORDED ${a.part}: ${many(kept.length, 'case')} of the old program (${kept.length - auto.length} of yours${auto.length ? `, ${auto.length} tried on top: zero, negative, empty, very big, half values, Thai text` : ''}${prior.length ? `; ${prior.length} were recorded before and stay` : ''}), saved in ${f}.`,
     fresh.size > auto.filter(c => fresh.has(c)).length && `Yours:\n${kept.filter(c => !c.auto && fresh.has(c)).slice(0, 12).map(line).join('\n')}`, auto.some(c => fresh.has(c)) && `Edges, kept in the recording (compare checks them, no need to work them out first):\n${[...new Map(auto.filter(c => fresh.has(c)).map(c => [outOf(c.out).slice(0, 60), c])).values()].slice(0, 14).map(line).join('\n')}`, without.length && `No case yet for: ${without.slice(0, 20).join(', ')}. Functions that are used from outside need cases too.`,
     moved && `${many(moved, 'case')} hold values that change on every run (time, random, running numbers): only the fixed part around them is compared.`, shaky.length && `NOT COMPARED, because the old program answered differently the second time (it keeps data outside the project's files): ${shaky.slice(0, 5).map(([c, x, y]) => `${inOf(run.kind, c)}: ${outOf(x)}, then ${outOf(y)}`).join('; ')}. Record again with run.reset, a command that puts its TEST database back. Never point it at the real one.`, kept.length < prior.length + cases.length && 'Out of time: not all cases were run.', g.text(run, all),
+    ways,
     `The new code must give the same results, the strange ones too${stops.length || empty.length ? ` (${[stops.length && `${stops.length} stop with an error`, empty.length && `${empty.length} give nothing`].filter(Boolean).join(', ')})` : ''}. When a result looks like a mistake of the old program, keep it and tell the user. ${times > 1 ? `This part was recorded ${times} times and no new code was compared with it yet. ${many(kept.length, 'case')} are enough. Stop recording: ` : 'Next: '}${run.file ? `read ${run.file} if you have not, ` : ''}write the new ${a.part} now in the plain way, then same_results with action compare, part and run. It names the cases that differ and why; mend only those.`].filter(Boolean).join('\n\n');
 }
 async function compare(ws, a, plan) { const g = await guard(ws); try { return await compareIn(ws, a, plan, g); } finally { await g.end(); } }
