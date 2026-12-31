@@ -6,7 +6,7 @@ import { seal, unseal } from './projects.js';
 import { publicFetch, publicUrl } from './dexnet.js';
 import { LOG_MORE, squeezeOut } from './logs.js';
 
-export const SPEC_MAX = 512 * 1024, OPS_MAX = 40, REQ_MAX = 32 * 1024, RES_MAX = 256 * 1024, OUT_MAX = 8000, CALLS_MAX = 10, SPECS_MAX = 10;
+export const SPEC_MAX = 512 * 1024, OPS_MAX = 40, REQ_MAX = 32 * 1024, RES_MAX = 256 * 1024, OUT_MAX = 8000, SPECS_MAX = 10;
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 const BAD_HEADERS = /^(host|cookie|set-cookie|content-length|content-type|transfer-encoding|connection|upgrade|proxy-.*|x-forwarded-.*|forwarded|cf-.*|x-real-ip|te|trailer|accept-encoding|origin|referer)$/i;
 const clip = (s, n) => String(s ?? '').slice(0, n);

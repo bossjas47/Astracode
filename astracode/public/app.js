@@ -673,7 +673,6 @@ const FAQ = [
   ['แนบไฟล์อะไรได้บ้าง', 'โค้ดและไฟล์ข้อความแทบทุกชนิด, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) และรูป (เฉพาะโมเดลที่อ่านรูปได้) ครั้งละไม่เกิน 5 ไฟล์ ไฟล์ยาวจะใช้ลิมิตมากขึ้น และ PDF ที่เป็นภาพสแกนอ่านไม่ได้'],
   ['ต้องลงแอปไหม', 'ไม่ต้อง ใช้บนเว็บได้เลย · ถ้าอยากได้แอป มีให้โหลดสำหรับ Android, Windows และ Linux ในหน้าแรก'],
 ];
-const faqHTML = () => FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('');
 const installHTML = () => `<div class="grid">
   <div class="tile"><div style="font:600 19px var(--display)">iPhone / iPad</div><div class="muted">เปิดใน Safari → กดปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) → "เพิ่มไปยังหน้าจอโฮม"</div></div>
   <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">โหลดแอป Kyber (ไฟล์ .apk) แล้วเปิดไฟล์เพื่อติดตั้ง · มีแจ้งเตือน พิมพ์ด้วยเสียง และแชร์ไฟล์เข้า Kyber</div><a class="btn blue sm" href="/download/android" style="margin-top:8px">${ic('download', 'sm')} ${L4('ดาวน์โหลดสำหรับ Android', 'Download for Android')}</a>
@@ -683,25 +682,6 @@ function bindInstall() {
   b.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.remove(); };
 }
 
-// ส่วนดาวน์โหลดแอปคอม: ปุ่มหลักตามระบบของผู้เข้าชม + ตัวอย่าง Agent คุมเครื่อง
-function dlBand() {
-  if (window.astraDesktop || window.Capacitor?.isNativePlatform?.()) return '';
-  const droid = /Android/i.test(navigator.userAgent), os = droid ? 'android' : osName(), P = { android: ['Android', '/download/android', 'Android 7 ขึ้นไป · ไฟล์ .apk · 4 MB'], win: ['Windows', '/download/desktop', 'Windows 10 / 11 · ไฟล์ .exe'], linux: ['Linux', '/download/desktop?os=linux', 'AppImage'] };
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (os === 'mac' && navigator.maxTouchPoints > 1); // iPad รายงานตัวเป็น Mac
-  const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => ios || k !== (P[os] ? os : 'win')); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
-  const feats = [['terminal', 'Agent ทำงานจนเสร็จ', 'แก้ไฟล์ รันคำสั่ง ทดสอบ แก้ซ้ำเองจนผ่าน เหมือน Claude Code'], ['cpu', 'คุมเมาส์ คีย์บอร์ด หน้าจอ', 'เปิดโปรแกรม คลิก พิมพ์ ใน Excel, Blender, เบราว์เซอร์ หยุดได้ทันทีด้วย Ctrl+Alt+Esc'], ['filetext', 'ทำไฟล์ Office ให้เลย', 'สร้าง Word, Excel, PowerPoint, PDF จากไฟล์ในโฟลเดอร์'], ['layers', 'ปลั๊กอิน MCP คลิกเดียว', 'คุมเบราว์เซอร์, GitHub, Google, ความจำถาวร ติดตั้ง Node.js ให้เอง'], ['smartphone', 'สั่งจากมือถือได้', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต'], ['bell', 'งานตั้งเวลา', 'เช่น สรุปยอดขายทุกเช้า 07:30 เป็น Excel']];
-  if (droid) feats.splice(0, feats.length, ...[['', 'แจ้งเตือนเมื่องานเสร็จ', 'Agent, Deep research และงานตั้งเวลา เด้งบอกแม้ปิดแอป'], ['', 'พิมพ์ด้วยเสียง', 'กดไมค์แล้วพูด ไม่ต้องพิมพ์'], ['', 'แชร์เข้า Kyber', 'ส่งรูป ไฟล์ หรือข้อความจากแอปอื่นมาถามต่อได้เลย'], ['', 'บันทึกไฟล์ลงเครื่อง', 'ไฟล์ที่ AI สร้างเก็บในโฟลเดอร์ Download'], ['', 'สั่งคอมจากมือถือ', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต']]); // มือถือ: บอกเฉพาะสิ่งที่แอปมือถือทำได้
-  return `<section class="k4-sec dlband" id="download"><div class="k4-dl"><div><h2 class="k4-h2">${droid ? 'แอป Kyber บนมือถือ' : 'แอป Kyber บนคอม'}</h2><p class="k4-sub">${droid ? 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน · แจ้งเตือนเมื่องานเสร็จ พิมพ์ด้วยเสียง และแชร์ไฟล์จากแอปอื่นเข้า Kyber ได้' : 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง'}</p>
-      ${ios ? '<p class="muted dl-note"><b>iPhone / iPad:</b> เปิดหน้านี้ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" · แอปติดตั้งมีบน Android, Windows และ Linux</p>' : `<a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>`}
-      ${droid ? '<p class="muted dl-note">เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้</p>' : ''}${os === 'mac' && !ios ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
-      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
-      <div class="showcase k4-term" aria-hidden="true" inert${droid ? ' hidden' : ''}><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
-        <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
-          <div class="sc-a"><div class="dl-step"><b>✓</b> read_document <code>ใบเสร็จ/*.pdf</code> <small>32 ไฟล์</small></div><div class="dl-step"><b>✓</b> bash <code>python รวมยอด.py</code></div><div class="dl-step"><b>✓</b> make_document <code>สรุปใบเสร็จ-พ.ย.xlsx</code></div><div class="dl-step"><b>✓</b> computer <code>open excel · ตรวจสูตร</code></div><div class="dl-step"><b>✓</b> gmail_draft <code>ถึง บัญชี@บริษัท</code></div>
-          <p class="k4-tsum">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง<span class="k4-caret"></span></p></div></div></div></div>
-    <div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
-    </section>`;
-}
 // ---------- หน้าแรก ----------
 // งานจริงจากโมเดลบน Kyber ที่โชว์บนหน้าแรก: HTML ที่โมเดลตอบมาเก็บเป็น public/showcase/<file>.txt ห้ามแก้เนื้อไฟล์ · เปิดผ่าน /showcase/<file> (sandbox) · ว่าง = แสดงการ์ดตัวอย่างโค้ดแทน
 // { file, model, prompt, alt_th, alt_en, tokens, secs }
@@ -1083,10 +1063,6 @@ const loadMe = async () => { me = await api('/me').catch(() => null); kcOwner();
 
 // ลูกค้าที่จ่ายไว้ก่อนมีรอบย่อย: บอกว่าแบบเดิมใช้ได้ถึงวันไหน
 const capsNote = u => u?.capsAt > Date.now() && me?.plan?.caps ? L4(` · ลิมิตแบบเดิมใช้ได้ถึง ${when(u.capsAt)} รอบที่จ่ายหลังจากนั้น ${capsLine(me.plan.caps)}`, ` · You keep today’s rule until ${when(u.capsAt)}. After that, ${capsLine(me.plan.caps)}`) : '';
-function meters(u) {
-  const m = (label, p, reset) => `<div class="meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" title="รีเซ็ต ${when(reset)}">${label} ${p}%<div class="track"><div class="fill" style="width:${p}%"></div></div></div>`;
-  return limRounds(u).map(r => m(limName(r.k), r.pct, r.reset)).join('');
-}
 // ---------- แนบไฟล์: แปลงเป็นข้อความในเบราว์เซอร์ก่อนส่ง ----------
 const CDN = 'https://cdn.jsdelivr.net/npm/', PDFJS = CDN + 'pdfjs-dist@3.11.174/';
 const LIBS = { // ล็อกเวอร์ชัน + SRI: ถ้าไฟล์บน CDN ถูกแก้ เบราว์เซอร์จะไม่รัน
@@ -1813,7 +1789,6 @@ const modelOpts = saved => { const l = bySort(me.models).filter(m => !m.locked),
 // รายการสั้นบนหน้าแรก/หน้าราคา/หน้า API: ตัวแรกกับตัวแนะนำของแต่ละค่าย (n ตัวแรกตรง ๆ จะเป็นค่ายเดียวทั้งหมด)
 const leadModels = (l, n) => { const by = new Map(); for (const m of l) { const k = isUncen(m) ? '' : vendorOf(m.name); if (k && m.provider !== 'image') by.set(k, [...(by.get(k) || []), m]); } const top = new Set([...new Set([...by.values()].flatMap(g => [g.find(isPick), g[0]]).filter(m => m && !/^ashborn/i.test(m.name)).concat(l))].slice(0, n)); return l.filter(m => top.has(m)); };
 // หมวดตามงาน (ช่อง cats ในหลังบ้าน) · โมเดลสร้างรูปเข้าหมวดรูปเอง
-const MODEL_CATS = [['general', 'ทั่วไป'], ['code', 'เขียนโค้ด'], ['math', 'คณิต/ตรรกะ'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสาร'], ['image', 'สร้างรูป'], ['fast', 'เร็ว/ประหยัด'], ['special', 'เฉพาะทาง'], ['uncen', 'Uncensored']];
 const catsOf = m => [...new Set([...String(m.cats || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), ...(m.provider === 'image' ? ['image'] : [])])];
 let _mst = null, _mstP = null; // คุณภาพจริงต่อโมเดล (เสถียร % · ลิมิตกี่เท่า) ดึงครั้งเดียวต่อหน้า
 // ป้ายเตือนใต้กล่องพิมพ์ตามโมเดลที่เลือก (หน้าแชต + หน้าโค้ด)
@@ -2467,7 +2442,6 @@ function showPreview(code) {
   d.onclick = e => { if (e.target === d || e.target.dataset.x != null) close(); };
   document.body.append(d);
 }
-const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${whenDay(p.created_at)}</div></a>`;
 // โครงหน้าระหว่างโหลดข้อมูล (แสดงเมื่อช้ากว่า 250ms เพื่อไม่ให้กะพริบ)
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
 const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)

@@ -77,8 +77,3 @@ export async function clarifyApi(req, env, u) {
   return json({ questions: parseQuestions(r.out) });
 }
 
-// ใช้ได้ทั้งหน้าเว็บและเทสต์: รวมคำตอบเป็นข้อความต่อท้ายคำสั่งงาน
-export function withAnswers(text, answers) {
-  const rows = (Array.isArray(answers) ? answers : []).filter(a => a && clip(a.a, 300)).map(a => `- ${clip(a.q, 140)}: ${clip(a.a, 300)}`);
-  return rows.length ? `${String(text).trim()}\n\n${CLARIFY_MARK}\n${rows.join('\n')}` : String(text).trim();
-}

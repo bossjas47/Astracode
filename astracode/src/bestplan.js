@@ -130,4 +130,3 @@ export async function bestPlan(a, ctx) {
     : `NOT POSSIBLE AS ASKED. ${R.summary}${src}${cond}\n${R.fail || ''}${R.proof.length ? `\nCertain: ${[...new Set(R.proof)].join('; ')}.` : ''}${R.bad.length ? `\nThe check found: ${R.bad.slice(0, 8).join('; ')}.` : ''}${R.preview ? `\nThe closest plan, not complete:\n${R.preview.slice(0, 4000)}` : ''}\n\nFirst look at what you sent: a limit the user did not give must come out. If all of it is theirs, say plainly what does not fit and what would solve it. No file was made.`;
   return { ok: true, label: `${title}: ${R.ok ? R.lead : L('ทำไม่ได้ตามเงื่อนไข', 'not possible as asked')}`.slice(0, 160), q: title, n: R.n, step: { bad: R.ok ? 0 : Math.max(1, R.proof.length), ...(R.ok && (/PROVEN BEST/.test(R.summary) ? { sure: 1 } : /at most ([\d.]+)%/.test(R.summary) ? { gap: +/at most ([\d.]+)%/.exec(R.summary)[1] } : {})) }, emit: [f?.emit, page?.emit].filter(Boolean).join('\n'), result };
 }
-export const _plan = { KINDS };

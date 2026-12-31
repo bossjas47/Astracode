@@ -2,7 +2,7 @@
 // ใช้ได้กับ Express, Hono, http ของ Node, Workers (export default { fetch }), Next.js (route.ts, pages/api), Vercel functions · TypeScript ได้
 // แพ็กเกจ npm โหลดจาก esm.sh ตามเวอร์ชันใน package.json · ในกล่องไม่มีเน็ต · ฐานข้อมูล (D1, pg, mysql2) = ฐานข้อมูลใช้ครั้งเดียวของ try_sql · KV = จำในหน่วยความจำ
 import { limited } from './core.js';
-import { readCode, resolveImport, isTest } from './codekit.js';
+import { resolveImport, isTest } from './codekit.js';
 import { apiTest, apiText, reqsOf, runReqs, testPath } from './apikit.js';
 import { schemaIn } from './trysql.js';
 

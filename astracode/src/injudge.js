@@ -38,7 +38,7 @@ export function doubt(s) {
 export function packsOf(t, { whole = false, found = [], max = JUDGE_CONF.max, size = JUDGE_CONF.size, least = JUDGE_CONF.least } = {}) {
   const P = pieces(t.slice(0, 200000)), W = P.map(([a, b]) => doubt(t.slice(a, b)) + (found.some(f => f.a < b && f.b > a) ? 4 : 0)), take = new Set(); if (!P.length || (!whole && !W.some(w => w >= least))) return Object.assign([], { left: 0 });
   if (whole || t.length <= size) for (const i of P.keys()) take.add(i); else { // เรียงจากน่าสงสัยที่สุด พร้อมบริบทข้างละหนึ่งท่อน จนเต็มโควตา
-    let n = 0; for (const [w, i] of W.map((w, i) => [w, i]).filter(x => x[0] >= least).sort((x, y) => y[0] - x[0] || x[1] - y[1])) for (const k of [i, i - 1, i + 1]) if (P[k] && !take.has(k)) { const len = Math.min(size, P[k][1] - P[k][0]); if (n + len > size * max) break; take.add(k); n += len; } }
+    let n = 0; for (const [, i] of W.map((w, i) => [w, i]).filter(x => x[0] >= least).sort((x, y) => y[0] - x[0] || x[1] - y[1])) for (const k of [i, i - 1, i + 1]) if (P[k] && !take.has(k)) { const len = Math.min(size, P[k][1] - P[k][0]); if (n + len > size * max) break; take.add(k); n += len; } }
   const out = []; let cur = null; for (const i of [...take].sort((x, y) => x - y)) { const len = Math.min(size, P[i][1] - P[i][0]); if (!cur || cur.n + len > size) { if (out.length >= max) break; out.push(cur = { n: 0, lines: [] }); } cur.n += len + 1; cur.lines.push({ a: P[i][0], b: P[i][1], gap: cur.lines.length > 0 && !take.has(i - 1) }); }
   return Object.assign(out, { left: W.filter((w, i) => w >= least && !take.has(i)).length });
 }

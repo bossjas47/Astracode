@@ -1221,7 +1221,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     } });
   }
   function ringV1(btn) {
-    V1.ring(btn, () => { const [s, c] = teamDay(), top = Math.max(1, ...D.dexes.map(d => d.budget)), n = needN(); return { html: `<div class="v-lbl">${L4('งบทีมวันนี้', 'Team budget today')}</div><div class="v-tday"><b>${money(s)}</b> ${L4('จาก', 'of')} ${money(c)}</div>${V1.bar(c ? s / c : 0)}<div class="v-tuse">${order().map(d => `<button type="button" class="v-it" data-v="pick:${d.id}"><span class="v-face">${bot(d.glyph, d.color, 'still')}</span><span class="tx">${name(d.id)}</span><span class="end">${money(d.spent)} / ${money(d.budget)}</span></button>`).join('')}</div>${V1.item('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Needs you'), '', n ? String(n) : '')}${V1.item('spending', 'wallet', L4('ค่าใช้จ่ายของทีม', 'Team spending'))}${V1.item('settings', 'settings', L4('ตั้งค่า OpenDex', 'OpenDex settings'))}`, act: (v, a) => { a?.close?.(); fire(v); } }; });
+    V1.ring(btn, () => { const [s, c] = teamDay(), n = needN(); return { html: `<div class="v-lbl">${L4('งบทีมวันนี้', 'Team budget today')}</div><div class="v-tday"><b>${money(s)}</b> ${L4('จาก', 'of')} ${money(c)}</div>${V1.bar(c ? s / c : 0)}<div class="v-tuse">${order().map(d => `<button type="button" class="v-it" data-v="pick:${d.id}"><span class="v-face">${bot(d.glyph, d.color, 'still')}</span><span class="tx">${name(d.id)}</span><span class="end">${money(d.spent)} / ${money(d.budget)}</span></button>`).join('')}</div>${V1.item('inbox', 'inbox', L4('เรื่องที่รอคุณ', 'Needs you'), '', n ? String(n) : '')}${V1.item('spending', 'wallet', L4('ค่าใช้จ่ายของทีม', 'Team spending'))}${V1.item('settings', 'settings', L4('ตั้งค่า OpenDex', 'OpenDex settings'))}`, act: (v, a) => { a?.close?.(); fire(v); } }; });
   }
   // สัปดาห์ของตารางเวลา: หนึ่งช่องไฟ = 30 นาที สีของ Dex ที่ทำ
   function weekField(rows) {
@@ -1457,7 +1457,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
     $w('#fixform textarea').focus();
   }
   async function readAct(a, b) {
-    const { id, d, w } = R, title = workName(w);
+    const { id, w } = R, title = workName(w);
     if (a === 'readback') return paintRead();
     if (a === 'readedit') return readEdit();
     if (a === 'readfix') return readFix();
@@ -1690,7 +1690,7 @@ if (typeof PAGES !== 'undefined') PAGES.dex = async function dexPage() {
       const n = j.steps.filter(s => !s.summary).length, cap = j.status !== 'planned';
       put('need', 'j' + j.id, `${openBtn('needjob:' + j.id, j.title)}<p>${cap ? L4(`ถึงเพดาน ${money(j.cap)} ทีมจึงหยุดไว้`, `The team stopped at the cap of ${money(j.cap)}`) : L4(`แผน ${n} ขั้น · ประมาณ ${money(j.est)}`, `Plan of ${n} step${n === 1 ? '' : 's'} · about ${money(j.est)}`)}</p><div class="bkFaces">${[...new Set(j.steps.map(s => s.dex_id))].slice(0, 6).map(id => mark(id)).join('')}</div><div class="actions">${cap ? btn('jraise:' + j.id, 'bolt', 'Raise cap', 'primary') : btn('jstart:' + j.id, 'bolt', 'Start plan', 'primary')}${btn('needjob:' + j.id, '', L4('ดูแผน', 'See plan'), 'pill')}</div>`, { say: j.title });
     }
-    const asked = new Set(D.approvals.map(a => a.run_id).filter(Boolean)), done = [], job = t => t.job_id && D.jobs.find(j => j.id === t.job_id), team = t => job(t) ? `<small class="bkJob">${esc(job(t).title)}</small>` : t.from_dex ? `<small class="bkJob">${L4('จาก ', 'from ') + name(t.from_dex)}</small>` : '';
+    const done = [], job = t => t.job_id && D.jobs.find(j => j.id === t.job_id), team = t => job(t) ? `<small class="bkJob">${esc(job(t).title)}</small>` : t.from_dex ? `<small class="bkJob">${L4('จาก ', 'from ') + name(t.from_dex)}</small>` : '';
     for (const t of D.tasks.filter(t => matches(t.dex_id)).reverse()) {
       const drop = !t.job_id && ['queued', 'working'].includes(t.status) ? btn('tstop:' + t.id, 'x', '', 'bkX', L4('หยุดงานนี้', 'Stop this task')) : '', more = { t, say: t.title };
       if (t.status === 'queued') { if (job(t)?.status === 'stopped') continue; put('todo', 't' + t.id, `${openBtn('bkopen:' + t.id, t.title)}${drop}${team(t)}${whoRow(t.dex_id, `<small>${t.held ? L4('รองบของพรุ่งนี้', 'Waiting for budget') : waitsFor(t) ? L4('รอขั้นก่อนหน้า', 'After the step before') : L4('รอคิว', 'In line')}</small>`)}`, more); }

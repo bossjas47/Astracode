@@ -83,7 +83,7 @@ const V1 = (() => {
       if (s - last < gap - .004) { raf = requestAnimationFrame(tick); return; }
       const dt = Math.min(.08, s - last || .016); last = s; if (!calm.matches) t += dt;
       if (goal !== ext) { p0 += dt / dur; ext = p0 >= 1 || calm.matches ? goal : lerp(from, goal, ease(p0)); if (ext === goal) o.settled?.(goal); }
-      const w0 = performance.now(), live = draw(dt); cost += (performance.now() - w0 - cost) * .25; if (ptr) { ptr.a += ((ptr.on ? 1 : 0) - ptr.a) * Math.min(1, dt * 5); if (!ptr.on && ptr.a < .02) ptr = null; }
+      const w0 = performance.now(); draw(dt); cost += (performance.now() - w0 - cost) * .25; if (ptr) { ptr.a += ((ptr.on ? 1 : 0) - ptr.a) * Math.min(1, dt * 5); if (!ptr.on && ptr.a < .02) ptr = null; }
       if (goal !== ext || !calm.matches && ext > 0 && (s < sleepAt || ptr)) raf = requestAnimationFrame(tick); // ไม่มีใครแตะ 20 วินาที: แสงนิ่ง ประหยัดแบต
     }
     function wake(sec = .4) { const s = performance.now() / 1000; busyTill = Math.max(busyTill, s + sec); sleepAt = s + 20; if (!raf && N) { last = Math.max(last, s - .05); raf = requestAnimationFrame(tick); } }
@@ -281,7 +281,6 @@ const V1 = (() => {
     tray: '<rect x="3.500" y="4" width="17" height="5" rx="2"/><path d="M5 9v8.500a2.500 2.500 0 0 0 2.500 2.500h9a2.500 2.500 0 0 0 2.500-2.500V9M10 13h4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>', moon: '<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>', mark: '<path d="M6 4h12v17l-6-4-6 4z"/>', grid: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/>',
   };
   const vi = (n, s = 20) => XI[n] ? `<svg class="ic v-ic" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${XI[n]}</svg>` : ic(n, 'v-ic').replace('<svg ', `<svg width="${s}" height="${s}" `);
-  let lid = 0;
   const logo = h => DOTS.logo(h, 'v-logo');
   const chip9 = (p, s = 15) => { const n = Math.round(p * 9), o = [6, 7, 3, 8, 4, 0, 5, 1, 2].slice(0, n); return `<svg class="v-chip9" width="${s}" height="${s}" viewBox="0 0 15 15" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<rect x="${i % 3 * 5 + .75}" y="${(i / 3 | 0) * 5 + .75}" width="3.5" height="3.5"${o.includes(i) ? ' class="on"' : ''}/>`).join('')}</svg>`; };
   const pips = (n, of = 5) => `<span class="v-pips" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;

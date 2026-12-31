@@ -4,7 +4,6 @@ import { wire } from './bigbody.js';
 import { beginNative, completeNative, dispatchConnector, sureRead } from './dexrules.js';
 import { PAGE_ALL, pageOut, runSteps, STEP_READS, stepsDef } from './manysteps.js';
 import { readDexPage } from './dexassets.js';
-import { CRAFT } from './craft.js';
 import { pdfText } from './pdftext.js';
 import { ownSearch, remember } from './search.js';
 import { readThread, shutSite, threadNote, threadOf, threadShut } from './threads.js';
@@ -31,10 +30,10 @@ import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.j
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { buildKind, jobKind, hasServer, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
 import { loadPrompts, pieceNow } from './promptstore.js';
-import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
-import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
+import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN, lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
+import { blockedText, dayCapHit, event, getSetting, getSettings, notify, priceOf, REF12_TAG, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
-import { b64, projects, unb64, unseal } from './projects.js';
+import { b64, unb64 } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
 import { videoConf, videoToolDef, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
@@ -54,11 +53,10 @@ import { CHAT_TOOL_NAMES, CODE_TOOLS, CODE_TOOL_NAMES, FILE_EXT, MEM_TOOLS, MEM_
 import { GOOGLE_TOOLS, GOOGLE_URL, googleCall } from './google.js';
 import { askApproval, connCall, connTools } from './connectors.js';
 import { MAKE_TOOL, makeTool, toolsOn } from './mytools.js';
-import { admin } from './admin.js';
 import { begin as workOn, finish as workOff } from './workstate.js';
 import { BG_DEPTH, BG_RES, BG_ROUNDS, afterRun, answering, bgSlots, bgState, bgTool, bgToolDef, claimDone, endTurn, liveChat, liveFiles, needsAfter, openNote, parentFiles, reportText, stopSince, takeTurn, watchRun } from './bg.js';
 import { brokeKeys, brokeModels, canReroute, dryModels, guardOn, noteBroke, outOfCredit } from './supply.js';
-import { slug, slugIs, v1 } from './api.js';
+import { slug, slugIs } from './api.js';
 import { safeTools, shieldFor } from './shield.js';
 // ---------- AI providers ----------
 // คืน async generator: {t:text} ระหว่างทาง, {usage:{fresh,read,write,out}} ตอนจบ

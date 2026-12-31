@@ -18,7 +18,7 @@ import { checkAsk, checkLine, checkMade, madeFaults, wantsCheck } from './dexche
 import { wantsLike } from './likeness.js';
 import { asks, clearLive, stage, mainTicker, liveView, recorder, replayApi, retroApi, runRetro, pruneLive, stepsOf, unbroken } from './dexlive.js';
 import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileName, codeOf, ctxOfFile, autoParts, assemble, applyFixes, parseFixes, openSlots, rewrittenFile, assembledSection } from './dexslot.js';
-import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
+import { connectApi, connectMessage, threadConnections } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
 import { autoModel, chat, loadImage, NO_ANSWER, NO_ROOM, putImage } from './ai.js';
 import { mend, redo } from './mend.js';

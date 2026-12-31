@@ -143,7 +143,7 @@
       });
       const ridgeL = (h, b, a, fl) => { const { W, H } = S, hz = H * HZ; for (let i = 0; i <= 128; i++) { const u = i / 128, y = hz - fl * H * (b + a * at(h, u)); i ? c.lineTo(u * W, y) : c.moveTo(0, y); } };
       return dt => {
-        const { W, H, d } = S, M = max(W, H), hz = H * HZ; T += dt / 1000;
+        const { W, H, d } = S, hz = H * HZ; T += dt / 1000;
         reset(); c.drawImage(base(), 0, 0);
         c.globalCompositeOperation = 'lighter';
         for (const s of tw) spot(starS('#e8f0ff'), s.x * W, s.y * hz, (5 + 9 * s.m) * d, s.m * (.3 + .7 * (.5 + .5 * sin(T * s.s * 2 + s.p)) ** 3));

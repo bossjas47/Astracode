@@ -5,7 +5,7 @@ import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
-import { lossModels, status } from './jobs.js';
+import { lossModels } from './jobs.js';
 import { backup, verifyBackup } from './backup.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 import { toolTotals } from './toolcost.js';

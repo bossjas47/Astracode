@@ -76,7 +76,7 @@ export async function passkeyPublic(req, env, path) {
 // หลังล็อกอิน: เพิ่ม / ดู / ลบ passkey
 export async function passkeyApi(req, env, u, path) {
   await ensure(env);
-  const url = new URL(req.url), M = req.method;
+  const M = req.method;
   if (path === '/api/passkeys' && M === 'GET') return json((await env.DB.prepare('SELECT id,name,created_at,used_at FROM passkeys WHERE user_id=? ORDER BY id').bind(u.id).all()).results);
   let r;
   if ((r = path.match(/^\/api\/passkeys\/(\d+)$/)) && M === 'DELETE') { await env.DB.prepare('DELETE FROM passkeys WHERE id=? AND user_id=?').bind(+r[1], u.id).run(); return json({ ok: true }); }

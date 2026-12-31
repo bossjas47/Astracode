@@ -17,7 +17,7 @@ const { runAgent, newWatch } = require('./agent'), { doubtText } = require('./ou
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { bin = require('ffmpeg-static'); } catch {} if (bin) c.setFfmpeg(String(bin).replace('app.asar', 'app.asar.unpacked')); return bin ? c : null; } catch { return null; } })(); // AI ตัดคลิปบนคอมลูกค้า (ffmpeg แนบมากับแอป) ไม่ต้องอัปโหลด ไม่กินเครื่องเซิร์ฟเวอร์
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
-const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
+const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
 const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');

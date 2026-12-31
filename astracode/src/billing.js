@@ -2,7 +2,6 @@ import { grantClaudeCredit } from './credits.js';
 import { PRICE_GRACE, oldPriceSlip, oldPriceUntil, paidBy, paidPlan, priceShown, priceTick } from './planprice.js';
 import { capsStart, BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
-import { status } from './jobs.js';
 import { errorAlert, guardOn } from './supply.js';
 // ---------- slip ----------
 export async function getSetting(env, k) { return (await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(k).first())?.value || ''; }

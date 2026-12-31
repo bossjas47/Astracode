@@ -54,7 +54,7 @@ export function readTable(book, { sheet = '' } = {}) {
 
 function kindOf(x, rows, note) {
   const { name, V } = x, full = V.filter(v => !blank(v)), n = full.length, out = { name, c: x.c }, isText = v => typeof v === 'string';
-  const nums = full.filter(v => typeof v === 'number'), dateHead = DATEISH.test(name) || /[dy]{2,}/i.test(x.fmt) && !/#|0/.test(x.fmt);
+  const dateHead = DATEISH.test(name) || /[dy]{2,}/i.test(x.fmt) && !/#|0/.test(x.fmt);
   // วันที่
   const S = full.filter(isText).map(v => /^(\d\d?)[-/.](\d\d?)[-/.]\d{2,4}/.exec(v.trim())).filter(Boolean), us = S.some(m => +m[2] > 12) && !S.some(m => +m[1] > 12); if (dateHead || full.filter(isText).length > n * 0.6) {
     const D = V.map(v => blank(v) || typeof v === 'number' && !dateHead ? null : dayOf(v, us)), ok = D.filter(Boolean).length; if (ok && ok >= n * 0.8) {
