@@ -14,7 +14,9 @@ test('reach_goal is offered when the talk is about a number to reach, and /goal 
   const names = o => toolsFor(o).map(t => t.function.name); assert.ok(!names({}).includes('reach_goal')); assert.ok(names({ goal: true }).includes('reach_goal')); const x = await make({ 'a.txt': 'a' });
   try { for (const t of ['ทำให้หน้าแรกโหลดไม่เกิน 1 วินาที', 'make the build faster, under 10 s', '/goal bundle 200 KB']) assert.equal((await toolFit(x.dir, t)).goal, true, t); for (const t of ['แก้ปุ่มให้กดได้', 'ลดราคา 10% หน้าร้าน']) assert.ok(!(await toolFit(x.dir, t)).goal, t); } finally { await x.end(); }
   const o = orderOf('/goal build ต่ำกว่า 10 วินาที ไม่เกิน 6 รอบ'); assert.ok(o.text.startsWith('build ต่ำกว่า') && o.text.endsWith(kit.GOAL_NOTE)); assert.match(o.on, /\/goal/); assert.equal(orderOf('hello').text, 'hello'); assert.match(orderOf('/ways fix it').text, /fix it\n\n\[/);
-  assert.ok(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที ลองได้ไม่เกิน 6 รอบ').text.endsWith(kit.GOAL_NOTE), 'target and rounds in plain words'); assert.equal(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที').text, 'ปรับให้โหลดต่ำกว่า 1 วินาที', 'no rounds: nothing is started by itself');
+  assert.ok(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที ลองได้ไม่เกิน 6 รอบ').text.endsWith(kit.GOAL_HINT), 'target and rounds in plain words'); assert.equal(orderOf('ปรับให้โหลดต่ำกว่า 1 วินาที').text, 'ปรับให้โหลดต่ำกว่า 1 วินาที', 'no rounds: nothing is started by itself');
+  for (const t of ['ปรับ src/tour.js ให้ node score.js รายงานระยะเฉลี่ยต่ำกว่า 11600 ลองได้ไม่เกิน 6 รอบ', 'improve the solver until the score is above 9000, 8 rounds']) assert.ok(orderOf(t).text.endsWith(kit.GOAL_HINT), 'a target without a unit: ' + t);
+  for (const t of ['ปรับระบบให้จองได้ไม่เกิน 3 ครั้งต่อวัน ลดไม่เกิน 500 บาท', 'ปรับหน้ารอบรถ วันละ 3 รอบต่อคัน ไม่เกิน 40 กล่อง', 'lock the account after 5 attempts within 10 minutes', 'ปรับโค้ดให้ดีขึ้น ลองได้ 3 รอบ']) assert.equal(orderOf(t).text, t, t);
   assert.ok(orderOf('ย้ายร้านจาก PHP เป็น Node ให้ผลเหมือนเดิม').text.endsWith(kit.PORT_NOTE)); assert.equal(orderOf('แก้ปุ่มให้กดได้').text, 'แก้ปุ่มให้กดได้');
 });
 test('the number of rounds must be the user\'s own words', () => {
