@@ -93,3 +93,37 @@ test('Codex: tools of the customer\'s MCP servers reach the model as single func
     await ask({ input: [{ role: 'user', content: 'hi' }, { type: 'function_call', call_id: 'c1', name: long, namespace: 'mcp__my-db', arguments: '{}' }, { type: 'function_call_output', call_id: 'c1', output: 'ok' }] }); assert.equal(fm.hits.at(-1).body.messages.at(-2).tool_calls[0].function.name, sent[2], 'the same name as in the tool list');
   } finally { fm.close(); }
 });
+
+test('Codex: tools that come inside the input (names Codex knows itself) reach the model, and the raw-text tool comes back as Codex expects', async () => {
+  const { addModel, fakeModel } = await import('./helpers.mjs'), js = 'text(await tools.exec_command({cmd:"ls -a"}))\n';
+  const fm = await fakeModel((q, res, b) => {
+    const last = b.messages.at(-1).content, wait = last === 'wait', a = JSON.stringify(wait ? { cell_id: 1 } : { input: js }), tc = { index: 0, id: 'call_1', type: 'function', function: { name: wait ? 'wait' : 'exec', arguments: a } };
+    if (!b.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [tc] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })); }
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); for (const d of [{ choices: [{ index: 0, delta: { tool_calls: [{ ...tc, function: { name: tc.function.name, arguments: a.slice(0, 9) } }] } }] }, { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: a.slice(9) } }] } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }]) res.write('data: ' + JSON.stringify(d) + '\n\n'); res.end('data: [DONE]\n\n');
+  });
+  const w = await world({ K: 'k' }), fn = name => ({ type: 'function', name, description: name, parameters: { type: 'object', properties: {} } }); w.web.end(); addModel(w.t.DB, { name: 'Chat One', base_url: fm.url });
+  const kit = { type: 'additional_tools', role: 'developer', tools: [{ type: 'namespace', name: 'functions', tools: [{ type: 'custom', name: 'exec', description: 'Run JavaScript', format: { type: 'grammar' } }, fn('wait')] }, { type: 'namespace', name: 'collaboration', tools: [fn('spawn_agent')] }, { type: 'namespace', name: 'mcp__db', tools: [fn('query')] }] };
+  const ask = (text, o = {}, more = []) => w.post('/v1/responses', { model: 'chat-one', input: [kit, { role: 'user', content: [{ type: 'input_text', text: 'hi' }] }, ...more, { role: 'user', content: text }], tool_choice: 'auto', ...o });
+  try {
+    const a = (await (await ask('go')).json()).output[0]; assert.deepEqual([a.type, a.name, a.input, a.call_id], ['custom_tool_call', 'exec', js, 'call_1']);
+    const sent = fm.hits.at(-1).body; assert.deepEqual(sent.tools.map(t => t.function.name), ['exec', 'wait', 'mcp__db__query']); assert.deepEqual(sent.tools[0].function.parameters.required, ['input']);
+    const ev = (await (await ask('go', { stream: true })).text()).split('\n\n').filter(x => x.includes('data: {')).map(x => JSON.parse(x.split('data: ')[1]));
+    assert.equal(ev.find(e => e.type === 'response.output_item.done').item.input, js); assert.equal(ev.find(e => e.type === 'response.custom_tool_call_input.done').input, js); assert.equal(ev.at(-1).response.output[0].type, 'custom_tool_call');
+    const f = (await (await ask('wait')).json()).output[0]; assert.deepEqual([f.type, f.name, f.arguments], ['function_call', 'wait', '{"cell_id":1}']);
+    await ask('go', {}, [{ type: 'custom_tool_call', call_id: 'c9', name: 'exec', input: js }, { type: 'custom_tool_call_output', call_id: 'c9', output: [{ type: 'input_text', text: 'Output:\n' }, { type: 'input_text', text: '{"exit_code":0}' }] }]);
+    const ms = fm.hits.at(-1).body.messages, i = ms.findIndex(m => m.tool_calls); assert.deepEqual(JSON.parse(ms[i].tool_calls[0].function.arguments), { input: js }); assert.equal(ms[i + 1].role, 'tool'); assert.equal(ms[i + 1].content, 'Output:\n\n{"exit_code":0}', 'plain text, not JSON inside JSON');
+  } finally { fm.close(); }
+});
+
+test('models.sys_role: the system text goes out in the role the provider can cache, and stays "system" everywhere else', async () => {
+  const { addModel, fakeModel } = await import('./helpers.mjs');
+  const fm = await fakeModel((q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } })); });
+  const w = await world({ K: 'k' }); w.web.end(); const a = addModel(w.t.DB, { name: 'Chat One', base_url: fm.url }), ask = async () => { await (await w.post('/v1/chat/completions', { model: 'chat-one', messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'hi' }] })).text(); return fm.hits.at(-1).body.messages[0]; };
+  try {
+    const now = await ask(); assert.equal(now.role, 'system');
+    for (const [role, sent] of [['developer', 'developer'], ['user', 'user'], ['assistant', 'system']]) {
+      w.t.DB.raw.prepare('UPDATE models SET sys_role=? WHERE id=?').run(role, a.id);
+      const got = await ask(); assert.equal(got.role, sent, role); assert.equal(got.content, now.content, 'the same text');
+    }
+  } finally { fm.close(); }
+});
