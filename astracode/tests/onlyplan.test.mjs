@@ -33,3 +33,8 @@ test('fitPlan offers the one-brand plan only when every model in use is in it', 
   assert.equal((await fitPlan(t.env, { need: 200, models: [sol] })).id, dev.id);
   assert.equal((await fitPlan(t.env, { need: 200, models: [sol, opus] })).id, big.id);
 });
+
+test('a one-brand company plan with many seats is still marked as one-brand', async () => {
+  const { t, sol, luna } = await setup(); addPlan(t.DB, { name: 'Zenith', price: 17500, limit_week: 10500, seats: 20, shared_pool: 1, sort: 9, models: [sol, luna] });
+  const z = (await t.json('/api/plans')).data.find(p => p.name === 'Zenith'); assert.equal(z.only, 'ChatGPT'); assert.equal(z.seats, 20);
+});

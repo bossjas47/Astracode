@@ -52,7 +52,7 @@ export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / D
 // ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
 export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|SEARCHIDX|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
-  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'cap4_pct', 'cap7_pct', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
+  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'cap4_pct', 'cap7_pct', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active', 'price_next', 'price_next_at', 'contact'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'sys_role', 'public', 'note', 'cats', 'fallback_id', 'fast_id', 'lax_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
@@ -170,6 +170,7 @@ export async function admin(req, env, path, url, me) {
     if (t === 'models' && [b.use_mult, b.promo_mult].some(v => v != null && !(v >= 0 && v <= 100))) return err('ตัวคูณลิมิตต้องอยู่ระหว่าง 0–100');
     if (t === 'models' && b.promo_start && b.promo_end && b.promo_end < b.promo_start) return err('วันจบโปรต้องอยู่หลังวันเริ่ม');
     if (t === 'models' && !b.risk_ok) { const w = await promoRisk(env, b, id); if (w) return json({ error: w, risk: true }, 409); }
+    if (t === 'plans') { for (const k of ['price_next', 'price_next_at']) b[k] = +b[k] > 0 ? +b[k] : null; if (b.price_next && !b.price_next_at) return err('ใส่ราคาถัดไปแล้ว ต้องใส่วันที่เริ่มใช้ด้วย'); }
     if (t === 'plans' && [b.cap4_pct, b.cap7_pct].some(v => v != null && !(v > 0 && v <= 100))) return err('รอบ 4 ชม. และรอบสัปดาห์ต้องอยู่ระหว่าง 1–100% (เว้นว่าง = ไม่มีรอบนั้น)');
     await ctxAudit((M === 'POST' ? 'create ' : 'update ') + t, { id, name: b.name || b.title });
     let pid = id;
@@ -177,6 +178,7 @@ export async function admin(req, env, path, url, me) {
       : await DB.prepare(`INSERT INTO ${t} (${cols}) VALUES (${cols.map(() => '?')}) RETURNING id`).bind(...vals).first()).id;
     else if (M === 'PUT' && id) await DB.prepare(`UPDATE ${t} SET ${cols.map(c => c + '=?')} WHERE id=?`).bind(...vals, id).run();
     else return err('bad request');
+    if (t === 'plans' && b.price_next) await DB.prepare('UPDATE plans SET price_prev=NULL WHERE id=?').bind(pid).run(); // ตั้งรอบเปลี่ยนราคาใหม่: ราคาเดิมของรอบก่อนไม่เกี่ยวแล้ว
     if (t === 'plans' && Array.isArray(b.model_ids)) await DB.batch([
       DB.prepare('DELETE FROM plan_models WHERE plan_id=?').bind(pid),
       ...b.model_ids.map(mid => DB.prepare('INSERT INTO plan_models VALUES (?,?)').bind(pid, mid)),
