@@ -62,3 +62,13 @@ test('PHP to Node: rounding, text length in bytes and thousands commas are named
     assert.match(await x.go({ action: 'record', part: 'bill', run: { file: 'old/f.php' }, cases: [{ call: 'bill', args: [1500, 'สมชาย'] }] }), /^RECORDED bill/); const d = await x.go({ action: 'compare', part: 'bill', run: { file: 'new/f.mjs' } }); assert.match(d, /^DIFFERENT in bill/); assert.match(d, /bytes/i); assert.match(d, /1,605\.00/);
   } finally { await x.end(); }
 });
+test('the first recording of a file brings equivalents for what it calls; not again, and not for a move to another language', async t => {
+  try { execFileSync('php', ['-v'], { stdio: 'ignore' }); } catch { return t.skip('no php here'); }
+  const files = { 'old/f.php': "<?php\nfunction bill($n) { return number_format(round($n * 1.07, 2), 2); }\n" }, rec = { action: 'record', part: 'bill', run: { file: 'old/f.php' }, cases: [{ call: 'bill', args: [1500] }] };
+  for (const [said, want] of [['', true], ['ย้าย PHP เป็น Node ให้หน่อย', true], ['go ahead, move this PHP to JavaScript', true], ['ok go on', true], ['ย้ายไป Go ให้หน่อย', false], ['port it to Go', false], ['ย้ายจาก PHP ไป Python', false], ['move it to Laravel', false], ['Java ไม่เอา ขอเป็น TypeScript', true]]) {
+    const x = await make(files); try {
+      if (said) x.ws.hear(said); const r = await x.go(rec); assert.match(r, /^RECORDED bill/); assert.equal(r.includes('const phpRound'), want, said); assert.equal(r.includes('const numberFormat'), want, said);
+      if (want) assert.ok(!(await x.go({ ...rec, cases: [{ call: 'bill', args: [7] }] })).includes('const phpRound'), 'given twice');
+    } finally { await x.end(); }
+  }
+});

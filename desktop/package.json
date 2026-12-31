@@ -63,6 +63,7 @@
       "deadcode.js",
       "callers.js",
       "sameresults.js",
+      "sameways.js",
       "goalloop.js",
       "setupproj.js",
       "apidocs.js",
