@@ -837,14 +837,22 @@ export async function anthropicApi(req, env, ctx, path, lg) {
 const flatName = (ns, name) => { const n = `${ns}__${name}`.replace(/[^\w-]/g, '_'); return n.length <= 64 ? n : n.slice(0, 55) + '_' + hash36(n); };
 const hash36 = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).padStart(7, '0').slice(-8); };
 export const nsTools = tools => (Array.isArray(tools) ? tools : []).filter(t => t?.type === 'namespace' && /^mcp__/.test(t.name || '')).flatMap(g => (Array.isArray(g.tools) ? g.tools : []).filter(t => t?.type === 'function' && t.name).map(t => ({ ...t, namespace: g.name, flat: flatName(g.name, t.name) })));
+// ชื่อโมเดลที่ Codex รู้จักเอง (เช่น gpt-6.2-sol) ส่งเครื่องมือมาใน input เป็น { type: 'additional_tools', tools: [กลุ่ม] } และตัวหลัก exec เป็นชนิด custom (ข้อความล้วน)
+// โมเดลปลายทางรู้จักแต่ function: ห่อเป็น { input: string } แล้วคืนเป็น custom_tool_call ตอนตอบ · เดิมทิ้งทั้งก้อน AI จึงบอกว่าไม่มีเครื่องมือเขียนไฟล์
+const RAW_IN = { type: 'object', properties: { input: { type: 'string', description: 'The raw text this tool takes, exactly as its description says.' } }, required: ['input'] };
+export const extraTools = b => { const g = (Array.isArray(b?.input) ? b.input : []).filter(it => it?.type === 'additional_tools' && Array.isArray(it.tools)).flatMap(it => it.tools), own = g.flatMap(x => x?.type === 'namespace' ? x.name === 'functions' && Array.isArray(x.tools) ? x.tools : [] : [x]).filter(t => t?.name && (t.type === 'function' || t.type === 'custom'));
+  return [...new Map([...own.map(t => t.type === 'custom' ? { ...t, custom: true, flat: t.name, parameters: RAW_IN } : { ...t, flat: t.name }), ...nsTools(g)].map(t => [t.flat, t])).values()]; };
+const rawIn = a => { try { const v = JSON.parse(a); if (typeof v?.input === 'string') return v.input; } catch { /* โมเดลส่งข้อความล้วนมาเอง */ } return String(a || ''); };
+/** รายการเรียกเครื่องมือที่ส่งกลับให้ Codex (function_call หรือ custom_tool_call ตามชนิดเดิมของเครื่องมือ) */
+const callItem = (t, id, name, args, status) => t?.custom ? { id: 'ctc_' + rand(10), type: 'custom_tool_call', call_id: id, name, input: rawIn(args), status } : { id: 'fc_' + rand(10), type: 'function_call', call_id: id, name: t?.name || name, ...(t?.namespace ? { namespace: t.namespace } : {}), arguments: args, status };
 export function responsesToChat(b) {
   const msgs = []; if (b.instructions) msgs.push({ role: 'system', content: String(b.instructions) });
   const items = typeof b.input === 'string' ? [{ role: 'user', content: b.input }] : Array.isArray(b.input) ? b.input : [];
   for (const it of items) {
-    if (it.type === 'function_call') {
-      const tc = { id: it.call_id, type: 'function', function: { name: it.namespace ? flatName(it.namespace, it.name) : it.name, arguments: typeof it.arguments === 'string' ? it.arguments : JSON.stringify(it.arguments || {}) } }, last = msgs.at(-1);
+    if (it.type === 'function_call' || it.type === 'custom_tool_call') {
+      const args = it.type === 'custom_tool_call' ? { input: String(it.input ?? '') } : it.arguments, tc = { id: it.call_id, type: 'function', function: { name: it.namespace && it.namespace !== 'functions' ? flatName(it.namespace, it.name) : it.name, arguments: typeof args === 'string' ? args : JSON.stringify(args || {}) } }, last = msgs.at(-1);
       if (last?.role === 'assistant' && last.tool_calls) last.tool_calls.push(tc); else msgs.push({ role: 'assistant', content: null, tool_calls: [tc] });
-    } else if (it.type === 'function_call_output') msgs.push({ role: 'tool', tool_call_id: it.call_id, content: typeof it.output === 'string' || Array.isArray(it.output) ? it.output : JSON.stringify(it.output ?? '') });
+    } else if (it.type === 'function_call_output' || it.type === 'custom_tool_call_output') msgs.push({ role: 'tool', tool_call_id: it.call_id, content: typeof it.output === 'string' || Array.isArray(it.output) ? it.output : JSON.stringify(it.output ?? '') });
     else if (it.role) {
       const role = it.role === 'developer' ? 'system' : it.role;
       const parts = typeof it.content === 'string' ? [{ type: 'text', text: it.content }] : (Array.isArray(it.content) ? it.content : []).flatMap(c => ['input_text', 'output_text', 'text'].includes(c?.type) ? [{ type: 'text', text: c.text }] : c?.type === 'input_image' ? [{ type: 'image_url', image_url: { url: c.image_url?.url || c.image_url || '' } }] : []);
@@ -855,7 +863,7 @@ export function responsesToChat(b) {
   const o = { model: b.model, messages: msgs, stream: !!b.stream };
   if (b.max_output_tokens) o.max_tokens = b.max_output_tokens;
   if (b.temperature != null) o.temperature = b.temperature; if (b.top_p != null) o.top_p = b.top_p;
-  if (Array.isArray(b.tools)) o.tools = [...b.tools.filter(t => t?.type === 'function' && t.name), ...nsTools(b.tools)].map(t => ({ type: 'function', function: { name: t.flat || t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }));
+  const extra = extraTools(b); if (Array.isArray(b.tools) || extra.length) o.tools = [...(Array.isArray(b.tools) ? b.tools : []).filter(t => t?.type === 'function' && t.name), ...nsTools(b.tools), ...extra].map(t => ({ type: 'function', function: { name: t.flat || t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }));
   if (typeof b.tool_choice === 'string') o.tool_choice = b.tool_choice; else if (b.tool_choice?.name) o.tool_choice = { type: 'function', function: { name: b.tool_choice.name } };
   if (b.reasoning?.effort) o.reasoning_effort = b.reasoning.effort;
   const f = b.text?.format; if (f?.type === 'json_object') o.response_format = { type: 'json_object' }; else if (f?.type === 'json_schema') o.response_format = { type: 'json_schema', json_schema: { name: f.name || 'schema', schema: f.schema || {} } };
@@ -877,14 +885,14 @@ export async function responsesApi(req, env, ctx, lg) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: V1_CORS });
   const b = req.method === 'POST' ? await readJson(req).catch(() => null) : null; lg.body = Date.now() - lg.t0;
   if (!b || typeof b !== 'object') return new Response(JSON.stringify({ error: { message: req.method === 'POST' ? 'Invalid JSON body.' : 'not found', type: 'invalid_request_error' } }), { status: req.method === 'POST' ? 400 : 404, headers: { 'content-type': 'application/json', ...V1_CORS } });
-  const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat), grp = new Map(nsTools(b.tools).map(t => [t.flat, { name: t.name, namespace: t.namespace }])), named = n => grp.get(n) || { name: n };
+  const chat = responsesToChat(b), res = await innerChat(req, env, ctx, lg, chat), grp = new Map([...nsTools(b.tools), ...extraTools(b)].map(t => [t.flat, t]));
   if (!res.ok && lg.quota && isCodex(req)) { lg.status = res.status; return codexLimit(lg.quota, passHeaders(res)); }
   if (!res.ok) return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...passHeaders(res) } });
   const hd = { ...passHeaders(res), ...(isCodex(req) ? codexUsage(lg.st) : {}) }, id = 'resp_' + rand(12), created = Math.floor(Date.now() / 1000);
   if (!chat.stream) {
     const d = await res.json(), msg = d.choices?.[0]?.message || {}, output = [];
     if (msg.content) output.push({ id: 'msg_' + rand(10), type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: msg.content, annotations: [] }] });
-    for (const t of msg.tool_calls || []) output.push({ id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, ...named(t.function.name), arguments: t.function.arguments || '{}', status: 'completed' });
+    for (const t of msg.tool_calls || []) output.push(callItem(grp.get(t.function.name), t.id, t.function.name, t.function.arguments || '{}', 'completed'));
     return new Response(JSON.stringify(respObj(id, created, d.model, output, 'completed', usageIn(d.usage))), { headers: { 'content-type': 'application/json', ...hd } });
   }
   const o = sseOut(': ping\n\n', +env.SSE_PING_MS || 15e3);
@@ -900,7 +908,7 @@ export async function responsesApi(req, env, ctx, lg) {
       await send('error', { message, code, param: null }); await send('response.failed', { response: { ...respObj(id, created, model, output.filter(Boolean), 'failed'), error: { code, message } } });
     };
     const closeTools = async () => {
-      for (const [k, t] of [...tools].sort((a, b) => a[1].oi - b[1].oi)) { const item = { ...t.item, arguments: t.args, status: 'completed' }; await send('response.function_call_arguments.done', { item_id: t.item.id, output_index: t.oi, arguments: t.args }); output[t.oi] = item; await send('response.output_item.done', { output_index: t.oi, item }); tools.delete(k); }
+      for (const [k, t] of [...tools].sort((a, b) => a[1].oi - b[1].oi)) { const cus = t.item.type === 'custom_tool_call', val = cus ? rawIn(t.args) : t.args, item = { ...t.item, [cus ? 'input' : 'arguments']: val, status: 'completed' }; await (cus ? send('response.custom_tool_call_input.done', { item_id: t.item.id, output_index: t.oi, input: val }) : send('response.function_call_arguments.done', { item_id: t.item.id, output_index: t.oi, arguments: val })); output[t.oi] = item; await send('response.output_item.done', { output_index: t.oi, item }); tools.delete(k); }
     };
     const close = async () => {
       if (cur?.kind === 'text') { const item = { ...cur.item, status: 'completed', content: [{ type: 'output_text', text: cur.text, annotations: [] }] }; await send('response.output_text.done', { item_id: cur.item.id, output_index: cur.oi, content_index: 0, text: cur.text }); await send('response.content_part.done', { item_id: cur.item.id, output_index: cur.oi, content_index: 0, part: item.content[0] }); output[cur.oi] = item; await send('response.output_item.done', { output_index: cur.oi, item }); }
@@ -918,9 +926,9 @@ export async function responsesApi(req, env, ctx, lg) {
         }
         for (const t of dl.tool_calls || []) {
           const k = t.index ?? 0;
-          if (t.id && !(tools.get(k)?.item.call_id === t.id)) { if (cur?.kind === 'text') await close(); if (tools.has(k)) await closeTools(); oi++; const item = { id: 'fc_' + rand(10), type: 'function_call', call_id: t.id, ...named(t.function?.name || ''), arguments: '', status: 'in_progress' }; tools.set(k, { item, args: '', oi }); await send('response.output_item.added', { output_index: oi, item }); }
-          const tl = tools.get(k);
-          if (t.function?.arguments && tl) { tl.args += t.function.arguments; await send('response.function_call_arguments.delta', { item_id: tl.item.id, output_index: tl.oi, delta: t.function.arguments }); }
+          if (t.id && !(tools.get(k)?.item.call_id === t.id)) { if (cur?.kind === 'text') await close(); if (tools.has(k)) await closeTools(); oi++; const item = callItem(grp.get(t.function?.name || ''), t.id, t.function?.name || '', '', 'in_progress'); tools.set(k, { item, args: '', oi }); await send('response.output_item.added', { output_index: oi, item }); }
+          const tl = tools.get(k); // เครื่องมือชนิด custom ส่ง delta ว่าง: ข้อความเต็มมาตอนจบ ระหว่างนี้ Codex จะได้รู้ว่ายังไม่เงียบ
+          if (t.function?.arguments && tl) { tl.args += t.function.arguments; await (tl.item.type === 'custom_tool_call' ? send('response.custom_tool_call_input.delta', { item_id: tl.item.id, output_index: tl.oi, delta: '' }) : send('response.function_call_arguments.delta', { item_id: tl.item.id, output_index: tl.oi, delta: t.function.arguments })); }
         }
       }
       if (fin === 'content_filter' && oi < 0) return await failed({ type: 'invalid_request_error', message: DECLINED }); // ตัวกรองของโมเดลไม่รับคำขอ: บอกเหตุผล ไม่จบเงียบ ๆ
