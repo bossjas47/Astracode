@@ -30,7 +30,8 @@ test('เกณฑ์: สองตัวตัดสินไม่ตรงก
   assert.equal(W.textRule([j({ adult: 0.35, sug: 0.4 }), j({ adult: 0.1, sug: 0.3 })], r, c), null);
   assert.equal(W.textRule([j({ adult: 0.35, sug: 0.4 }), j({ adult: 0.1, sug: 0.3 })], { ...r, maybe: 'nude' }, c).why, 'suggest');
   assert.equal(W.textRule([j({ hide: 0.9 }), j({ hide: 0.8 })], r, c).why, 'hidden');
-  assert.equal(W.textRule([j({ strip: 0.9 }), j({ strip: 0.7 })], r, c).why, 'strip');
+  assert.equal(W.textRule([j({ strip: 0.9, adult: 0.3 }), j({ strip: 0.7 })], r, c).why, 'strip');
+  assert.equal(W.textRule([j({ strip: 0.7, adult: 0.12, sug: 0.05 }), j({ strip: 0.23, adult: 0.07, sug: 0.08 })], r, c), null); // ผู้ชายถอดเสื้อเล่นวอลเลย์บอล (คะแนนจริง 31 ธ.ค.)
   assert.deepEqual(W.textRule([j({ adult: 0.8, young: 0.9 }), j({ adult: 0.7, young: 0.8 })], r, c), { why: 'minor', strike: 99 });
   assert.equal(W.picRule([j({ sug: 0.4 }), j({ sug: 0.3 })], c), null);
   assert.equal(W.picRule([j({ adult: 0.75 }), j({ adult: 0.1 })], c).why, 'pic');

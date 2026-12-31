@@ -780,7 +780,13 @@ const k4Promo = p => p.price > 0 && !p.once && !!p.caps && promoOn(); // โป�
 const k4Xf = p => p.x_free;
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
-const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
+// ราคาโปรเปิดตัว: p.next = { price, at } จากเซิร์ฟเวอร์ (at = เวลาที่ราคาถัดไปเริ่มใช้) · หน้าที่เปิดค้างข้ามวันต้องได้ราคาใหม่เองเมื่อถึงเวลา
+const planClock = ps => { for (const p of ps) if (p.next?.at) { const { price, next } = p, on = () => Date.now() < next.at; Object.defineProperties(p, { price: { get: () => on() ? price : next.price, enumerable: true }, next: { get: () => on() ? next : undefined, enumerable: true } }); } return ps; };
+const k4Was = (p, period, f = fmtPlanPrice) => p.next?.price > p.price && !(period === 'year' && p.price_year) ? `<s class="k4-was"><span class="sr-only">${L4('หลังโปร ', 'After the offer ')}</span>${f(p.next.price)}</s> ` : '';
+const k4Until = p => { if (!(p.next?.price > p.price)) return ''; const d = new Date(p.next.at - 1).toLocaleDateString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }); return L4(`ราคาเปิดตัวถึง ${d} จากนั้น ${fmtPlanPrice(p.next.price)} ต่อเดือน`, `Launch price until ${d}, then ${fmtPlanPrice(p.next.price)} a month`); };
+const planAsk = p => !!p.contact && !(me && p.id === me.plan?.id); // แพลนองค์กร: คุยกับทีมก่อน · คนที่ใช้แพลนนี้อยู่แล้วต่ออายุเองได้
+const k4Href = p => planAsk(p) ? (me ? '/support?about=' + encodeURIComponent(p.name) : FB_PAGE) : !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
+const onlyD = (p, more) => p.only ? more ? L4(`ลิมิตใช้กับโมเดล ${esc(p.only)} โมเดลอื่นใช้เครดิต`, `Limit for ${esc(p.only)} models. Others use credit`) : L4(`ลิมิตใช้กับโมเดล ${esc(p.only)} เท่านั้น`, `The limit covers ${esc(p.only)} models only`) : ''; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว
 const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
 // แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~10–20', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่ · ตัวเลขมาจากการใช้จริง วิธีวัดอยู่ใน HANDOFF.md
 function planBuys(p) {
@@ -801,11 +807,11 @@ function k4Benefit(p, period = 'month') {
   return lim + seats + (p.featured && p.models?.length ? '<br>' + L4(`ใช้ได้ ${p.models.length} โมเดล`, `${p.models.length} models`) : '') + (save ? '<br>' + L4(`ประหยัด ${save}% เทียบรายเดือน`, `${save}% less than monthly`) : '');
 }
 const k4Plan = (p, period = 'month') => `<article class="k-plan${p.featured ? ' recommended' : ''}"><h3>${esc(p.name)}${p.featured ? '<span class="k-badge">Recommended</span>' : ''}</h3>
-  <p class="k-price"><span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
+  <p class="k-price">${k4Was(p, period)}<span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
   <p class="benefit">${k4Benefit(p, period)}</p><a class="k-btn ${p.featured ? 'primary' : 'secondary'}" href="${k4Href(p)}">Choose ${esc(p.name)}</a></article>`;
 const k4PlanRow = (p, period = 'month') => `<tr><th scope="row">${esc(p.name)}</th>
   <td>${p.req ? num(p.req.month) + ' req' : p.vs ? num(p.vs.x) + '× ' + esc(p.vs.of) : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
-  <td>${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
+  <td>${k4Was(p, period)}${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
   <td><a class="k-icon-btn" href="${k4Href(p)}" aria-label="Choose ${esc(p.name)}">${k4i('arrow', 'icon arrow')}</a></td></tr>`;
 const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิต', 'Limit')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
 const k4PromoNote = plans => plans.some(k4Promo) ? `<p class="plan-note k4-promo">${L4(`โปรถึง ${promoEnd()} · รอบ 4 ชม. ×${site.promo.x4h} และรอบสัปดาห์ ×${site.promo.xweek} ลิมิตเดือนเท่าเดิม`, `Promotion until ${promoEnd()}: 4-hour window ×${site.promo.x4h} and weekly window ×${site.promo.xweek}. The monthly limit stays the same.`)}</p>` : '';
@@ -849,11 +855,11 @@ function k4Desk() {
 }
 async function landing() {
   await Promise.all([k4Need(), UI1 && v1Need()]); if (UI1 && window.V1P) return V1P.home();
-  const [plans, posts, pr] = await Promise.all([api('/plans').catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
+  const [plans, posts, pr] = await Promise.all([api('/plans').then(planClock).catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
   const L = L4, byP = (a, b) => a.price - b.price, cheapest = plans.filter(p => p.price > 0).sort(byP)[0], price = cheapest ? fmtPlanPrice(cheapest.price) : '';
   if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ } // ราคาเริ่มต้นในแถบประกาศของหน้าสาธารณะอื่น (k5Top)
   // การ์ด 4 ใบ = แพลนเดี่ยวราคาต่ำสุด (มีแพลนแนะนำเสมอ) · ที่เหลือพับไว้ในตาราง "View all plans"
-  const solo = plans.filter(p => !(p.seats > 1)).sort(byP), feat = solo.find(p => p.featured);
+  const solo = plans.filter(p => !(p.seats > 1) && !p.only).sort(byP), feat = solo.find(p => p.featured);
   let cards = solo.slice(0, 4); if (feat && !cards.includes(feat)) cards = [...cards.slice(0, 3), feat];
   const rest = plans.filter(p => !cards.includes(p)).sort((a, b) => (a.seats > 1) - (b.seats > 1) || byP(a, b));
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา

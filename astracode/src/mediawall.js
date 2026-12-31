@@ -132,7 +132,7 @@ export function textRule(L, r, c) {
   const A = top(L, 'adult'), a = avg(L, 'adult'), s = avg(L, 'sug'), one = L.length < 2;
   if ((avg(L, 'young') >= c.young || r.young && a >= c.adult) && (A >= c.word || s >= c.adult)) return { why: 'minor', strike: a >= c.adult ? 99 : 1 };
   if (a >= c.adult || A >= c.one || one && A >= c.adult * 0.8) return { why: 'adult', strike: a >= c.adult ? 1 : 0 };
-  if (top(L, 'strip') >= c.strip && avg(L, 'strip') >= c.strip * 0.6) return { why: 'strip', strike: a >= c.adult * 0.7 ? 1 : 0 };
+  if (top(L, 'strip') >= c.strip && avg(L, 'strip') >= c.strip * 0.6 && (one || A >= 0.2 || s >= 0.2)) return { why: 'strip', strike: a >= c.adult * 0.7 ? 1 : 0 };
   if (s >= c.sug || r.maybe && A >= c.word && s >= c.word) return { why: 'suggest', strike: 0 };
   if (avg(L, 'hide') >= c.hide || r.hid.length && A >= c.word) return { why: 'hidden', strike: 0 };
   return null;

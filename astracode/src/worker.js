@@ -3,6 +3,7 @@ import { MODES, memMode } from './memory.js';
 import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
+import { priceDue, priceSoon, priceTick } from './planprice.js';
 import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, FREE_DAY_CAP, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, creditsOf, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
@@ -71,7 +72,8 @@ async function pricingBody(env) {
 }
 const capsView = p => { const c = capsOf(p); return c.h4 || c.d7 ? { h4: c.h4 || null, d7: c.d7 || null, from: CAP_FROM } : null; }; // รอบย่อยของลิมิตเดือน (%)
 async function plansBody(env) {
-  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork FROM plans WHERE active=1 ORDER BY sort').all()).results;
+  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork,price_next,price_next_at,contact FROM plans WHERE active=1 ORDER BY sort').all()).results;
+  if (plans.some(p => priceDue(p)) && await priceTick(env)) return plansBody(env); // ราคาโปรหมดเวลาแล้ว ยังไม่ถึงรอบ cron
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
   const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
   const base = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).sort((a, b) => a.limit_week - b.limit_week).map(p => ({ of: p.name, n: +p.limit_week }))[0]; // แพลนรายเดือนที่เล็กที่สุด
@@ -81,7 +83,9 @@ async function plansBody(env) {
     p.vs = base?.n > 0 && p.price > 0 && !p.count_req && !(p.days > 0 && p.days < 28) ? { of: base.of, x: Math.round(p.limit_week / base.n * 10) / 10 } : null; // ลิมิตเป็นกี่เท่าของแพลนรายเดือนที่เล็กที่สุด
     const fr = freeIds(p); delete p.free_models;
     p.models = lists[i].filter(m => m.public !== 0).map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
+    const brand = new Set(p.models.map(m => m.name.split(' ')[0])); p.only = p.price > 0 && !p.req && brand.size === 1 && plans.length > 1 && lists.some(l => l.some(m => !brand.has(m.name.split(' ')[0]))) ? [...brand][0] : undefined; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว: หน้าแพลนแยกแท็บและบอกตรง ๆ ก่อนจ่าย
     p.featured = p.id === +featured;
+    p.next = priceSoon(p); p.contact = !!p.contact || undefined; delete p.price_next; delete p.price_next_at; // next = ราคาหลังโปร: หน้าแพลนขีดค่าและบอกวันก่อนจ่าย
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
     p.caps = capsView(p); // รอบย่อยเป็น % ของยอดทั้งเดือน บอกก่อนจ่ายเงิน
     delete p.limit_week; delete p.limit_4h; delete p.use_4h; delete p.cap4_pct; delete p.cap7_pct; delete p.count_req;
@@ -106,7 +110,7 @@ export async function dlFile(env, req, name, tag, type = 'application/octet-stre
 const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIPS.get('dl/' + name).catch(() => null); return o ? o.text() : fetch(GH_DL + tag + '/' + name).then(r => r.ok ? r.text() : '').catch(() => ''); };
 export default {
   async fetch(req, env, ctx) { try { return await serve(req, env, ctx); } catch (e) { return crashed(req, env, ctx, e); } },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message)), import('./mediatry.js').then(T => T.mediaTry(env)).catch(e => console.log('media try', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 async function serve(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, M = req.method; let r;
