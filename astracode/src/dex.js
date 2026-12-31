@@ -21,7 +21,7 @@ import { FILE_MAX as SLOT_FILE_MAX, findSkeleton, slotContexts, slotKey, fileNam
 import { connectApi, connectMessage, threadConnections, hasCredential } from './dexconnect.js';
 import { actionView, apisApi, ensureApi, settleAction, actionsList } from './dexopenapi.js';
 import { autoModel, chat, loadImage, NO_ANSWER, NO_ROOM, putImage } from './ai.js';
-import { mend } from './mend.js';
+import { mend, redo } from './mend.js';
 import { getSetting, getSettings, siteUrl } from './billing.js';
 import { notify, flushHeld, prefsApi, inbox } from './dexnotify.js';
 import { bookSpent, budgetWatch, dexCosts, nextDay, pruneAlerts, spentToday } from './dexcost.js';
@@ -307,6 +307,7 @@ export async function askModel(env, d, u, extra, draft = null) {
   // คำต่างภาษาที่หลุดมาในเนื้อความ: งานเขียนตรวจทุกโมเดล งานอื่นตรวจเฉพาะโมเดล Uncen (ตระกูลที่หลุดบ่อย)
   if (status === 'ok' && text) { const w = extra.write || {}, own = d.role === 'translator' && !w.source ? '' : extra.text; // แปลในข้อความเดียว: ต้นฉบับอยู่ในนั้นด้วย คำต้นฉบับที่ค้างยังเป็นคำหลุด
     const notes = d.role === 'translator' ? [...String(w.notes || '').matchAll(/([^\s=][^=\n]*?)[ \t]*=[ \t]*\1(?![\p{L}\p{M}\d])/gu)].map(m => m[1]).join('\n') : w.notes; // ความจำของงานแปลเป็นคู่ "คำต้นฉบับ = คำแปล": นับเป็นคำที่ขอไว้เฉพาะคู่ที่สองฝั่งเหมือนกัน (ให้คงคำเดิม)
+    if (isWriter(d)) text = redo(text);
     text = await mend(env, u, text, { ref, model: +model || 0, all: isWriter(d), onStart: extra.onMend, fiction: d.role === 'writer' || d.role === 'character', speech: d.role === 'character', glossary: d.role === 'translator', mine: [d.goal, configOf(d).custom, notes, own, d.role === 'writer' && w.source?.text, ...(w.refs || []).map(r => r.text), ...(w.hist || []).filter(m => m.role === 'user').map(m => m.content)].filter(Boolean).join('\n') }); }
   const cost = await refCost(env, u.id, t0, ref); // เฉพาะรอบนี้ ไม่รวมแชตอื่นที่ผู้ใช้ใช้พร้อมกัน
   return { status, text, cid, cost, image, imageErr, denied: compiled?.denied || [] };

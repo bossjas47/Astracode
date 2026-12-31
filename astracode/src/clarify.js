@@ -1,7 +1,7 @@
 // ถามกลับก่อนเริ่มงานใหญ่ (Agent เบื้องหลัง / Deep research / งานของ Dex)
 // งานพวกนี้ทำต่อเองตอนผู้ใช้ไม่อยู่และถามกลางทางไม่ได้ ถ้าโจทย์ขาดตัวเลือกที่เปลี่ยนผลงานมาก ให้ถามสั้น ๆ แบบกดเลือกก่อนเริ่ม
 // โมเดลถูกตอบ JSON · พังหรือช้าเกิน = ไม่ถาม (หน้าเว็บเริ่มงานต่อเลย ไม่ขวางผู้ใช้)
-import { allowedModels, json, limited, planOf, usageStatus } from './core.js';
+import { allowedModels, isUncen, json, limited, planOf, usageStatus } from './core.js';
 import { callModel, fallbackFor, logUsage, modelDown } from './ai.js';
 import { event, getSetting } from './billing.js';
 
@@ -43,10 +43,11 @@ export function clarifyUser(kind, text, files) {
   return `Agent: ${KINDS[kind] || KINDS.agent}\n${list.length ? `Files in the project: ${list.join(', ')}\n` : ''}\nTask:\n${String(text).slice(0, 4000)}`;
 }
 
-// โมเดลประหยัดสำหรับงานเล็กของระบบ (ถามกลับก่อนเริ่มงาน, แก้คำต่างภาษาที่หลุดใน mend.js): ตัวที่แอดมินตั้ง → DeepSeek 4.1 Flash → ตัวคูณต่ำสุดของแพลน
-export async function smallModel(env, plan) {
-  const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'clarify_model'));
-  const pick = ms.find(x => x.id === set) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
+// โมเดลประหยัดสำหรับงานเล็กของระบบ (ถามกลับก่อนเริ่มงาน, แก้คำต่างภาษาที่หลุดใน mend.js): ตัวที่แอดมินตั้ง → ตัวที่งานนั้นขอ (like) → Haiku → DeepSeek 4.1 Flash → ตัวคูณต่ำสุดของแพลน
+// ต้องเป็นตัวที่คิดสั้นได้: ตัวที่มีแต่ระดับ high (DeepSeek 4.1 Flash 1214) คิดจนหมดโทเคนหรือหมดเวลา ถามกลับพลาดหนึ่งในสาม ซ่อมคำไม่ทันเลย (วัด 31 ธ.ค. 2569) · ไม่ใช้โมเดล Uncen กับงานของโมเดลปกติ
+export async function smallModel(env, plan, like = null) {
+  const all = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'clarify_model')), calm = all.filter(x => !isUncen(x)), quick = calm.filter(x => /low|minimal|instant/.test(x.effort_levels || 'low')), ms = quick.length ? quick : calm.length ? calm : all;
+  const named = re => ms.find(x => re.test(x.name)), pick = all.find(x => x.id === set) || like && named(like) || named(/haiku/i) || named(/deepseek.*4\.1.*flash/i) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0];
   return pick ? env.DB.prepare('SELECT * FROM models WHERE id=?').bind(pick.id).first() : null;
 }
 // ถามโมเดลประหยัดหนึ่งครั้งภายใน ms · ช่องของมันล่มอยู่หรือล่มตอนถาม = ถามตัวสำรองต่อในเวลาที่เหลือ (เดิมรอจนหมดเวลาแล้วไม่ได้อะไร) และจดไว้ให้ตัวตัดวงจรเห็น ครั้งต่อไปไม่ต้องรอ · m ที่คืน = ตัวที่ตอบ

@@ -2131,8 +2131,9 @@ export async function runChat(env, J, send, st) {
   }
   // คำต่างภาษาที่หลุดมากลางประโยค (โมเดลราคาประหยัดเป็นบ่อย คำสั่งใน prompt ไม่ช่วย) และคำโฆษณาพนันท้ายประโยค: ซ่อมก่อนบันทึก · ค่าใช้จ่ายเป็นของเรา ไม่หักลิมิต · OpenDex ซ่อมเองใน dex.js
   if (!studio && !dexRun && !st.gone && !late() && out.length < 60000) {
-    const { mend, junk } = await import('./mend.js'), words = x => typeof x.content === 'string' ? x.content : Array.isArray(x.content) ? x.content.map(p => p?.text || '').join('\n') : '', said = hist.filter(x => x.role === 'user').map(words).join('\n');
-    const t = await mend(env, u, junk(out, said), { chat: true, all: true, model: model.id, mine: said, given: () => system + '\n' + msgs.filter(x => x.role !== 'assistant').map(words).join('\n'), onStart: () => send({ round: round_ + 1, of: round_ + 1, doing: 'แก้คำต่างภาษาที่หลุดมา' }) }); if (!st.gone) await swap(t);
+    const { mend, junk, redo } = await import('./mend.js'), words = x => typeof x.content === 'string' ? x.content : Array.isArray(x.content) ? x.content.map(p => p?.text || '').join('\n') : '', said = hist.filter(x => x.role === 'user').map(words).join('\n');
+    const tidy = junk(redo(out, said), said); if (tidy !== out) await swap(tidy); // โน้ตร่างกับฉบับที่ทิ้งแล้วหายจากจอก่อน ไม่ต้องรอซ่อมคำ
+    const t = await mend(env, u, tidy, { chat: true, all: true, model: model.id, fiction: work() === 'story', mine: said, given: () => system + '\n' + msgs.filter(x => x.role !== 'assistant').map(words).join('\n'), onStart: () => send({ round: round_ + 1, of: round_ + 1, doing: 'แก้คำต่างภาษาที่หลุดมา' }) }); if (!st.gone) await swap(t);
   }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
   if (timeCut) await event(env, 'timeup', model.id, `${studio ? 'dex' : pid ? 'code' : 'chat'} round ${round_}`).catch(() => {});

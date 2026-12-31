@@ -308,10 +308,12 @@ test('limits, secrets and who may do what', async tt => {
   assert.deepEqual(db.prepare("SELECT kind,title,status FROM dex_items WHERE user_id=? AND kind='task'").all(u.id), []);
 });
 
+// ผู้ช่วยแก้คำที่หลุด (src/mend.js): ได้ข้อความที่ทำช่องไว้ ⟦เลข:คำที่หลุด⟧ ตอบเฉพาะคำที่ใส่แทน
+const FIXER = 'Words of another language slipped into this text', gaps = (text, f) => JSON.stringify(Object.fromEntries([...text.matchAll(/⟦(\d+):([^⟧]*)⟧/g)].map(m => [m[1], f(m[2])])));
 test('a foreign word that slips into a chapter, its notes or a report is put right before the reader sees it', async tt => {
   const line = 'ฝนตกหนักจนมองไม่เห็นท่าเรือ มารายืนอยู่ใต้ชายคาแล้วฟังเสียงคลื่นอยู่นาน ', body = line.repeat(20), asked = [], bad = '清楚';
   const { j, make, file, seen, db, m } = await setup(tt, (text, n, sys) => {
-    if (sys.startsWith('Each string is a piece of a text')) { asked.push(JSON.parse(text)); return JSON.stringify(JSON.parse(text).map(x => x.replace(bad, 'ชัด'))); }
+    if (sys.startsWith(FIXER)) { asked.push(JSON.parse(text)); return gaps(text, w => w.replace(bad, 'ชัด')); }
     return text.includes('```notes') ? `# ฝน\n\n${body}\n\nเธอฟังไม่${bad}\n` + NOTES(`มารา 34 หูฟังไม่${bad}`) + DEX({ chapter: 1, title: 'ฝน', summary: 'มารารอเรือ' }) : `# รายงาน\n\n${body}\n\nเสียงไม่${bad}\n` + DEX({ cards: [], title: 'รายงาน', summary: 'สั้น' });
   });
   const w = await make({ name: 'Iris', role: 'writer' }), a = (await j(`/${w}/run`, 'POST', { text: 'เริ่มเรื่อง' })).data; assert.equal(a.status, 'done');
@@ -325,7 +327,7 @@ test('a foreign word that slips into a chapter, its notes or a report is put rig
 
 test('a foreign word the user asked for, in the description, the brief or the notes, is never taken for a slip', async tt => {
   let asked = 0; const line = 'ฝนตกหนักจนมองไม่เห็นท่าเรือ มารายืนอยู่ใต้ชายคาแล้วฟังเสียงคลื่นอยู่นาน ';
-  const { j, make, file } = await setup(tt, (text, n, sys) => { if (sys.startsWith('Each string is a piece of a text')) { asked++; return JSON.stringify(JSON.parse(text).map(x => x.replace(/おはよう|林月|桜/g, 'แก้แล้ว'))); } return /a novelist writing/.test(text) ? `# ร้านชา\n\n${line.repeat(12)}\n\nป้ายหน้าร้านเขียนว่า 林月 ใต้ต้น 桜\n` + NOTES('ร้านชา 林月 อยู่ใต้ต้น 桜') + DEX({ chapter: 1, title: 'ร้านชา', summary: 'มาราเจอร้านชา' }) : '*โบกมือ* "おはよう วันนี้มาเช้าจังเลยนะคะ นั่งก่อนสิ"'; });
+  const { j, make, file } = await setup(tt, (text, n, sys) => { if (sys.startsWith(FIXER)) { asked++; return gaps(text, () => 'แก้แล้ว'); } return /a novelist writing/.test(text) ? `# ร้านชา\n\n${line.repeat(12)}\n\nป้ายหน้าร้านเขียนว่า 林月 ใต้ต้น 桜\n` + NOTES('ร้านชา 林月 อยู่ใต้ต้น 桜') + DEX({ chapter: 1, title: 'ร้านชา', summary: 'มาราเจอร้านชา' }) : '*โบกมือ* "おはよう วันนี้มาเช้าจังเลยนะคะ นั่งก่อนสิ"'; });
   const k = await make({ name: 'Kai', role: 'character', custom: 'ทักทายด้วย おはよう ทุกเช้า แล้วคุยเป็นภาษาไทย' }); await j(`/${k}/run`, 'POST', { text: 'สวัสดีตอนเช้า' }); assert.match((await j('/thread/' + k)).data.msgs.at(-1).body, /おはよう/);
   const w = await make({ name: 'Iris', role: 'writer', custom: 'ป้ายร้านเขียนชื่อเป็นอักษรจีน 林月' }); await j(`/${w}/story`, 'PUT', { notes: 'ต้น 桜 หน้าร้าน' }); const r = await j(`/${w}/run`, 'POST', { text: 'เริ่มเรื่อง' });
   assert.match(await file(r.data.task_id, 'chapter-01.md'), /林月 ใต้ต้น 桜/); assert.equal(asked, 0);
@@ -333,9 +335,9 @@ test('a foreign word the user asked for, in the description, the brief or the no
 
 test('translator: a word of the original left in the translation is put right even when the notes hold its pair; a word the notes keep as it is stays', async tt => {
   const thai = 'ฝนตกหนักจนมองไม่เห็นท่าเรือ เธอยืนอยู่ใต้ชายคาแล้วฟังเสียงคลื่นอยู่นาน '.repeat(24), asked = [];
-  const { make, file, j } = await setup(tt, (text, n, sys) => { if (sys.startsWith('Each string is a piece of a text')) { asked.push(...JSON.parse(text)); return JSON.stringify(JSON.parse(text).map(x => x.replace('林月', 'หลินเยว่'))); } return `${thai}\n\nคืนนั้น 林月 เดินไปที่ท่าเรือคนเดียว\n\nป้ายร้านเขียนว่า 山水 ตัวโต\n` + NOTES('林月 = หลินเยว่\n山水 = 山水') + DEX({ title: 'คืนฝนตก', summary: 'หลินเยว่รอเรือ' }); });
+  const { make, file, j } = await setup(tt, (text, n, sys) => { if (sys.startsWith(FIXER)) { asked.push(...JSON.parse(text)); return gaps(text, w => w.replace('林月', 'หลินเยว่')); } return `${thai}\n\nคืนนั้น 林月 เดินไปที่ท่าเรือคนเดียว\n\nป้ายร้านเขียนว่า 山水 ตัวโต\n` + NOTES('林月 = หลินเยว่\n山水 = 山水') + DEX({ title: 'คืนฝนตก', summary: 'หลินเยว่รอเรือ' }); });
   const id = await make({ name: 'Rosetta', role: 'translator', goal: 'แปลเป็นไทย' }); await j(`/${id}/story`, 'PUT', { notes: '林月 = หลินเยว่\n山水 = 山水' });
-  const r = await j(`/${id}/run`, 'POST', { text: 'แปลเป็นไทย', source: { name: 'a', text: '雨下得很大，林月站在屋檐下，听着海浪的声音。'.repeat(20) } }); assert.deepEqual(asked, ['คืนนั้น 林月 เดินไปที่ท่าเรือคนเดียว']); assert.match(await file(r.data.task_id, 'translation.md'), /คืนนั้น หลินเยว่ เดินไปที่ท่าเรือคนเดียว\n\nป้ายร้านเขียนว่า 山水 ตัวโต$/);
+  const r = await j(`/${id}/run`, 'POST', { text: 'แปลเป็นไทย', source: { name: 'a', text: '雨下得很大，林月站在屋檐下，听着海浪的声音。'.repeat(20) } }); assert.deepEqual(asked, ['คืนนั้น⟦1: 林月⟧ เดินไปที่ท่าเรือคนเดียว']); assert.match(await file(r.data.task_id, 'translation.md'), /คืนนั้น หลินเยว่ เดินไปที่ท่าเรือคนเดียว\n\nป้ายร้านเขียนว่า 山水 ตัวโต$/);
 });
 
 test('notifications: writing work and every Dex on an Uncen model say only that it is ready, a character sends none', async tt => {

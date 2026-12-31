@@ -558,7 +558,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     try { out = await run(m, 25e3, imgs); }
     catch (x) { // ช้าหรือพัง → ลองโมเดลเร็ว/ถูกสุดอีกรอบ (ไม่ส่งรูป)
       await sideErr(env, m.id, 'prompt helper', x);
-      const fast = !imgs.length && (ms.find(y => /deepseek.*4\.1.*flash/i.test(y.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0]);
+      const fast = !imgs.length && (ms.find(y => /haiku/i.test(y.name)) || [...ms].sort((a, c) => a.multiplier - c.multiplier)[0]);
       if (!fast || fast.id === m.id) return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + plainErr(x), 502);
       try { out = await run(await DB.prepare('SELECT * FROM models WHERE id=?').bind(fast.id).first(), 20e3, []); used = fast.name; }
       catch (y) { return err('ช่วยเขียน prompt ไม่สำเร็จ: ' + plainErr(y), 502); }
