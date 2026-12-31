@@ -54,7 +54,7 @@ function promoHTML(f, c) {
   const p = f.promo, a = f.after; if (!p || !a) return '';
   const day = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
   const list = [p.boost && `เพิ่มลิมิต ${p.boost.label ? esc(p.boost.label) + ' ' : ''}(รอบ 4 ชม. ×${p.boost.x4h} · รอบสัปดาห์ ×${p.boost.xweek} · ยอดเดือนเท่าเดิม) ถึง ${day(p.boost.until)}`, ...p.price.map(x => `${esc(x.name)} ลดราคา ${x.pct}%${x.end ? ' ถึง ' + day(x.end) : ' (ไม่ตั้งวันจบ)'}`),
-    ...p.mult.map(x => `${esc(x.name)} ตัวคูณลิมิต ×${x.mult} (ปกติ ×${x.normal})${x.end ? ' ถึง ' + day(x.end) : ' (ไม่ตั้งวันจบ)'}`), p.topup && `เติมเครดิตแถม ${p.topup.pct}% ถึง ${day(p.topup.end)}`].filter(Boolean);
+    ...p.mult.map(x => `${esc(x.name)} ตัวคูณลิมิต ×${x.mult} (ปกติ ×${x.normal})${x.end ? ' ถึง ' + day(x.end) : ' (ไม่ตั้งวันจบ)'}`)].filter(Boolean);
   return `<div class="ph" style="margin-top:18px"><h2>หลังหมดโปร</h2><span class="muted">${p.active ? 'โปรที่จัดอยู่: ' + list.join(' · ') : 'ตอนนี้ไม่มีโปร: ตัวเลขเท่ากับปัจจุบัน'}</span></div>
     <div class="kpis">
       <div class="kpi"><div class="muted">คาดกำไรทั้งเดือน (โปรจบ${p.end ? ' ' + day(p.end) : ''})</div><div class="stat ${c(a.month.profit)}">฿${baht(a.month.profit)}</div><div class="kd muted">รายได้ ฿${baht(a.month.rev)} − ต้นทุน ฿${baht(a.month.cost)}</div></div>

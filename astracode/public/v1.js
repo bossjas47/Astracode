@@ -154,7 +154,8 @@ const V1 = (() => {
     const ro = new ResizeObserver(es => es.forEach(({ target: p }) => { tall(p); if (p.dataset.busy == null) fit(p); })), tall = p => p.toggleAttribute('data-tall', !!p.over || (p.offsetHeight > 130 && p.parentNode?.tagName === 'FORM')); // ช่องพิมพ์ที่มีข้อความยาว = แผ่นที่มีไว้อ่าน จึงขุ่นขึ้น
     return {
       start() { if (!svg.isConnected) { document.body.append(svg); if (can()) root.style.setProperty('--v-full', 'url(#v-full)'); } this.scan(); }, fit, can, over(p, on) { p.over = on; tall(p); fit(p); }, // แถบที่ลอยทับเนื้อหาตอนเลื่อนลงไปอ่าน: ขุ่นขึ้นเหมือนกัน
-      scan() { made.forEach((m, p) => { if (!p.isConnected) { m.f.remove(); made.delete(p); ro.unobserve(p); } }); all(p => { if (!p.v1) { p.v1 = 1; ro.observe(p); } }); }, // หน้าใหม่วาดทับ: ทิ้งแผนที่ของแผ่นที่หายไป แล้วเริ่มดูแผ่นใหม่ get tier() { return tier; },
+      scan() { made.forEach((m, p) => { if (!p.isConnected) { m.f.remove(); made.delete(p); ro.unobserve(p); } }); all(p => { if (!p.v1) { p.v1 = 1; ro.observe(p); } }); }, // หน้าใหม่วาดทับ: ทิ้งแผนที่ของแผ่นที่หายไป แล้วเริ่มดูแผ่นใหม่
+      get tier() { return tier; },
       set(t) { tier = t === 'lens' && !can() ? 'frost' : t; root.dataset.vglass = tier; all(fit); },
       mood(m) { mood = m; root.dataset.vmood = m; if (tier === 'lens') made.forEach(soft1); }, // clear = มีไฟอยู่ข้างหลัง เห็นการหักแสงชัด · calm = ตอนอ่าน ฝ้ากว่า
     };

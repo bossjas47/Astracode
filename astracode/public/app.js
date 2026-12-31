@@ -2264,17 +2264,6 @@ const promoOn = () => site.promo?.until > Date.now();
 const promoEnd = () => new Date(site.promo.until).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // แถบประกาศหลายอัน (โปรลิมิต · โปรเติมเงิน · ทดลองใกล้หมด) เรียงในกล่องเดียว ไม่ทับกัน
 function annAdd(b) { let d = app.querySelector(':scope > .ann-dock'); if (!d) { d = document.createElement('div'); d.className = 'ann-dock'; app.prepend(d); } d.append(b); }
-function promoStrip() { // โปรเติมเครดิตแถม %: แถบเล็กบนสุด ปิดได้ (จำไว้)
-  const tp = site.topup_promo; if (!tp || !me || localStorage.getItem('tpromo') === String(tp.end)) return;
-  if (tp.end <= Date.now()) return;
-  // UI 2.5: แถบนับถอยหลังถึงวันหมดโปรจริง (วัน ชม. นาที วินาที) · แตะข้อความไปหน้าเติมเงิน
-  const b = document.createElement('div'); b.className = 'ann promo cd25';
-  const two = n => String(n).padStart(2, '0'), tick = () => { const ms = Math.max(0, tp.end - Date.now()), s0 = Math.floor(ms / 1000); return `${two(Math.floor(s0 / 86400))}<small>D</small> ${two(Math.floor(s0 / 3600) % 24)}<small>H</small> ${two(Math.floor(s0 / 60) % 60)}<small>M</small> ${two(s0 % 60)}<small>S</small>`; };
-  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>${L4(`แถม ${tp.pct}% · เติมเครดิต ฿${tp.min}+`, `${tp.pct}% extra · top up ฿${tp.min} or more`)}<span class="cd-x"> · ${L4('จบใน', 'ends in')}</span></a><span class="cd-t" role="timer" aria-label="${L4('เวลาที่เหลือของโปร', 'Time left for this offer')}">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
-  const t = b.querySelector('.cd-t'), iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); t.innerHTML = tick(); if (tp.end <= Date.now()) { clearInterval(iv); b.remove(); } }, 1000);
-  b.querySelector('button').onclick = () => { try { localStorage.setItem('tpromo', String(tp.end)); } catch { /* ไม่มีที่เก็บ */ } clearInterval(iv); b.remove(); };
-  annAdd(b);
-}
 function offerStrip() { // โปรของโมเดล (เช่น ใช้ลิมิตน้อยลง 50%): บอกในหน้าแชตครั้งเดียวต่อโปร · มีแถบอื่นอยู่แล้ว = ไม่ซ้อน ในหน้าเลือกโมเดลยังมีป้าย
   if (!me || !['chat', 'cowork', 'account'].includes(pageName()) || app.querySelector(':scope > .ann-dock .ann')) return; const l = me.models.filter(m => !m.wallet && !m.locked && offerNow(m)); if (!l.length) return;
   const top = Math.max(...l.map(m => m.offer.less)), same = l.filter(m => m.offer.less === top && m.offer.until === l.find(x => x.offer.less === top).offer.until), key = `${same.map(m => m.id)}:${top}:${same[0].offer.until}`; try { if (localStorage.getItem('offerX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
@@ -2387,7 +2376,7 @@ function updateNote() {
   }, 1200);
 }
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
-  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || L4(`โปรเดือนนี้: ลิมิตเดือนเท่าเดิม ใช้ได้มากขึ้นในแต่ละรอบ (รอบ 4 ชม. ×${site.promo.x4h} · รอบสัปดาห์ ×${site.promo.xweek})`, `This month: the same monthly limit with more room in each window (4-hour ×${site.promo.x4h}, weekly ×${site.promo.xweek})`)) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;

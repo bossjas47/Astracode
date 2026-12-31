@@ -1,7 +1,7 @@
 // สัปดาห์แรกหลังจ่ายเงิน (src/firstweek.js): ถาม พาทำ ดูการเชื่อมต่อ สรุป และถามเหตุผลเมื่อไม่ต่อ
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { addModel, addPlan, fakeModel, makeEnv, readSSE } from './helpers.mjs';
-import { connState, firstWeek, fixOf, weekSum } from '../src/firstweek.js'; import { fitPlan } from '../src/trial.js';
+import { connState, fixOf, weekSum } from '../src/firstweek.js'; import { fitPlan } from '../src/trial.js';
 const DAY = 864e5;
 async function world(plan = {}) {
   const fm = await fakeModel((q, res) => fm.sse(res, 'ok')), t = await makeEnv({ K: 'k' }), db = t.DB.raw, m = addModel(t.DB, { name: 'Claude Sonnet 5.6', base_url: fm.url }); await t.json('/api/version');

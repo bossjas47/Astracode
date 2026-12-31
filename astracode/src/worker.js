@@ -8,7 +8,7 @@ import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, freeCap, 
 import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
 import { handoffApi } from './handoff.js';
-import { topupPromo, event, getSetting, getSettings, mail, mailBox, notify, pay, priceOf, promoOn, useToken } from './billing.js';
+import { event, getSetting, getSettings, mail, mailBox, notify, pay, priceOf, promoOn, useToken } from './billing.js';
 import { gh, projects, seal, unseal } from './projects.js';
 import { admin, adminGate, ensureRoadmap, gateBlock } from './admin.js';
 import { agentApi } from './agent.js';
@@ -301,7 +301,7 @@ export async function route(req, env, ctx, url, path, M) {
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
         const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
-        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
+        return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
         await ensureRoadmap(env); const me0 = await getUser(req, env).catch(() => null);

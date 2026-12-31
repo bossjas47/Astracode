@@ -46,21 +46,14 @@ test('scheduled tasks: paid only, max 3, due() by Thai hour/day, run now saves a
   const { u: other } = await paidUser(t, 299, [m.id]); assert.equal((await t.json(`/api/schedules/${s.id}`, { method: 'DELETE', cookie: other.cookie })).status, 404, 'cannot touch others\' tasks');
 });
 
-test('renew reminder: paid plan without auto-renew gets a one-use 10% code; topup promo adds 10% once', async () => {
-  const { cron } = await import('../src/jobs.js'), { applyPayment, TOPUP_PROMO } = await import('../src/billing.js');
+test('renew reminder: paid plan without auto-renew gets a one-use 10% code, once', async () => {
+  const { cron } = await import('../src/jobs.js');
   const t = await makeEnv(), { u } = await paidUser(t, 749);
   t.DB.raw.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() + 2 * 864e5, u.id);
   await cron(t.env);
   const c = t.DB.raw.prepare("SELECT * FROM coupons WHERE code LIKE 'RENEW%'").get();
   assert.ok(c); assert.equal(c.kind, 'percent'); assert.equal(c.value, 10); assert.equal(c.max_uses, 1);
   await cron(t.env); assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM coupons WHERE code LIKE 'RENEW%'").get().n, 1, 'one reminder per expiry');
-
-  const bal = () => t.DB.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance;
-  const p = { id: 77, user_id: u.id, kind: 'topup', amount: 500, slip_key: 'slip/x', created_at: TOPUP_PROMO.start + 1000 };
-  await applyPayment(t.env, p); assert.equal(bal(), 550, '500 + 10%');
-  await applyPayment(t.env, p); assert.equal(bal(), 1050, 'same payment does not get a second bonus');
-  await applyPayment(t.env, { ...p, id: 78, amount: 200 }); assert.equal(bal(), 1250, 'under ฿300: no bonus');
-  await applyPayment(t.env, { ...p, id: 79, created_at: TOPUP_PROMO.end + 1 }); assert.equal(bal(), 1750, 'after the promo: no bonus');
 });
 
 test('skills from GitHub: finds SKILL.md files, reads name/description from frontmatter, skips duplicates', async () => {
