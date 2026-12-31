@@ -659,6 +659,8 @@ const limName = k => ({ h4: L4('รอบ 4 ชม.', '4-hour window'), w7: L4('
 // รอบย่อยของแพลน เป็นประโยคเดียว (ก่อนจ่ายเงิน และหน้าบัญชี)
 const capsLine = c => !c ? '' : [c.h4 && L4(`ใช้ได้ไม่เกิน ${c.h4}% ของลิมิตแพลนในแต่ละรอบ 4 ชั่วโมง`, `up to ${c.h4}% of the plan limit in each 4-hour window`), c.d7 && L4(`${c.h4 ? '' : 'ใช้ได้'}ไม่เกิน ${c.d7}%${c.h4 ? '' : ' ของลิมิตแพลน'} ในแต่ละสัปดาห์`, `up to ${c.d7}%${c.h4 ? '' : ' of the plan limit'} in each week`)].filter(Boolean).join(L4(' และ', ' and '));
 const capsFrom = c => c?.from > Date.now() ? L4(' (เริ่มกับยอดที่ชำระตั้งแต่ 1 ม.ค. 2570)', ' (for payments made from 1 Jan 2027)') : '';
+// บรรทัดสั้นบนแถบเลือกแพลน: จอเล็กต้องไม่ดันปุ่มจ่ายรายปีไปอยู่หลังแคปซูล (ข้อความเต็มอยู่ในรายการแพลนและหน้าจ่ายเงิน)
+const capsShort = p => { const c = p?.caps; if (!(p?.price > 0) || p.req) return ''; if (!c) return L4('ไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', 'No 4-hour or weekly window'); const l = [c.h4 && L4(`${c.h4}% ต่อ 4 ชั่วโมง`, `${c.h4}% per 4 hours`), c.d7 && L4(`${c.d7}% ต่อสัปดาห์`, `${c.d7}% per week`)].filter(Boolean).join(L4(' และ ', ' and ')); return L4('ใช้ลิมิตได้ ', 'Limit: up to ') + l + (c.from > Date.now() ? L4(' (ชำระตั้งแต่ 1 ม.ค.)', ' (paid from 1 Jan)') : ''); };
 const capsPlan = p => !(p?.price > 0) || p.req ? '' : p.caps ? capsLine(p.caps).replace(/^u/, 'U') + capsFrom(p.caps) : L4('ใช้ลิมิตทั้งก้อนได้เลย ไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', 'Use the whole limit whenever you like, with no 4-hour or weekly window');
 const L4 = (th, en) => window.LANG === 'en' ? en : th; // ข้อความ 4.0 เขียนสองภาษาตรงนี้ ไม่ผ่านพจนานุกรม
 const FAQ = [
