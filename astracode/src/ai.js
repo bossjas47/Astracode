@@ -393,7 +393,7 @@ async function* callModelTidy(env, m, msgs, opts = {}) {
   if (lead) yield { t: lead };
   const tc = leak?.rest(); if (tc?.length) yield { tc }; // สตรีมจบโดยไม่บอกเหตุผล/ยอดใช้: ปล่อยท้ายที่กันไว้
 }
-async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false, anchors = [] } = {}) {
+async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], system = SYSTEM, systemBlocks = null, maxTokens, tools, toolChoice, userId, signal, extra = {}, imageOpts = {}, api = false, cacheTtl = null, rawAnthropic = null, leave429 = false, anchors = [], ownPrompt = false } = {}) {
   if (isUncenAny(m)) { // ทุกทางที่เรียกโมเดล Uncen ผ่านตรงนี้: แชต · หน้า Code · งานคลาวด์ · OpenDex · API
     if (!String(system || '').includes(HARD_LINE)) system = [system, HARD_LINE].filter(Boolean).join('\n\n');
     if (systemBlocks?.length && !systemBlocks.some(x => String(x?.text || '').includes(HARD_LINE))) systemBlocks = [...systemBlocks, { type: 'text', text: HARD_LINE }];
@@ -647,7 +647,8 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const replayRc = m.effort === 'deepseek' && msgs.some(x => x.role === 'assistant' && x.reasoning_content);
     const abl = isAbliterated(m), sys = abl ? [system, pieceNow(env, 'model.lang')].filter(Boolean).join('\n\n') : system;
     const messages = [
-      ...(sys ? [{ role: ['developer', 'user'].includes(m.sys_role) ? m.sys_role : 'system', content: sys }] : []), // sys_role: ช่องทางที่ไม่แคชข้อความ system (วัด 31 ธ.ค. 2569: ทั้งก้อนคิดราคาเต็มทุกคำขอ) ส่งในบทบาทอื่นแล้วแคชได้
+      // sys_role: ช่องทางที่ไม่แคชข้อความ system (วัด 31 ธ.ค. 2569: บทสนทนายาวขึ้นทีไร ข้อความระบบทั้งก้อนคิดราคาเต็ม) · 'user' แคชได้ แต่ข้อความระบบมีน้ำหนักเท่าข้อความผู้ใช้ จึงใช้เฉพาะคำขอจาก Codex ที่คนสั่งงานเป็นเจ้าของคำสั่งเอง
+      ...(sys ? [{ role: m.sys_role === 'developer' || (m.sys_role === 'user' && ownPrompt) ? m.sys_role : 'system', content: sys }] : []),
       ...msgs.map(x => x.role === 'tool'
         ? { role: 'tool', tool_call_id: x.tool_call_id, content: x.content }
         : x.tool_calls ? { role: 'assistant', content: x.content ?? null, tool_calls: x.tool_calls, ...(replayRc && x.reasoning_content ? { reasoning_content: x.reasoning_content } : {}) }
