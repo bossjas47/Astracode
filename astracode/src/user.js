@@ -6,6 +6,7 @@ import { keepSeen, sawUpdate, updateNotices } from './updates.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
 import { b64, projects, seal, unb64, unseal } from './projects.js';
+import { mediaPost, wallCheck, wallPicture } from './mediawall.js';
 import { admin } from './admin.js';
 import { agentQuality, currentNames, ensureRemote, monthKey } from './api.js';
 import { status } from './jobs.js';
@@ -376,6 +377,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       videos: await import('./video.js').then(x => x.ensureVideos(env)).then(() => q("SELECT id,COALESCE(kind,'video') kind,prompt,aspect,status,created_at FROM videos WHERE user_id=?", u.id)),
+      refused_media: await import('./mediawall.js').then(x => x.ensureWall(env)).then(() => q('SELECT at,why,text FROM wall_hits WHERE user_id=?', u.id)),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
     return new Response(JSON.stringify(data, null, 2), { headers: { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="kyber-data.json"' } });
   }
@@ -383,7 +385,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await import('./video.js').then(x => x.dropVideos(env, u.id));
+    await import('./video.js').then(x => x.dropVideos(env, u.id)); await import('./mediawall.js').then(x => x.dropWall(env, u.id));
     await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'recipes', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
@@ -852,13 +854,18 @@ export async function imageGen(req, env, u, ref = null) {
   if (await limited(env, 'img:' + u.id, 10, 3600e3)) return err('สร้างรูปได้ชั่วโมงละ 10 รูป', 429);
   // รูปอ้างอิง (แนบมากับคำบรรยาย): /images/edits · ไม่มี = สร้างจากข้อความ
   const refs = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length <= 8e6).slice(0, IMG_REF_MAX);
-  const gen = sz => refs.length ? imageEditCall({ base: s.image_base_url, key: env[s.image_key_name], model: s.image_model, prompt, refs, opts: { size: sz } }) : fetch(s.image_base_url.replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env[s.image_key_name] },
-    body: JSON.stringify({ model: s.image_model, prompt, n: 1, size: sz }) });
+  let pass; try {
+    const said = b.chat_id ? (await env.DB.prepare("SELECT m.content FROM messages m JOIN chats c ON c.id=m.chat_id WHERE m.chat_id=? AND c.user_id=? AND m.role='user' ORDER BY m.id DESC LIMIT 2").bind(+b.chat_id || 0, u.id).all()).results.reverse().map(x => String(x.content || '').slice(0, 600)) : [];
+    pass = await wallCheck(env, u, { prompt, refs, said, door: ref ? 'opendex' : b.inline ? 'code' : 'image' });
+  } catch (x) { if (!x.wall) console.log('media wall', x.stack); return err(x.wall ? x.message : 'สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง', x.status || 500); }
+  const key = env[s.image_key_name], gen = sz => refs.length ? imageEditCall({ env, pass, base: s.image_base_url, key, model: s.image_model, opts: { size: sz } })
+    : mediaPost(env, pass, s.image_base_url.replace(/\/$/, '') + '/images/generations', { headers: { authorization: 'Bearer ' + key }, json: { model: s.image_model, prompt, n: 1, size: sz } });
   let r; try { r = await gen(size); } catch (x) { return err(plainErr(x), 400); } if (r.status === 400 && size !== '1024x1024') r = await gen('1024x1024').catch(() => r); // ผู้ให้บริการไม่รับขนาดนี้: ใช้จัตุรัสแทน
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { await event(env, 'error', null, 'image: ' + (d.error?.message || r.status)); return err(u.role === 'admin' ? 'เห็นเฉพาะแอดมิน: ' + (d.error?.message || r.status) : 'สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง', 502); }
   const item = d.data?.[0]; let bytes;
   if (item?.b64_json) bytes = unb64(item.b64_json); else if (item?.url) bytes = new Uint8Array(await (await fetch(item.url)).arrayBuffer()); else return err('ไม่ได้รูปกลับมา', 502);
+  try { await wallPicture(env, { bytes, mime: 'image/png', uid: u.id, door: ref ? 'opendex' : 'image', prompt }); } catch (x) { return err(x.message, x.status || 500); } // ผลงานไม่ผ่านการตรวจ: ไม่ส่งให้ ไม่คิดเงิน
   const now = Date.now(); await touchWindows(env, u.id, now, plan);
   await env.DB.prepare("INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at,src,ref) VALUES (?,0,0,0,0,?,?,?,'image',?)").bind(u.id, plan?.count_req ? reqUnits(plan, +s.image_cost || 0) : Math.max(+s.image_cost || 0, 1e-9), +s.image_cost || 0, now, ref).run();
   let src;

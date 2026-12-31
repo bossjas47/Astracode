@@ -45,6 +45,7 @@ import { rulesFor, rulesText } from './workrules.js';
 import { SEE_FREE, SEE_HOUR, seePage, seeTool } from './browser.js';
 import { checkPackages, deadLinks, pkgTool, wrongDeps } from './pkgcheck.js';
 import { rhConf, rhToolDef, adultTool, rhEligible, wantsAdultMedia, adultRedirectText } from './redhot.js';
+import { mediaPost, wallCheck, wallPicture } from './mediawall.js';
 import { blindOverwrite, stuckHint } from './harness.js';
 import { STORAGE_SHIM, fileShim, intoHead } from './pagefiles.js';
 import { toolArgs } from './toolargs.js';
@@ -69,12 +70,12 @@ const dataToBlob = async u => {
   if (u.startsWith('data:')) { const mime = u.slice(5, u.indexOf(';')) || 'image/png', bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); }
   const r = await fetch(u, { signal: AbortSignal.timeout(20e3) }); if (!r.ok) throw userErr('โหลดรูปอ้างอิงไม่ได้'); return new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' });
 };
-export async function imageEditCall({ base, key, model, prompt, refs, opts = {} }) {
-  const blobs = await Promise.all(refs.slice(0, IMG_REF_MAX).map(dataToBlob));
+export async function imageEditCall({ env, pass, base, key, model, opts = {} }) { // pass = บัตรผ่านจากกำแพงกันสื่อ 18+ (ข้อความและรูปที่ตรวจแล้ว)
+  const prompt = pass.prompt, blobs = await Promise.all(pass.refs.slice(0, IMG_REF_MAX).map(dataToBlob));
   const form = () => { const f = new FormData(); f.append('model', model); f.append('prompt', prompt); f.append('n', '1');
     for (const [k, v] of Object.entries(opts)) if (v != null && typeof v !== 'object') f.append(k, String(v));
     blobs.forEach((b, i) => f.append(blobs.length > 1 ? 'image[]' : 'image', b, `ref${i + 1}.${b.type.includes('png') ? 'png' : b.type.includes('webp') ? 'webp' : 'jpg'}`)); return f; };
-  const go = b => fetch(b + '/images/edits', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: form() });
+  const go = b => mediaPost(env, pass, b + '/images/edits', { headers: { authorization: 'Bearer ' + key }, form: form() });
   const b0 = base.replace(/\/$/, ''); let r = await go(b0); if (r.status === 404 && !/\/v1$/.test(b0)) r = await go(b0 + '/v1');
   if (r.status === 404 || r.status === 405) throw userErr('โมเดลสร้างรูปนี้ยังไม่รองรับรูปอ้างอิง ลองสร้างจากคำบรรยายอย่างเดียว');
   return r;
@@ -570,9 +571,11 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     const base0 = m.base_url.replace(/\/$/, '');
     // รูปอ้างอิง (แนบมากับข้อความ หรือส่งผ่าน API): ใช้ /images/edits แทน (สูงสุด IMG_REF_MAX รูป)
     const refs = [...new Set([...images, ...(Array.isArray(last?.content) ? last.content.filter(c => c?.type === 'image_url').map(c => c.image_url?.url || c.image_url) : [])])].filter(x => typeof x === 'string' && /^(data:image\/|https:\/\/)/.test(x)).slice(0, IMG_REF_MAX);
+    const asked = x => (Array.isArray(x.content) ? x.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : String(x.content || '')), door = api ? 'api' : 'chat';
+    const pass = await wallCheck(env, { id: userId }, { prompt, refs, said: msgs.filter(x => x.role === 'user' && x !== last).slice(-3).map(asked), door });
     const call = async extra => { // 404 = ไม่มีเส้นทางนี้ ลองใส่ /v1 ให้ (ผู้ให้บริการบางรายต้องมี)
-      if (refs.length) return imageEditCall({ base: base0, key, model: m.api_model, prompt, refs, opts: { size: '1024x1024', ...extra, ...imageOpts } });
-      const go = b => fetch(b + '/images/generations', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ model: m.api_model, prompt, n: 1, size: '1024x1024', ...extra, ...imageOpts }) });
+      if (refs.length) return imageEditCall({ env, pass, base: base0, key, model: m.api_model, opts: { size: '1024x1024', ...extra, ...imageOpts } });
+      const go = b => mediaPost(env, pass, b + '/images/generations', { headers: { authorization: 'Bearer ' + key }, json: { model: m.api_model, prompt, n: 1, size: '1024x1024', ...extra, ...imageOpts } });
       const r = await go(base0); return r.status === 404 && !/\/v1$/.test(base0) ? go(base0 + '/v1') : r;
     };
     let res = await call({ output_format: 'jpeg', output_compression: 80 }); // JPEG เพื่อให้ไฟล์เล็กพอเก็บในแชต (D1 แถวละไม่เกิน ~2MB)
@@ -582,13 +585,13 @@ async function* callModelRaw(env, m, msgs, { effort, images = [], audio = [], sy
     if (!res.ok) throw upErr(res.status, JSON.stringify(d.error || d));
     const item = d.data?.[0]; let src;
     if (item?.b64_json) {
-      const mime = item.b64_json.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
+      const mime = item.b64_json.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'; await wallPicture(env, { bytes: unb64(item.b64_json), mime, uid: userId, door, prompt });
       if (userId && !api && item.b64_json.length > 300e3) src = await putImage(env, userId, mime, item.b64_json); // API: ส่งรูปกลับตรง ๆ (ลิงก์ภายใน /api/img ลูกค้า API เปิดไม่ได้) // ใหญ่: เก็บเป็นไฟล์ในฐานข้อมูล ข้อความในแชตเป็นแค่ลิงก์
       else if (!api && item.b64_json.length > 1.8e6) throw new Error('รูปที่ได้ใหญ่เกินจะบันทึก ลองใช้ขนาดที่เล็กลง');
       else src = `data:${mime};base64,` + item.b64_json;
-    } else if (item?.url) { // ลิงก์รูปของผู้ให้บริการ: ดึงมาเก็บเอง ไม่ให้ลูกค้าเห็นโดเมนต้นทาง (และลิงก์ต้นทางมักหมดอายุ)
-      const ir = userId && !api && await fetch(item.url, { signal: AbortSignal.timeout(30e3) }).catch(() => null), ct = ir?.headers.get('content-type') || '';
-      src = ir?.ok && ct.startsWith('image/') ? await putImage(env, userId, ct.split(';')[0], b64(await ir.arrayBuffer())) : item.url;
+    } else if (item?.url) { // ลิงก์รูปของผู้ให้บริการ: ดึงมาตรวจและเก็บเอง ไม่ให้ลูกค้าเห็นโดเมนต้นทาง (และลิงก์ต้นทางมักหมดอายุ)
+      const ir = await fetch(item.url, { signal: AbortSignal.timeout(30e3) }).catch(() => null), ct = (ir?.headers.get('content-type') || '').split(';')[0]; if (!ir?.ok || !ct.startsWith('image/')) throw new Error('ไม่ได้รูปกลับมา');
+      const got = await ir.arrayBuffer(); await wallPicture(env, { bytes: got, mime: ct, uid: userId, door, prompt }); src = userId && !api ? await putImage(env, userId, ct, b64(got)) : `data:${ct};base64,${b64(got)}`;
     } else throw new Error('ไม่ได้รูปกลับมา');
     yield { t: `![${prompt.slice(0, 80).replace(/[\[\]\s]+/g, ' ').trim()}](${src})` }; // alt ต้องอยู่บรรทัดเดียว ไม่งั้น markdown ไม่แสดงรูป
     yield { usage: { fresh: 0, read: 0, write: 0, out: 1e6 } }; // 1 รูป = 1M "token" จึงคิดตามทุน output ต่อรูป
@@ -1836,6 +1839,7 @@ export async function runChat(env, J, send, st) {
       } catch (e0) {
         clearTimeout(wd);
         const e = stalled ? new Error(`โมเดลไม่ตอบภายใน ${Math.round(stalled / 1000)} วินาที`) : e0;
+        if (e.wall) { await send({ error: e.message }); failed = true; break; } // กำแพงกันสื่อ 18+ ไม่ส่งงาน: ไม่ใช่โมเดลล่ม ห้ามสลับไปตัวสำรอง ไม่คิดเงิน
         if (stalled && !part.trim() && !partTh && !tcs.size) await logUsage(env, u.id, model, lostUsage(histTokens(msgs) + estTokens(system)), { units: false, src: 'system' }).catch(() => {}); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดค่า input เราแล้ว
         // ผู้ให้บริการไม่รับ tools (400/422 ที่พูดถึง tool/function): ปิด tools แบบ native ของคำตอบนี้แล้วลองใหม่แบบเดิมทันที ไม่นับเป็นโมเดลล่ม
         if (studio?.draft) { await send({ error: 'Draft inference failed' }); break; }
@@ -1971,9 +1975,9 @@ export async function runChat(env, J, send, st) {
           else if (tname === 'search_chats' && mine && (outside || sources.length || links.length)) r = { result: 'Error: earlier chats can only be read before anything from outside (the web, apps, other files) is read in this run. Go on without them.', ok: false, label: 'ค้นแชตเก่า' }; // หน้าเว็บปลอมจึงสั่งให้เอาเรื่องของผู้ใช้ออกไปไม่ได้
           else if (tname === 'search_chats') r = canLook ? await searchChats(env, u.id, J.bg?.chat || cid, args) : { result: 'Error: earlier chats cannot be searched here.', ok: false, label: 'ค้นแชตเก่า' };
           else if (tname === 'recipes') r = await recipeTool(env, u.id, args, { proof: J.perm === 'plan' ? '' : proofIn(askAll) || proved, src: pid ? 'code' : 'chat', outside: outside || sources.length > 0 || links.length > 0 });
-          else if (tname === 'make_model') r = ++made3d > 1 ? { result: 'Error: one model per answer. Ask the user before you make another one.', ok: false, label: 'make a 3D model' } : await modelTool(env, u, cid, args, { images: J.images, pid });
+          else if (tname === 'make_model') r = ++made3d > 1 ? { result: 'Error: one model per answer. Ask the user before you make another one.', ok: false, label: 'make a 3D model' } : await modelTool(env, u, cid, args, { images: J.images, pid, said: [lastAsk] });
           else if (tname === 'adult_media') r = ++adults > 1 ? { result: 'Already handled in this answer: adult_media was called once already (one image or video per answer). Do not call it again; tell the user what is being created.', ok: false, label: 'สร้างสื่อ 18+' } : await adultTool(env, u, cid, args, lastAsk);
-          else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images });
+          else if (tname === 'generate_video') r = ++vids > 2 ? { result: 'Error: at most 2 videos per answer', ok: false, label: 'สร้างวิดีโอ' } : await videoTool(env, u, cid, args, { images: J.images, said: [lastAsk] });
           else if (tname === 'todo_write') { const todo = todosOf(args); lastTodo = todo; await send({ todo }); r = { result: todo.length ? 'Checklist updated.' : 'Error: todos is empty.', ok: todo.length > 0, label: '' }; }
           else if (noWrite && WRITE_TOOLS.has(tname)) r = J.bg ? { result: 'Error: files cannot be changed in this task. Say in your final message exactly what should be changed.', ok: false, label: 'ข้าม (อ่านอย่างเดียว)' } : { result: 'Error: plan mode is on, files cannot be changed. Reply with the plan instead.', ok: false, label: 'ข้าม (โหมด Plan)' };
           else if (ws && CODE_TOOL_NAMES.has(tname)) {

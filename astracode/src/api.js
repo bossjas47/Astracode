@@ -539,7 +539,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
           }
           wd.done(); if (finishReason === 'length' && !content && !reasoning && !tcs.size) throw new Error(EMPTY_AT_LENGTH); break;
         } catch (e0) {
-          wd.done(); const e = wd.err(e0);
+          wd.done(); const e = wd.err(e0); if (e.wall) { if (walletKey) await unlimit(env, walletKey); return fail(e.message, e.status, e.status === 503 ? 'api_error' : 'content_policy_violation', { 'x-should-retry': 'false' }); } // กำแพงกันสื่อ 18+: ไม่ลองซ้ำ ไม่คิดเงิน
           if (!content && !reasoning && !tcs.size && await waitHeld(e)) { attempt--; continue; }
           if (/^no response from the model/.test(e.message) && !content && !reasoning && !tcs.size) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
           await later(event(env, e.message.includes(CODE_SAID) ? 'empty' : 'error', activeModel.id, 'api: ' + (/^upstream 400\b/.test(e.message) ? reqShape(hist, tools, maxTokens) + ' ' : '') + e.message.slice(0, 200))); if (!badReq && !viaFlex && /^upstream 400\b/.test(e.message)) badReq = e.message;
@@ -609,7 +609,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
             if (!sentAny && !gone && finishReason !== 'content_filter' && healN < healMax) { await healLog('empty', usage); usage = null; attempt--; continue; } // สตรีมจบโดยไม่มีอะไรเลย = ตอบว่าง
             break;
           } catch (e0) {
-            wd.done(); const e = wd.err(e0);
+            wd.done(); const e = wd.err(e0); if (e.wall) throw e;
             if (!sentAny && !gone && await waitHeld(e)) { attempt--; continue; }
             if (/^no response from the model/.test(e.message) && !sentAny) await later(logUsage(env, k.id, activeModel, lostUsage(estUsage(0).fresh), { units: false, src: 'system' }).catch(() => {})); // รอบที่ตัดทิ้ง: ผู้ให้บริการคิดเงินเราแล้ว
             if (gone) break;
@@ -624,7 +624,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
         lg.endAt = Date.now(); lg.finish = runaway ? 'cut' : finishReason; if (calls.size && !gone && !runaway) lg.tool_bad = toolBad(calls.values(), tools);
         answerText = streamText.slice(0, 4000); const used = await finish(usage, gone ? Math.max(outChars, 2) : outChars, gone ? 'gone' : null, true);
         if (!gone) await chunk({}, { usage: used ? usageOut(used) : null }, finishReason);
-      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const [th, st, type, h] = await lastWord(String(e?.message), !sentAny), msg = en(th); if (!lg.logged) { lg.logged = true; lg.err = msg; ctx.waitUntil(apiLog(env, lg, st)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
+      } catch (e) { if (sentAny && !lg.logged) await finish(usage, Math.max(outChars, 2), 'part').catch(() => {}); else if (walletKey && !lg.logged) await unlimit(env, walletKey).catch(() => {}); const [th, st, type, h] = e?.wall ? [e.message, e.status, 'content_policy_violation'] : await lastWord(String(e?.message), !sentAny), msg = en(th); if (!lg.logged) { lg.logged = true; lg.err = msg; ctx.waitUntil(apiLog(env, lg, st)); } // สตรีมที่ล้มก่อนมีคำตอบ: เดิมไม่ลง api_log เลย หลังบ้านจึงเห็น error น้อยกว่าจริง
         await w.write(enc.encode('data: ' + JSON.stringify({ error: { message: msg, message_th: th, type, ...(st >= 500 ? { retry_after: h ? 30 : 10 } : {}) } }) + '\n\n')).catch(() => {}); }
       clearInterval(ka); await w.write(enc.encode('data: [DONE]\n\n')).catch(() => {}); await w.close().catch(() => {});
     })().finally(() => clearInterval(ka)));
