@@ -5,7 +5,7 @@
 // บันทึกเฉพาะที่มา ชนิด และสิ่งที่ทำ ไม่เก็บข้อความ
 import { json, once } from './core.js';
 import { getSetting, getSettings } from './billing.js';
-import { LEAK_SAY, LEAK_WRITE, OUT_WHY, cleanOutside, fromOutside, outsideGuard, scanOutside, whyText } from './outside.js';
+import { LEAK_SAY, LEAK_WRITE, MORE, OUT_WHY, cleanOutside, fromOutside, outsideGuard, scanOutside, whyText } from './outside.js';
 
 const DAY = 864e5, KEEP = 90 * DAY;
 const DDL = ['CREATE TABLE IF NOT EXISTS inj_hits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, chat_id INTEGER, at INTEGER NOT NULL, door TEXT, src TEXT, why TEXT, level INTEGER NOT NULL DEFAULT 0, act TEXT NOT NULL, ref INTEGER)',
@@ -27,8 +27,6 @@ const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x =>
 export const typedBy = hist => (hist || []).filter(x => x.role === 'user').map(x => textOf(x.content)).filter(t => !AUTO.test(t)).map(t => t.replace(FILES, ' ').replace(FENCED, ' ')).join('\n');
 
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
-// ท้ายผลที่ Kyber เขียนเอง (อ่านต่อจากตำแหน่งไหน) ต้องอยู่นอกป้าย
-const MORE = /\n\n\[\d+ more characters not shown\.[^\]]*\]\s*$/;
 // ผลของเครื่องมือที่มีข้อความจากคนนอกปนกับคำอธิบายของ Kyber: อ่านและตัดอย่างเดียว ไม่ครอบป้าย
 const MIXED = new Set(['see_page', 'use_page', 'find_fix', 'version_docs', 'check_sources', 'check_package', 'site_errors', 'webhook_box', 'try_api', 'site_style', 'run_steps', 'match_picture', 'compare_pages', 'try_people', 'stress_page', 'thai_law', 'check_refs']);
 export const HOLD = {
@@ -68,14 +66,14 @@ export async function shieldFor(env, { u, cid = null, hist = [], door = 'chat', 
     /** ก่อนใช้เครื่องมือที่ส่งหรือแก้ข้อมูลของแอป และผู้ใช้อนุญาตเสมอไว้ · คืน { why, from|to, say } เมื่อต้องถามใหม่ */
     async hold(args, { prior = ask } = {}) {
       if (!on) return null; if (CUT.test(JSON.stringify(args || {}))) return { why: 'cut', say: HOLD.cut };
-      let h = G.ask(args); if (!h && prior && cid) { past ??= await ensureShield(env).then(() => env.DB.prepare('SELECT src FROM inj_hits WHERE chat_id=? AND level>1 AND at>? ORDER BY id DESC LIMIT 1').bind(cid, Date.now() - DAY).first()).catch(none) || 0; if (past) h = { why: 'text', from: past.src || 'an earlier text' }; }
+      let h = G.ask(args); if (!h && prior && cid) { past ??= await ensureShield(env).then(() => env.DB.prepare("SELECT src FROM inj_hits a WHERE chat_id=?1 AND level>1 AND act IN ('cut','warn') AND at>?2 AND NOT EXISTS (SELECT 1 FROM inj_hits h WHERE h.chat_id=?1 AND h.act='hold' AND h.id>a.id) ORDER BY id DESC LIMIT 1").bind(cid, Date.now() - DAY).first()).catch(none) || 0; if (past) h = { why: 'text', from: past.src || 'an earlier text' }; }
       return h && { ...h, say: h.why === 'to' ? HOLD.to(h.to) : HOLD.text(h.from) };
     },
     /** ขอให้ผู้ใช้กดอนุญาตใหม่: จดก่อนการ์ดขึ้น การ์ดจึงบอกเหตุผลได้ */
     asked: (ref, h) => shieldLog(env, [{ uid: u?.id, cid, door, src: h.why === 'to' ? h.to : h.from, why: h.why, level: G.level, act: 'ask', ref }]),
     /** ลิงก์ในคำสั่งของเครื่องมือ (write = ในงานที่เขียน) พาข้อมูลออกไหม · คืนข้อความบอกโมเดล หรือ '' */
     leak(args, write = false) {
-      if (!on || !G.read) return ''; const url = G.leakIn(typeof args === 'string' ? args : JSON.stringify(args || {})); if (!url) return ''; const k = G.leak(url);
+      if (!on || !G.read) return ''; const url = G.leakIn(typeof args === 'string' ? args : JSON.stringify(args || {}), write); if (!url) return ''; const k = G.leak(url, write);
       S.did('leak', { src: hostOf(url), why: k }); return write ? LEAK_WRITE[k].replace('{url}', `https://${hostOf(url)}/`) : LEAK_SAY[k];
     },
     /** คำตอบสุดท้าย: ลิงก์ที่ห่อข้อมูลส่วนตัวไว้เหลือแค่ชื่อเว็บ */

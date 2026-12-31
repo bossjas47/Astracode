@@ -45,6 +45,7 @@
       "agenttools.js",
       "layers.js",
       "seccheck.js",
+      "outside.js",
       "promptsync.js",
       "script.js",
       "logs.js",
