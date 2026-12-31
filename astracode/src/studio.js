@@ -14,7 +14,7 @@ const r4 = x => Math.round(x * 1e4) / 1e4, r2 = x => Math.round(x * 100) / 100;
 
 // ── ตาราง ──
 const TABLES = [
-  'CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, note TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, lead TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS media_subs (user_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, cap REAL NOT NULL, extra REAL NOT NULL DEFAULT 0, used REAL NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)',
 ];
 export const ensureStudio = env => schemaOnce(env, 'studio', TABLES.join(';'), async () => { await env.DB.batch(TABLES.map(q => env.DB.prepare(q))); });
@@ -214,7 +214,13 @@ const modelView = (m, c, sub) => ({ id: m.id, name: m.name, by: m.by, kind: m.ki
 /** แพลนบอกเป็นจำนวนที่ทำได้ของโมเดลอ้างอิง (คลิปหนึ่งตัว รูปหนึ่งตัว) คิดจากต้นทุนเดียวกับที่หักจริง */
 export function planView(p, models) {
   const v = models.filter(m => m.kind === 'video' && m.unit === 's'), i = models.filter(m => m.kind === 'image'), secs = m => Math.floor(p.cap / m.res[m.base]);
-  return { id: p.id, name: p.name, price: p.price, jobs: p.jobs, note: p.note || '', featured: !!p.featured, video: v.map(m => ({ id: m.id, name: m.name, res: m.base, n: secs(m) })), image: i.flatMap(m => Object.entries(m.res).map(([k, b]) => ({ id: m.id, name: m.name, res: k, n: Math.floor(p.cap / b) }))) };
+  return { id: p.id, name: p.name, price: p.price, jobs: p.jobs, lead: p.lead || '', featured: !!p.featured, video: v.map(m => ({ id: m.id, name: m.name, res: m.base, n: secs(m) })), image: i.flatMap(m => Object.entries(m.res).map(([k, b]) => ({ id: m.id, name: m.name, res: k, n: Math.floor(p.cap / b) }))) };
+}
+/** หน้าแพลนของคนที่ยังไม่ล็อกอิน: ชื่อ ราคา และจำนวนที่ทำได้ ไม่มีต้นทุน */
+export async function publicPlans(env) {
+  const c = await studioConf(env); if (!c.on) return { on: false, plans: [], models: [] }; await ensureStudio(env);
+  const rows = (await env.DB.prepare('SELECT * FROM media_plans WHERE active=1 ORDER BY sort,id').all()).results;
+  return { on: true, plans: rows.map(p => planView(p, c.models)), models: c.models.map(m => modelView(m, c, null)) };
 }
 export async function studioApi(req, env, u, path, M) {
   if (!path.startsWith('/api/studio')) return null;

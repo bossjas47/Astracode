@@ -296,7 +296,7 @@ export async function route(req, env, ctx, url, path, M) {
   if (path.startsWith('/api/') && !/(?:^|;\s*)sid=/.test(req.headers.get('cookie') || '') && !/^Bearer kya_/.test(req.headers.get('authorization') || '') && burstHit('anon:' + ip(req, env), 240, 60e3)) return err('ส่งคำขอถี่เกินไป รอสักครู่', 429);
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
-        const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
+        const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'studio_on']);
         return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), topup_promo: topupPromo(), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
@@ -344,6 +344,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path.startsWith('/api/passkey/login')) { const pr = await passkeyPublic(req, env, path); if (pr) return pr; }
       if (path === '/api/auth' && M === 'POST') return await emailAuth(req, env);
       if (path === '/api/app/session' && M === 'POST') return await appSession(req, env); // แอปมือถือ: แลกตั๋วเป็นโทเคน
+      if (path === '/api/studio/plans' && M === 'GET') return json(await import('./studio.js').then(S => S.publicPlans(env)));
       if ((path === '/api/pricing' || path === '/api/plans' || path === '/api/status') && M === 'GET') { const ttl = path === '/api/status' ? 300 : 30; // /api/status สแกน usage 30 วัน (ราว 10 วิบน production) จึงเก็บ 5 นาที
         // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
         const hit = pubCache.get(path), send = async body => new Response(path === '/api/status' ? await statusNow(env, body) : body, { headers: { 'content-type': 'application/json' } });

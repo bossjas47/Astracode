@@ -396,7 +396,7 @@ CREATE INDEX IF NOT EXISTS cowork_user ON cowork_tasks(user_id, updated_at);
 CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id);
 -- แพลนวิดีโอและรูป (src/studio.js): cap = ลิมิตเป็นต้นทุนบาทต่อ 30 วัน · ถือได้คนละใบ คู่กับแพลนแชต
-CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, note TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, lead TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS media_subs (user_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, cap REAL NOT NULL, extra REAL NOT NULL DEFAULT 0, used REAL NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
 
 -- Kyber Sites: เว็บที่ผู้ใช้เผยแพร่ที่ /s/<slug>/ (ไฟล์อยู่ใน R2 sites/<id>/<ver>/)

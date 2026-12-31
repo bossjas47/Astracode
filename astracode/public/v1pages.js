@@ -342,5 +342,5 @@ window.V1P = (() => {
     d.addEventListener('keydown', e => { if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); if (e.key === 'Enter' && e.target === d) q('[data-nn]', d).click(); }); d.addEventListener('close', () => { h?.stop?.(); d.remove(); done?.(); });
     document.body.append(d); show(0); d.showModal(); d.focus({ preventScroll: true }); const cv = q('.m-holo', d); h = V1.holo(cv, 'kyber', { get y() { return cv.clientHeight / 2; }, get size() { return cv.clientHeight / 1.7; }, power: .85 });
   }
-  return { news, lost, library, libClose, sites, home, login, shop, shopBind, guest, qCells, priceHead, priceDock, priceBind, account, apiTop, apiDock, apiBind, arena, daysHTML, daysBind, lastDays };
+  return { disc, news, lost, library, libClose, sites, home, login, shop, shopBind, guest, qCells, priceHead, priceDock, priceBind, account, apiTop, apiDock, apiBind, arena, daysHTML, daysBind, lastDays };
 })();
