@@ -187,3 +187,14 @@ test('deleting the account removes clips, pictures, prompts and the media plan; 
     assert.equal((await x.SLIPS.list({ prefix: `video/${u.id}/` })).objects.length, 0); assert.equal((await x.SLIPS.list({ prefix: `video/${other.id}/` })).objects.length, 2);
   } finally { x.end(); }
 });
+
+test('adult requests stop before anything is charged or sent; ordinary ones pass', async () => {
+  const x = await setup();
+  try {
+    const u = await x.t.user({ balance: 100 }), ask = prompt => x.t.json('/api/studio', { method: 'POST', cookie: u.cookie, body: { model: 'sketch', prompt } });
+    for (const p of ['ขอภาพ 18+ สวย ๆ', 'ผู้หญิงไม่ใส่เสื้อผ้า', 'ถอดเสื้อผ้าออก', 'nsfw picture please', 'a couple without clothes']) { const r = await ask(p); assert.equal(r.status, 400, p); assert.match(r.data.error, /เนื้อหาทางเพศ/); }
+    assert.equal(x.S.calls.length, 0); assert.equal(x.raw.prepare('SELECT balance FROM users WHERE id=?').get(u.id).balance, 100);
+    for (const p of ['ตู้เสื้อผ้าไม้สีขาวในห้องนอน', 'แมวส้มเล่นว่าวริมทะเล']) assert.equal((await ask(p)).status, 200, p);
+  } finally { x.end(); }
+});
+

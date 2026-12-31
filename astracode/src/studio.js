@@ -113,7 +113,7 @@ export async function undoMedia(env, p, toCredit) {
 // ── สั่งงาน ──
 const PIC = /^(data:image\/(png|jpe?g|webp);base64,|https:\/\/)/, SND = /^(data:audio\/|https:\/\/)/;
 // หน้านี้ทำสื่อทั่วไปเท่านั้น: เนื้อหาทางเพศโจ่งแจ้งส่งไม่ได้ (ทั้งที่เกี่ยวกับผู้เยาว์และผู้ใหญ่)
-const SEXUAL = /โป๊|(?<!ปูน|อิฐ|คอนกรีต|ผนัง|หลอด|ไฟ|ไม้)เปลือย|ลามก|อนาจาร|ร่วมเพศ|มีเซ็กส์|เซ็กซ์|หนังเอ็กซ์|หนังผู้ใหญ่|\b(nude|naked|nsfw|porn\w*|hentai|sex(ual|ually)?|erotic\w*|topless|genital\w*|intercourse|undress\w*|orgasm\w*)\b/i;
+const SEXUAL = /โป๊|18\s?\+|(?:ไม่|ไร้|ถอด|เปลื้อง)(?:ได้)?(?:ใส่|สวม)?(?:เสื้อผ้า|ผ้าผ่อน)|แก้ผ้า|without (?:any )?cloth|\bunclothed\b|(?<!ปูน|อิฐ|คอนกรีต|ผนัง|หลอด|ไฟ|ไม้)เปลือย|ลามก|อนาจาร|ร่วมเพศ|มีเซ็กส์|เซ็กซ์|หนังเอ็กซ์|หนังผู้ใหญ่|\b(nude|naked|nsfw|porn\w*|hentai|sex(ual|ually)?|erotic\w*|topless|genital\w*|intercourse|undress\w*|orgasm\w*)\b/i;
 const RUNNING = "status IN ('new','queued','processing') AND COALESCE(kind,'video')<>'model'";
 const same = (a, b) => Math.abs(a - b) < 0.005;
 
