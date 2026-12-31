@@ -1,5 +1,5 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
-import { bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { limitFull, limitBack, fullRound, roundAdd, bufferedUpstream, BUFFERED_FIRST_S, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
 import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimSteps, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { takeUp } from './upfiles.js';
@@ -327,12 +327,12 @@ export async function v1core(req, env, ctx, path, lg = {}) {
     else if (freeUsed != null && freeUsed < freeCap(plan)) billingMode = 'free'; // โมเดลฟรีของแพลน: ไม่หักลิมิต ใช้ได้แม้ลิมิตเต็ม (ครบโควตาวันแล้วหักลิมิตตามปกติ)
     else if (onPlan) {
       if (capped && !ccOk) return quota(`${m.name} ใช้ถึงเพดานรายเดือนแล้ว`, 429, { reset: st.resetWeek, link: null, action: null, free: (await freeLeft(env, k.id, plan, shown.filter(x => planIds.has(x.id)), m.id)).map(slug) });
-      if (ccOk && (k.cc_first === 1 || capped || st.pct4h >= 100 || st.pctWeek >= 100)) billingMode = 'credit';
-      else if (st.pct4h < 100 && st.pctWeek < 100) { billingMode = 'plan'; lg.st = st; } // lg.st: บอก % ให้ Codex (codexUsage)
+      if (ccOk && (k.cc_first === 1 || capped || limitFull(st))) billingMode = 'credit';
+      else if (!limitFull(st)) { billingMode = 'plan'; lg.st = st; } // lg.st: บอก % ให้ Codex (codexUsage)
       else if (k.wallet_overflow && k.balance >= WALLET_MIN) billingMode = 'wallet';
       else {
         ctx.waitUntil(limitAlert(env, k, plan, st).catch(() => {}));
-        return quota('ลิมิตแพลนเต็มแล้ว', 429, { reset: st.pctWeek >= 100 ? st.resetWeek : st.reset4h, balance: k.balance || 0, free: (await freeLeft(env, k.id, plan, shown.filter(x => planIds.has(x.id)), m.id)).map(slug) });
+        return quota('ลิมิตแพลนเต็มแล้ว', 429, { reset: limitBack(st), round: fullRound(st), balance: k.balance || 0, free: (await freeLeft(env, k.id, plan, shown.filter(x => planIds.has(x.id)), m.id)).map(slug) });
       }
     } else if (packLeft > 0) billingMode = 'pack';
     else if (!(k.balance >= WALLET_MIN)) {
@@ -460,7 +460,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const done = book(env, rid, all(), { short: async () => { easy = null; await payPack(); return all(); } }); // short: คำตอบยาว แพ็กถูกคำขออื่นใช้หมดระหว่างนั้น
       await later(done); ctx.waitUntil(done.then(() => Promise.all([ // งานตามหลัง: อ่านยอดที่เพิ่งลง จึงต้องมาหลังลงบัญชี
         costWatch(env, k.id, activeModel, bill.real),
-        billingMode === 'plan' && lg.units > 0 && plan.limit_week > 0 && limitAlert(env, k, plan, st, { wk: lg.units / plan.limit_week * 100, h4: st.use4h && plan.limit_4h > 0 ? lg.units / plan.limit_4h * 100 : 0 }), // เตือนที่ 80% และตอนเต็ม (push + อีเมล)
+        billingMode === 'plan' && lg.units > 0 && plan.limit_week > 0 && limitAlert(env, k, plan, st, roundAdd(plan, st, lg.units)), // เตือนที่ 80% และตอนเต็ม (push + อีเมล)
         billingMode === 'wallet' && walletAlert(env, k, (k.balance || 0) - charge),
         billingMode === 'plan' && lg.units > 0 && burnCheck(env, k, plan, (pct, n, top) => mail(env, k.email, `Kyber: API ใช้ลิมิตเร็วผิดปกติ (${pct.toFixed(0)}% ใน 1 ชม.)`, mailBox(`ใช้ลิมิตเดือนไป ${pct.toFixed(1)}% ภายใน 1 ชั่วโมง`, `${n} คำขอใน 1 ชม.ที่ผ่านมา · กินเยอะสุด: ${top.map(t => `${t.model} (${t.n} ครั้ง, เฉลี่ย ${Math.round((t.tin || 0) / 1000)}K token)`).join(', ')} · ${top.some(t => (t.tin || 0) >= BIG_CTX) ? `คำขอเฉลี่ยใหญ่เกิน ${BIG_CTX / 1000}K token: ทุกคำขอต้องส่งบทสนทนาทั้งหมดซ้ำ ลิมิตจึงหมดเร็ว แนะนำสั่ง /compact (Claude Code) หรือเริ่มแชตใหม่ทุกงาน และใช้ Sonnet/DeepSeek กับงานทั่วไป` : 'ถ้าไม่ได้ตั้งใจ ให้เช็กว่ามี agent/MCP วนทำงานอยู่ไหม หรือเปิด Kyber Memory/ย่อ context'}`, 'ดู Live Dashboard', siteUrl(env) + '/developers'))),
         proj && answerText != null && bumpMemory(env, k, proj, hist, answerText, memSummarize),

@@ -1,5 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
-import { BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
+import { capsStart, BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
 import { status } from './jobs.js';
 import { errorAlert, guardOn } from './supply.js';
@@ -393,7 +393,7 @@ export async function applyPayment(env, p) {
       spent = await roundFull(env, u, pl);
       let base = u.plan_id === p.plan_id && u.plan_expires > now ? now + left(u.plan_expires, spent) : now; // ต่ออายุแพลนเดิมต่อท้าย
       if (u.plan_id && u.plan_id !== p.plan_id && u.plan_expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(u.plan_id).first(), u.plan_period, left(u.plan_expires, spent), pl || { price: 0 }, p.period); // เปลี่ยนแพลน: ทบเวลาที่เหลือ
-      await env.DB.prepare('UPDATE users SET plan_id=?, plan_expires=?, plan_period=? WHERE id=?').bind(p.plan_id, base + days * DAY, p.period, u.id).run();
+      await env.DB.prepare('UPDATE users SET plan_id=?, plan_expires=?, plan_period=?, caps_at=? WHERE id=?').bind(p.plan_id, base + days * DAY, p.period, capsStart(u, pl, base, p.created_at || now, now), u.id).run(); // caps_at: เวลาที่จ่ายไว้ก่อนมีรอบ 4 ชม./รอบสัปดาห์ ใช้กติกาเดิมจนหมด
       // แพลนสั้น (≤7 วัน) เริ่มใหม่: เริ่มรอบลิมิตเดือน ณ วันซื้อ ไม่งั้นรอบเดิมที่เริ่มก่อนซื้อจะรีเซ็ตกลางแพลน = ได้ลิมิตเดือน 2 รอบใน 7 วัน (ต้นทุนเกินที่คิดราคาไว้)
       if (spent || (days <= 7 && base === now)) await env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(now, u.id).run();
     }

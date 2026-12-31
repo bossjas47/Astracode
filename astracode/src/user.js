@@ -1,7 +1,7 @@
 import { connectorRoutes, pluginRoutes } from './connectors.js';
 import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
-import { COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN, HALF_PCT } from './core.js';
+import { fullRound, limitFull, COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN, HALF_PCT } from './core.js';
 import { keepSeen, sawUpdate, updateNotices } from './updates.js';
 import { callModel, chat, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
@@ -231,7 +231,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const plan = await planOf(env, u), st = await usageStatus(env, u, plan).catch(() => null), day = Math.floor(now / DAY) * DAY;
-    if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติมเครดิตเพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
+    const cap = { week: ['รอบสัปดาห์', 'weekly', st?.reset7d], h4: ['รอบ 4 ชั่วโมง', '4-hour', st?.reset4h] }[fullRound(st)];
+    if (cap) { const w = (await import('./apihelp.js')).whenText(cap[2]), left = Math.round(100 - st.pctWeek); out.push({ t: day, kind: 'warn', text: `ลิมิต${cap[0]}เต็มแล้ว${w ? ' ใช้ต่อได้' + w[1] : ''} · ลิมิตของเดือนยังเหลือ ${left}%`, en: `Your ${cap[1]} window is full.${w ? ` It resets ${w[0]}.` : ''} ${left}% of your monthly limit is left.`, href: '/account' }); }
+    else if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติมเครดิตเพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
     else if (st?.pctWeek >= HALF_PCT && st.resetWeek) { // ครึ่งทาง: ขึ้นเมื่อเตือนไปแล้วในรอบนี้ ใช้เวลาที่เตือนจริง
       const { halfToldAt, limitTip } = await import('./apihelp.js'), at = await halfToldAt(env, u.id, plan, st).catch(() => null), x = at && (await limitTip(env, u, plan, st).catch(() => null))?.say;
       if (x) out.push({ t: at, kind: 'warn', text: [x.title[1], x.pace[1], x.advice?.[1]].filter(Boolean).join(' · '), en: [x.title[0], x.pace[0], x.advice?.[0]].filter(Boolean).join(' · '), href: '/account' });
@@ -546,7 +548,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     let imgs = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(x) && x.length < 4e6).slice(0, 2);
     if (!text && !imgs.length) return err('พิมพ์ว่าอยากได้ภาพแบบไหน หรือแนบรูปตัวอย่าง');
     const plan = await planOf(env, u), st = await usageStatus(env, u, plan);
-    if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
+    if (limitFull(st)) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
     if (await limited(env, 'imgp:' + u.id, 30, 3600e3)) return err('ปรับ prompt ได้ชั่วโมงละ 30 ครั้ง', 429);
     const ms = (await allowedModels(env, plan._planIds || plan.id)).filter(x => !['image', 'embedding'].includes(x.provider)), set = +(await getSetting(env, 'image_prompt_model'));
     let pick = ms.find(x => x.id === set) || ms.find(x => /6\.1\s*sol/i.test(x.name)) || ms.find(x => /deepseek.*4\.1.*flash/i.test(x.name)) || [...ms].sort((a, b) => a.multiplier - b.multiplier)[0]; // ค่าเริ่มต้น ChatGPT 6.1 Sol ถ้าแพลนมี
@@ -844,7 +846,7 @@ export async function imageGen(req, env, u, ref = null) {
   const b = await req.json(), prompt = String(b.prompt || '').trim().slice(0, 2000), size = IMG_SIZE_OK.has(b.size) ? b.size : '1024x1024';
   if (!prompt) return err('บอกว่าอยากได้รูปแบบไหน');
   const plan = await planOf(env, u), st = await usageStatus(env, u, plan);
-  if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
+  if (limitFull(st)) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
   if (await limited(env, 'img:' + u.id, 10, 3600e3)) return err('สร้างรูปได้ชั่วโมงละ 10 รูป', 429);
   // รูปอ้างอิง (แนบมากับคำบรรยาย): /images/edits · ไม่มี = สร้างจากข้อความ
   const refs = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(x) && x.length <= 8e6).slice(0, IMG_REF_MAX);
@@ -871,7 +873,7 @@ export async function imageGen(req, env, u, ref = null) {
 export async function complete(req, env, u) {
   if (await limited(env, 'complete:' + u.id, 40, 60e3)) return json({ text: '' });
   const b = await req.json(), plan = await planOf(env, u), st = await usageStatus(env, u, plan);
-  if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ text: '' });
+  if (limitFull(st)) return json({ text: '' });
   const want = +(await getSetting(env, 'autocomplete_model'));
   const m = await env.DB.prepare(`SELECT m.* FROM models m JOIN plan_models pm ON pm.model_id=m.id WHERE pm.plan_id=? AND m.active=1 ${want ? 'AND m.id=?' : ''} ORDER BY m.multiplier LIMIT 1`).bind(...(want ? [plan.id, want] : [plan.id])).first();
   if (!m) return json({ text: '' });

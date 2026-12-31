@@ -1,6 +1,6 @@
 // แปลทั้งไฟล์คงรูปแบบ: เบราว์เซอร์แตกไฟล์ Word/PowerPoint/Excel เป็นย่อหน้า ส่งมาแปลเป็นชุด แล้วใส่คำแปลกลับในไฟล์เดิม (หน้าตาเหมือนเดิม)
 // เซิร์ฟเวอร์: แปลชุดข้อความ (สูงสุด 80 ชิ้น / 15,000 ตัวอักษรต่อครั้ง) ตอบเป็น JSON array ยาวเท่าเดิม · คลังคำศัพท์ของผู้ใช้ · หักลิมิตแพลน
-import { err, json, limited, planOf, allowedModels, pickBucket, plainErr, usageStatus } from './core.js';
+import { limitFull, err, json, limited, planOf, allowedModels, pickBucket, plainErr, usageStatus } from './core.js';
 import { sideErr } from './billing.js';
 import { callModel, logUsage } from './ai.js';
 
@@ -36,7 +36,7 @@ export async function translateApi(req, env, u, path, M) {
   let plan = await planOf(env, u); const model = await pickModel(env, plan, b.model_id);
   if (!model) return err('ไม่มีโมเดลที่ใช้ได้', 403);
   if (plan._subs?.length) plan = await pickBucket(env, u, plan, model.id);
-  const st = await usageStatus(env, u, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
+  const st = await usageStatus(env, u, plan); if (limitFull(st)) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
   const gloss = String(b.glossary || '').split('\n').map(l => l.trim()).filter(l => l.includes('=')).slice(0, 200).join('\n').slice(0, 6000);
   const sys = `You are a professional document translator. Translate each string in the JSON array into ${to}. Reply with ONLY a JSON array of the same length and order.
 Keep meaning, tone and formatting markers (numbers, codes, URLs, emails, placeholders like {name}, line breaks) exactly. Keep proper nouns and brand names unless a glossary entry says otherwise. If a string is already in ${to}, is only numbers/symbols, or must not be translated, return it unchanged. Never add explanations.${b.context ? `\nDocument context: ${String(b.context).slice(0, 300)}` : ''}${gloss ? `\nGlossary (source = required translation), always use these:\n${gloss}` : ''}`;

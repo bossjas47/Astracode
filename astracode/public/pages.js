@@ -10,9 +10,9 @@ const k4Sec = (h, sub, body, at = '') => `<section class="k4-sec k4-t"${at}><div
 // ใกล้เต็ม/เต็ม/เงินใกล้หมด: บอกก่อนงานใน Codex หรือ Claude Code หยุดกลางทาง
 const devNote = keys => {
   if (!me || !keys?.length) return '';
-  const u = me.usage || {}, p = me.plan?.api_limit ? Math.max(+u.pctWeek || 0, u.use4h === false ? 0 : +u.pct4h || 0) : 0, at = (+u.pctWeek || 0) >= 80 ? u.resetWeek : u.reset4h, over = me.wallet_overflow && me.balance >= 1;
+  const u = me.usage || {}, most = limMost(u), p = me.plan?.api_limit ? most.pct : 0, at = most.reset, over = me.wallet_overflow && me.balance >= 1;
   const box = (cls, text, btn) => `<div class="dv-note ${cls}" role="status"><span>${text}</span>${btn ? `<a class="btn blue sm" href="/plans?topup=1&amt=100">${btn}</a>` : ''}</div>`;
-  if (p >= 100) return box('full', L4(`<b>ลิมิตแพลนเต็มแล้ว</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}${over ? ` · กำลังใช้เครดิตต่อ (฿${baht(me.balance)})` : ''}`, `<b>Your plan limit is full</b>${at ? ` · resets ${when(at)}` : ''}${over ? ` · using your credit (฿${baht(me.balance)})` : ''}`), over ? '' : L4('ใช้เครดิตต่อ', 'Keep going with credit'));
+  if (p >= 100) return box('full', L4(`<b>${most.k === 'mo' ? 'ลิมิตแพลน' : limName(most.k)}เต็มแล้ว</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}${over ? ` · กำลังใช้เครดิตต่อ (฿${baht(me.balance)})` : ''}`, `<b>${most.k === 'mo' ? 'Your plan limit' : limName(most.k)} is full</b>${at ? ` · resets ${when(at)}` : ''}${over ? ` · using your credit (฿${baht(me.balance)})` : ''}`), over ? '' : L4('ใช้เครดิตต่อ', 'Keep going with credit'));
   if (p >= 80) return box('hi', L4(`<b>ใช้ลิมิตแพลนไป ${Math.floor(p)}%</b>${at ? ` · รีเซ็ต ${when(at)}` : ''}`, `<b>${Math.floor(p)}% of your plan limit used</b>${at ? ` · resets ${when(at)}` : ''}`), over ? '' : L4('เตรียมเครดิตไว้', 'Add credit'));
   if (!me.plan?.api_limit && me.balance < 20) return box(me.balance < 1 ? 'full' : 'hi', L4(`<b>เครดิตเหลือ ฿${baht(me.balance)}</b> · API หยุดเมื่อเงินหมด`, `<b>฿${baht(me.balance)} of credit left</b> · the API stops at zero`), L4('เติมเงิน', 'Top up'));
   return '';
@@ -52,7 +52,7 @@ PAGES.developers = async () => {
       ${devNote(keys)}
       <div data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>${me ? `
         ${k4Sec('API Key ของฉัน', `<p><span class="k4-badge ${canUse ? 'ok' : 'warn'}">${canUse ? 'พร้อมใช้ API' : 'ยังใช้ API ไม่ได้'}</span></p>
-          <p>${me.plan.api_limit ? L4(`หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (4 ชม. ${me.usage.pct4h}% · สัปดาห์ ${me.usage.pctWeek}%) ลิมิตเต็มแล้วหักจากเครดิต`, `Uses your <b>${esc(me.plan.name)} plan limit</b> first (4 h ${me.usage.pct4h}% · week ${me.usage.pctWeek}%), then your credit once it is full`) : L4('หักจาก<b>เครดิต</b>ตามที่ใช้จริง', 'Paid from your <b>credit</b> for what you use')} · ${L4('เครดิตคงเหลือ', 'Credit left')} <b>฿${baht(me.balance)}</b></p>
+          <p>${me.plan.api_limit ? L4(`หักจาก<b>ลิมิตแพลน ${esc(me.plan.name)}</b> ก่อน (${limRounds(me.usage).map(r => `${limName(r.k)} ${r.pct}%`).join(' · ')}) ลิมิตเต็มแล้วหักจากเครดิต`, `Uses your <b>${esc(me.plan.name)} plan limit</b> first (${limRounds(me.usage).map(r => `${limName(r.k)} ${r.pct}%`).join(', ')}), then your credit once it is full`) : L4('หักจาก<b>เครดิต</b>ตามที่ใช้จริง', 'Paid from your <b>credit</b> for what you use')} · ${L4('เครดิตคงเหลือ', 'Credit left')} <b>฿${baht(me.balance)}</b></p>
           ${canUse ? '' : '<p>เติมเครดิตอย่างน้อย ฿1 หรือสมัครแพลนที่รองรับ API ก่อน</p>'}<a class="btn out sm k4-side" href="/plans?topup=1">เติมเครดิต</a>`, `
         ${newKey ? `<div class="dv-new">${h3k('API Key ใหม่ของคุณ')}<p class="warn" style="margin:0 0 8px">คัดลอกเก็บไว้ตอนนี้ ระบบจะไม่แสดงอีก</p>
           ${fld('API Key', newKey, 'nk')}${fld('Base URL', base)}<p class="muted" style="font-size:13px;margin:6px 0 0">ใส่ 2 ค่านี้ในโปรแกรมที่ใช้ แล้วเลือกโมเดล · ดูวิธีใส่ในแต่ละโปรแกรมที่แท็บ <a href="#" data-goto="connect">เชื่อมต่อโปรแกรม</a></p></div>` : ''}
@@ -306,14 +306,13 @@ const HELP_Q = [['limit', 'ทำไมใช้ไม่ได้ / ลิม�
 async function helpAnswer(k) {
   const fresh = await api('/me').catch(() => me), u = fresh.usage || {}, pl = fresh.plan || {}, li = t => `<li>${t}</li>`, ul = xs => `<ul style="margin:0;padding-left:20px;line-height:1.7">${xs.join('')}</ul>`;
   if (k === 'limit') {
-    const full = u.pct4h >= 100 || u.pctWeek >= 100;
-    const xs = [li(`แพลน <b>${esc(pl.name || 'Free')}</b> · ใช้ไปแล้ว รอบ 4 ชม. <b>${u.pct4h ?? 0}%</b> · รอบเดือน <b>${u.pctWeek ?? 0}%</b>`)];
-    if (u.pct4h >= 100) xs.push(li(`รอบ 4 ชม. เต็ม จะรีเซ็ต ${when(u.reset4h)}`));
-    if (u.pctWeek >= 100) xs.push(li(`ลิมิตรายเดือนเต็ม จะรีเซ็ต ${when(u.resetWeek)}`));
+    const rs = limRounds(u), full = limMost(u).pct >= 100;
+    const xs = [li(`แพลน <b>${esc(pl.name || 'Free')}</b> · ใช้ไปแล้ว ${rs.map(r => `${limName(r.k)} <b>${r.pct}%</b>`).join(' · ')}`)];
+    for (const r of rs) if (r.pct >= 100) xs.push(li(`${limName(r.k)}เต็มแล้ว ใช้ต่อได้ ${when(r.reset)}`));
     if (!full) xs.push(li('ลิมิตยังไม่เต็ม ถ้าส่งไม่ได้ อาจเป็นที่โมเดล ลองกดเรื่อง "โมเดลตอบไม่ได้"'));
     if (full && fresh.balance >= 1) xs.push(li(fresh.wallet_overflow ? `เปิดใช้เครดิตต่อแล้ว (เหลือ ฿${baht(fresh.balance)})` : `มีเครดิต ฿${baht(fresh.balance)} เปิด "ใช้เครดิตเมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อได้ทันที`));
     if (full && fresh.next_plan) xs.push(li(`ถ้าใช้เต็มบ่อย ${esc(fresh.next_plan.name)} ลิมิตมากกว่า ${fresh.next_plan.x} เท่า <a href="/plans?plan=${fresh.next_plan.id}">ดูแพลน</a>`));
-    return { html: ul(xs), ctx: `แพลน ${pl.name} · 4 ชม. ${u.pct4h}% · เดือน ${u.pctWeek}%` };
+    return { html: ul(xs), ctx: `แพลน ${pl.name} · ${rs.map(r => `${limName(r.k)} ${r.pct}%`).join(' · ')}` };
   }
   if (k === 'plan') {
     if (!pl.paid) return { html: ul([li('ตอนนี้ใช้แพลนฟรีอยู่ ไม่มีวันหมดอายุ'), li('<a href="/plans">ดูแพลนทั้งหมด</a>')]) };

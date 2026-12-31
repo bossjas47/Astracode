@@ -1,16 +1,18 @@
 import { ApiError } from '@/core/api';
 import { troubleFrom, type Trouble } from '@/core/errors';
+import { roundName } from '@/core/banners';
+import { mostOf } from '@/core/models';
 import { L, lang, until } from './index';
 
 /** บอกว่าเกิดอะไร และทำอะไรต่อได้ */
 export function troubleText(t: Trouble): string {
-  const reset = Math.min(...[t.usage && t.usage.pct4h >= 100 ? t.usage.reset4h : null, t.usage && t.usage.pctWeek >= 100 ? t.usage.resetWeek : null].filter((x): x is number => !!x));
+  const most = mostOf(t.usage), reset = most.pct >= 100 && most.reset ? most.reset : NaN;
   switch (t.code) {
     case 'offline': return L('No connection. Your message is back in the box, not sent.', 'ต่อเน็ตไม่ได้ ข้อความกลับมาอยู่ในช่องพิมพ์ ยังไม่ได้ส่ง');
     case 'held': return L('No connection. Your message is waiting above the box. Try again when you are online.', 'ต่อเน็ตไม่ได้ ข้อความรออยู่เหนือช่องพิมพ์ ลองใหม่เมื่อมีเน็ต');
     case 'unread': return L('No connection, and this chat is not stored on this phone yet.', 'ต่อเน็ตไม่ได้ และแชตนี้ยังไม่ได้เก็บไว้ในเครื่อง');
     case 'lost': return L('The connection dropped and did not come back. The answer may still be finishing. Try again in a moment.', 'สายหลุดและต่อกลับไม่ได้ คำตอบอาจยังทำอยู่ ลองใหม่อีกสักครู่');
-    case 'limit': return Number.isFinite(reset) ? L(`Your limit is used up. It resets in ${until(reset)}.`, `ลิมิตเต็มแล้ว รีเซ็ตในอีก ${until(reset)}`) : L('Your limit is used up.', 'ลิมิตเต็มแล้ว');
+    case 'limit': return Number.isFinite(reset) ? most.k !== 'mo' ? L(`${roundName(most.k, false)} is full. You can continue in ${until(reset)}.`, `${roundName(most.k, true)}เต็มแล้ว ใช้ต่อได้ในอีก ${until(reset)}`) : L(`Your limit is used up. It resets in ${until(reset)}.`, `ลิมิตเต็มแล้ว รีเซ็ตในอีก ${until(reset)}`) : L('Your limit is used up.', 'ลิมิตเต็มแล้ว');
     case 'cap': return L(`${t.model ?? 'This model'} has reached its own cap. Choose another model.`, `${t.model ?? 'โมเดลนี้'} ใช้ครบเพดานแล้ว เลือกโมเดลอื่นได้เลย`);
     case 'busy': return L('The AI is still answering in this chat. Your message is in the queue.', 'AI ยังตอบอยู่ในแชตนี้ ข้อความอยู่ในคิวแล้ว');
     case 'fast': return L('Too many messages at once. Wait a moment and send again.', 'ส่งเร็วเกินไป รอสักครู่แล้วส่งใหม่');

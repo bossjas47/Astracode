@@ -1453,13 +1453,13 @@ let agPoll = 0;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && IDE.pid) agWatch().catch(() => {}); }); // กลับมาที่แอป: เช็กงาน Agent ใหม่ทันที
 // เตือนครั้งเดียวต่อระดับ: ลิมิตเกินครึ่ง เกิน 80% หรือเครดิต (ผู้ใช้ไม่มีแพลน) ต่ำกว่า ฿10
 function lowWarn(u) {
-  const p = Math.max(u.pct4h || 0, u.pctWeek || 0), k = p >= 100 ? 'full' : p >= 80 ? 'hi' : !me.plan?.paid && me.balance > 0 && me.balance < 10 ? 'wal' : '';
+  const most = limMost(u), p = most.pct, k = p >= 100 ? 'full' : p >= 80 ? 'hi' : !me.plan?.paid && me.balance > 0 && me.balance < 10 ? 'wal' : '';
   if (!k && me.plan?.paid && !u.req && u.pctWeek >= 50 && u.resetWeek) { // ครึ่งทาง: ครั้งเดียวต่อรอบ แตะแล้วไปดูว่าใช้กับโมเดลไหน
     const r = String(Math.round(u.resetWeek / 36e5)); try { if (localStorage.getItem('halfC') === r) return; localStorage.setItem('halfC', r); } catch { return; }
     return void toast(L4(`ใช้ลิมิตแพลนไป ${Math.floor(u.pctWeek)}% แล้ว · แตะเพื่อดูว่าใช้กับโมเดลไหน`, `${Math.floor(u.pctWeek)}% of your plan limit used · Tap to see which models used it`), '', { onClick: () => go('/account') });
   }
-  if (!k || IDE.warned === k) return; IDE.warned = k;
-  toast(k === 'wal' ? `เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · เติมได้ที่เมนู เติมเงิน` : k === 'full' ? 'ลิมิตเต็มแล้ว · เติมเครดิตเพื่อใช้ต่อ หรืออัปเกรดแพลน' : `ใช้ลิมิตไปแล้ว ${Math.round(p)}%`, k === 'hi' ? '' : 'bad');
+  const wk = k && k + (k === 'wal' ? '' : most.k + (most.reset || '')); if (!k || IDE.warned === wk) return; IDE.warned = wk;
+  toast(k === 'wal' ? `เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · เติมได้ที่เมนู เติมเงิน` : k === 'full' ? most.k === 'mo' ? 'ลิมิตเต็มแล้ว · เติมเครดิตเพื่อใช้ต่อ หรืออัปเกรดแพลน' : L4(`${limName(most.k)}เต็มแล้ว · ใช้ต่อได้ ${when(most.reset)} หรือใช้เครดิตต่อได้ทันที`, `${limName(most.k)} full · usable again ${when(most.reset)}, or keep going with credit`) : most.k === 'mo' ? `ใช้ลิมิตไปแล้ว ${Math.round(p)}%` : L4(`${limName(most.k)}ใช้ไปแล้ว ${Math.round(p)}%`, `${limName(most.k)}: ${Math.round(p)}% used`), k === 'hi' ? '' : 'bad');
 }
 async function agWatch() {
   clearInterval(agPoll);

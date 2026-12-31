@@ -33,7 +33,7 @@ test('profit forecast skips ticked accounts and projects numbers after the promo
   assert.equal(f.promo.boost.xweek, 2); assert.equal(f.promo.price.length, 1); assert.equal(f.promo.mult.length, 1);
   close(f.after.wallet_day, 2 * f.rate.wallet_day, 'full price after a 50% promo doubles wallet charges');
   close(f.after.plan_cost_after, 10 / 7, 'after promo: A is capped at the normal weekly limit (฿10/7 a day)');
-  assert.ok(f.after.plan_cost_now > f.after.plan_cost_after, 'boosted limit costs more than the normal one');
+  close(f.after.plan_cost_now, 2 * f.after.plan_cost_after, 'the model that counts half doubles the highest cost; the limit promo adds nothing to it');
   const A = f.people.find(x => x.id === a.id); assert.ok(A.rate_after < A.rate);
   assert.ok(Math.abs(f.after.profit_30 - (f.after.plan_day + f.after.wallet_day - f.after.cost_day) * 30) < 1e-6);
 });

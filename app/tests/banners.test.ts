@@ -42,7 +42,7 @@ const base: Me = { id: 1, email: 'a@b.co', balance: 100, plan: { id: 2, name: 'P
 test('ข่าวและโปร: ลำดับ ปิดแล้วไม่ขึ้นซ้ำ และทุกแถบมีสองภาษา', () => {
   const now = Date.now(), me: Me = { ...base, next_plan: { id: 5, name: 'Max', price: 1000 }, trial_offer: { code: 'TRY-1', pct: 20, pct_high: 10, high_from: 700, trial_end: now + 1.5 * DAY }, renew: { plan_id: 2, name: 'Pro', exp: now - DAY, lapsed: true, code: 'BACK', pct: 15 } }, news: News = { announcement: 'Hello', topup_promo: { label: 'x', pct: 12, min: 100, end: now + 5 * 36e5 }, promo: { until: now + DAY, x4h: 2, xweek: 1.5 } };
   const of = (lang: 'th' | 'en', shut = {}) => bannersOf(me, news, { lang, fresh: true, shut, now }), l = of('en'); assert.deepEqual(ids(l), ['trial', 'renew', 'topup', 'news']); for (const b of l) assert.ok(!THAI.test(b.text + b.acts.map(a => a.label)), b.text); for (const b of of('th')) assert.ok(THAI.test(b.text), b.text);
-  assert.equal(l[0]!.text, 'Your trial ends in 2 days. Upgrade and save 20% (10% from Pro up) with code TRY-1'); assert.equal(l[1]!.text, 'Pro has ended. Your chats and files are still here. Renew and save 15% with code BACK'); assert.equal(l[2]!.text, '12% extra when you top up ฿100 or more. Ends in 5 h'); assert.match(l[3]!.text, /^This month every plan gets x2/);
+  assert.equal(l[0]!.text, 'Your trial ends in 2 days. Upgrade and save 20% (10% from Pro up) with code TRY-1'); assert.equal(l[1]!.text, 'Pro has ended. Your chats and files are still here. Renew and save 15% with code BACK'); assert.equal(l[2]!.text, '12% extra when you top up ฿100 or more. Ends in 5 h'); assert.match(l[3]!.text, /^This month: the same monthly limit .*4-hour x2, weekly x1\.5/);
   assert.deepEqual(ids(of('en', { trial: l[0]!.key, topup: l[2]!.key })), ['renew', 'news']); assert.deepEqual(ids(of('en', { news: 'Hello' })), ['trial', 'renew', 'topup', 'news'], 'ประกาศคนละข้อความยังขึ้น');
   const full = bannersOf({ ...me, usage: { ...base.usage, pctWeek: 100, resetWeek: now + 3 * DAY } }, {}, { lang: 'en', fresh: false, shut: {}, now })[0]!; assert.deepEqual(full.acts.at(-1), { label: 'Max ฿900 (−10%)', to: 'web', path: '/plans?plan=5&coupon=TRY-1' });
 });
@@ -75,4 +75,12 @@ test('สัปดาห์แรกกับ Worker ตัวจริง: จ�
   assert.equal((await c.api('/api/first-week', { off: 'ask' }, 'PUT')).status, 200); assert.deepEqual(await see(), []);
   c.db.prepare('UPDATE users SET plan_expires=? WHERE id=?').run(Date.now() - DAY, c.u.id); const me = await c.me(); assert.ok(me.first?.why?.end); assert.deepEqual(await see(), []);
   for (const w of WHYS) assert.equal((await c.api('/api/first-week', { why: w.why, text: 'x' }, 'PUT')).status, 200, w.why); assert.equal((await c.me()).first, null);
+});
+
+test('รอบย่อย: รอบสัปดาห์หรือรอบ 4 ชม. เต็ม บอกชื่อรอบและเวลาที่ใช้ต่อได้ ไม่ชวนซื้อแพลนใหญ่กว่า', () => {
+  const now = Date.now(), use = { use4h: true, use7d: true, pct4h: 40, pct7d: 100, pctWeek: 50, reset4h: now + 36e5, reset7d: now + 3 * DAY, resetWeek: now + 20 * DAY }, o = { fresh: false, now, shut: {} };
+  const full = bannersOf({ ...base, usage: use, next_plan: { id: 5, name: 'Max', price: 1000 } }, {}, { ...o, lang: 'th' })[0]!; assert.equal(full.id, 'full'); assert.match(full.text, /^รอบสัปดาห์เต็มแล้ว ใช้ต่อได้ในอีก 3 วัน/); assert.ok(!full.acts.some(a => 'path' in a && /plan=5/.test(String(a.path))));
+  const both = bannersOf({ ...base, usage: { ...use, pct4h: 100 } }, {}, { ...o, lang: 'en' })[0]!; assert.match(both.text, /^Weekly window is full\. You can continue in 3 days/, 'รอบที่จบช้าที่สุดคือรอบที่ต้องรอ');
+  const high = bannersOf({ ...base, usage: { ...use, pct7d: 82 } }, {}, { ...o, lang: 'en' })[0]!; assert.match(high.text, /^Weekly window: 82% used/);
+  const month = bannersOf({ ...base, usage: { ...use, pct7d: 100, pctWeek: 100 } }, {}, { ...o, lang: 'th' })[0]!; assert.match(month.text, /^ลิมิตเต็มแล้ว/);
 });

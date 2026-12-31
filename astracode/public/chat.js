@@ -167,13 +167,13 @@ function starterHTML() {
 }
 function notice(u) {
   if (me.starter) return starterHTML();
-  const over = +me.plan?.expires || 0, ends = !(u.pct4h >= 100) && over > Date.now() && over < u.resetWeek - 864e5; // แพลน 7 วันหมดก่อนรอบ 30 วัน: ไม่มีวันรีเซ็ตให้รอ
-  if (u.pct4h >= 100 || u.pctWeek >= 100)
-    return `<div class="notice full">${ends ? L4(`ลิมิตเต็ม · แพลนใช้ได้ถึง ${when(over)}`, `Limit reached · your plan runs until ${when(over)}`) : `ลิมิตเต็ม · รีเซ็ต ${when(u.pct4h >= 100 ? u.reset4h : u.resetWeek)}`}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้เครดิตต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้เครดิตต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
-  const p = Math.max(u.pct4h, u.pctWeek);
+  const most = limMost(u), short = most.k !== 'mo', over = +me.plan?.expires || 0, ends = !short && over > Date.now() && over < u.resetWeek - 864e5; // แพลน 7 วันหมดก่อนรอบ 30 วัน: ไม่มีวันรีเซ็ตให้รอ
+  if (most.pct >= 100)
+    return `<div class="notice full">${ends ? L4(`ลิมิตเต็ม · แพลนใช้ได้ถึง ${when(over)}`, `Limit reached · your plan runs until ${when(over)}`) : short ? L4(`${limName(most.k)}เต็มแล้ว · ใช้ต่อได้ ${when(most.reset)}`, `${limName(most.k)} full · usable again ${when(most.reset)}`) : `ลิมิตเต็ม · รีเซ็ต ${when(most.reset)}`}${me.balance >= 1 ? (me.wallet_overflow ? ' · กำลังใช้เครดิตต่อ (฿' + baht(me.balance) + ')' : '') : ''} ${me.balance >= 1 && !me.wallet_overflow ? `<button type="button" class="btn blue sm" data-wov>ใช้เครดิตต่อ (฿${baht(me.balance)})</button>` : '<a class="btn blue sm" href="/plans?topup=1">เติมเงิน</a>'}${me.plan?.reset_buy ? ' <button type="button" class="btn out sm" data-rbopen>ซื้อรีเซ็ต</button>' : ''} ${short ? '' : upNext() || '<a class="btn out sm" href="/plans">Upgrade</a>'}</div>`;
+  const p = most.pct;
   // ใช้ Wallet อย่างเดียว (ไม่มีแพลน) แล้วเงินใกล้หมด: เตือนก่อนส่งไม่ได้
   if (!me.plan?.paid && me.balance > 0 && me.balance < 10) return `<div class="notice hi">เครดิตเหลือ ฿${(+me.balance).toFixed(2)} · <a href="/plans?topup=1">เติมเงิน (ขั้นต่ำ ฿${+site.topup_min || 25})</a></div>`;
-  const t = halfTip(u); if (p >= 80) return `<div class="notice hi">ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}${halfGo(t)}</div>`;
+  const t = halfTip(u); if (p >= 80) return `<div class="notice hi">${short ? `${L4(`${limName(most.k)}ใช้ไปแล้ว ${p}%`, `${limName(most.k)}: ${p}% used`)}${most.reset ? L4(` · เริ่มใหม่ ${when(most.reset)}`, ` · resets ${when(most.reset)}`) : ''}${halfGo(t)}</div>` : `ใช้ลิมิตไปแล้ว ${p}% · ${upNext(true) || '<a href="/plans">อัปเกรดเพื่อใช้ได้มากขึ้น</a>'}${halfGo(t)}</div>`}`;
   if (!t || halfOff(u)) return ''; const dot = L4('', '.');
   return `<div class="notice half" role="status"><p><b>${limWord(L4(t.say.title[1], t.say.title[0]))}${dot}</b> ${limWord(L4(t.say.pace[1], t.say.pace[0]))}${dot}</p>${halfGo(t) || `<a href="/account">${L4('ดูว่าใช้กับโมเดลไหน', 'See which models used it')}</a>`}<button type="button" class="nx" data-halfx aria-label="${L4('ปิด', 'Close')}">${ic('x', 'sm')}</button></div>`;
 }
@@ -185,7 +185,7 @@ function upNext(link) {
   const txt = `${esc(n.name)}${n.x > 1 ? ` ลิมิตมากกว่า ${n.x} เท่า` : ''} ฿${baht(price)}/เดือน${o ? ` (ลด ${pct}%)` : ''}`;
   return link ? `<a href="${href}">${txt}</a>` : `<a class="btn blue sm" href="${href}">${txt}</a>`;
 }
-function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, reset4h: u.reset4h, resetWeek: u.resetWeek, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); noticeDraw(); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
+function setUsage(u) { me.usage = u; const s = u.sub_id && me.subs?.find(x => x.id === u.sub_id); if (s) Object.assign(s, { pct4h: u.pct4h, pctWeek: u.pctWeek, pct7d: u.pct7d, reset4h: u.reset4h, resetWeek: u.resetWeek, reset7d: u.reset7d, use7d: u.use7d, req: u.req }); if (UI1) V1.drawRing(); else $('#lim').innerHTML = limHTML(u); noticeDraw(); } // หลายแพลน: อัปเดตใบที่เพิ่งถูกหัก
 // "อัตโนมัติ": เซิร์ฟเวอร์เลือกโมเดลถูกหรือเก่งตามคำถาม (ประหยัดลิมิต)
 const AUTO = () => { const l = me?.models || []; return { id: 'auto', name: 'อัตโนมัติ', effort: l.some(m => m.effort !== 'none') ? 'auto' : 'none', vision: l.some(m => m.vision) }; }; // me ว่างได้ชั่วครู่ตอนออกจากระบบ
 // แถบบนแบบ Kyber 4: โมเดล + ระดับคิดอยู่ซ้าย · ลิมิต, context, ธีม, Share อยู่ขวา (ย้ายปุ่มเดิมขึ้นมา ตัวจัดการเดิมยังติดอยู่กับปุ่ม)
@@ -1624,9 +1624,9 @@ function crailDraw() {
   const on = !UI1 && CRAIL_MQ.matches && !chat.msgs.length;
   main.classList.toggle('k4-er', on); rail.hidden = !on;
   if (!on) { rail.innerHTML = ''; return; }
-  const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, use4 = u.use4h !== false, p = use4 ? u.pct4h : u.pctWeek, rs = use4 ? u.reset4h : u.resetWeek;
+  const u = curSub() || me.usage || {}, f = x => { x = Math.min(100, Math.max(0, +x || 0)); return x < 10 && x > 0 ? x.toFixed(1) : Math.round(x); }, { k: rk, pct: p, reset: rs } = limMost(u), use4 = rk !== 'mo';
   const recent = (chat.chats || []).filter(c => !c.project_id).slice(0, 5);
-  rail.innerHTML = `<section><h2>${use4 ? 'ลิมิตรอบ 4 ชม.' : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
+  rail.innerHTML = `<section><h2>${use4 ? limName(rk) : 'ลิมิตเดือนนี้'}<button type="button" data-crlim>ดูทั้งหมด</button></h2>
     <div class="k4-cr-big"><b>${f(p)}%</b><span>เหลือ ${f(100 - (+p || 0))}%</span></div><span class="k4-cr-meter"><i style="width:${f(p)}%"></i></span>${rs ? `<p class="k4-cr-rst">${ic('clock', 'sm')}รีเซ็ต ${when(rs)}</p>` : ''}
     <div class="k4-cr-kv">${use4 ? `<p><span>เดือนนี้</span><b>${f(u.pctWeek)}%</b></p>` : ''}<p><span>เครดิต</span><b>฿${baht(me.balance)}</b></p><p><span>แพลน</span><b>${esc(me.plan?.name || '')}</b></p></div></section>
     <section><h2>เครื่องมือ</h2><div class="k4-cr-ls">${CRAIL_TOOLS.map(([i, t, d], n) => `<button type="button" data-crtool="${n}">${ic(i, 'sm')}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></section>

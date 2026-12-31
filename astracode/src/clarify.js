@@ -1,7 +1,7 @@
 // ถามกลับก่อนเริ่มงานใหญ่ (Agent เบื้องหลัง / Deep research / งานของ Dex)
 // งานพวกนี้ทำต่อเองตอนผู้ใช้ไม่อยู่และถามกลางทางไม่ได้ ถ้าโจทย์ขาดตัวเลือกที่เปลี่ยนผลงานมาก ให้ถามสั้น ๆ แบบกดเลือกก่อนเริ่ม
 // โมเดลถูกตอบ JSON · พังหรือช้าเกิน = ไม่ถาม (หน้าเว็บเริ่มงานต่อเลย ไม่ขวางผู้ใช้)
-import { allowedModels, isUncen, json, limited, planOf, usageStatus } from './core.js';
+import { limitFull, allowedModels, isUncen, json, limited, planOf, usageStatus } from './core.js';
 import { callModel, fallbackFor, logUsage, modelDown } from './ai.js';
 import { event, getSetting } from './billing.js';
 
@@ -67,7 +67,7 @@ export async function clarifyApi(req, env, u) {
   const b = await req.json().catch(() => ({})), text = String(b.text || '').trim(), kind = KINDS[b.kind] ? b.kind : 'agent';
   if (skipClarify(text) || (await getSetting(env, 'clarify_on')) === '0') return json({ questions: [] });
   const plan = await planOf(env, u), st = await usageStatus(env, u, plan);
-  if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ questions: [] }); // ลิมิตเต็ม: ไม่ถาม ให้ endpoint ของงานจริงตอบเรื่องลิมิตเอง
+  if (limitFull(st)) return json({ questions: [] }); // ลิมิตเต็ม: ไม่ถาม ให้ endpoint ของงานจริงตอบเรื่องลิมิตเอง
   if (await limited(env, 'clarify:' + u.id, 40, 3600e3)) return json({ questions: [] });
   const m = await smallModel(env, plan); if (!m) return json({ questions: [] });
   let files = [];

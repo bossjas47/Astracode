@@ -1,7 +1,7 @@
 // ที่ปรึกษา (/advisor): โมเดลที่ผู้ใช้เลือกทำงานเอง แล้วส่งเฉพาะจุดยากไปถามโมเดลที่เก่งกว่า · ผู้ใช้เปิดเองเท่านั้น
 // จ่ายเท่ากับใช้โมเดลนั้นเอง (หักลิมิตแพลนหรือเครดิต) แต่เสียแค่คำถามเดียว ไม่ใช่ทั้งงาน · หน้าเว็บบอกชื่อ เวลา และค่าใช้จ่ายทุกครั้งที่ถาม
 // ที่ปรึกษาเป็นโมเดลทั่วไปเสมอ และไม่รับงานจากตระกูล Uncen · ไม่ตอบหรือปฏิเสธ = โมเดลหลักทำงานต่อเอง
-import { WALLET_MIN, allowedModels, capHit, usageStatus, walletModels } from './core.js';
+import { limitFull, WALLET_MIN, allowedModels, capHit, usageStatus, walletModels } from './core.js';
 import { dayCapHit } from './billing.js';
 import { isUncenAny, usageBill } from './ai.js';
 
@@ -29,7 +29,7 @@ export async function advisorFor(env, J, ask, { skip = advSkip, ok = canAdvise, 
   };
   if (!J.overflow && plan) { // จ่ายจากลิมิตแพลนเหมือนโมเดลหลัก
     const l = await allowedModels(env, plan._planIds || plan.id), a = pick(l, want);
-    if (a) { const [cap, st] = await Promise.all([capHit(env, u, plan, a), usageStatus(env, u, plan)]); if (!cap && st.pct4h < 100 && st.pctWeek < 100) return pack(l, a, null); why = 'limit'; }
+    if (a) { const [cap, st] = await Promise.all([capHit(env, u, plan, a), usageStatus(env, u, plan)]); if (!cap && !limitFull(st)) return pack(l, a, null); why = 'limit'; }
   }
   if (!(u.balance >= WALLET_MIN) || !(J.overflow || !plan || u.wallet_overflow || why === 'plan') || await dayCapHit(env, u.id)) return { off: why };
   const l = await walletModels(env), a = pick(l, want); return a ? pack(l, a, J.overflow || 'wallet') : { off: 'none' };

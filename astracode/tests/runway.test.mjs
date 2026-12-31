@@ -14,10 +14,8 @@ test('runway simulate: spending stops when the cycle limit runs out and starts a
   assert.equal(Math.round(s.daily[5]), 10, 'new cycle starts on day 5');
   assert.equal(s.daily[20], 0, 'nothing after the plan ends');
   assert.equal(Math.round(s.worst), 10 + 100, 'worst = what is left now + one full new cycle before expiry');
-  // promo: limit x1.2 while it lasts, on paid plans that are not one-off trials
-  const b = simulate({ ...x, uw: 0 }, now, { until: now + 60 * DAY, xweek: 1.2 });
-  assert.equal(Math.round(b.worst), 120 + 120);
-  assert.equal(Math.round(simulate({ ...x, uw: 0, once: 1 }, now, { until: now + 60 * DAY, xweek: 1.2 }).worst), 200);
+  // a limit promo widens only the short windows: the month, and so the worst case, stays the same
+  assert.equal(Math.round(simulate({ ...x, uw: 0 }, now, { until: now + 60 * DAY, xweek: 1.2 }).worst), 100 + 100);
 });
 
 test('runway: admin and "no report" accounts are left out; wallet uses the real cost ratio; buckets and plan limits add up', async () => {

@@ -31,7 +31,7 @@ import { factRows, memMode, memoryText, saveTool, searchChats } from './memory.j
 import { CODE_IMAGE, HARD_LINE, buildPrompt, chatPrompt, codePrompt, writePrompt } from './prompts.js';
 import { buildKind, jobKind, hasServer, kindOf, lateText, madeKind, pieceOf, planKind, systemText, workKind } from './layers.js';
 import { loadPrompts, pieceNow } from './promptstore.js';
-import { once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
+import { limitFull, LOW_PCT, once, compactSet, sumRows, HISTORY_LONG, isUncen, LANES, hearsAudio, CHAT_DISPLAY, chatSystem, dayLine, bufferedUpstream, BUFFERED_FIRST_S, pickBucket, FREE_CTX, freeCap, isFreeModel, DAY, HISTORY, HISTORY_CODE, LOCK_MS, projectFor, reqCapHit, ctxMax, fitContext, flat, SYSTEM, SYSTEM_CODE, allowedModels, capHit, err, json, limMult, limited, planOf, rand, reqUnits, roundItems, same, unlimit, usageStatus, userErr, wakeRun, WALLET_MIN , lostUsage, histTokens, estTokens, HALF_PCT } from './core.js';
 import { blockedText, dayCapHit, event, getSetting, getSettings, isMember, mail, mailBox, memberPrice, notify, priceOf, REF12_TAG, siteUrl, splitCap, walletPrice } from './billing.js';
 import { payItems, runItems } from './bill.js';
 import { b64, projects, unb64, unseal } from './projects.js';
@@ -1225,10 +1225,10 @@ export async function chat(req, env, u, ctx) {
   const freeM = !offPlan && !mcM && !temp && isFreeModel(plan, m.id) && (await env.DB.prepare('SELECT COUNT(*) n FROM usage WHERE user_id=? AND model_id=? AND created_at>? AND units<=1e-9').bind(u.id, m.id, Date.now() - DAY).first()).n < freeCap(plan); // โมเดลฟรีไม่จำกัดของแพลน: ลิมิตเต็มก็ยังใช้ได้ ไม่หักลิมิต
   // ครบโควตาฟรีต่อวันแล้ว: ใช้ต่อแบบหักลิมิตตามปกติ (ไม่ตัดจบ)
   // ลิมิตเต็ม: ใช้เงินใน wallet ต่อได้ ถ้าผู้ใช้เปิดไว้
-  const full = st.pct4h >= 100 || st.pctWeek >= 100;
+  const full = limitFull(st);
   const ccM = !offPlan && !freeM && !mcM && !temp && isClaudeEco(m) && (u.cc_first === 1 || full) && (await claudeCreditLeft(env, u.id)).left > 0; // แถมเครดิต Claude Eco: ค่าเริ่มต้นใช้ลิมิตก่อน (เครดิตเมื่อลิมิตเต็ม) · ตั้งให้ใช้เครดิตก่อนได้
-  const overflow = offPlan ? 'wallet' : freeM || ccM || mcM ? null : (st.pct4h >= 100 || st.pctWeek >= 100) ? (u.wallet_overflow && u.balance >= WALLET_MIN && !temp ? 'overflow' : null) : null;
-  if (!offPlan && !freeM && !ccM && !mcM && (st.pct4h >= 100 || st.pctWeek >= 100) && !overflow) return bail(json({ error: 'ลิมิตเต็มแล้ว', ...st, wallet: u.balance, next_plan: await import('./trial.js').then(T => T.nextPlan(env, plan)).catch(() => null) }, 429));
+  const overflow = offPlan ? 'wallet' : freeM || ccM || mcM ? null : full ? (u.wallet_overflow && u.balance >= WALLET_MIN && !temp ? 'overflow' : null) : null;
+  if (!offPlan && !freeM && !ccM && !mcM && full && !overflow) return bail(json({ error: 'ลิมิตเต็มแล้ว', ...st, wallet: u.balance, next_plan: await import('./trial.js').then(T => T.nextPlan(env, plan)).catch(() => null) }, 429));
   if (overflow && dayCapped) return bail(err('ใช้เครดิตครบเพดานต่อวันที่ตั้งไว้แล้ว ปรับได้ที่หน้าบัญชี', 429));
   if (tooFast) return bail(err('ส่งเร็วเกินไป รอสักครู่', 429));
   if (ephemeral) for (const k of (ctx?.sub ? [0, 1, 2, 3].map(i => 'chatlock:' + u.id + ':x' + i) : [0, 1, 2].map(i => 'chatlock:' + u.id + (temp ? ':e' : ':w') + i))) if ((lock = await takeLock(k))) break; // โหมดเทียบขนานได้สูงสุด 3 ช่อง
@@ -2183,7 +2183,7 @@ export async function runChat(env, J, send, st) {
   const ctxNow = Math.max(ctxUsed, lastCtx), sumAt = J.compactAt && !isClaudeEco(model) ? J.compactAt : Math.min(J.compactAt || Infinity, compactAt(model)); // compactAt: Claude Eco 60K (cache ผู้ให้บริการติดแค่ ~20% = ส่ง context เต็มราคาทุกรอบ) · ตัวอื่น 300K
   await send({ done: true, tok, mid, ...(cid && u.auto_compact !== 0 && !J.bg && !late() && ctxNow >= Math.min(sumAt, ctxMax(model) * 0.75) ? { squeeze: true } : {}), /* กำลังจะย่อแชต: สตรีมปิดก่อนย่อเสร็จ หน้าเว็บถามผลเองทีหลัง */ ...(applied ? { applied } : {}), ...(charged + smartCost > 0 ? { cost: +(charged + smartCost).toFixed(4) } : {}), ...(roundsOut ? { more: true } : {}), rounds: round_, ctx: { used: lastCtx || ctxUsed, max: ctxMax(model), real: !!lastCtx }, ...fin });
   if (studio?.draft) return;
-  if (fin.pctWeek >= HALF_PCT) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึงครึ่ง / 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
+  if (fin.pctWeek >= HALF_PCT || fin.pct7d >= LOW_PCT) await import('./apihelp.js').then(h => h.limitAlert(env, u, plan, { ...fin, pct4h: 0 })).catch(() => {}); // ลิมิตเดือนถึงครึ่ง / 80% / เต็ม: เตือนครั้งเดียวต่อรอบ ใช้ตัวเดียวกับ /v1
   if (cid && (out || think) && u.auto_compact !== 0 && !J.bg && !late()) { // ย่อแชตอัตโนมัติหลังตอบเสร็จ: context ใช้ถึง compact_pct % ของหน้าต่างโมเดล (ค่าเริ่มต้น 75 · 0 = ปิดทั้งระบบ) ถึงจำนวนที่ผู้ใช้ตั้งเอง (/autocompact) หรือแชตยาวเกินเกณฑ์ของระบบ
     const pctSet = await getSetting(env, 'compact_pct'), pctLim = pctSet === '' ? 75 : +pctSet, near = pctLim > 0 && ctxNow >= ctxMax(model) * pctLim / 100, full = near || ctxNow >= sumAt;
     const did = await compact(env, u, cid, false, full, near || !full && !J.compactAt ? 0 : sumAt, !!J.compactAt, sumRows(model, isClaudeEco(model))).catch(e => { console.log('compact', e.message); return false; }); // ไม่ทำให้ผู้ใช้รอ: สตรีมปิดหลังงานนี้เสร็จ

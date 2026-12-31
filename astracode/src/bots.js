@@ -1,7 +1,7 @@
 // บอทตอบแชตลูกค้าแทนร้าน: วาง <script src="/w/<token>.js"> บนเว็บไหนก็ได้ → ปุ่มแชตลอยมุมจอ (iframe /w/<token>)
 // ตอบจากข้อมูลร้านที่เจ้าของสอน · ไม่แน่ใจ/ลูกค้าอยากคุยกับคน → ฟอร์มทิ้งเบอร์ → อีเมลแจ้งร้าน · หักลิมิตแพลนเจ้าของร้าน
 // หน้า iframe เป็นโค้ดของเราเอง (ไม่ใช่โค้ดลูกค้า) ไม่ใช้ cookie ล็อกอิน · ฝังได้ทุกเว็บ (frame-ancestors *)
-import { err, esc, json, limited, planOf, ip, rand, allowedModels, pickBucket, usageStatus } from './core.js';
+import { limitFull, err, esc, json, limited, planOf, ip, rand, allowedModels, pickBucket, usageStatus } from './core.js';
 import { callModel, logUsage } from './ai.js';
 import { artPaid } from './artifacts.js';
 import { mail, mailBox, siteUrl } from './billing.js';
@@ -109,7 +109,7 @@ export async function widgetServe(req, env, url, path, M) {
   if (!model) return cj({ reply: 'ขออภัย ระบบตอบอัตโนมัติยังไม่พร้อม ทิ้งเบอร์ไว้ได้ค่ะ', handoff: true });
   if (plan._subs?.length) plan = await pickBucket(env, owner, plan, model.id);
   const st = await usageStatus(env, owner, plan);
-  if (st.pct4h >= 100 || st.pctWeek >= 100) return cj({ reply: 'ขออภัย ตอนนี้ระบบตอบอัตโนมัติไม่ว่าง ทิ้งเบอร์ไว้ให้ร้านติดต่อกลับได้ค่ะ', handoff: true });
+  if (limitFull(st)) return cj({ reply: 'ขออภัย ตอนนี้ระบบตอบอัตโนมัติไม่ว่าง ทิ้งเบอร์ไว้ให้ร้านติดต่อกลับได้ค่ะ', handoff: true });
   const hist = conv ? JSON.parse(conv.msgs || '[]') : [];
   let out = '', usage = null;
   try { for await (const e of callModel(env, model, [...hist.slice(-12).map(x => ({ role: x.role, content: x.content })), { role: 'user', content: text }], { effort: null, system: sysOf(bot), maxTokens: 700, userId: owner.id, signal: AbortSignal.timeout(45e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } }

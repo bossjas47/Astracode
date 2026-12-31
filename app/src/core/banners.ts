@@ -1,5 +1,5 @@
 import { baht, until, usageNow } from './limits.ts';
-import type { Me, Usage } from './models.ts';
+import { mostOf, type Me, type Round, type Usage } from './models.ts';
 import { offerLine, offerNow, shortDay } from './offer.ts';
 import type { Lang } from './steps.ts';
 
@@ -16,9 +16,11 @@ export function plain(text: string): { text: string; link: { label: string; path
   const l = /\[([^\]\n]+)\]\((\/(?!\/)[\w\-./?=&%]{1,200})\)/.exec(text);
   return { text: text.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').replace(/\[([^\]\n]+)\]\([^)\s]*\)/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`([^`\n]+)`/g, '$1').trim(), link: l ? { label: l[1]!, path: l[2]! } : null };
 }
+/** ชื่อรอบลิมิต ใช้คำเดียวกับเว็บ */
+export const roundName = (k: Round['k'], th: boolean) => ({ h4: th ? 'รอบ 4 ชม.' : '4-hour window', w7: th ? 'รอบสัปดาห์' : 'Weekly window', mo: th ? 'รอบเดือน' : 'Monthly window' })[k];
 /** ลิมิตที่ใช้ตัดสินว่าเต็มหรือยัง: หลายแพลนแบบอัตโนมัติจะสลับใบให้เอง จึงดูใบที่ยังเหลือมากที่สุด */
 function working(me: Me, chosen: number): Usage {
-  const worst = (u: Usage) => Math.max(u.pct4h, u.pctWeek), many = (me.subs?.length ?? 0) > 1;
+  const worst = (u: Usage) => mostOf(u).pct, many = (me.subs?.length ?? 0) > 1;
   return many && !me.subs!.some(x => x.id === chosen) ? [...me.subs!].sort((a, b) => worst(a) - worst(b))[0]! : usageNow(me, chosen)!;
 }
 /** แพลนถัดไปที่ลิมิตมากกว่า พร้อมโค้ดทดลองถ้ายังใช้ได้ */
@@ -30,14 +32,14 @@ function upgrade(me: Me, th: boolean): Act {
 
 export function bannersOf(me: Me, news: News, o: { lang: Lang; chosen?: number; now?: number; /** หน้าแชตใหม่: แสดงข่าวและโปรด้วย */ fresh: boolean; shut: Record<string, string> }): Banner[] {
   const th = o.lang === 'th', now = o.now ?? Date.now(), out: Banner[] = [], web = (label: string, path: string, main = false): Act => ({ label, to: 'web', path, main }), topup = web(th ? 'เติมเงิน' : 'Top up', '/plans?topup=1');
-  const u = working(me, o.chosen ?? 0), used = Math.max(u.pct4h, u.pctWeek), money = +me.balance || 0;
+  const u = working(me, o.chosen ?? 0), most = mostOf(u), used = most.pct, short = most.k !== 'mo', name = roundName(most.k, th), money = +me.balance || 0;
   if (me.starter) out.push({ id: 'start', key: '', text: th ? `เริ่มใช้ AI ได้ 2 แบบ เติมเครดิต จ่ายตามที่ใช้จริง หรือสมัคร ${me.starter.name} ${baht(me.starter.price)} ต่อเดือน` : `Two ways to start: top up credit and pay for what you use, or get ${me.starter.name} for ${baht(me.starter.price)} a month`, acts: [web(th ? 'ดูงานจริง' : 'Real jobs', '/try'), topup, web(`${me.starter.name} ${baht(me.starter.price)}`, `/plans?plan=${me.starter.id}`, true)] });
   else if (used >= 100) {
-    const back = u.pct4h >= 100 && u.pctWeek < 100 ? u.reset4h : u.resetWeek, going = money >= 1 && !!me.wallet_overflow;
-    out.push({ id: 'full', key: going ? `w${back}` : '', bad: !going, text: (th ? 'ลิมิตเต็มแล้ว' : 'Your limit is used up') + (back && back > now ? th ? ` รีเซ็ตในอีก ${until(back, o.lang, now)}` : `. It resets in ${until(back, o.lang, now)}` : '') + (going ? th ? ` กำลังใช้เครดิตต่อ (${baht(money)})` : `. Using your credit now (${baht(money)})` : ''),
-      acts: [money >= 1 && !me.wallet_overflow ? { label: th ? `ใช้เครดิตต่อ (${baht(money)})` : `Use my credit (${baht(money)})`, to: 'wallet', main: true } : topup, ...(me.plan.reset_buy ? [{ label: th ? 'ซื้อรีเซ็ต' : 'Buy a reset', to: 'reset' } as Act] : []), upgrade(me, th)] });
+    const back = most.reset, going = money >= 1 && !!me.wallet_overflow;
+    out.push({ id: 'full', key: going ? `w${back}` : '', bad: !going, text: (short ? th ? `${name}เต็มแล้ว` : `${name} is full` : th ? 'ลิมิตเต็มแล้ว' : 'Your limit is used up') + (back && back > now ? short ? th ? ` ใช้ต่อได้ในอีก ${until(back, o.lang, now)}` : `. You can continue in ${until(back, o.lang, now)}` : th ? ` รีเซ็ตในอีก ${until(back, o.lang, now)}` : `. It resets in ${until(back, o.lang, now)}` : '') + (going ? th ? ` กำลังใช้เครดิตต่อ (${baht(money)})` : `. Using your credit now (${baht(money)})` : ''),
+      acts: [money >= 1 && !me.wallet_overflow ? { label: th ? `ใช้เครดิตต่อ (${baht(money)})` : `Use my credit (${baht(money)})`, to: 'wallet', main: true } : topup, ...(me.plan.reset_buy ? [{ label: th ? 'ซื้อรีเซ็ต' : 'Buy a reset', to: 'reset' } as Act] : []), ...(short ? [] : [upgrade(me, th)])] });
   } else if (!me.plan.paid && money > 0 && money < 10) out.push({ id: 'money', key: new Date(now).toDateString(), text: th ? `เครดิตเหลือ ${baht(money)}` : `${baht(money)} of credit left`, acts: [topup] });
-  else if (used >= 80) out.push({ id: 'high', key: `${u.sub_id ?? 0}:${u.pct4h >= 80 ? u.reset4h : u.resetWeek}`, text: th ? `ใช้ลิมิตไปแล้ว ${Math.round(used)}%` : `You have used ${Math.round(used)}% of your limit`, acts: [upgrade(me, th)] });
+  else if (used >= 80) out.push({ id: 'high', key: `${u.sub_id ?? 0}:${most.reset}`, text: short ? th ? `${name}ใช้ไปแล้ว ${Math.round(used)}%` : `${name}: ${Math.round(used)}% used` : th ? `ใช้ลิมิตไปแล้ว ${Math.round(used)}%` : `You have used ${Math.round(used)}% of your limit`, acts: short ? [] : [upgrade(me, th)] });
   if (o.fresh) {
     const t = me.trial_offer, r = me.renew, p = news.topup_promo, boost = news.promo && news.promo.until > now ? news.promo : null;
     const w = me.first; // firstStrip() ของเว็บ · ขึ้นสรุปแล้วไม่ต้องขึ้นแถบทดลองอีก
@@ -52,7 +54,7 @@ export function bannersOf(me: Me, news: News, o: { lang: Lang; chosen?: number; 
     // โปรของโมเดล: รวมรุ่นที่ลดเท่ากันและหมดวันเดียวกัน · มีแถบอื่นอยู่แล้วไม่ต้อง หน้าเลือกโมเดลมีป้ายบอกอยู่
     const on = me.models.filter(m => !m.wallet && !m.locked && offerNow(m, now)), best = Math.max(...on.map(m => m.offer!.less)), first = on.find(m => m.offer!.less === best);
     if (first && !out.some(b => b.key !== o.shut[b.id])) { const same = on.filter(m => m.offer!.less === best && m.offer!.until === first.offer!.until), names = same.slice(0, 3).map(m => m.name.replace(/^Claude /, '')), many = names.length > 1, who = many ? names.slice(0, -1).join(', ') + (th ? ' และ ' : ' and ') + names.at(-1) : names[0]!; out.push({ id: 'offer', key: `${same.map(m => m.id)}:${best}:${first.offer!.until}`, text: `${who} ${offerLine(first, o.lang, now).replace(/^Uses /, many ? 'use ' : 'uses ')}`, acts: [{ label: th ? 'ลองใช้' : 'Try it', to: 'model', id: first.id, main: true }] }); }
-    const said = boost ? (boost.label || (th ? `โปรเดือนนี้: ทุกแพลนใช้งานได้ x${boost.x4h} ในรอบ 4 ชม. (ลิมิตเดือน x${boost.xweek})` : `This month every plan gets x${boost.x4h} in each 4 hours (x${boost.xweek} a month)`)) + (th ? ` ถึง ${shortDay(boost.until, o.lang)}` : ` until ${shortDay(boost.until, o.lang)}`) : news.announcement?.trim() ?? '';
+    const said = boost ? (boost.label || (th ? `โปรเดือนนี้: ลิมิตเดือนเท่าเดิม ใช้ได้มากขึ้นในแต่ละรอบ (รอบ 4 ชม. x${boost.x4h} รอบสัปดาห์ x${boost.xweek})` : `This month: the same monthly limit with more room in each window (4-hour x${boost.x4h}, weekly x${boost.xweek})`)) + (th ? ` ถึง ${shortDay(boost.until, o.lang)}` : ` until ${shortDay(boost.until, o.lang)}`) : news.announcement?.trim() ?? '';
     if (said) { const { text, link } = plain(said); out.push({ id: 'news', key: said, text, acts: link ? [web(link.label, link.path)] : [] }); }
   }
   return out.filter(b => !b.key || o.shut[b.id] !== b.key);

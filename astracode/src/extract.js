@@ -1,7 +1,7 @@
 // ดึงข้อมูลจากเอกสารทีละเยอะ: ใบเสร็จ / ใบกำกับภาษี / สลิป / ใบแจ้งหนี้ / นามบัตร / กำหนดช่องเอง → ตาราง → Excel
 // เบราว์เซอร์แปลงไฟล์เป็นรูป (PDF = 2 หน้าแรก) ส่งทีละไฟล์ · เซิร์ฟเวอร์ให้โมเดลที่อ่านรูปได้ตอบเป็น JSON ตามช่อง · เก็บผลเป็นงาน (กลับมาดู/แก้/ดาวน์โหลดได้)
 // คิดเงิน: หักลิมิตแพลน (โมเดลอ่านรูปที่ถูกที่สุดในแพลน หรือที่แอดมินตั้ง extract_model)
-import { err, json, limited, planOf, allowedModels, pickBucket, plainErr, usageStatus } from './core.js';
+import { limitFull, err, json, limited, planOf, allowedModels, pickBucket, plainErr, usageStatus } from './core.js';
 import { callModel, logUsage } from './ai.js';
 import { getSetting, sideErr } from './billing.js';
 
@@ -70,7 +70,7 @@ export async function extractApi(req, env, u, path, M, url) {
     let plan = await planOf(env, u); const model = await exModel(env, plan);
     if (!model) return err('แพลนของคุณยังไม่มีโมเดลที่อ่านรูปได้', 403);
     if (plan._subs?.length) plan = await pickBucket(env, u, plan, model.id);
-    const st = await usageStatus(env, u, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
+    const st = await usageStatus(env, u, plan); if (limitFull(st)) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
     const sys = `You extract data from a document image. Reply with ONLY one JSON object with exactly these keys (Thai key names as given):\n${fields.map(([n, h]) => `- "${n}"${h ? ': ' + h : ''}`).join('\n')}\nCopy values exactly as printed (Thai stays Thai). Numbers: digits and dot only, no commas or currency. Thai Buddhist-era years (25xx) convert to Christian era for YYYY-MM-DD. Use "" when a value is not on the document. Never guess.`;
     let out = '', usage = null;
     try { for await (const e of callModel(env, model, [{ role: 'user', content: `File: ${name}` }], { effort: null, system: sys, images: imgs, maxTokens: 1500, userId: u.id, signal: AbortSignal.timeout(90e3) })) { if (e.back) out = ''; if (e.t) out += e.t; if (e.usage) usage = e.usage; } }

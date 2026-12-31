@@ -1,5 +1,5 @@
 // Kyber Canvas: AI แก้เฉพาะส่วนที่ลูกค้าเลือกในเอกสาร (หน้ากระดาษข้างแชต) · หักลิมิตแพลนเหมือนงานแปล
-import { err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
+import { limitFull, err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
 import { sideErr } from './billing.js';
 import { callModel, logUsage, fallbackFor, logFallback, FB_HOPS } from './ai.js';
 import { pickModel } from './translate.js';
@@ -32,7 +32,7 @@ export async function canvasApi(req, env, u, path, M) {
   let plan = await planOf(env, u), model = await pickModel(env, plan, b.model_id);
   if (!model) return err('ไม่มีโมเดลที่ใช้ได้', 403);
   if (plan._subs?.length) plan = await pickBucket(env, u, plan, model.id);
-  const st = await usageStatus(env, u, plan); if (st.pct4h >= 100 || st.pctWeek >= 100) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
+  const st = await usageStatus(env, u, plan); if (limitFull(st)) return json({ error: 'ลิมิตเต็มแล้ว', ...st }, 429);
   const ctxOf = (s, tail) => { s = String(s || ''); return tail ? s.slice(-1500) : s.slice(0, 1500); };
   const sys = `You edit one passage of a document written in Markdown. ${how}
 Reply with ONLY the rewritten passage: no preface, no explanation, no quotes, no code fence around it. Keep the Markdown structure of the passage (headings, lists, tables, bold) unless the instruction changes it. Keep the language of the passage unless the instruction is to translate.

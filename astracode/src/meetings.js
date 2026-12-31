@@ -3,7 +3,7 @@
 // แต่ละช่วงถอดทันทีในคำขอที่ส่งขึ้นมา · ช่วงที่ค้าง (ปิดหน้าไปก่อน / โมเดลล่ม) cron ทุกชั่วโมงถอดต่อ แล้วสรุปให้เมื่อครบ
 // คิดเงิน: หักลิมิตแพลนตามต้นทุนจริงของโมเดล (เหมือนแชต) · ลิมิตเต็ม = หยุดถอด ช่วงที่เหลือรอจนลิมิตคืน
 // ไฟล์เสียงเก็บใน R2 meet/<uid>/<id>/<n>.wav 30 วัน (cron ลบ) · ข้อความเก็บถาวรจนกว่าเจ้าของลบ
-import { err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
+import { limitFull, err, json, limited, planOf, pickBucket, plainErr, usageStatus } from './core.js';
 import { callModel, logUsage } from './ai.js';
 import { getSetting, sideErr } from './billing.js';
 
@@ -43,7 +43,7 @@ async function gate(env, u, m) {
   let plan = await planOf(env, u);
   if (plan?._subs?.length) plan = await pickBucket(env, u, plan, m.id);
   const st = await usageStatus(env, u, plan);
-  if (st.pct4h >= 100 || st.pctWeek >= 100) return { error: 'ลิมิตเต็มแล้ว ช่วงที่เหลือจะถอดต่อเองเมื่อลิมิตคืน', full: true };
+  if (limitFull(st)) return { error: 'ลิมิตเต็มแล้ว ช่วงที่เหลือจะถอดต่อเองเมื่อลิมิตคืน', full: true };
   return { plan };
 }
 

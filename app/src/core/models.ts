@@ -7,7 +7,7 @@ export type Model = {
   id: number; name: string; provider: string; effort: string; effort_levels: string | null; vision?: number; audio?: number; note?: string; cats?: string | null; multiplier?: number; /** โปรตอนนี้ (offer.ts) */ offer?: Offer | null; ctx_k?: number | null;
   wallet?: boolean; locked?: boolean; cap_pct?: number; new_until?: number | null; mcredit?: number; mtokens?: number; /** ลำดับในรายการ */ sort?: number; /** 0 = ปิดขายแล้ว ไม่ขึ้นในรายการ */ public?: number; fast_id?: number | null; lax_id?: number | null; fast_mult?: number | null; lax_mult?: number | null; /** ช่องนี้ใช้ลิมิตจริงกี่เท่าของช่องปกติ (คิดจากการใช้จริง ไม่ใช่ multiplier) ไม่มี = ยังไม่รู้ */ fast_x?: number | null; lax_x?: number | null;
 };
-export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean; /** แพลนที่นับเป็นจำนวนครั้ง: เหลือกี่ครั้งในเดือนนี้และในรอบ 4 ชั่วโมง */ req?: { left: number; left4?: number }; /** แพลนใบที่ถูกหัก (เมื่อมีหลายใบ) */ sub_id?: number };
+export type Usage = { pct4h: number; pctWeek: number; reset4h: number | null; resetWeek: number | null; use4h?: boolean; /** รอบสัปดาห์ (เฉพาะแพลนที่มี) */ use7d?: boolean; pct7d?: number; reset7d?: number | null; /** แพลนที่นับเป็นจำนวนครั้ง: เหลือกี่ครั้งในเดือนนี้และในรอบ 4 ชั่วโมง */ req?: { left: number; left4?: number }; /** แพลนใบที่ถูกหัก (เมื่อมีหลายใบ) */ sub_id?: number };
 /** ฉากหลังแชตที่ตั้งไว้บนเว็บ: ฉากของ Kyber (preset, 3d) หรือรูปของผู้ใช้ · dim = ความมืด %, blur = px */
 export type Backdrop = { kind: 'preset' | '3d' | 'img'; id: string; dim?: number; blur?: number };
 export type Me = {
@@ -93,5 +93,13 @@ export function families(list: Model[]): { name: string; models: Model[] }[] {
   for (const m of list) { const k = m.name.trim().split(/\s+/)[0]!; by.set(k, [...(by.get(k) ?? []), m]); }
   return [...by].map(([name, models]) => ({ name, models }));
 }
-/** ลิมิตที่เหลือ 0–100 (รอบที่ใช้ไปมากกว่า) */
-export const leftOf = (u: Usage | null | undefined): number => Math.max(0, 100 - Math.max(u?.use4h === false ? 0 : u?.pct4h ?? 0, u?.pctWeek ?? 0));
+/** รอบลิมิตที่แพลนนี้ใช้จริง สั้นไปยาว (limRounds ของเว็บ) */
+export type Round = { k: 'h4' | 'w7' | 'mo'; pct: number; reset: number | null; left?: number };
+export const roundsOf = (u: Usage | null | undefined): Round[] => !u ? [] : [...(u.use4h === false ? [] : [{ k: 'h4', pct: u.pct4h ?? 0, reset: u.reset4h ?? null, left: u.req?.left4 } as Round]), ...(u.use7d ? [{ k: 'w7', pct: u.pct7d ?? 0, reset: u.reset7d ?? null } as Round] : []), { k: 'mo', pct: u.pctWeek ?? 0, reset: u.resetWeek ?? null, left: u.req?.left }];
+/** รอบที่ตัดสินว่าใช้ต่อได้ไหม: เต็มหลายรอบ = รอบที่จบช้าสุด ไม่งั้นรอบที่ใช้ไปมากสุด */
+export function mostOf(u: Usage | null | undefined): Round {
+  const r = roundsOf(u), full = r.filter(x => x.pct >= 100); if (!r.length) return { k: 'mo', pct: 0, reset: null };
+  return full.length ? full.reduce((a, b) => (b.reset ?? 0) >= (a.reset ?? 0) ? b : a) : r.reduce((a, b) => b.pct >= a.pct ? b : a);
+}
+/** ลิมิตที่เหลือ 0–100 (รอบที่ใช้ไปมากที่สุด) */
+export const leftOf = (u: Usage | null | undefined): number => Math.max(0, 100 - mostOf(u).pct);
