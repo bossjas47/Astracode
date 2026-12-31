@@ -176,7 +176,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
     if (depth === 0 && !segment && maxRounds >= 8 && round === maxRounds - 3) { messages.push({ role: 'user', content: '[Kyber Harness] Only 3 rounds left in this run. Finish now: make only the last essential fix (if any), then give the final summary (what changed, how it was verified, what is left). Do not start new work.' }); onEvent({ type: 'info', text: 'ใกล้ครบรอบ: ให้ AI สรุปงาน' }); }
     // 1) หยุดเมื่องานเสร็จจริง: ตรวจผ่านหลังแก้ล่าสุด + ไม่มี error ค้าง + ไม่มี todo ค้าง → 3 รอบที่ไม่แก้อะไร = เตือนให้สรุป · 6 รอบ = ปิดเครื่องมือให้สรุปเลย
     // (วัดจริง: งานเสร็จตั้งแต่ราวครึ่งทาง แต่โมเดลวนตรวจซ้ำจนครบ 60 รอบ ทุกรอบส่งบทสนทนาทั้งหมดใหม่)
-    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - Math.max(state.codeEditRound, state.workAgain ?? -1) : 0; // workAgain = ผู้ตรวจเพิ่งสั่งงานเพิ่ม: นับรอบเงียบใหม่ (เดิมผู้ตรวจภาพพูดตอนปิดเครื่องมือแล้ว AI แก้ไม่ได้)
+    const quiet = state.codeEditRound >= 0 && state.verifyRound >= state.codeEditRound && !state.pageBad && !state.moving && !openErrors(state) && !(state.todos || []).some(t => t.status && t.status !== 'completed') ? round - Math.max(state.codeEditRound, state.workAgain ?? -1) : 0; // workAgain = ผู้ตรวจเพิ่งสั่งงานเพิ่ม: นับรอบเงียบใหม่ (เดิมผู้ตรวจภาพพูดตอนปิดเครื่องมือแล้ว AI แก้ไม่ได้)
     if (depth === 0 && !state.doneHint && quiet >= (claude ? 5 : 3)) {
       state.doneHint = true; messages.push({ role: 'user', content: '[Kyber Harness] Your last checks passed and you have not changed anything since. If every part of the request is done, give the final summary now. If something is still missing, make that change next (more checking alone is not needed).' }); onEvent({ type: 'info', text: 'ตรวจผ่านแล้ว: ให้ AI สรุปงาน' });
     }
@@ -272,6 +272,11 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       if (state.goal && depth === 0 && !state.goalTold && round < maxRounds - 1) {
         state.goalTold = 1; messages.push({ role: 'user', content: `[Kyber Harness] The goal you set with reach_goal is still open and ${state.goal.left} ${state.goal.left === 1 ? 'round is' : 'rounds are'} left. Go on with the next idea, or call reach_goal with action stop when nothing useful is left to try, then tell the user the numbers.` });
         onEvent({ type: 'info', text: `ยังไม่ถึงเป้า เหลือ ${state.goal.left} รอบ: ให้ AI ทำต่อ` }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
+      }
+      // ย้ายภาษายังไม่ครบทุกส่วน: เตือนได้สองครั้ง
+      if (state.moving && depth === 0 && (state.moveTold || 0) < 2 && round < maxRounds - 1) {
+        state.moveTold = (state.moveTold || 0) + 1; messages.push({ role: 'user', content: `[Kyber Harness] Not moved yet: ${state.moving}. If the user asked for it, go on now: write the new code for it and run same_results compare. If it was not asked for or cannot be done, say so in the final summary.` });
+        onEvent({ type: 'info', text: 'ยังย้ายไม่ครบทุกส่วน: ให้ AI ทำต่อ' }); onCheckpoint?.({ round, messages, state: snapshot(state) }); continue;
       }
       // ช่องโหว่ร้ายแรงที่งานนี้เพิ่งเพิ่ม (seccheck.js): บอกครั้งเดียวก่อนจบ รวมกับด่านตรวจงานถ้าถึงคิวพร้อมกัน
       const sec = holes && verifyGate && depth === 0 && !state.secTold && (state.changed.size || state.codeEditRound >= 0) && round < maxRounds - 1 ? await Promise.resolve(holes()).catch(() => []) || [] : []; if (sec.length) { state.secTold = 1; stats.holes = sec.length; onEvent({ type: 'info', text: `ตรวจช่องโหว่ในไฟล์ที่แก้: เจอ ${sec.length} จุด ให้ AI ดูก่อนจบ` }); }
@@ -483,6 +488,7 @@ function track(state, name, args, out, ok) {
     if (/^(?:REACHED|STOPPED|ALREADY THERE)/.test(out) || /^STOP: the /m.test(out)) state.goal = null; else { const l = /^(?:STARTED|GOES ON|BETTER|NOT BETTER|BROKEN|NOT COUNTED|Round \d+ could)/.test(out) && /(\d+) (?:more )?rounds?(?: at most| left| for)/.exec(out); if (l) state.goal = { left: +l[1] }; }
   }
   if (name === 'same_results' && /^SAME/.test(out)) { state.verifyRound = state.round; if (!args.part) for (const key of [...state.errors.keys()]) if (key.startsWith('same_results:')) state.errors.delete(key); }
+  if (name === 'same_results' && /^(?:RECORDED|SAME|DIFFERENT)/.test(out)) { const l = /^RECORDED (.+?): \d/.exec(out) || /^(?:Recorded, new program not compared yet|Files of the old program without a recording): (.+?)\.(?:\s|$)/m.exec(out); state.moving = l ? l[1].slice(0, 300) : null; state.workAgain = state.round; state.doneHint = false; } // ยังมีส่วนที่ไม่ได้ย้าย: ผ่านส่วนเดียวไม่ใช่งานเสร็จ
   if (name === 'apply_patch' && ok) for (const m of String(args.input || '').matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) { state.changed.add(m[1].trim()); if (CODE_RE.test(m[1].trim())) state.codeEditRound = state.round; } // patch หลายไฟล์
   const webPaths = name === 'apply_patch' ? [...String(args.input || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(m => m[1].trim()) : EDIT_TOOLS.has(name) && args.path ? [String(args.path)] : [];
   if (ok && state.pageTool && webPaths.some(p => /\.(html?|css|scss)$/i.test(p))) state.needPage = true; // งานหน้าเว็บ: ตรวจผ่านต้องเปิดหน้าจริง (สคริปต์ที่แค่แก้ไฟล์ไม่นับ)
