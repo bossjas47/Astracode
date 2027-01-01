@@ -1,7 +1,7 @@
 import { grantClaudeCredit } from './credits.js';
+import { PRICE_GRACE, oldPriceSlip, oldPriceUntil, paidBy, paidPlan, priceShown, priceTick } from './planprice.js';
 import { capsStart, BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
-import { status } from './jobs.js';
 import { errorAlert, guardOn } from './supply.js';
 // ---------- slip ----------
 export async function getSetting(env, k) { return (await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(k).first())?.value || ''; }
@@ -193,7 +193,7 @@ export function receiverMaskMatches(slip, expected) {
 }
 // อายุสลิปนับจากเวลาโอนถึงเวลาที่ลูกค้าส่ง · ยอด ผู้รับ และสลิปซ้ำตรวจเหมือนกันทุกช่วง
 // ≤ SLIP_AUTO_AGE = อนุมัติเอง · เกินนั้น = 'slip_late' รอแอดมินกด (เงินเข้าร้านแล้ว ไม่ปฏิเสธ) · เกิน SLIP_MAX_AGE = ปฏิเสธ
-const SLIP_NOTE = { slip_late: 'ผู้รับถูกต้อง แต่โอนมาเกิน 2 ชั่วโมง ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', before_signup: 'ผู้รับถูกต้อง แต่โอนก่อนสมัครบัญชีนี้ เช็คว่าเป็นสลิปของลูกค้าคนนี้' }; // บอกแอดมินในแจ้งเตือน
+const SLIP_NOTE = { price_old: 'ยอดเป็นราคาโปรเดิม แต่ส่งมาหลังราคาเปลี่ยนแล้ว ดูเวลาโอนในสลิป ถ้าโอนก่อนโปรหมดกดอนุมัติได้เลย', slip_late: 'ผู้รับถูกต้อง แต่โอนมาเกิน 2 ชั่วโมง ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', before_signup: 'ผู้รับถูกต้อง แต่โอนก่อนสมัครบัญชีนี้ เช็คว่าเป็นสลิปของลูกค้าคนนี้' }; // บอกแอดมินในแจ้งเตือน
 export const SLIP_AUTO_AGE = 2 * 3600e3, SLIP_MAX_AGE = 7 * 864e5, SLIP_FRESH = 15 * 60e3; // SLIP_FRESH = เพิ่งโอน: ไม่ต้องดูว่าโอนก่อนสมัครบัญชีหรือไม่
 const nameKey = x => String(x || '').normalize('NFC').replace(/(?:นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|mr\.?|mrs\.?|miss|ms\.?)/gi, '').replace(/[\s.]/g, '').toLowerCase();
 // ชื่อผู้รับในสลิป (ไทย) เทียบกับรายชื่อที่อนุญาต · true = ตรงอย่างน้อยหนึ่งชื่อ · false = มีชื่อไทยแต่ไม่ตรง · null = สลิปไม่มีชื่อไทยให้เทียบ
@@ -331,9 +331,6 @@ export function carryMs(oldPlan, oldPeriod, remainingMs, newPlan, newPeriod) {
   const o = rate(oldPlan, oldPeriod), n = rate(newPlan, newPeriod);
   return n > 0 && o > 0 ? Math.min(remainingMs, remainingMs * o / n) : 0;
 }
-// โปรฉลองยอดเติมทะลุ ฿10,000: เติมเครดิตตั้งแต่ ฿300 แถม 10% (21–28 พ.ย. 2026 เวลาไทย) · เฉพาะโอนจริง ครั้งละรายการ
-export const TOPUP_PROMO = { pct: 10, min: 300, start: Date.UTC(2026, 10, 20, 17), end: Date.UTC(2026, 10, 28, 17), label: 'ฉลองยอดเติมทะลุ ฿10,000' };
-export const topupPromo = (now = Date.now()) => now >= TOPUP_PROMO.start && now < TOPUP_PROMO.end ? TOPUP_PROMO : null;
 export async function applyPayment(env, p) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.user_id).first();
   let renewed = false; const real = !['wallet', 'coupon'].includes(p.slip_key); // จ่ายเงินจริง (สลิป) ไม่ใช่หักจากเครดิต/คูปอง
@@ -354,8 +351,6 @@ export async function applyPayment(env, p) {
   }
   if (p.kind === 'topup') {
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
-    const promo = real && p.amount >= TOPUP_PROMO.min && topupPromo(p.created_at || Date.now()); // นับตามเวลาส่งสลิป: ส่งช่วงโปร แอดมินอนุมัติทีหลังก็ได้
-    if (promo && !await env.DB.prepare("SELECT 1 FROM wallet_tx WHERE user_id=? AND kind='promo_bonus' AND ref=?").bind(u.id, 'payment#' + p.id).first()) await walletAdd(env, u.id, Math.round(p.amount * promo.pct) / 100, 'promo_bonus', 'payment#' + p.id);
     // โบนัสเติมเงินครั้งแรก: % ของยอด (มีเพดาน) ครั้งเดียวต่อบัญชี · first_topup_pct ว่าง/0 = ปิด (แอดมินเปิดในหลังบ้าน)
     const s = await getSettings(env, ['first_topup_pct', 'first_topup_max']), pct = +s.first_topup_pct || 0, cap = s.first_topup_max === '' ? 100 : +s.first_topup_max;
     if (real && !small && pct > 0 && !await env.DB.prepare("SELECT 1 FROM wallet_tx WHERE user_id=? AND kind='first_bonus'").bind(u.id).first()) {
@@ -375,7 +370,7 @@ export async function applyPayment(env, p) {
       const ex = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=? ORDER BY id DESC LIMIT 1').bind(u.id).first();
       spent = ex && pl.shared_pool ? await roundFull(env, u, { ...pl, _team: { id: ex.id, shared_pool: 1 } }) : 0;
       let base = ex && ex.plan_id === p.plan_id && ex.expires > now ? now + left(ex.expires, spent) : now;
-      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(ex.plan_id).first(), u.plan_period, left(ex.expires, spent), pl, p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
+      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await paidPlan(env, u.id, ex.plan_id), u.plan_period, left(ex.expires, spent), paidBy(pl, p), p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
       const seatsNew = p.seats || pl.seats;
       if (ex && ex.plan_id === p.plan_id && ex.expires > now && ex.max_seats > 0 && ex.max_seats !== seatsNew) base = now + Math.round(left(ex.expires, spent) * ex.max_seats / seatsNew); // ต่ออายุด้วยจำนวนที่นั่งใหม่: เวลาที่เหลือแปลงตามที่นั่ง-วันที่จ่ายไว้ (เดิมที่นั่งใหม่ได้เวลาที่เหลือทั้งหมด = ซื้อ 1 เดือน 100 ที่นั่ง ได้ 100 ที่นั่งทั้งปี)
       const exp = base + days * DAY;
@@ -399,7 +394,7 @@ export async function applyPayment(env, p) {
     } else {
       spent = await roundFull(env, u, pl);
       let base = u.plan_id === p.plan_id && u.plan_expires > now ? now + left(u.plan_expires, spent) : now; // ต่ออายุแพลนเดิมต่อท้าย
-      if (u.plan_id && u.plan_id !== p.plan_id && u.plan_expires > now) base = now + carryMs(await env.DB.prepare('SELECT price,price_year FROM plans WHERE id=?').bind(u.plan_id).first(), u.plan_period, left(u.plan_expires, spent), pl || { price: 0 }, p.period); // เปลี่ยนแพลน: ทบเวลาที่เหลือ
+      if (u.plan_id && u.plan_id !== p.plan_id && u.plan_expires > now) base = now + carryMs(await paidPlan(env, u.id, u.plan_id), u.plan_period, left(u.plan_expires, spent), paidBy(pl, p) || { price: 0 }, p.period); // เปลี่ยนแพลน: ทบเวลาที่เหลือ
       await env.DB.prepare('UPDATE users SET plan_id=?, plan_expires=?, plan_period=?, caps_at=? WHERE id=?').bind(p.plan_id, base + days * DAY, p.period, capsStart(u, pl, base, p.created_at || now, now), u.id).run(); // caps_at: เวลาที่จ่ายไว้ก่อนมีรอบ 4 ชม./รอบสัปดาห์ ใช้กติกาเดิมจนหมด
       // แพลนสั้น (≤7 วัน) เริ่มใหม่: เริ่มรอบลิมิตเดือน ณ วันซื้อ ไม่งั้นรอบเดิมที่เริ่มก่อนซื้อจะรีเซ็ตกลางแพลน = ได้ลิมิตเดือน 2 รอบใน 7 วัน (ต้นทุนเกินที่คิดราคาไว้)
       if (spent || (days <= 7 && base === now)) await env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(now, u.id).run();
@@ -450,13 +445,18 @@ async function pay0(req, env, u) {
   }
   if (rj?.day >= 3) return err('ส่งสลิปไม่ผ่านหลายครั้ง ส่งใหม่ได้ใน 24 ชั่วโมง หรือติดต่อแอดมินถ้าโอนจริงแล้ว', 429);
   const fd = await req.formData(), kind = ['topup', 'pack', 'media'].includes(fd.get('kind')) ? fd.get('kind') : 'plan';
-  let plan = null, period = 'month', amount, coupon = null, discount = 0, seats = null, renewSub = null;
+  let plan = null, period = 'month', amount, coupon = null, discount = 0, seats = null, renewSub = null, late = null;
   if (kind === 'plan') {
+    await priceTick(env); // ราคาโปรหมดเวลาพอดี: คิดราคาใหม่ทันที ไม่รอ cron
     plan = await env.DB.prepare('SELECT * FROM plans WHERE id=? AND active=1 AND price>0').bind(fd.get('plan_id')).first();
     if (!plan) return err('ไม่พบแพลน');
     if (plan.once && await env.DB.prepare("SELECT 1 FROM payments WHERE user_id=? AND plan_id=? AND status IN ('approved','pending','refunded')").bind(u.id, plan.id).first()) return err('แพลนนี้ซื้อได้ครั้งเดียวต่อบัญชี');
     period = fd.get('period') === 'year' && plan.price_year ? 'year' : 'month';
     renewSub = +fd.get('sub_id') && await multiOn(env) ? (await env.DB.prepare("SELECT id FROM subscriptions WHERE id=? AND user_id=? AND plan_id=? AND status='active'").bind(+fd.get('sub_id'), u.id, plan.id).first().catch(() => null))?.id || null : null; // ต่ออายุใบนี้ (หลายแพลน)
+    if (period === 'month') { // ลูกค้าเปิดหน้าจ่ายเงินค้างไว้ตอนราคาเปลี่ยน: โอนตามราคาที่เห็นไปแล้วต้องไม่เสียเปล่า และห้ามหักเครดิตเกินยอดที่หน้าจอบอก
+      const s = priceShown(plan, fd.get('shown'), fd.get('wallet') !== '1'); if (s.error) return err(s.error, 409);
+      if (s.old) { late = plan.price_next_at + PRICE_GRACE; plan.price = s.price; }
+    }
     amount = period === 'year' ? plan.price_year : plan.price;
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
     coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
@@ -517,6 +517,10 @@ async function pay0(req, env, u) {
   const c = await checkSlip(env, buf, type, amount ?? 0, kind === 'topup');
   if (c.ref && await env.DB.prepare('SELECT 1 FROM payments WHERE slip_ref=?').bind(c.ref).first()) c.code = '200501'; // สลิปที่เคยสแกนแล้วใช้ซ้ำไม่ได้ แม้ครั้งก่อนถูกปฏิเสธ // เลขอ้างอิงธนาคารซ้ำในระบบเรา
   if (c.code === '200000' && c.age > SLIP_FRESH && u.created_at > c.when) c.code = 'before_signup'; // โอนก่อนมีบัญชีนี้: อาจเป็นสลิปของคนอื่นที่หยิบมาส่ง ให้แอดมินดู
+  if (late && c.code === '200000' && c.when > late) c.code = 'price_old'; // ส่งราคาเดิมทั้งที่โอนหลังโปรหมด: ให้แอดมินตัดสิน
+  if (kind === 'plan' && period === 'month' && c.code === '200402' && !plan.per_seat) { // โอนก่อนเที่ยงคืนแล้วกลับมาส่งสลิปตอนราคาเปลี่ยนไปแล้ว: ไม่ปฏิเสธ ให้แอดมินดูเวลาโอน
+    const o = oldPriceSlip(plan, c.amount, x => discountOf(coupon, x, x)); if (o) { discount = o.discount; amount = c.amount; c.code = 'price_old'; }
+  }
   if (kind === 'topup') amount = topupBySlip(c, amount);
   if (kind === 'topup' && amount == null) { // ไม่ได้กรอกยอดและอ่านยอดจากสลิปไม่ได้
     if (!SLIP_FAIL[c.code]) return err('อ่านยอดเงินในสลิปไม่ได้ กรอกจำนวนเงินที่โอนแล้วส่งสลิปอีกครั้ง');
@@ -524,7 +528,7 @@ async function pay0(req, env, u) {
   }
   const fail = SLIP_FAIL[c.code];
   if (c.code != null) { // ระบบตรวจสลิปอัตโนมัติพัง (คีย์/URL/รูปแบบคำขอผิด) ติดกัน 3 ครั้ง = เตือนแอดมินชัดๆ ไม่ใช่ปล่อยค้างรอเงียบๆ
-    const broken = !fail && !slipWaiting(c.code) && !['200000', '200200', 'slip_late', 'before_signup', 'over_limit', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
+    const broken = !fail && !slipWaiting(c.code) && !['200000', '200200', 'slip_late', 'before_signup', 'price_old', 'over_limit', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
     await env.DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind('slip_fail_streak', String(n)).run();
     if (n === 3) await notify(env, `⚠️ ตรวจสลิปอัตโนมัติไม่สำเร็จ 3 ครั้งติดกัน (ล่าสุด: ${String(c.code).slice(0, 120)}) สลิปค้างรออนุมัติเอง · เช็คคีย์/URL ในหน้าตั้งค่า แล้วกด Test connection`);
   }
@@ -569,6 +573,7 @@ export async function recheckSlips(env, now = Date.now()) {
     if (c.result == null || slipWaiting(c.code)) continue; // ธนาคารยังไม่พร้อม หรือผู้ตรวจล่ม: รอรอบหน้า
     if (c.ref && await env.DB.prepare('SELECT 1 FROM payments WHERE slip_ref=? AND id<>?').bind(c.ref, p.id).first()) c.code = '200501';
     if (c.code === '200000' && c.age > SLIP_FRESH && (await env.DB.prepare('SELECT created_at t FROM users WHERE id=?').bind(p.user_id).first())?.t > c.when) c.code = 'before_signup';
+    if (c.code === '200000') { const until = await oldPriceUntil(env, p); if (until && c.when > until) c.code = 'price_old'; }
     let amount = p.amount;
     if (p.kind === 'topup') amount = topupBySlip(c, amount);
     const fail = SLIP_FAIL[c.code], pass = !fail && (c.code === '200200' || (c.code === '200000' && c.amount === amount)) && (await getSetting(env, 'slip_auto_approve')) !== '0';

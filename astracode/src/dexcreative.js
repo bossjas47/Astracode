@@ -1,7 +1,7 @@
 import { secretGate } from './dexvault.js';
 import { bindRules, notes, rulesApi } from './dexrules.js';
 import { json, limited, planOf, WALLET_MIN, schemaOnce } from './core.js';
-import { blockedText, getSetting } from './billing.js';
+import { blockedText } from './billing.js';
 import { autoModel, canSearch, dexSettings, webSearch } from './ai.js';
 import { connTools } from './connectors.js';
 import { libraryApi, resolveLibrary } from './dexlibrary.js';

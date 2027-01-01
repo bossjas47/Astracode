@@ -207,5 +207,5 @@
     });
   }
   window.connectorsPage = (tab = 'connectors', view) => { S.tab = tab; S.at = tab === 'tools' ? view : null; S.view = (tab !== 'tools' && view) || (tab === 'connectors' ? 'mine' : 'browse'); S.q = ''; S.d = null; S.skills = null; draw(); };
-  window.connectorsState = S; window.connectorsDraw = draw; window.connectorPopup = popup; window.connectorAfter = after; window.connectorsLoad = load;
+  window.connectorPopup = popup;
 })();

@@ -97,16 +97,7 @@ test('plain chat: an answer cut by the output limit is continued automatically a
   fm.close();
 });
 
-test('plain chat: a normal finish is not continued', async () => {
-  const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, 'จบแล้ว'); });
-  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Short', base_url: fm.url });
-  addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });
-  await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { model_id: m.id, text: 'สวัสดี' } }));
-  assert.equal(seen.length, 1);
-  fm.close();
-});
-
-test('plain chat: a short non-code answer is not re-checked and has no plan prompt', async () => {
+test('plain chat: a short non-code answer is not continued, not re-checked and has no plan prompt', async () => {
   const seen = []; const fm = await fakeModel((q, res, body) => { seen.push(body); fm.sse(res, "สวัสดีครับ"); });
   const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Talk', base_url: fm.url });
   addPlan(t.DB, { models: [m.id], price: 0 }); const u = await t.user({ balance: 100 });

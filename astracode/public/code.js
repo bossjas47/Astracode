@@ -15,13 +15,9 @@ const IDE = {
 };
 const TREE_RE = /\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]\n[\s\S]*?(?=\n\n\[\[file:|$)/;
 const CHECK_RE = /\n\n\[คำสั่งตรวจ\]\n[\s\S]*?(?=\n\n\[ไฟล์ทั้งหมดในโปรเจกต์\]|\n\n\[\[file:|$)/;
-const IGNORE = /(^|\/)(__MACOSX|\.git|node_modules|\.DS_Store|dist|build)(\/|$)/;
 const kb = n => n > 1024 ? Math.round(n / 102.4) / 10 + ' KB' : n + ' B';
 
 // ---------- หน้าเริ่มโปรเจกต์ใหม่ (แบบ Claude Code): พิมพ์สิ่งที่อยากสร้าง → สร้างโปรเจกต์ + เปิดตัวแก้โค้ดในหน้าเดิม + AI เริ่มทำทันที ----------
-const TPLS = [['auto', 'Auto', 'เลือกให้จากสิ่งที่พิมพ์'], ['starter', 'Web', 'HTML / CSS / JS'], ['tailwind', 'Tailwind', 'HTML + Tailwind CSS'], ['react', 'React', 'ไม่ต้องติดตั้ง'], ['node', 'Node.js', 'package.json + เทอร์มินัล'], ['python', 'Python', 'รันในเบราว์เซอร์'],
-  ['landing', 'Landing page', 'หน้าขายของ'], ['dashboard', 'Dashboard', 'กราฟ Chart.js'], ['game', 'Game', 'Canvas'], ['linebot', 'LINE Bot', 'Node.js'], ['discordbot', 'Discord Bot', 'Node.js'], ['empty', 'Blank', 'โปรเจกต์ว่าง']];
-const CODE_IDEAS = [['Landing page', 'ทำหน้าเว็บขายกาแฟ มีเมนู ราคา และปุ่มสั่งผ่าน LINE'], ['Todo app', 'แอป Todo ด้วย React เพิ่ม ลบ ติ๊กเสร็จ และจำไว้ในเครื่อง'], ['Game', 'เกมงูบน Canvas เล่นบนมือถือได้ด้วยการปัด']];
 // เดาแม่แบบจากคำสั่ง (Auto)
 const tplFor = t => /discord/i.test(t) ? 'discordbot' : /line ?bot|ไลน์ ?บอท|บอท ?line/i.test(t) ? 'linebot' : /react/i.test(t) ? 'react' : /python|ไพทอน|\.py\b|pandas/i.test(t) ? 'python'
   : /node|express|api server|เซิร์ฟเวอร์/i.test(t) ? 'node' : /tailwind/i.test(t) ? 'tailwind' : /เกม|game|canvas/i.test(t) ? 'game' : /dashboard|แดชบอร์ด|กราฟ|chart/i.test(t) ? 'dashboard' : 'starter';
@@ -647,9 +643,9 @@ async function glbEntry(path, u) {
   try {
     const G = KGLB.glbKit(), D = await G.pack(G.read(u), async () => { throw Error('missing'); }), was = G.facts(D), web = G.web(), go = clips => G.fit({ tex: 1024, tris: was.tris > 50000 ? 50000 : 0, clips }, BIN_MAX, o => G.shrink(D, o, web)), n = was.clips.length; let bare = 0;
     if (n > 1) { const { animations, ...json } = D.json; const b = await G.shrink({ json, bin: D.bin }, { tex: 1024, tris: 0 }, web); bare = G.write(b.json, b.bin).length; }
-    let { r, out, tight } = await go([]); if (tight && n > 1 && out.length > bare * 1.6) { // ที่ใหญ่คือท่าเคลื่อนไหว: ให้คนเลือกท่าที่จะเก็บ
+    let { out, tight } = await go([]); if (tight && n > 1 && out.length > bare * 1.6) { // ที่ใหญ่คือท่าเคลื่อนไหว: ให้คนเลือกท่าที่จะเก็บ
       const each = Math.max(1, (out.length - Math.min(bare, out.length * .9)) / n), fits = Math.max(1, Math.min(n - 1, Math.floor((BIN_MAX - Math.min(bare, BIN_MAX * .5)) / each))), had = (clipPick || []).filter(c => was.clips.includes(c)), keep = had.length ? had : await pickClips(path, was.clips, fits); if (!keep?.length) return { why: L4(`โมเดลมี ${n} ท่าเคลื่อนไหวจึงใหญ่เกิน 370KB และยังไม่ได้เลือกท่าที่จะเก็บ`, `The model has ${n} animations, which makes it over 370 KB, and none were chosen to keep`) };
-      clipPick = keep; ({ r, out, tight } = await go(keep)); if (tight) return { why: L4(`เก็บ ${keep.length} ท่าแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ลองเลือกท่าให้น้อยลง`, `Still ${kbOf(out.length)} with ${keep.length} animations (370 KB at most). Choose fewer.`) };
+      clipPick = keep; ({ out, tight } = await go(keep)); if (tight) return { why: L4(`เก็บ ${keep.length} ท่าแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ลองเลือกท่าให้น้อยลง`, `Still ${kbOf(out.length)} with ${keep.length} animations (370 KB at most). Choose fewer.`) };
     }
     if (tight || out.length > BIN_MAX) return { why: L4(`โมเดลย่อแล้วยังใหญ่ ${kbOf(out.length)} (เก็บได้ไม่เกิน 370KB) ใช้โมเดลที่เรียบกว่านี้ หรือให้ AI โหลดจากลิงก์`, `Still ${kbOf(out.length)} after making it smaller (370 KB at most). Use a simpler model, or let the AI load it from a link.`) };
     shrunk.push([path, u.length, out.length]); return { file: { path, content: `data:${BIN_MIME.glb};base64,` + b64u8(out) } };
@@ -1899,8 +1895,6 @@ function stepsBar(m, i) {
 }
 const runCard = (m, i) => { const r = runsOf(m.content); return r.length ? `<div class="changes runs"><span class="muted">AI ขอรันคำสั่ง</span>${r.map(c => `<code title="${esc(c)}">${esc(cmdHead(c))}</code>`).join('')}${m.ran ? '<span class="muted">รันแล้ว ✓</span>' : `<button class="btn blue sm" data-runai="${i}">${ic('terminal', 'sm')} รันแล้วส่งผลให้ AI</button>`}</div>` : ''; };
 const ktok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
-// โหมดสิทธิ์แบบ Claude Code: Auto = แก้/รัน/ตรวจเอง · Ask = เสนอการแก้ไข ผู้ใช้กด Apply · Plan = อ่านแล้ววางแผน ยังไม่แก้ไฟล์
-const permOf = () => 'auto'; // AI ทำงานได้เต็มที่เสมอ: แก้ไฟล์ รัน และตรวจเองโดยไม่ต้องกด Apply (ตัวเลือก Ask/Plan เอาออกแล้ว)
 // รายการงานสดที่ AI อัปเดตระหว่างทำ (todo_write)
 function todoHTML(m) {
   const t = m.todos; if (!t?.length) return '';

@@ -667,8 +667,5 @@ function cleanPlugin(m) {
     rules: String(m.rules || '').slice(0, 4000), hooks: typeof m.hooks?.after_edit === 'string' ? { after_edit: m.hooks.after_edit.slice(0, 300) } : null, envAsk: (Array.isArray(m.envAsk) ? m.envAsk : []).filter(x => /^[A-Z][A-Z0-9_]{1,60}$/.test(x)).slice(0, 5) };
 }
 
-// ทะเบียนเครื่องมือแบบมาตรฐาน: { name, kind, schema, validate, execute, formatPreview } (ตัวตรวจ argument เดียวกับที่ตัวคุมรอบใช้)
-const { validateArgs } = require('./agent');
-const toolRegistry = (ws, list = AGENT_TOOLS) => new Map(list.map(t => { const f = t.function; return [f.name, { name: f.name, kind: KIND[f.name] || 'none', schema: f.parameters, validate: args => validateArgs(f.parameters, args), execute: args => ws.call(f.name, args), formatPreview: args => `${f.name} ${String(args?.path || args?.command || args?.pattern || args?.url || args?.query || args?.op || '').slice(0, 120)}`.trim() }]; }));
 
-module.exports = { oldRules, SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, makeChecker, madeSince, rulesText, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, layered, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, orderOf, toolRegistry };
+module.exports = { oldRules, SUB_ROLE, parsePatch, applyHunks, LAYOUT_PROBE, pageReport, projectMap, makeReviewer, makeChecker, madeSince, rulesText, cleanPlugin, AGENT_TOOLS, ASK_TOOL, KIND, READ_ONLY, SUB_TOOLS, Workspace, globRe, diffLines, applyEdits, agentSystem, layered, projectRules, projectHooks, projectCommands, wantsAndroid, toolsFor, toolFit, waysOf, WAYS_NOTE, orderOf };

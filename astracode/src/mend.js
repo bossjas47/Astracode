@@ -5,7 +5,6 @@ import { isUncen, pickBucket, planOf } from './core.js';
 import { fallbackFor, logUsage } from './ai.js';
 import { event } from './billing.js';
 import { askSmall, smallModel } from './clarify.js';
-import { parseArr } from './translate.js';
 
 const SCRIPTS = '\\u0400-\\u052f\\u0590-\\u06ff\\u0900-\\u0dff\\u0e80-\\u109f\\u1780-\\u17ff\\u3040-\\u30ff\\u3130-\\u318f\\u3400-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff', THAI = '\\u0e01-\\u0e5b';
 const OPEN = /[([{"“‘«「『《〈][*_]*$/, CLOSE = /^[!?.,…。！？、*_]*[)\]}"”’»」』》〉]/;

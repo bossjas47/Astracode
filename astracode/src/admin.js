@@ -1,11 +1,11 @@
 import { capsStart, resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
-import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, topupPromo, walletAdd } from './billing.js';
+import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
 import { seal, unseal } from './projects.js';
 import { adminConnectors, adminPlugins } from './connectors.js';
 import { agentQuality, slug } from './api.js';
-import { lossModels, status } from './jobs.js';
+import { lossModels } from './jobs.js';
 import { backup, verifyBackup } from './backup.js';
 import { ensureAgentTable, launch, workerModel } from './agent.js';
 import { toolTotals } from './toolcost.js';
@@ -52,7 +52,7 @@ export const rangeFrom = (days, now = Date.now()) => (Math.floor((now + BKK) / D
 // ชื่อ secret ของระบบ (ไม่ใช่ key ของผู้ให้บริการโมเดล): ห้ามตั้งเป็น key_name ไม่งั้นค่าจะถูกส่งไปที่ base_url ที่แอดมินกรอก
 export const SYS_SECRET = /TOKEN|SECRET|^(RESEND|TAVILY|EASYSLIP|SLIP2GO|CHECKSLIP|SLIP_API)_KEY$|^(DB|SLIPS|ASSETS|AGENTBOX|CHATRUN|SEARCHIDX|ADMIN_EMAIL|PUBLIC_URL|VERSION)$/;
 export const TABLES = {
-  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'cap4_pct', 'cap7_pct', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active'],
+  plans: ['name', 'price', 'price_year', 'days', 'once', 'limit_4h', 'use_4h', 'limit_week', 'cap4_pct', 'cap7_pct', 'seats', 'shared_pool', 'api_limit', 'agent', 'cowork', 'sites', 'compare', 'min_margin', 'count_req', 'description', 'sort', 'active', 'price_next', 'price_next_at', 'contact'],
   models: ['name', 'provider', 'api_model', 'base_url', 'key_name', 'multiplier', 'cap_pct', 'cost_in', 'cost_out', 'cost_cache', 'cost_cache_write', 'price_in', 'price_out', 'price_cache', 'price_cache_write', 'promo_pct', 'promo_start', 'promo_end', 'use_mult', 'cost_x', 'promo_mult', 'first_token_s', 'idle_s', 'ctx_k', 'long_k', 'long_in', 'long_out', 'req_cap', 'bill', 'req_cost', 'req_price', 'code_prompt', 'sys_prompt', 'sys_role', 'public', 'note', 'cats', 'fallback_id', 'fast_id', 'lax_id', 'vision', 'tools', 'effort', 'effort_levels', 'sort', 'active', 'new_until'],
   posts: ['slug', 'title', 'summary', 'body', 'cover', 'published', 'changelog'],
 };
@@ -170,6 +170,7 @@ export async function admin(req, env, path, url, me) {
     if (t === 'models' && [b.use_mult, b.promo_mult].some(v => v != null && !(v >= 0 && v <= 100))) return err('ตัวคูณลิมิตต้องอยู่ระหว่าง 0–100');
     if (t === 'models' && b.promo_start && b.promo_end && b.promo_end < b.promo_start) return err('วันจบโปรต้องอยู่หลังวันเริ่ม');
     if (t === 'models' && !b.risk_ok) { const w = await promoRisk(env, b, id); if (w) return json({ error: w, risk: true }, 409); }
+    if (t === 'plans') { for (const k of ['price_next', 'price_next_at']) b[k] = +b[k] > 0 ? +b[k] : null; if (b.price_next && !b.price_next_at) return err('ใส่ราคาถัดไปแล้ว ต้องใส่วันที่เริ่มใช้ด้วย'); }
     if (t === 'plans' && [b.cap4_pct, b.cap7_pct].some(v => v != null && !(v > 0 && v <= 100))) return err('รอบ 4 ชม. และรอบสัปดาห์ต้องอยู่ระหว่าง 1–100% (เว้นว่าง = ไม่มีรอบนั้น)');
     await ctxAudit((M === 'POST' ? 'create ' : 'update ') + t, { id, name: b.name || b.title });
     let pid = id;
@@ -177,6 +178,7 @@ export async function admin(req, env, path, url, me) {
       : await DB.prepare(`INSERT INTO ${t} (${cols}) VALUES (${cols.map(() => '?')}) RETURNING id`).bind(...vals).first()).id;
     else if (M === 'PUT' && id) await DB.prepare(`UPDATE ${t} SET ${cols.map(c => c + '=?')} WHERE id=?`).bind(...vals, id).run();
     else return err('bad request');
+    if (t === 'plans' && b.price_next) await DB.prepare('UPDATE plans SET price_prev=NULL WHERE id=?').bind(pid).run(); // ตั้งรอบเปลี่ยนราคาใหม่: ราคาเดิมของรอบก่อนไม่เกี่ยวแล้ว
     if (t === 'plans' && Array.isArray(b.model_ids)) await DB.batch([
       DB.prepare('DELETE FROM plan_models WHERE plan_id=?').bind(pid),
       ...b.model_ids.map(mid => DB.prepare('INSERT INTO plan_models VALUES (?,?)').bind(pid, mid)),
@@ -369,6 +371,7 @@ export async function admin(req, env, path, url, me) {
   if (path === '/api/admin/links' || path.startsWith('/api/admin/links/')) return (await import('./links.js')).linksAdmin(req, env, M, path, url, ctxAudit);
   if (path === '/api/admin/prompts' || path.startsWith('/api/admin/prompts/')) return (await import('./promptadmin.js')).promptAdmin(req, env, path, url, M, me, ctxAudit); // เฉพาะแอดมินหลัก (staffMay ใน worker.js)
   if (path === '/api/admin/search') return (await import('./searchadmin.js')).searchAdmin(req, env, M, me, ctxAudit);
+  if (path === '/api/admin/shield') { const { shieldAdmin } = await import('./shield.js'); return shieldAdmin(req, env, M, ctxAudit); } // กันข้อความจากคนนอกสั่ง AI
   if (path === '/api/admin/media') return (await import('./studio.js')).mediaAdmin(req, env, M, me, ctxAudit);
   if (path === '/api/admin/wall') { const { wallAdmin } = await import('./mediawall.js'); return json(await wallAdmin(req, env, M, me, ctxAudit)); } // กำแพงกันรูปและคลิป 18+
   if (path === '/api/admin/token-packs') { const { packsAdmin } = await import('./packs.js'); return packsAdmin(req, env, M, ctxAudit); }
@@ -915,8 +918,8 @@ export async function profitForecast(env, now = Date.now()) {
   ]);
   // โปรที่กำลังจัดอยู่ และวันจบ (ไม่ตั้งวันจบ = ไม่รู้ว่าจบเมื่อไร: คิดให้จบสิ้นเดือนในตัวเลขทั้งเดือน)
   const inWin = x => (!x.promo_start || x.promo_start <= now) && (!x.promo_end || now <= x.promo_end);
-  const priceP = ms.results.filter(x => promoOn(x, now)), multP = ms.results.filter(x => x.promo_mult != null && inWin(x)), tp = topupPromo(now);
-  const ends = [boost?.until, ...priceP.map(x => x.promo_end || mEnd), ...multP.map(x => x.promo_end || mEnd), tp?.end].filter(Boolean);
+  const priceP = ms.results.filter(x => promoOn(x, now)), multP = ms.results.filter(x => x.promo_mult != null && inWin(x));
+  const ends = [boost?.until, ...priceP.map(x => x.promo_end || mEnd), ...multP.map(x => x.promo_end || mEnd)].filter(Boolean);
   const promoEnd = ends.length ? Math.min(mEnd, Math.max(...ends)) : now, untilEnd = Math.max(0, (promoEnd - now) / DAY);
   const left = Math.max(0, (mEnd - now) / DAY), elapsed = Math.max(1 / 24, (now - mStart) / DAY);
   const costDay = r.cost / 3, walletDay = r.wallet_rev / 3;
@@ -948,7 +951,7 @@ export async function profitForecast(env, now = Date.now()) {
   return { month: new Date(mStart + BKK).toISOString().slice(0, 7), elapsed, left, so_far: { cost: m.cost, plan_rev: m.plan_rev, wallet_rev: m.wallet_rev, cash_in: m.plan_cash + m.topups, bonus: m.bonus, profit: m.plan_rev + m.wallet_rev - m.cost },
     rate: { cost_day: costDay, wallet_day: walletDay }, proj: { cost: projCost, rev: projRev, profit: projRev - projCost },
     promo: { active: ends.length > 0, end: ends.length ? promoEnd : null, boost: boost ? { until: boost.until, x4h: boost.x4h, xweek: boost.xweek, label: boost.label } : null,
-      price: priceP.map(x => ({ name: x.name, pct: x.promo_pct, end: x.promo_end || null })), mult: multP.map(x => ({ name: x.name, mult: x.promo_mult, normal: x.use_mult ?? 1, end: x.promo_end || null })), topup: tp ? { pct: tp.pct, end: tp.end } : null },
+      price: priceP.map(x => ({ name: x.name, pct: x.promo_pct, end: x.promo_end || null })), mult: multP.map(x => ({ name: x.name, mult: x.promo_mult, normal: x.use_mult ?? 1, end: x.promo_end || null })) },
     after: { cost_day: costDayAfter, wallet_day: walletDayAfter, plan_day: planDay, plan_cost_now: planNow, plan_cost_after: planAfter, profit_day: planDay + walletDayAfter - costDayAfter, profit_30: (planDay + walletDayAfter - costDayAfter) * 30,
       month: { cost: afCost, rev: afRev, profit: afRev - afCost } },
     subs: { n: people.length, owed, worst_owed: worstOwed, at_risk: people.filter(x => x.profit < 0).length }, people: people.slice(0, 15) };

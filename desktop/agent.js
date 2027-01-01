@@ -2,6 +2,8 @@
 // ใช้ร่วมกันทั้งแอป Desktop (main.js) และเครื่องเสมือนบนคลาวด์ (astracode/container/server.js) · ไม่ผูก Electron จึงทดสอบด้วย node ได้ (fetchImpl / callTool / onEvent ฉีดเข้ามา)
 // ส่วนที่คุมให้ทำงานได้นานโดยไม่เปลือง: ลองใหม่แบบ backoff+jitter · ตรวจวนซ้ำ · เพดานรอบ/เวลา/token · ตรวจ argument กับ schema · อ่านพร้อมกัน/เขียนทีละอัน · ผลยาวเก็บลงไฟล์ · ย่อบทสนทนาแบบไม่ทิ้งงาน · บันทึก checkpoint
 const { manyPoints, fixFiles } = require('./workkit');
+const { agentWatch, outsideGuard } = require('./outside');
+const newWatch = (known = []) => agentWatch(outsideGuard({ known, mark: Math.random().toString(16).slice(2, 6) })); // กันข้อความจากคนนอกสั่ง AI (outside.js)
 const TOOL_OUT_MAX = 60000; // ผลเครื่องมือยาวสุดที่ส่งเข้า context (กรณีไม่มีที่เก็บไฟล์)
 const SPILL_AT = 12000; // ผลยาวกว่านี้: เก็บเต็มลงไฟล์ (.kyber-tmp) แล้วส่งให้โมเดลแค่หัว + ท้าย + path
 // จุดย่อบทสนทนา นับเป็น token จริง (ดูจาก usage ของคำตอบล่าสุด) · เดิมนับตัวอักษร: ภาษาไทยใช้ราว 1 token ต่อตัวอักษร งานจึงยาวเกินที่ตั้งใจหลายเท่า ส่วนรูป (base64 หลักแสนตัวอักษร แต่ใช้แค่พันกว่า token) ทำให้ย่อซ้ำทุกรอบ
@@ -91,7 +93,7 @@ function repairHistory(messages) {
 //   agent { id, name, role }: ป้ายบนเหตุการณ์ usage ทุกครั้ง (main · lead · worker · helper) ให้หน้าจอแยกว่าตัวไหนใช้เท่าไร
 async function runAgent({ base, key, model, messages, tools = [], callTool, onEvent = () => {}, drafts = false, signal, maxRounds = 80, fetchImpl = fetch, compactAt = 0, inbox = () => [], effort = null, onStep = () => {},
   retryWaits = null, segment = false, maxDurationMs = 0, maxTokens = 0, depth = 0, toolKind = null, spill = null, onCheckpoint = null, firstByteMs = 300000, stallMs = 180000,
-  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, holes = null, recall = null, slimOld = true, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000, agent = null }) {
+  verifyGate = true, checks = [], review = null, visualReview = null, planGate = false, notices = null, advisor = null, pinned = null, seeImages = true, holes = null, recall = null, slimOld = true, steer = null, fallbackOf = null, backupModels = [], failSwitchMs = 240000, agent = null, watch: guard = null, doubt = null }) {
   const url = base.replace(/\/$/, '') + '/chat/completions', t0 = Date.now();
   const post = (body, sig = signal) => fetchImpl(url, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
   // นาฬิกาเฝ้าคำขอ: ไม่ได้คำตอบเลยภายใน firstByteMs หรือสตรีมเงียบ (ไม่มีข้อมูลแม้แต่ ping) เกิน stallMs → ตัดการเชื่อมต่อ
@@ -120,7 +122,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
   const state = { pageTool: tools.some(t => t.function?.name === 'check_page'), todos: null, changed: new Set(), errors: new Map(), round: 0, codeEditRound: -1, verifyRound: -1, gated: false, reviewed: false };
   const stats = { rounds: 0, toolCalls: 0, toolErrors: 0, perTool: {}, ttft: [], promptTokens: 0, cachedTokens: 0, outTokens: 0, stuck: 0, retries: 0 };
   const last = [...messages].reverse().find(m => m.role === 'user' && !String(Array.isArray(m.content) ? m.content.find(c => c.type === 'text')?.text : m.content || '').startsWith('[Kyber')); state.asked = String((Array.isArray(last?.content) ? last.content.find(c => c.type === 'text')?.text : last?.content) || '').split(/\n\n\[(?:Kyber skill|Kyber rules|ไฟล์ |โหมด)/)[0]; // คำขอรอบนี้ (ไม่รวมไฟล์และสกิลที่ระบบแนบ)
-  const recentSig = [], recentErr = [], hinted = new Set();
+  const recentSig = [], recentErr = [], hinted = new Set(), W = guard || newWatch(); if (depth === 0) W.hear(messages); // doubt(h) = ถามผู้ใช้เมื่อ AI จะส่งข้อมูลออกหลังอ่านข้อความที่สั่ง AI · ไม่มี = ไม่ทำ แล้วให้ AI บอกผู้ใช้
   const fixed = repairHistory(messages); if (fixed) onEvent({ type: 'info', text: `ทำต่อจากงานที่ค้าง (เครื่องมือ ${fixed} รายการถูกขัดจังหวะ)` });
   const stop = text => { onEvent({ type: 'delta', text: `\n\n(หยุด: ${text} สั่ง "ทำต่อ" ได้)` }); };
   const finish = () => { stats.ms = Date.now() - t0; stats.cacheHit = stats.promptTokens ? Math.round(stats.cachedTokens / stats.promptTokens * 1000) / 10 : 0; onEvent({ type: 'stats', stats }); return messages; };
@@ -333,6 +335,8 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       if (depth > 0 && name === 'task') return 'Error: a helper agent cannot start another helper (no nested task). Do the research yourself.';
       if (state.planNeeded && !state.planApproved && (EDIT_TOOLS.has(name) || (name === 'bash' && !ENV_CMD_RE.test(String(args.command || ''))))) return 'Error: big task: explore with read-only tools first, then call propose_plan and wait for the user\'s approval before changing files or running commands.';
       if (name === 'check_done') { state.doneRan = true; args = { ...args, asked: state.asked || args.asked }; }
+      if (depth === 0) W.hear(messages); const h = W.before(name, args); if (h?.stop) { onEvent({ type: 'info', text: `กันไว้: ไม่ส่งข้อมูลไปที่ ${h.to} เพราะที่อยู่นี้มาจากข้อความของคนนอก` }); return h.stop; }
+      if (h && !(h.soft && !doubt)) { if (!doubt || !await Promise.resolve(doubt(h, name, args)).catch(() => false)) { onEvent({ type: 'info', text: h.why === 'run' ? `ยังไม่รันสคริปต์จาก ${h.to}` : h.why === 'to' ? `กันไว้: ปลายทาง ${h.to} มาจากข้อความของคนนอก` : `กันไว้: ${h.from} มีข้อความที่สั่ง AI` }); return 'Error: ' + h.say; } W.allow(h); }
       try { return await callTool(name, args, tc); } catch (e) { return 'Error: ' + e.message; }
     };
     const run1 = async tc => {
@@ -355,7 +359,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       }
       else if (name === 'script' && schemas.has('script')) { // หลายขั้นในคำขอเดียว: แต่ละขั้นผ่านด่านเดียวกับการเรียกตรง และนับเข้าสถานะงาน (ไฟล์ที่แก้ ผลเทสต์) เหมือนกัน
         let shown = 0; const r = await runScript(args.code, { signal, isRead: n => kindOf(n) === 'read', onStep: s => { stats.scriptSteps = (stats.scriptSteps || 0) + 1; if (shown++ < 60) onEvent({ type: 'sub', title: String(args.title || 'script').slice(0, 60), name: s.name, args: { ...s.args, content: undefined, raw: undefined } }); },
-          call: async (n, a) => { if (!schemas.has(n)) return `Error: unknown tool ${n}`; const bad = validateArgs(schemas.get(n), a), o = bad ? `Error: invalid arguments for ${n}: ${bad}. Expected parameters: ${describeParams(schemas.get(n))}` : await gate(n, a, tc); const t = typeof o === 'string' ? o : String(o?.text ?? ''); track(state, n, a, maskSecrets(t), !t.startsWith('Error')); return o; } });
+          call: async (n, a) => { if (!schemas.has(n)) return `Error: unknown tool ${n}`; const bad = validateArgs(schemas.get(n), a), o = bad ? `Error: invalid arguments for ${n}: ${bad}. Expected parameters: ${describeParams(schemas.get(n))}` : await gate(n, a, tc); const t = typeof o === 'string' ? o : String(o?.text ?? ''); track(state, n, a, maskSecrets(t), !t.startsWith('Error')); W.after(n, a, t); return o; } });
         out = { text: r.text, images: r.images }; stats.scripts = (stats.scripts || 0) + 1;
       }
       else { delete args.raw; out = await gate(name, args, tc); } // raw = แบบล้วนสำหรับ script เท่านั้น
@@ -364,6 +368,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       const ok = !out.startsWith('Error');
       if (!ok) { stats.toolErrors++; stats.perTool[name].errors++; }
       if (ok && name === 'read_file' && !args.full && args.offset == null && args.limit == null) { const t = again(messages, args.path, out); if (t) { stats.rereads = (stats.rereads || 0) + 1; stats.rereadSaved = (stats.rereadSaved || 0) + out.length - t.length; out = t; } }
+      const n0 = W.G.seen.length; out = W.after(name, args, out); for (const x of W.G.seen.slice(n0)) if (x.level > 1) onEvent({ type: 'info', text: `กันข้อความที่สั่ง AI จาก ${x.from.replace(/^the (?:app|file) /, '')}` });
       // ผลยาว: เก็บเต็มลงไฟล์ ส่งแค่หัว/ท้าย (ประหยัด context และให้โมเดลเจาะอ่านเฉพาะบรรทัดที่ต้องการ)
       if (out.length > SPILL_AT && spill && !NO_SPILL.has(name)) {
         const p = await Promise.resolve(spill(out, { name, id: tc.id })).catch(() => null);
@@ -408,7 +413,7 @@ async function runAgent({ base, key, model, messages, tools = [], callTool, onEv
       results.at(-1).content += `\n\n[Kyber Harness] ${hint}${adv ? `\n\n[advisor ${advisor.model}] ${adv.slice(0, 2000)}` : ''}`; onEvent({ type: 'info', text: adv ? 'ที่ปรึกษาแนะนำทางแก้แล้ว' : 'ตรวจพบการวนซ้ำ: เตือนโมเดลให้เปลี่ยนวิธี' });
     }
     messages.push(...results.map(({ _sig, _err, ...m }) => m));
-    for (const [i, m] of results.entries()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
+    for (const i of results.keys()) if (msg.tool_calls[i]?.function?.name === 'check_page' && images.length) state.lastShot = images[images.length - 1]; // ภาพหน้าเว็บล่าสุด (ให้ผู้ตรวจงานภาพดู)
     if (images.length && !seeImages) { messages.push({ role: 'user', content: `[Kyber Harness] เครื่องมือส่งรูปมา ${images.length} รูป แต่โมเดลนี้อ่านรูปไม่ได้ จึงไม่ได้แนบ (ใช้ผลที่เป็นข้อความแทน)` }); images.length = 0; } // เดิมแนบไป → เซิร์ฟเวอร์ตอบ 400 งานพัง
     if (images.length && seeImages) capImages(messages, Math.min(4, images.length)); // ผู้ให้บริการบางรายรับรูปรวมทั้งบทสนทนาไม่เกิน 8 รูป: ลบรูปเก่าสุดก่อน (ภาพล่าสุดสำคัญที่สุด)
     if (images.length) messages.push({ role: 'user', content: [{ type: 'text', text: SHOT }, ...images.slice(0, 4).map(url => ({ type: 'image_url', image_url: { url } }))] }); // tool message ส่งรูปไม่ได้ จึงแนบเป็นข้อความถัดไป
@@ -599,4 +604,4 @@ async function readStream(r, onEvent, onFirst = () => {}, onChunk = () => {}) { 
 
 // ชื่อเครื่องมือซ้ำ = ผู้ให้บริการ AI ปฏิเสธทั้งคำขอ (400 invalid request): เก็บตัวหลังสุด
 function uniqueTools(list) { const m = new Map(); for (const t of list) m.set(t.function?.name ?? t.name, t); return m.size === list.length ? list : [...m.values()]; }
-module.exports = { usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, again, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };
+module.exports = { newWatch, usageOf, uniqueTools, capImages, textToolCalls, replayView, PROMISE_RE, runAgent, readStream, compact, slim, again, repairHistory, validateArgs, describeParams, maskSecrets, retryAfterMs, backoffMs, TOOL_OUT_MAX, SPILL_AT, READ_TOOLS };

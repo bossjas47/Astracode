@@ -1,16 +1,15 @@
 import { claudeCreditLeft, creditIds, creditLeft, creditRows, easyCredit, isClaudeEco, packTokensOf, payModelCredit } from './credits.js';
-import { limitFull, limitBack, fullRound, roundAdd, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, err, estTokens, histTokens, lostUsage, ip, json, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
+import { limitFull, limitBack, fullRound, roundAdd, ctxMax, pickBucket, BKK, DAY, flat, FREE_CTX, freeCap, isFreeModel, capHit, reqCapHit, estTokens, histTokens, lostUsage, ip, limited, limitedInfo, planOf, rand, sha, takeSlot, unlimit, usageStatus, WALLET_MIN } from './core.js';
 import { kyberBoost } from './skills.js';
-import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, chat, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimSteps, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
+import { BAD_GATEWAY, CODE_SAID, FB_HOPS, SSE, UPSTREAM_DEAD, callModel, costWatch, fallbackFor, modelDown, logFallback, logUsage, slimSteps, slimTools, usageBill, webSearch, SEARCH_DOWN } from './ai.js';
 import { takeUp } from './upfiles.js';
 import { squeezeRaw, squeezeTools } from './logs.js';
 import { claudeBlocks, claudeSearch, claudeStream, mcpHttp, searchFor } from './apisearch.js';
 import { HEAL_TRIES, MEM_SYS, bumpMemory, burnCheck, healReason, loadMemory, memoryBlock, projectOf, toolBad } from './apiplus.js';
 import { connCall, connTools } from './connectors.js';
-import { unseal } from './projects.js';
-import { blockedText, dayCapHit, event, getSetting, mail, mailBox, origin, priceOf, siteUrl } from './billing.js';
+import { shieldApp, shieldList } from './shield.js';
+import { blockedText, dayCapHit, event, getSetting, mail, mailBox, priceOf, siteUrl } from './billing.js';
 import { readJson } from './bigbody.js';
-import { status } from './jobs.js';
 import { canReroute, guardOn, outOfCredit, RESERVED_RE } from './supply.js';
 import { maskNames, providers } from './provider.js';
 import { book, runItems } from './bill.js';
@@ -224,7 +223,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (path === '/v1/mcp/tools') return out({ tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })) });
       if (await limited(env, 'vmcp:' + k.kid, 300, 3600e3)) return fail('เรียก connector บ่อยเกินไป', 429, 'rate_limit_error');
       const b = await req.json().catch(() => ({})), t = tools.find(x => x.name === b.name); if (!t) return fail('ไม่พบเครื่องมือ ' + String(b.name || '').slice(0, 80), 404);
-      try { return out({ text: String(await connCall(env, t.sv, t.tool, b.args && typeof b.args === 'object' ? b.args : {})).slice(0, 100000) }); }
+      try { return out({ text: await shieldApp(env, String(await connCall(env, t.sv, t.tool, b.args && typeof b.args === 'object' ? b.args : {})).slice(0, 100000), { uid: k.id, name: String(t.sv.name || '').replace(/ · .*/, ''), door: 'api' }) }); }
       catch (e) { return out({ text: 'Error: ' + String(e.message).slice(0, 500) }); }
     }
     // ปลั๊กอินที่ Harness สร้างให้ตัวเอง: เก็บเป็น Skill / คำสั่งลัดของผู้ใช้ (ป้าย ai:<ชื่อ>) ใช้ได้ทั้งแชต แอปคอม และ Harness · ไม่มีส่วนที่รันโปรแกรม (MCP อยู่ในแอปคอมและต้องยืนยัน)
@@ -260,7 +259,7 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       if (found.down) return out({ results: [{ title: 'Web search is out of service', url: '', content: SEARCH_DOWN }], down: true });
       // เว็บที่ถามถึงเปิดอ่านไม่ได้ (ไม่ให้บอทเข้า วาดหน้าด้วยสคริปต์): บอกเหตุผลกับที่อยู่ของเว็บนั้นเป็นรายการแรก ไม่อย่างนั้น AI เดา
       const site = /^((?:[a-z0-9-]+\.)+[a-z]{2,})\b/.exec(found.note || '')?.[1] || '';
-      return out({ results: [...(found.note ? [{ title: `About ${site || 'this search'}`, url: site && `https://${site}/`, content: found.note }] : []), ...found], ...(found.note && { note: found.note }), ...(found.weak && { weak: true }) });
+      return out({ results: [...(found.note ? [{ title: `About ${site || 'this search'}`, url: site && `https://${site}/`, content: found.note }] : []), ...await shieldList(env, [...found], { uid: k.id, door: 'api' })], ...(found.note && { note: found.note }), ...(found.weak && { weak: true }) });
     }
     // แบบ OpenRouter: Cline / Kilo / Roo เรียกดูเครดิตที่เหลือทุกไม่กี่วินาที (เดิมตอบ 404 เต็มหน้าแอดมิน) · หน่วยเป็นบาทของ Wallet
     // แบบ one-api / LiteLLM: หลายโปรแกรมถามยอดเงินหรือข้อมูลโมเดลที่ path พวกนี้ (เดิมตอบ 404)

@@ -19,12 +19,6 @@ function normalizePlugin(a = {}) {
   if (SECRET_RE.test(JSON.stringify({ skills, commands, mcpServers }))) throw new Error('ห้ามใส่ key/token ลับในปลั๊กอิน: ลบออกแล้วเรียกใหม่');
   return { name, title: String(a.title || name).trim().slice(0, 60), description: String(a.description || '').trim().slice(0, 300), skills, commands, mcpServers };
 }
-// ปลั๊กอินที่ AI สร้างไว้ → ส่วนของ system prompt (Harness ใช้ทุกงานถัดไป)
-function pluginPrompt(plugins = []) {
-  const ps = plugins.filter(p => p.skills?.length || p.commands?.length).slice(0, 10);
-  if (!ps.length) return '';
-  return '\n\nPlugins saved for this user (made in earlier tasks; follow their skills when relevant; the user may type their commands):\n' + ps.map(p => `### ${p.title || p.name}\n` + (p.skills || []).map(s => `- Skill "${s.name}": ${String(s.content).slice(0, 1500)}`).join('\n') + ((p.commands || []).length ? '\n- Commands: ' + p.commands.map(c => '/' + c.name).join(', ') : '')).join('\n\n').slice(0, 8000);
-}
 const pluginSummary = (p, extra = '') => `บันทึกปลั๊กอิน "${p.title}" แล้ว${p.skills.length ? ` · สกิล ${p.skills.map(s => s.name).join(', ')}` : ''}${p.commands.length ? ` · คำสั่งลัด ${p.commands.map(c => '/' + c.name).join(', ')}` : ''}${extra} (ผู้ใช้ดู/ลบได้ที่ Skills ในเว็บ Kyber) · Tell the user what you saved.`;
 
-module.exports = { MAKE_PLUGIN_TOOL, normalizePlugin, pluginPrompt, pluginSummary };
+module.exports = { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary };

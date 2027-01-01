@@ -38,7 +38,7 @@ test('GREP: a catastrophic regex falls back to a plain text search and returns q
 
 test('code chat: ASTRA.md reaches the system prompt, edit-block rules are taught, the open file is only kept in the latest message, rounds are reported', async () => {
   const fm = await fakeModel((q, res, body) => {
-    const sys = body.messages[0].content, last = body.messages.at(-1).content;
+    const last = body.messages.at(-1).content;
     if (/READ path=a\.js/.test(JSON.stringify(body.messages.at(-2)?.content || '')) || typeof last === 'string' && last.includes('[ผลจากเครื่องมือ]')) return fm.sse(res, 'เสร็จแล้ว');
     fm.sse(res, 'ขอดูไฟล์\nREAD path=a.js');
   });

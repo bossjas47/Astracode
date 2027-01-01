@@ -13,11 +13,11 @@ const { makeHost } = require('./screenhost'), { makeHands } = require('./hands')
 const { CONNECTORS_TOOL, makeHub } = require('./hub');
 const { MAKE_PLUGIN_TOOL, normalizePlugin, pluginSummary } = require('./plugmake');
 const { ROBLOX_TOOL, ROBLOX_RE, startBridge, robloxTool, installPlugin, refreshPlugin, pluginDir, newToken } = require('./roblox');
-const { runAgent } = require('./agent');
+const { runAgent, newWatch } = require('./agent'), { doubtText } = require('./outside');
 const { OFFICE_TOOLS, makeDocument, readDocument } = require('./office');
 const CLIP = (() => { try { const c = require('./clip'); let bin = null; try { bin = require('ffmpeg-static'); } catch {} if (bin) c.setFfmpeg(String(bin).replace('app.asar', 'app.asar.unpacked')); return bin ? c : null; } catch { return null; } })(); // AI ตัดคลิปบนคอมลูกค้า (ffmpeg แนบมากับแอป) ไม่ต้องอัปโหลด ไม่กินเครื่องเซิร์ฟเวอร์
 const { setupTool, SETUP_TOOLS } = require('./setuptools');
-const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, THREE_RE, THREE_SKILL, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
+const { skillsFor, skillIndex, VISUAL_RE, makeVisualReviewer, builtinSkills, pickHelper, pickStrong, ROBLOX_SKILL, memoryRead, memoryBlock, memoryLearn, makeAdvisor } = require('./skills');
 const { parseSwarm, runSwarm } = require('./swarm');
 const { createDexJobs } = require('./dexjobs'), { sweepLanes } = require('./lanes'), { createAccounts } = require('./accounts'), { createCliRuns } = require('./cliruns');
 const { QUICK_KEYS, quickKey, quickBounds, canBorrowClipboard, cleanSelection } = require('./quick');
@@ -385,6 +385,8 @@ h('desk:agentGit', async (_, k, action, msg) => {
   const cmd = action === 'diff' ? 'git diff --stat && git diff' : action === 'commit' ? `git add -A && git commit -m ${q(String(msg || 'Kyber Agent').slice(0, 500))}` : 'git status --short --branch';
   const x = await runCmd(r, cmd, { timeout: 60e3 }); return { code: x.code, out: (x.stdout + (x.stderr ? '\n' + x.stderr : '')).slice(0, 150000) };
 });
+// กันข้อความจากคนนอกสั่ง AI (outside.js): ถามแม้อยู่โหมดไม่ถาม เพราะขั้นนี้อาจไม่ใช่ความต้องการของผู้ใช้
+const doubt = a => async (h, name, args) => (h.soft && !['auto', 'yolo'].includes(a.mode)) || (await askUser(a, { ...doubtText(h, name, args), warn: true })) === 'yes';
 async function approve(a, req) {
   if (a.mode === 'yolo') return true;
   const auto = a.mode === 'auto', edits = a.mode === 'edits' || auto;
@@ -458,7 +460,7 @@ async function runTask(o = {}, sender, lane = null) {
       // ผู้ช่วยค้น: บทสนทนาแยก เครื่องมืออ่านอย่างเดียว ใช้โมเดลประหยัดถ้าหน้าเว็บส่งมา
       subagent: async (title, prompt, type = 'explore') => { // ผู้ช่วยตามหน้าที่ (แบบ Claude Code): explore ค้นเร็ว · plan ออกแบบแผน · general ค้นทั่วไป · บริบทแยกจากตัวหลัก
         const sub = [{ role: 'system', content: agentSystem({ helper: true, prompts: await prompts(), root: a.ws.root, os: process.platform, rules: '', old: oldRules((type === 'plan' && a.strong) || a.subModel || a.helper || a.model) }) + '\n\n' + (SUB_ROLE[type] || SUB_ROLE.general) }, { role: 'user', content: prompt }];
-        await runAgent({ base: SITE + '/v1', key: settings.key, model: (type === 'plan' && a.strong) || a.subModel || a.helper || a.model, agent: { id: 'helper-' + (a.helpers = (a.helpers || 0) + 1), name: title, role: 'helper' }, messages: sub, tools: AGENT_TOOLS.filter(t => SUB_TOOLS.has(t.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? a.ws.call(n, x) : 'Error: ผู้ช่วยใช้ได้แค่อ่าน/ค้น', onEvent: d => { if (d.type === 'tool') tell({ type: 'sub', title, name: d.name, args: d.args }); if (d.type === 'usage') tell(d); }, signal: a.ac?.signal, maxRounds: 25, depth: 1, spill: (t, i) => a.ws.spill(t, i) });
+        await runAgent({ base: SITE + '/v1', key: settings.key, model: (type === 'plan' && a.strong) || a.subModel || a.helper || a.model, agent: { id: 'helper-' + (a.helpers = (a.helpers || 0) + 1), name: title, role: 'helper' }, messages: sub, watch: a.watch, doubt: doubt(a), tools: AGENT_TOOLS.filter(t => SUB_TOOLS.has(t.function.name)), callTool: (n, x) => SUB_TOOLS.has(n) ? a.ws.call(n, x) : 'Error: ผู้ช่วยใช้ได้แค่อ่าน/ค้น', onEvent: d => { if (d.type === 'tool') tell({ type: 'sub', title, name: d.name, args: d.args }); if (d.type === 'usage') tell(d); }, signal: a.ac?.signal, maxRounds: 25, depth: 1, spill: (t, i) => a.ws.spill(t, i) });
         return sub.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '(ผู้ช่วยไม่ได้รายงานอะไร)';
       } });
     if (lane) a.ws.home = home; a.map = await projectMap(a.ws.root).catch(() => ({ text: '', checks: [] })); // แผนที่โปรเจกต์ + คำสั่งตรวจงาน (ใส่ใน system ตอนเริ่ม session)
@@ -499,6 +501,7 @@ async function runTask(o = {}, sender, lane = null) {
   if (CLIP && (o.style === 'work' || /คลิป|วิดีโอ|วีดีโอ|ตัดต่อ|video|clip|\.(mp4|mov|mkv|webm)\b/i.test(text))) tools = [...tools, CLIP.CLIP_TOOL]; // ตัดคลิป: งาน Harness หรือพูดถึงวิดีโอ
   tools = [...tools, MAKE_PLUGIN_TOOL]; // AI สร้างปลั๊กอินให้ตัวเอง (สกิล/คำสั่งลัดติดตั้งเลย · MCP ต้องยืนยัน) // Roblox: ใส่เครื่องมือเมื่อ Studio ต่ออยู่หรือคำสั่งพูดถึง Roblox
   a.asks = new Map(); a.outputs = new Set(); a.failed = '';
+  a.watch ||= newWatch(); a.watch.hear(a.messages);
   const callTool = async (name, args, c) => {
     if (name === 'browser' && c?.agent) args = { ...args, _agent: c.agent }; // ทีม AI: ระบุว่าเมาส์ในเบราว์เซอร์เป็นของใคร
     if (mode === 'plan' && !READ_ONLY.has(name) && !['ask_user', 'read_document'].includes(name)) return 'Error: โหมดวางแผน: ใช้ได้เฉพาะเครื่องมืออ่าน/ค้น (ห้ามแก้ไฟล์ รันคำสั่ง หรือเรียกเครื่องมือภายนอก) เขียนแผนให้ผู้ใช้อนุมัติก่อน';
@@ -542,11 +545,11 @@ async function runTask(o = {}, sender, lane = null) {
     const sw = parseSwarm(String(o.text || '')); let swarmed = false;
     if (sw && mode === 'plan') tell({ type: 'info', text: 'โหมดวางแผนแก้ไฟล์ไม่ได้: /swarm ทำแบบตัวเดียว (สลับเป็นโหมดทำเองเพื่อใช้ทีม)' });
     else if (sw?.task) {
-      const r = await runSwarm({ task: sw.task, n: sw.n, root: a.ws.root, runAgent, agent: { base: SITE + '/v1', key: settings.key, model, effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, spill: (t, i) => a.ws.spill(t, i) },
+      const r = await runSwarm({ task: sw.task, n: sw.n, root: a.ws.root, runAgent, agent: { base: SITE + '/v1', key: settings.key, model, effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : null, spill: (t, i) => a.ws.spill(t, i), watch: a.watch, doubt: doubt(a) },
         system: String(a.messages[0]?.content || ''), tools, readTools: SUB_TOOLS, callTool, onEvent, signal: ac.signal });
       if (r) { a.messages.push({ role: 'user', content: r.report }); swarmed = true; agentSave(a); }
     }
-    const runSeg = async (segOpts = {}) => runAgent({ notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, holes: () => a.ws.holes(), recall: oldRules(model) ? null : t => require('./deeptools').recallRecipe(a.ws, t), backupModels: helperModel ? [helperModel] : [], /* โมเดลหลักล่มกลางงานและไม่มีตัวสำรองในหลังบ้าน: ให้ตัวผู้ช่วย (ถูกกว่า เสถียร ≥95%) ทำต่อ แทนงานค้างครึ่งทาง */ pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
+    const runSeg = async (segOpts = {}) => runAgent({ watch: a.watch, doubt: doubt(a), notices: () => a.ws.drainNotices(), planGate: !swarmed && (!['plan', 'yolo', 'auto'].includes(mode) || o.planGate === true), steer: a.steer, advisor, seeImages, holes: () => a.ws.holes(), recall: oldRules(model) ? null : t => require('./deeptools').recallRecipe(a.ws, t), backupModels: helperModel ? [helperModel] : [], /* โมเดลหลักล่มกลางงานและไม่มีตัวสำรองในหลังบ้าน: ให้ตัวผู้ช่วย (ถูกกว่า เสถียร ≥95%) ทำต่อ แทนงานค้างครึ่งทาง */ pinned: () => a.ws.pinnedNotes(), base: SITE + '/v1', key: settings.key, model, messages: a.messages, tools, callTool, onEvent, signal: ac.signal, maxRounds: Math.min(200, Math.max(5, +o.maxRounds || 80)), effort: ['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'on'].includes(o.effort) ? o.effort : /opus/i.test(model) ? 'high' : null, inbox: () => a.inbox.splice(0), onStep: () => ++a.ws.step,
       maxDurationMs: Math.min(600, Math.max(0, +o.maxMinutes || 0)) * 60e3, spill: (t, i) => a.ws.spill(t, i),
       checks: (a.map ||= await projectMap(a.ws.root).catch(() => ({ checks: [] }))).checks || [], verifyGate: o.verifyGate !== false && mode !== 'plan',
       visualReview: mode !== 'plan' && o.review !== false && strongModel && strongModel !== model && VISUAL_RE.test(String(o.text || '')) ? makeVisualReviewer({ post, model: strongModel }) : null, // งานภาพด้วยโมเดลเล็ก: โมเดลแรงดูภาพหน้าจอแล้วชี้จุดปรับ 1 ครั้ง

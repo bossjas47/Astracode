@@ -5,7 +5,7 @@
 // โมเดล ต้นทุน และชื่อรุ่นที่ส่งไปผู้ให้บริการอยู่ใน settings.studio_models (JSON) ห้ามเขียนลงโค้ดหรือเอกสาร
 // settings.studio_on = '1' เปิดให้ทุกคน · ไม่ตั้ง = เห็นเฉพาะแอดมิน (ลองก่อนเปิดขาย)
 import { BUSY_MSG, PERIOD, err, json, limited, plainErr, schemaOnce, walletBusy, walletIdle } from './core.js';
-import { mediaPost, wallCheck } from './mediawall.js';
+import { mediaPost, wallCheck, withFiles } from './mediawall.js';
 import { blockedText, getSetting, getSettings, sideErr, walletAdd } from './billing.js';
 import { ensureVideos, fileKey, refundVideo } from './video.js';
 import { providers } from './provider.js';
@@ -178,7 +178,7 @@ async function send(env, c, v, m, q, pass) { // pass = บัตรผ่าน�
     try { pass = await wallCheck(env, { id: v.user_id }, { prompt: q.body.prompt, refs: L(m.send.images || 'images'), sounds: L(m.send.audios || 'audios'), door: 'studio', kind: m.kind }); }
     catch (e) { if (e.wall === 'dead') return; await refundVideo(env, v, e.message); await drop(); return; } } // ตัวตรวจไม่ตอบ = รอรอบหน้า
   let r, d = {};
-  try { r = await mediaPost(env, pass, c.base + q.path, { json: q.body, headers: { authorization: 'Bearer ' + keyOf(env, c, m) }, timeout: 45e3 }); d = await r.json().catch(() => ({})); }
+  try { r = await mediaPost(env, pass, c.base + q.path, { ...withFiles(q.path, q.body), headers: { authorization: 'Bearer ' + keyOf(env, c, m) }, timeout: 45e3 }); d = await r.json().catch(() => ({})); }
   catch (e) { await sideErr(env, null, 'video', e); await refundVideo(env, v, plainErr(e)); await drop(); return; } // ไม่รู้ว่าผู้ให้บริการรับงานไปหรือยัง: ไม่ส่งซ้ำ
   if (r.ok && d.id) { await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=? AND status='queued'").bind(String(d.id), Date.now(), v.id).run(); await drop(); return; }
   const why = `${r.status}: ${String(d.error?.message || d.error || d.message || d.code || 'request failed').slice(0, 200)}`; await sideErr(env, null, 'video', why);

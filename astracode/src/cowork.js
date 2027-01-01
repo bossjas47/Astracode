@@ -166,7 +166,6 @@ export async function coworkApi(req, env, u, path, M, url) {
     catch (e) { await finishCowork(env, t.id, { status: 'error', error: 'เริ่มงานไม่สำเร็จ: ' + e.message }); await DB.prepare("UPDATE cowork_tasks SET status='error', error=? WHERE id=? AND status='idle'").bind('เริ่มงานไม่สำเร็จ: ' + String(e.message).slice(0, 300), t.id).run(); return err('เริ่มงานไม่สำเร็จ: ' + e.message, e.message.includes('ใหญ่เกิน') ? 413 : 502); }
     return json({ id: t.id });
   }
-  if (path === '/api/cowork/shares' && M === 'GET') return json((await DB.prepare('SELECT s.token, s.task_id, s.path, s.views, s.created_at, t.title FROM cowork_shares s LEFT JOIN cowork_tasks t ON t.id=s.task_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100').bind(u.id).all()).results.map(x => ({ ...x, url: siteUrl(env) + '/h/' + x.token })));
   const sh = path.match(/^\/api\/cowork\/share\/([\w-]{10,40})$/); if (sh && M === 'DELETE') { await DB.prepare('DELETE FROM cowork_shares WHERE token=? AND user_id=?').bind(sh[1], u.id).run(); return json({ ok: true }); }
   if (path.startsWith('/api/cowork/upload/')) { // อัปไฟล์ใหญ่ระดับ GB แบบแบ่งชิ้น: start → part (ทีละชิ้น) → done (หรือ abort)
     const plan = await planOf(env, u); if (!cloudOk(plan, u)) return err('Kyber Cloud ใช้ได้กับแพลน Plus ขึ้นไป หรือเพิ่ม Cloud Add-on', 402);

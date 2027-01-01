@@ -18,5 +18,9 @@ test('formatUsage: plan, pack runway, wallet, top models + others, status', () =
   assert.match(s, /การใช้งาน · 7 วัน/); assert.match(s, /แพลน Pro/); assert.match(s, /เหลือ 82%/); assert.match(s, /เหลือ 50%/);
   assert.match(s, /แพ็ก Uncen M.*12\.0M\/150\.0M.*พออีก ~1 วัน/); assert.match(s, /เครดิต +฿150\.00 · ใช้ไป 7 วัน ฿38\.20/);
   assert.match(s, /Gemini 4 Neon/); assert.match(s, /อื่นๆ \(1\)/); assert.match(s, /Claude ✓/); assert.match(s, /Uncen ! บางตัว/);
+  assert.ok(!s.includes('สัปดาห์'), 'a plan without the weekly round does not show one');
+  const wk = o => formatUsage({ ...d, quotas: { ...d.quotas, plan: { ...d.quotas.plan, use7d: true, pct7d: 100, reset7d: now + 3.2 * 864e5, ...o } } }).split('\n').filter(l => /เหลือ/.test(l));
+  assert.deepEqual(wk().map(l => l.match(/4 ชม\.|สัปดาห์|เดือน/)[0]), ['4 ชม.', 'สัปดาห์', 'เดือน']); assert.match(wk()[1], /เหลือ 0% · อีก 3 วัน/);
+  assert.match(wk({ use4h: false })[0], /แพลน Pro +สัปดาห์/, 'the first line carries the plan name');
   assert.match(formatUsage({ ...d, quotas: { ...d.quotas, plan: null, packs: [] } }), /ยังไม่มีแพลนที่เสียเงิน/);
 });

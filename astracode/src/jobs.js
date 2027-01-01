@@ -1,9 +1,8 @@
-import { capsStart, BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, roundFull, err, esc, json, limited, rand, unlimit } from './core.js';
+import { capsStart, BKK, DAY, ensureSubs, mirrorPrimary, multiOn, ensureCols, roundFull, esc, limited, rand, unlimit } from './core.js';
 import { SSE, callModel, ensureImgTable, downCheck, runChat } from './ai.js';
 import { reapAgentJobs, runAgent } from './agent.js';
 import { afterRun, cleanBg, needsAfter } from './bg.js';
 import { event, getSetting, mail, mailBox, notify, origin, priceOf, siteUrl, walletAdd } from './billing.js';
-import { admin } from './admin.js';
 import { sendPush } from './push.js';
 import { cronSchedules } from './schedules.js';
 import { remindClaudeCredits } from './credits.js';
@@ -13,6 +12,7 @@ import { backupCron } from './backup.js';
 import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 import { cleanOrig, ensureWork } from './office.js';
 import { cleanSets } from './quiz.js';
+import { priceTick } from './planprice.js';
 import { finish, pruneWork } from './workstate.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
@@ -40,6 +40,7 @@ export async function cron(env) {
   const step = async (name, fn) => { try { await fn(); } catch (e) { console.log('cron ' + name, e.message); log.push('ERR ' + name); } }; // ขั้นหนึ่งพัง ขั้นอื่นต้องไปต่อ (โดยเฉพาะสำรองข้อมูลและล้างข้อมูลเก่า)
   await step('lane-times', async () => { await import('./lanex.js').then(L => L.laneCron(env, now)); }); // ตัวเลขบนปุ่ม Ultra fast = จำนวนเท่าที่หักลิมิตจริง
   await step('model-probe', async () => { const r = await import('./modeltest.js').then(T => T.probeQueued(env)); if (r) log.push('probe ' + r.map(x => x.id + ':' + (x.ok ? 'ok' : 'fail')).join(' ')); }); // ทดสอบโมเดลที่ตั้งคิวไว้ (settings.model_probe)
+  await step('price', () => priceTick(env, now)); // ราคาที่ตั้งให้เปลี่ยนเอง: ต้องมาก่อนต่ออายุ
   // 1) ต่ออายุอัตโนมัติจากเครดิตเมื่อเหลือไม่ถึง 24 ชม.
   await step('renew', async () => { if (await multiOn(env)) return renewSubs(env, now, log); for (const u of (await DB.prepare('SELECT u.*,p.price,p.price_year,p.name pname,p.days pdays FROM users u JOIN plans p ON p.id=u.plan_id WHERE COALESCE(p.once,0)=0 AND u.auto_renew=1 AND u.banned=0 AND u.plan_expires BETWEEN ? AND ?').bind(now, now + DAY).all()).results) {
     const year = u.plan_period === 'year' && u.price_year, price = year ? u.price_year : u.price;
@@ -139,6 +140,7 @@ export async function cron(env) {
   await step('meetings', () => import('./meetings.js').then(m => m.meetCron(env, now, log))); // AI ประชุม: ถอดช่วงที่ค้าง สรุป ลบเสียงเก่า 30 วัน
   await step('videos', () => import('./video.js').then(m => m.cronVideos(env)));
   await step('media-wall', () => import('./mediawall.js').then(m => m.wallDaily(env))); // กำแพงกันสื่อ 18+: ทดสอบตัวเองวันละครั้ง ลบบันทึกเก่ากว่า 90 วัน
+  await step('shield', () => import('./shield.js').then(m => m.shieldDaily(env))); // กันข้อความสั่ง AI: ลบบันทึกเก่ากว่า 90 วัน
   if (new Date(now + BKK).getUTCHours() === 5) await step('redhot-sync', () => import('./redhot.js').then(m => m.syncRedHot(env))); // สูตรราคาสื่อ 18+ จากผู้ให้บริการวันละครั้ง // วิดีโอที่ลูกค้าปิดหน้าไป: เก็บไฟล์/คืนเงินให้ครบ
   await step('trial-offers', () => trialOffers(env, now)); // คนทดลองใกล้หมด/หมดแล้ว: โค้ดอัปเกรดลด 15% (Pro ขึ้นไป 10%) // เตือนเครดิต Claude ที่แถมก่อนหมด 5 วัน // งานตามเวลาของลูกค้า
   // 4.5) เช็กสุขภาพโมเดลที่ไม่มีใครใช้ในชั่วโมงที่ผ่านมา (ยิงข้อความสั้นมาก) · แอดมินปิดได้ที่ health_check

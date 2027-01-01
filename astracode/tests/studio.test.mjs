@@ -19,7 +19,7 @@ async function setup({ on = '1', plans = true } = {}) {
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url); if (!u.includes('mainsup.test')) return real(url, init);
     if (u.includes('/api/gen-preview')) return S.health ? Response.json({ pairs: S.health.filter(p => u.includes('kind=' + p.kind)) }) : new Response('x', { status: 500 });
-    calls.push({ u, m: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+    calls.push({ u, m: init.method || 'GET', body: init.body instanceof FormData ? Object.fromEntries([...init.body.keys()].map(k => [k, init.body.getAll(k).length > 1 || typeof init.body.get(k) !== 'string' ? init.body.getAll(k).map(f => f.type) : init.body.get(k)])) : init.body ? JSON.parse(init.body) : null });
     if (init.method === 'POST') {
       if (S.mode === 'reject') return Response.json({ error: { message: 'prompt refused by mainsup' } }, { status: 400 });
       if (S.mode === 'busy') return Response.json({ error: { message: 'too many' } }, { status: 429 });
@@ -59,7 +59,7 @@ test('studio: pay from credit per second or picture; a failed job gives the mone
   try {
     const u = await x.t.user(); x.money(u, 50);
     const r = await x.make(u, { model: 'breeze', seconds: 10, aspect: '9:16', price: 20, images: [PNG] }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.price, 20); assert.equal(x.bal(u), 30);
-    assert.deepEqual(x.S.calls[0].body, { model: 'up-breeze', prompt: 'a paper boat on a calm lake', duration: 10, aspect_ratio: '9:16', resolution: '720p', reference_image_urls: [PNG] });
+    assert.deepEqual(x.S.calls[0].body, { model: 'up-breeze', prompt: 'a paper boat on a calm lake', duration: '10', aspect_ratio: '9:16', resolution: '720p', reference_images: ['image/png'] });
     const li = (await x.t.json('/api/videos?studio=1', { cookie: u.cookie })).data.items; assert.equal(li[0].status, 'done'); assert.equal(li[0].name, 'Breeze 2'); assert.equal(li[0].charged, 20);
     assert.equal((await x.make(u, { model: 'breeze', seconds: 10, price: 15 })).status, 409, 'price changed since the page was opened'); assert.equal(x.bal(u), 30);
     x.S.mode = 'reject'; const bad = await x.make(u, { model: 'gale', seconds: 5, res: '480p' }); assert.equal(bad.status, 502); assert.doesNotMatch(bad.data.error, /mainsup/i); assert.equal(x.bal(u), 30);
@@ -209,3 +209,11 @@ test('adult requests stop before anything is charged or sent; ordinary ones pass
   } finally { x.end(); }
 });
 
+test('studio: a model sold under one name for every size gets the field that asks for that size, only at that size', async () => {
+  const x = await setup();
+  try {
+    const dab = { id: 'dab', name: 'Dab', by: 'Inkwell', kind: 'image', up: 'dab-1', res: { '1K': 1, '4K': 1.2 }, ar: ['1:1'], send: { res: { '4K': { quality: '4k' } } } };
+    x.raw.prepare("UPDATE settings SET value=? WHERE key='studio_models'").run(JSON.stringify([dab])); const u = await x.t.user(); x.money(u, 50); for (const res of ['1K', '4K']) assert.equal((await x.make(u, { model: 'dab', res, aspect: '1:1' })).status, 200);
+    const b = x.S.calls.filter(c => c.m === 'POST').map(c => c.body); assert.deepEqual(b.map(q => [q.model, q.quality]), [['dab-1', undefined], ['dab-1', '4k']]);
+  } finally { x.end(); }
+});

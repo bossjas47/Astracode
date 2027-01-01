@@ -8,7 +8,7 @@ const sig = (DB, uid, { ip = null, fp = null, kind = 'session', at = Date.now() 
 
 test('abuseScan groups accounts sharing a full IP or device fingerprint, scores and flags them', async () => {
   const t = await makeEnv();
-  const { abuseScan, scoreGroup, evidenceFor } = await import('../src/abuse.js');
+  const { abuseScan, evidenceFor } = await import('../src/abuse.js');
   const u = []; for (let i = 0; i < 4; i++) u.push((await t.user()).id);
   const other = (await t.user()).id;
   // u0..u2 ใช้ IP เดียวกัน · u2,u3 ใช้ fp เดียวกัน → รวมเป็นวงเดียว 4 บัญชี · other แยก

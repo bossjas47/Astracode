@@ -673,7 +673,6 @@ const FAQ = [
   ['แนบไฟล์อะไรได้บ้าง', 'โค้ดและไฟล์ข้อความแทบทุกชนิด, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) และรูป (เฉพาะโมเดลที่อ่านรูปได้) ครั้งละไม่เกิน 5 ไฟล์ ไฟล์ยาวจะใช้ลิมิตมากขึ้น และ PDF ที่เป็นภาพสแกนอ่านไม่ได้'],
   ['ต้องลงแอปไหม', 'ไม่ต้อง ใช้บนเว็บได้เลย · ถ้าอยากได้แอป มีให้โหลดสำหรับ Android, Windows และ Linux ในหน้าแรก'],
 ];
-const faqHTML = () => FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('');
 const installHTML = () => `<div class="grid">
   <div class="tile"><div style="font:600 19px var(--display)">iPhone / iPad</div><div class="muted">เปิดใน Safari → กดปุ่มแชร์ (สี่เหลี่ยมมีลูกศรขึ้น) → "เพิ่มไปยังหน้าจอโฮม"</div></div>
   <div class="tile"><div style="font:600 19px var(--display)">Android</div><div class="muted">โหลดแอป Kyber (ไฟล์ .apk) แล้วเปิดไฟล์เพื่อติดตั้ง · มีแจ้งเตือน พิมพ์ด้วยเสียง และแชร์ไฟล์เข้า Kyber</div><a class="btn blue sm" href="/download/android" style="margin-top:8px">${ic('download', 'sm')} ${L4('ดาวน์โหลดสำหรับ Android', 'Download for Android')}</a>
@@ -683,25 +682,6 @@ function bindInstall() {
   b.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.remove(); };
 }
 
-// ส่วนดาวน์โหลดแอปคอม: ปุ่มหลักตามระบบของผู้เข้าชม + ตัวอย่าง Agent คุมเครื่อง
-function dlBand() {
-  if (window.astraDesktop || window.Capacitor?.isNativePlatform?.()) return '';
-  const droid = /Android/i.test(navigator.userAgent), os = droid ? 'android' : osName(), P = { android: ['Android', '/download/android', 'Android 7 ขึ้นไป · ไฟล์ .apk · 4 MB'], win: ['Windows', '/download/desktop', 'Windows 10 / 11 · ไฟล์ .exe'], linux: ['Linux', '/download/desktop?os=linux', 'AppImage'] };
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (os === 'mac' && navigator.maxTouchPoints > 1); // iPad รายงานตัวเป็น Mac
-  const main = P[os] || P.win, others = Object.entries(P).filter(([k]) => ios || k !== (P[os] ? os : 'win')); // Mac หยุดพัฒนาแล้ว: แสดง Windows เป็นหลัก
-  const feats = [['terminal', 'Agent ทำงานจนเสร็จ', 'แก้ไฟล์ รันคำสั่ง ทดสอบ แก้ซ้ำเองจนผ่าน เหมือน Claude Code'], ['cpu', 'คุมเมาส์ คีย์บอร์ด หน้าจอ', 'เปิดโปรแกรม คลิก พิมพ์ ใน Excel, Blender, เบราว์เซอร์ หยุดได้ทันทีด้วย Ctrl+Alt+Esc'], ['filetext', 'ทำไฟล์ Office ให้เลย', 'สร้าง Word, Excel, PowerPoint, PDF จากไฟล์ในโฟลเดอร์'], ['layers', 'ปลั๊กอิน MCP คลิกเดียว', 'คุมเบราว์เซอร์, GitHub, Google, ความจำถาวร ติดตั้ง Node.js ให้เอง'], ['smartphone', 'สั่งจากมือถือได้', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต'], ['bell', 'งานตั้งเวลา', 'เช่น สรุปยอดขายทุกเช้า 07:30 เป็น Excel']];
-  if (droid) feats.splice(0, feats.length, ...[['', 'แจ้งเตือนเมื่องานเสร็จ', 'Agent, Deep research และงานตั้งเวลา เด้งบอกแม้ปิดแอป'], ['', 'พิมพ์ด้วยเสียง', 'กดไมค์แล้วพูด ไม่ต้องพิมพ์'], ['', 'แชร์เข้า Kyber', 'ส่งรูป ไฟล์ หรือข้อความจากแอปอื่นมาถามต่อได้เลย'], ['', 'บันทึกไฟล์ลงเครื่อง', 'ไฟล์ที่ AI สร้างเก็บในโฟลเดอร์ Download'], ['', 'สั่งคอมจากมือถือ', 'คอมทำงาน มือถือดูความคืบหน้าและกดอนุญาต']]); // มือถือ: บอกเฉพาะสิ่งที่แอปมือถือทำได้
-  return `<section class="k4-sec dlband" id="download"><div class="k4-dl"><div><h2 class="k4-h2">${droid ? 'แอป Kyber บนมือถือ' : 'แอป Kyber บนคอม'}</h2><p class="k4-sub">${droid ? 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน · แจ้งเตือนเมื่องานเสร็จ พิมพ์ด้วยเสียง และแชร์ไฟล์จากแอปอื่นเข้า Kyber ได้' : 'บัญชีเดียวกับเว็บ ลิมิตเดียวกัน แต่ AI ทำงานกับไฟล์และโปรแกรมในเครื่องคุณได้จริง'}</p>
-      ${ios ? '<p class="muted dl-note"><b>iPhone / iPad:</b> เปิดหน้านี้ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" · แอปติดตั้งมีบน Android, Windows และ Linux</p>' : `<a class="btn blue dl-btn k4-side-cta" href="${main[1]}">${ic('download')} ดาวน์โหลดสำหรับ ${main[0]}</a><div class="muted k4-dlnote">${main[2]} · ฟรี · อัปเดตเอง</div>`}
-      ${droid ? '<p class="muted dl-note">เปิดไฟล์ที่โหลดแล้วกดติดตั้ง · ครั้งแรก Android จะขอให้อนุญาตติดตั้งจากเบราว์เซอร์นี้</p>' : ''}${os === 'mac' && !ios ? '<p class="muted dl-note">แอปบนคอมรองรับ Windows และ Linux · บน Mac ใช้งานผ่านเว็บได้ครบทุกอย่าง</p>' : ''}
-      <div class="dl-others">${others.map(([, p]) => `<a href="${p[1]}">${p[0]}</a>`).join('')}<a href="/download/cli" title="ใช้ใน VS Code / Terminal">CLI (เทอร์มินัล)</a></div></div>
-      <div class="showcase k4-term" aria-hidden="true" inert${droid ? ' hidden' : ''}><div class="sc-bar"><span class="k4-dot"></span><span class="sc-pill">${ic('folder', 'sm')} C:\\งานบัญชี</span><span class="sc-pill">Agent · ทำเองทั้งหมด</span></div>
-        <div class="sc-chat"><div class="sc-u">รวมใบเสร็จ PDF ทั้งโฟลเดอร์ ทำ Excel แล้วส่งสรุปเข้า Gmail</div>
-          <div class="sc-a"><div class="dl-step"><b>✓</b> read_document <code>ใบเสร็จ/*.pdf</code> <small>32 ไฟล์</small></div><div class="dl-step"><b>✓</b> bash <code>python รวมยอด.py</code></div><div class="dl-step"><b>✓</b> make_document <code>สรุปใบเสร็จ-พ.ย.xlsx</code></div><div class="dl-step"><b>✓</b> computer <code>open excel · ตรวจสูตร</code></div><div class="dl-step"><b>✓</b> gmail_draft <code>ถึง บัญชี@บริษัท</code></div>
-          <p class="k4-tsum">เสร็จแล้ว รวม <b>฿184,250</b> จาก 32 ใบ · VAT ถูกต้องทุกใบ · ร่างอีเมลรอให้กดส่ง<span class="k4-caret"></span></p></div></div></div></div>
-    <div class="k4-rows">${feats.map(([, t, d]) => `<div class="k4-row"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
-    </section>`;
-}
 // ---------- หน้าแรก ----------
 // งานจริงจากโมเดลบน Kyber ที่โชว์บนหน้าแรก: HTML ที่โมเดลตอบมาเก็บเป็น public/showcase/<file>.txt ห้ามแก้เนื้อไฟล์ · เปิดผ่าน /showcase/<file> (sandbox) · ว่าง = แสดงการ์ดตัวอย่างโค้ดแทน
 // { file, model, prompt, alt_th, alt_en, tokens, secs }
@@ -780,7 +760,13 @@ const k4Promo = p => p.price > 0 && !p.once && !!p.caps && promoOn(); // โป�
 const k4Xf = p => p.x_free;
 const k4Amt = (p, period) => period === 'year' && p.price_year ? p.price_year : p.price;
 const k4Per = (p, period) => !(p.price > 0) ? '' : period === 'year' && p.price_year ? L4('/ ปี', '/ year') : p.days && p.days !== 30 ? L4(`/ ${p.days} วัน`, `/ ${p.days} days`) : L4('/ เดือน', '/ month');
-const k4Href = p => !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
+// ราคาโปรเปิดตัว: p.next = { price, at } จากเซิร์ฟเวอร์ (at = เวลาที่ราคาถัดไปเริ่มใช้) · หน้าที่เปิดค้างข้ามวันต้องได้ราคาใหม่เองเมื่อถึงเวลา
+const planClock = ps => { for (const p of ps) if (p.next?.at) { const { price, next } = p, on = () => Date.now() < next.at; Object.defineProperties(p, { price: { get: () => on() ? price : next.price, enumerable: true }, next: { get: () => on() ? next : undefined, enumerable: true } }); } return ps; };
+const k4Was = (p, period, f = fmtPlanPrice) => p.next?.price > p.price && !(period === 'year' && p.price_year) ? `<s class="k4-was"><span class="sr-only">${L4('หลังโปร ', 'After the offer ')}</span>${f(p.next.price)}</s> ` : '';
+const k4Until = p => { if (!(p.next?.price > p.price)) return ''; const d = new Date(p.next.at - 1).toLocaleDateString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }); return L4(`ราคาเปิดตัวถึง ${d} จากนั้น ${fmtPlanPrice(p.next.price)} ต่อเดือน`, `Launch price until ${d}, then ${fmtPlanPrice(p.next.price)} a month`); };
+const planAsk = p => !!p.contact && !(me && p.id === me.plan?.id); // แพลนองค์กร: คุยกับทีมก่อน · คนที่ใช้แพลนนี้อยู่แล้วต่ออายุเองได้
+const k4Href = p => planAsk(p) ? (me ? '/support?about=' + encodeURIComponent(p.name) : FB_PAGE) : !(p.price > 0) ? (me ? '/chat' : '/login') : me ? `/plans?plan=${p.id}` : '/login?next=' + encodeURIComponent('/plans?plan=' + p.id);
+const onlyD = (p, more) => p.only ? more ? L4(`ลิมิตใช้กับโมเดล ${esc(p.only)} โมเดลอื่นใช้เครดิต`, `Limit for ${esc(p.only)} models. Others use credit`) : L4(`ลิมิตใช้กับโมเดล ${esc(p.only)} เท่านั้น`, `The limit covers ${esc(p.only)} models only`) : ''; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว
 const isTrial = p => p.price > 0 && p.days > 0 && p.days <= 7 && !(p.seats > 1); // แพลนลอง 7 วัน
 // แตก compare ของแพลนเป็นคู่ [ตัวเลข, คำอธิบาย] เช่น ['~10–20', 'ข้อความ Claude Sonnet ต่อวัน'] · แยกไม่ออก = ไม่มีคู่ · ตัวเลขมาจากการใช้จริง วิธีวัดอยู่ใน HANDOFF.md
 function planBuys(p) {
@@ -801,11 +787,11 @@ function k4Benefit(p, period = 'month') {
   return lim + seats + (p.featured && p.models?.length ? '<br>' + L4(`ใช้ได้ ${p.models.length} โมเดล`, `${p.models.length} models`) : '') + (save ? '<br>' + L4(`ประหยัด ${save}% เทียบรายเดือน`, `${save}% less than monthly`) : '');
 }
 const k4Plan = (p, period = 'month') => `<article class="k-plan${p.featured ? ' recommended' : ''}"><h3>${esc(p.name)}${p.featured ? '<span class="k-badge">Recommended</span>' : ''}</h3>
-  <p class="k-price"><span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
+  <p class="k-price">${k4Was(p, period)}<span>${fmtPlanPrice(p.price > 0 ? k4Amt(p, period) : 0)}</span>${p.price > 0 ? `<span class="interval">${k4Per(p, period)}</span>` : ''}</p>
   <p class="benefit">${k4Benefit(p, period)}</p><a class="k-btn ${p.featured ? 'primary' : 'secondary'}" href="${k4Href(p)}">Choose ${esc(p.name)}</a></article>`;
 const k4PlanRow = (p, period = 'month') => `<tr><th scope="row">${esc(p.name)}</th>
   <td>${p.req ? num(p.req.month) + ' req' : p.vs ? num(p.vs.x) + '× ' + esc(p.vs.of) : '—'}${p.seats > 1 ? ` <span>${L4(`ทั้งทีม ${p.seats} คน`, `${p.seats} seats`)}</span>` : ''}</td>
-  <td>${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
+  <td>${k4Was(p, period)}${fmtPlanPrice(k4Amt(p, period))} <span class="interval">${k4Per(p, period)}</span></td>
   <td><a class="k-icon-btn" href="${k4Href(p)}" aria-label="Choose ${esc(p.name)}">${k4i('arrow', 'icon arrow')}</a></td></tr>`;
 const k4PlanTable = (rows, period, cap) => `<table class="other-plans"><caption class="sr-only">${cap}</caption><thead><tr><th scope="col">Plan</th><th scope="col">${L4('ลิมิต', 'Limit')}</th><th scope="col">${L4('ราคา', 'Price')}</th><th scope="col"><span class="sr-only">Select</span></th></tr></thead><tbody>${rows.map(p => k4PlanRow(p, period)).join('')}</tbody></table>`;
 const k4PromoNote = plans => plans.some(k4Promo) ? `<p class="plan-note k4-promo">${L4(`โปรถึง ${promoEnd()} · รอบ 4 ชม. ×${site.promo.x4h} และรอบสัปดาห์ ×${site.promo.xweek} ลิมิตเดือนเท่าเดิม`, `Promotion until ${promoEnd()}: 4-hour window ×${site.promo.x4h} and weekly window ×${site.promo.xweek}. The monthly limit stays the same.`)}</p>` : '';
@@ -849,11 +835,11 @@ function k4Desk() {
 }
 async function landing() {
   await Promise.all([k4Need(), UI1 && v1Need()]); if (UI1 && window.V1P) return V1P.home();
-  const [plans, posts, pr] = await Promise.all([api('/plans').catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
+  const [plans, posts, pr] = await Promise.all([api('/plans').then(planClock).catch(() => []), api('/blog').catch(() => []), api('/pricing').catch(() => ({ models: [] }))]);
   const L = L4, byP = (a, b) => a.price - b.price, cheapest = plans.filter(p => p.price > 0).sort(byP)[0], price = cheapest ? fmtPlanPrice(cheapest.price) : '';
   if (price) try { localStorage.setItem('k5p', price); } catch { /* ไม่มีที่เก็บ */ } // ราคาเริ่มต้นในแถบประกาศของหน้าสาธารณะอื่น (k5Top)
   // การ์ด 4 ใบ = แพลนเดี่ยวราคาต่ำสุด (มีแพลนแนะนำเสมอ) · ที่เหลือพับไว้ในตาราง "View all plans"
-  const solo = plans.filter(p => !(p.seats > 1)).sort(byP), feat = solo.find(p => p.featured);
+  const solo = plans.filter(p => !(p.seats > 1) && !p.only).sort(byP), feat = solo.find(p => p.featured);
   let cards = solo.slice(0, 4); if (feat && !cards.includes(feat)) cards = [...cards.slice(0, 3), feat];
   const rest = plans.filter(p => !cards.includes(p)).sort((a, b) => (a.seats > 1) - (b.seats > 1) || byP(a, b));
   // ถูกกว่าซื้อ API ทางการ: เฉพาะโมเดลที่ตั้งราคาทางการไว้และเราถูกกว่า (เรียงตามลำดับโมเดลในระบบ) · ทางการแปลงเป็นบาทด้วยอัตราเดียวกับหน้าราคา
@@ -1077,10 +1063,6 @@ const loadMe = async () => { me = await api('/me').catch(() => null); kcOwner();
 
 // ลูกค้าที่จ่ายไว้ก่อนมีรอบย่อย: บอกว่าแบบเดิมใช้ได้ถึงวันไหน
 const capsNote = u => u?.capsAt > Date.now() && me?.plan?.caps ? L4(` · ลิมิตแบบเดิมใช้ได้ถึง ${when(u.capsAt)} รอบที่จ่ายหลังจากนั้น ${capsLine(me.plan.caps)}`, ` · You keep today’s rule until ${when(u.capsAt)}. After that, ${capsLine(me.plan.caps)}`) : '';
-function meters(u) {
-  const m = (label, p, reset) => `<div class="meter ${p >= 100 ? 'full' : p >= 80 ? 'hi' : ''}" title="รีเซ็ต ${when(reset)}">${label} ${p}%<div class="track"><div class="fill" style="width:${p}%"></div></div></div>`;
-  return limRounds(u).map(r => m(limName(r.k), r.pct, r.reset)).join('');
-}
 // ---------- แนบไฟล์: แปลงเป็นข้อความในเบราว์เซอร์ก่อนส่ง ----------
 const CDN = 'https://cdn.jsdelivr.net/npm/', PDFJS = CDN + 'pdfjs-dist@3.11.174/';
 const LIBS = { // ล็อกเวอร์ชัน + SRI: ถ้าไฟล์บน CDN ถูกแก้ เบราว์เซอร์จะไม่รัน
@@ -1273,6 +1255,7 @@ const PRIVACY = [
   ['ความจำและคำสั่งส่วนตัว', 'AI จำเรื่องที่ใช้ได้นานจากแชต Code และ Kyber Cloud ของคุณ เช่น ชื่อ งานที่ทำ หรือรูปแบบคำตอบที่ชอบ ข้อความเหล่านี้และคำสั่งส่วนตัวถูกส่งไปยังผู้ให้บริการ AI พร้อมแชตของคุณ และเมื่อคุณถามถึงเรื่องที่เคยคุย AI ค้นแชตเก่าในบัญชีเดียวกันได้ ระบบไม่เก็บรหัสผ่าน คีย์ เลขบัตร หรือเลขประจำตัวประชาชนไว้ในความจำ และจะถามก่อนจำเรื่องสุขภาพ ศาสนา การเมือง หรือเรื่องทำนองนี้ คุณดู แก้ ลบ ให้ถามก่อนทุกครั้ง หรือปิดความจำได้ที่หน้าบัญชี'],
   ['เครื่องมือที่คุณสร้าง', 'โค้ดและข้อมูลที่เครื่องมือจดไว้เก็บในบัญชีของคุณ คีย์ที่คุณใส่เก็บแบบเข้ารหัสและส่งไปเฉพาะเว็บที่เขียนไว้บนการ์ดของเครื่องมือ ผู้ให้บริการ AI ได้รับโค้ดและผลที่เครื่องมือคืนมา แต่ไม่ได้รับคีย์ เมื่อคุณลบเครื่องมือ โค้ด คีย์ และข้อมูลที่จดไว้จะถูกลบทันที'],
   ['รูปและคลิปที่สั่งสร้าง', 'ระบบอัตโนมัติตรวจคำสั่ง ไฟล์ที่แนบ และผลงานก่อนส่งให้คุณ เพื่อกันเนื้อหา 18+ ตัวตรวจทำงานบน Cloudflare และไม่เก็บไฟล์ของคุณ คำสั่งที่ถูกกันเก็บไว้ไม่เกิน 90 วันเพื่อตรวจสอบเมื่อคุณแจ้งว่าเข้าใจผิด และถูกลบพร้อมบัญชี'],
+  ['การกันข้อความที่แอบสั่ง AI', 'หน้าเว็บ อีเมล เอกสาร และข้อมูลจากแอปที่ AI เปิดอ่าน ผ่านการตรวจอัตโนมัติว่ามีคำสั่งแฝงถึง AI หรือไม่ ท่อนที่ไม่ชัดเจนอาจส่งให้ AI อีกตัวที่ทำงานบน Cloudflare ช่วยตรวจ ตัวตรวจไม่เก็บข้อความ และ Kyber บันทึกแค่ที่มา ชนิดของคำสั่ง และสิ่งที่ทำ ไม่เกิน 90 วัน'],
   ['การค้นเว็บ', 'AI ค้นด้วยระบบค้นของ Kyber เอง และระบบนี้ไม่บันทึกว่าใครค้นอะไร เว็บที่ถูกเปิดอ่านเห็นแค่ว่าคำขอมาจาก Kyber โลโก้ของเว็บในผลค้นส่งมาจากเซิร์ฟเวอร์ของเรา เบราว์เซอร์ของคุณจึงไม่ได้ติดต่อเว็บเหล่านั้น ถ้าคุณถามถึงเว็บหรือแบรนด์ไหน ระบบอาจเปิดเว็บนั้นตอนที่ถาม และส่งคำค้นบางคำไปที่ช่องค้นหาของเว็บนั้น คำค้นหรือบางคำในนั้นอาจถูกส่งไปที่แหล่งข้อมูลสาธารณะ เช่น Wikipedia ด้วย ถ้าคลังของเราไม่มีคำตอบ อาจส่งไปที่บริการค้นหาสำรอง (Tavily) เวลา AI เปิดหน้าเว็บให้เห็นภาพ หน้านั้นเปิดในเบราว์เซอร์เปล่าบน Cloudflare ที่ไม่ได้ล็อกอินบัญชีไหนไว้ และเวลาเช็กแพ็กเกจ ระบบส่งเฉพาะชื่อแพ็กเกจไปที่ npm หรือ PyPI เวลาหาวิธีแก้ error ระบบตัดที่อยู่ไฟล์และเลขบรรทัดออกก่อน แล้วค้นข้อความ error กับชื่อแพ็กเกจที่ GitHub และ Stack Overflow เวลาตรวจบรรณานุกรม ระบบส่งชื่อเรื่อง ชื่อผู้แต่ง และเลข DOI หรือ ISBN ของงานที่อ้างไปค้นที่ฐานข้อมูลสาธารณะ เช่น Crossref และ Open Library ทุกกรณีไม่มีชื่อหรืออีเมลของคุณติดไป ถ้าคุณยอมให้โปรแกรมเขียนโค้ดในเครื่องส่งโฟลเดอร์มาให้เครื่องมือของเราตรวจ เราเก็บไฟล์ชุดนั้นไว้ 2 ชั่วโมงแล้วลบ'],
   ['OpenDex บนคอมของคุณ', 'Dex ทำงานในโฟลเดอร์ที่คุณเลือกเท่านั้น และเริ่มเมื่อคุณอนุมัติ ถ้ามีหลายงานพร้อมกัน แอปทำสำเนาของโฟลเดอร์ไว้ในเครื่องของคุณและลบเมื่องานจบ ระหว่างที่คุณเปิดกระดานงาน แอปส่งภาพย่อของเบราว์เซอร์ที่ Dex ใช้มาแสดงให้คุณเห็นคนเดียว ภาพล่าสุดทับภาพเดิม และถูกลบเมื่องานจบ แอปไม่ส่งภาพหน้าจอของคุณในกระดานนี้'],
 ];
@@ -1806,7 +1789,6 @@ const modelOpts = saved => { const l = bySort(me.models).filter(m => !m.locked),
 // รายการสั้นบนหน้าแรก/หน้าราคา/หน้า API: ตัวแรกกับตัวแนะนำของแต่ละค่าย (n ตัวแรกตรง ๆ จะเป็นค่ายเดียวทั้งหมด)
 const leadModels = (l, n) => { const by = new Map(); for (const m of l) { const k = isUncen(m) ? '' : vendorOf(m.name); if (k && m.provider !== 'image') by.set(k, [...(by.get(k) || []), m]); } const top = new Set([...new Set([...by.values()].flatMap(g => [g.find(isPick), g[0]]).filter(m => m && !/^ashborn/i.test(m.name)).concat(l))].slice(0, n)); return l.filter(m => top.has(m)); };
 // หมวดตามงาน (ช่อง cats ในหลังบ้าน) · โมเดลสร้างรูปเข้าหมวดรูปเอง
-const MODEL_CATS = [['general', 'ทั่วไป'], ['code', 'เขียนโค้ด'], ['math', 'คณิต/ตรรกะ'], ['write', 'งานเขียน'], ['docs', 'อ่านเอกสาร'], ['image', 'สร้างรูป'], ['fast', 'เร็ว/ประหยัด'], ['special', 'เฉพาะทาง'], ['uncen', 'Uncensored']];
 const catsOf = m => [...new Set([...String(m.cats || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), ...(m.provider === 'image' ? ['image'] : [])])];
 let _mst = null, _mstP = null; // คุณภาพจริงต่อโมเดล (เสถียร % · ลิมิตกี่เท่า) ดึงครั้งเดียวต่อหน้า
 // ป้ายเตือนใต้กล่องพิมพ์ตามโมเดลที่เลือก (หน้าแชต + หน้าโค้ด)
@@ -2282,17 +2264,6 @@ const promoOn = () => site.promo?.until > Date.now();
 const promoEnd = () => new Date(site.promo.until).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // แถบประกาศหลายอัน (โปรลิมิต · โปรเติมเงิน · ทดลองใกล้หมด) เรียงในกล่องเดียว ไม่ทับกัน
 function annAdd(b) { let d = app.querySelector(':scope > .ann-dock'); if (!d) { d = document.createElement('div'); d.className = 'ann-dock'; app.prepend(d); } d.append(b); }
-function promoStrip() { // โปรเติมเครดิตแถม %: แถบเล็กบนสุด ปิดได้ (จำไว้)
-  const tp = site.topup_promo; if (!tp || !me || localStorage.getItem('tpromo') === String(tp.end)) return;
-  if (tp.end <= Date.now()) return;
-  // UI 2.5: แถบนับถอยหลังถึงวันหมดโปรจริง (วัน ชม. นาที วินาที) · แตะข้อความไปหน้าเติมเงิน
-  const b = document.createElement('div'); b.className = 'ann promo cd25';
-  const two = n => String(n).padStart(2, '0'), tick = () => { const ms = Math.max(0, tp.end - Date.now()), s0 = Math.floor(ms / 1000); return `${two(Math.floor(s0 / 86400))}<small>D</small> ${two(Math.floor(s0 / 3600) % 24)}<small>H</small> ${two(Math.floor(s0 / 60) % 60)}<small>M</small> ${two(s0 % 60)}<small>S</small>`; };
-  b.innerHTML = `<a class="cd-l" href="/plans?topup=1"><span class="cd-x">${esc(tp.label)} · </span>${L4(`แถม ${tp.pct}% · เติมเครดิต ฿${tp.min}+`, `${tp.pct}% extra · top up ฿${tp.min} or more`)}<span class="cd-x"> · ${L4('จบใน', 'ends in')}</span></a><span class="cd-t" role="timer" aria-label="${L4('เวลาที่เหลือของโปร', 'Time left for this offer')}">${tick()}</span><button aria-label="ปิด">${ic('x')}</button>`;
-  const t = b.querySelector('.cd-t'), iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); t.innerHTML = tick(); if (tp.end <= Date.now()) { clearInterval(iv); b.remove(); } }, 1000);
-  b.querySelector('button').onclick = () => { try { localStorage.setItem('tpromo', String(tp.end)); } catch { /* ไม่มีที่เก็บ */ } clearInterval(iv); b.remove(); };
-  annAdd(b);
-}
 function offerStrip() { // โปรของโมเดล (เช่น ใช้ลิมิตน้อยลง 50%): บอกในหน้าแชตครั้งเดียวต่อโปร · มีแถบอื่นอยู่แล้ว = ไม่ซ้อน ในหน้าเลือกโมเดลยังมีป้าย
   if (!me || !['chat', 'cowork', 'account'].includes(pageName()) || app.querySelector(':scope > .ann-dock .ann')) return; const l = me.models.filter(m => !m.wallet && !m.locked && offerNow(m)); if (!l.length) return;
   const top = Math.max(...l.map(m => m.offer.less)), same = l.filter(m => m.offer.less === top && m.offer.until === l.find(x => x.offer.less === top).offer.until), key = `${same.map(m => m.id)}:${top}:${same[0].offer.until}`; try { if (localStorage.getItem('offerX') === key) return; } catch { /* ไม่มีที่เก็บ = โชว์ */ }
@@ -2405,7 +2376,7 @@ function updateNote() {
   }, 1200);
 }
 function banner() { if (location.pathname.startsWith('/app/')) return; // หน้าล็อกอินของแอปมือถือ: เหลือแค่เรื่องเดียว ไม่มีประกาศหรือป๊อปอัปมาบังปุ่มยืนยัน
-  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); promoStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
+  if (!(firstStrip() && me.first.sum)) trialStrip(); renewStrip(); offerStrip(); popupNote(); whatsNew(); whySheet(); updateNote(); // ประกาศจากแอดมิน: ปิดได้ จำไว้ว่าปิดข้อความไหน · โปรเพิ่มลิมิตที่ยังไม่หมดเขต แสดงก่อน (หายเองเมื่อหมดโปร)
   const t = promoOn() ? (site.promo.label || L4(`โปรเดือนนี้: ลิมิตเดือนเท่าเดิม ใช้ได้มากขึ้นในแต่ละรอบ (รอบ 4 ชม. ×${site.promo.x4h} · รอบสัปดาห์ ×${site.promo.xweek})`, `This month: the same monthly limit with more room in each window (4-hour ×${site.promo.x4h}, weekly ×${site.promo.xweek})`)) + ` ถึง ${promoEnd()}` : site.announcement; if (!t || localStorage.getItem('ann') === t || ['admin', 'code', 'receipt'].includes(pageName())) return;
   const b = document.createElement('div'); b.className = 'ann ' + (site.announcement_level || 'info');
   b.innerHTML = `<span>${promoOn() ? ic('sparkles', 'sm') + ' ' : ''}${inline(esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')))}</span><button aria-label="ปิดประกาศ">${ic('x')}</button>`;
@@ -2460,7 +2431,6 @@ function showPreview(code) {
   d.onclick = e => { if (e.target === d || e.target.dataset.x != null) close(); };
   document.body.append(d);
 }
-const postTile = p => `<a class="tile link post" href="/blog/${encodeURIComponent(p.slug)}">${p.cover?.startsWith('/') ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ''}<div style="font:600 19px var(--display)">${esc(p.title)}</div><div class="muted">${esc(p.summary)}</div><div class="muted" style="font-size:12px">${whenDay(p.created_at)}</div></a>`;
 // โครงหน้าระหว่างโหลดข้อมูล (แสดงเมื่อช้ากว่า 250ms เพื่อไม่ให้กะพริบ)
 const SKEL = '<div class="wrap skel"><div class="sk h"></div><div class="sk p"></div><div class="sk p s"></div><div class="sk b"></div><div class="sk b"></div></div>';
 const dexOpen = () => { const s = String(site.opendex || '').trim(); return me?.role === 'admin' || !!(me?.plan?.paid && !me.plan.once && (s === 'all' || s.split(/[\s,]+/).includes(String(me.id)))); }; // บัญชีนี้ใช้ OpenDex ได้ (ตัวตัดสินจริงอยู่ที่ dexAllowed ฝั่งเซิร์ฟเวอร์)

@@ -45,8 +45,7 @@
     for (const c of n.childNodes) doNode(c);
   };
   const setTitle = () => { const t = document.title; if (!TH.test(t)) return; const v = tr(t); if (v !== t) document.title = v; }; // ตั้งซ้ำค่าเดิม = MutationObserver วนไม่จบ หน้าค้าง
-  let pending = 0;
-  const run = () => { pending = 0; doNode(document.body); setTitle(); };
+  const run = () => { doNode(document.body); setTitle(); };
   window.i18nMissing = () => [...missing];
   window.i18nText = tr; // ที่ที่ตัวเฝ้าหน้ามองไม่เห็น เช่น กรอบของ Dex (shadow root)
   new MutationObserver(ms => {

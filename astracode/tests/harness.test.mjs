@@ -36,24 +36,6 @@ test('v1 streams send keepalive pings while the model is slow (chat: comment, me
   fm.close();
 });
 
-test('v1 watchdog: a model that never answers is cut at first_token_s and the fallback answers (stream and non-stream)', async () => {
-  const hang = await fakeModel(() => { /* ไม่ตอบเลย */ });
-  const good = await fakeModel((q, res) => good.sse(res, 'from backup'));
-  const t = await makeEnv({ K: 'k' });
-  const backup = addModel(t.DB, { name: 'Backup', base_url: good.url });
-  const main = addModel(t.DB, { name: 'Main', base_url: hang.url, fallback_id: backup.id });
-  t.DB.raw.prepare('UPDATE models SET first_token_s=0.3 WHERE id=?').run(main.id);
-  const { raw } = await client(t);
-  const t0 = Date.now(), r = await raw('/v1/chat/completions', { model: 'main', messages: [{ role: 'user', content: 'hi' }] });
-  assert.equal(r.status, 200); assert.equal(r.json().choices[0].message.content, 'from backup'); assert.deepEqual(r.json().astra_fallback, { requested: 'main', answered_by: 'backup' });
-  assert.ok(Date.now() - t0 < 5000);
-  const s = await raw('/v1/chat/completions', { model: 'main', stream: true, messages: [{ role: 'user', content: 'hi' }] });
-  const cs = chunks(s.text); assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' }); assert.equal(cs.map(j => j.choices?.[0]?.delta?.content || '').join(''), 'from backup');
-  const ev = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='error' AND model_id=?").all(main.id);
-  assert.ok(ev.some(e => /within 0 s|within 0\.3|no response from the model/.test(e.detail)), JSON.stringify(ev));
-  hang.close(); good.close();
-});
-
 test('provider "responses" retries a busy upstream (503) instead of failing at once', async () => {
   let n = 0;
   const fm = await fakeModel((q, res) => {
@@ -152,20 +134,6 @@ test('/v1/agent/stat stores Kyber Harness telemetry in its own table; old apps w
   const h = t.DB.raw.prepare('SELECT * FROM agent_harness').get();
   assert.equal(h.user_id, u.id); assert.equal(h.retries, 2); assert.equal(h.stuck, 1); assert.equal(h.tool_errors, 3); assert.equal(h.cache_hit, 87.5); assert.equal(h.ttft_ms, 1200);
   assert.deepEqual(JSON.parse(h.tools), { grep: { calls: 5, errors: 1 }, x: { calls: 0, errors: 0 } });
-});
-
-test('/v1 refuses a model the moment it is disabled or hidden (the model list is read fresh for every call)', async () => {
-  const fm = await fakeModel((q, res) => fm.sse(res, 'hello'));
-  const t = await makeEnv({ K: 'k' }), m = addModel(t.DB, { name: 'Soon Off', base_url: fm.url });
-  const { raw } = await client(t), ask = () => raw('/v1/chat/completions', { model: 'soon-off', messages: [{ role: 'user', content: 'hi' }] });
-  assert.equal((await ask()).status, 200); // โหลดรายการโมเดลเข้า cache แล้ว
-  t.DB.raw.prepare('UPDATE models SET active=0 WHERE id=?').run(m.id);
-  const off = await ask(); assert.equal(off.status, 404); assert.match(off.json().error.message, /has been retired/);
-  t.DB.raw.prepare('UPDATE models SET active=1, public=0 WHERE id=?').run(m.id);
-  assert.equal((await ask()).status, 404);
-  assert.equal((await raw('/v1/messages', { model: 'soon-off', max_tokens: 5, messages: [{ role: 'user', content: 'hi' }] })).status, 404);
-  assert.equal(fm.hits.length, 1); // หลังปิดไม่มีคำขอไปถึงผู้ให้บริการเลย
-  fm.close();
 });
 
 test('agent quality: per-model success / stuck stats; weak models are flagged for the web warning, admin sees all', async () => {

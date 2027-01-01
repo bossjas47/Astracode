@@ -4,7 +4,7 @@ import { fields, refuse } from './readcall.js';
 const RD_RATE = 'https://www.rd.go.th/59670.html', RD_CODE = 'https://www.rd.go.th/5937.html';
 const BRACKETS = [[150000, 0], [300000, 5], [500000, 10], [750000, 15], [1000000, 20], [2000000, 25], [5000000, 30], [Infinity, 35]];
 const YEARS = { 2568: { sso: 9000, sso39: 5184, ereceipt: 50000, solar: 0 }, 2569: { sso: 10500, sso39: 5184, ereceipt: 0, solar: 200000 } }, LAST = 2569;
-const n = v => { const x = typeof v === 'string' ? +v.replace(/[,฿\s]|บาท/g, '') : +v; return Number.isFinite(x) ? x : 0; }, pos = v => Math.max(0, n(v)), r2 = x => Math.round((x + Number.EPSILON) * 100) / 100, r0 = x => Math.round(x);
+const n = v => { const x = typeof v === 'string' ? +v.replace(/[,฿\s]|บาท/g, '') : +v; return Number.isFinite(x) ? x : 0; }, pos = v => Math.max(0, n(v)), r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 export const baht = x => r2(x).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(r2(x)) ? 0 : 2, maximumFractionDigits: 2 });
 
 /** ภาษีตามขั้นบันได → { tax, steps } */

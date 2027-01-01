@@ -352,13 +352,14 @@ PAGES.support = async () => {
     $('#rf').onsubmit = async e => { e.preventDefault(); e.submitter.disabled = true; try { await api('/tickets/' + id, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); boot(); } catch (x) { $('#e').textContent = x.message; e.submitter.disabled = false; } };
     return;
   }
-  const list = await api('/tickets');
+  const list = await api('/tickets'), about = String(qs().get('about') || '').slice(0, 60); // ปุ่ม "ติดต่อเรา" ของแพลนองค์กร
   page(appNav('/support') + `<div class="wrap k4-pg k4-sup k4m"><section class="k4-ph"><div><h1 class="k4-h1">ติดต่อเรา</h1><p class="k4-lead">ปัญหาการใช้งาน การชำระเงิน หรือข้อเสนอแนะ ทีมงานจะตอบกลับที่นี่${me.email_verified ? ' และทางอีเมล' : ''}</p>
     <div class="k4-cta"><a class="btn blue k4-pri fb-admin" href="${FB_PAGE}" target="_blank" rel="noopener">${ic('msg', 'sm')} แชตกับแอดมินทางเพจ Facebook</a></div><p class="k4-hint">ตอบเร็วที่สุด · หรือส่งเรื่องด้านล่าง</p></div></section>
     ${k4Sec('ตอบจากข้อมูลบัญชีของคุณ', 'เลือกเรื่องที่สงสัย ระบบตอบจากบัญชีของคุณทันที ถ้ายังไม่ตรง ส่งเรื่องถึงทีมด้านล่างได้', `<div class="chips">${HELP_Q.map(([k, l]) => `<button type="button" class="btn out sm" data-hq="${k}">${l}</button>`).join('')}</div><div id="hla"></div>`, ' id="hlp"')}
-    ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
+    ${k4Sec('ส่งเรื่องถึงทีม', '', `<form id="nf"><label for="nfs">หัวข้อ</label><input id="nfs" name="subject" maxlength="120" value="${esc(about ? L4(`สนใจแพลน ${about}`, `About the ${about} plan`) : '')}" required><label for="nfb">รายละเอียด</label><textarea id="nfb" name="body" rows="5" maxlength="5000" required></textarea>
       <div class="err" id="e"></div><button class="btn blue">Submit</button></form>`)}
     ${list.length ? k4Sec('เรื่องของคุณ', '', list.map(t => `<a class="row tk" href="/support?id=${t.id}"><span>${esc(t.subject)}</span><span class="sp"></span>${TK[t.status] || ''}<span class="muted">${when(t.updated_at)}</span></a>`).join('')) : ''}${footer()}</div>`);
+  if (about) $('#nfb').focus();
   document.querySelectorAll('[data-hq]').forEach(b => b.onclick = async () => {
     document.querySelectorAll('[data-hq]').forEach(x => { x.classList.toggle('blue', x === b); x.classList.toggle('out', x !== b); }); const box = $('#hla'); box.innerHTML = '<p class="muted">กำลังดู…</p>';
     let a; try { a = await helpAnswer(b.dataset.hq); } catch (x) { a = { html: esc(x.message) }; }

@@ -7,6 +7,7 @@ import { loadPrompts } from './promptstore.js';
 import { limitFull, DAY, SYSTEM_CODE, pickBucket, allowedModels, projectFor, ctxMax, err, esc, estTokens, fitContext, flat, histTokens, json, limMult, limited, plainErr, planOf, reqUnits, touchWindows, usageStatus, stopRun, wakeRun } from './core.js';
 import { autoModel, bundleProject, callModel, canSearch, doingOf, familyHint, imagePrompt, isUncenAny, logUsage, readLinks, runTools, toolReqs, webSearch } from './ai.js';
 import { checkCites, citeNote, fixCites, opener, worthChecking } from './citecheck.js';
+import { shieldList } from './shield.js';
 import { b64, unb64 } from './projects.js';
 import { mediaPost, wallCheck, wallPicture } from './mediawall.js';
 import { sendPush } from './push.js';
@@ -194,7 +195,7 @@ async function runResearch(env, J, u, plan, m) {
     if (!topics?.length) topics = [{ title: J.prompt.slice(0, 100), queries: [J.prompt.slice(0, 200)] }];
     log.push(`แบ่ง ${topics.length} หัวข้อ: ${topics.map(t => t.title).join(' · ')}`); await setJob(env, J.id, { rounds: 1, log: log.join('\n') });
     const seen = new Map(); // url → เลขอ้างอิงรวม (หัวข้อต่างกันเจอเว็บเดียวกันใช้เลขเดียวกัน)
-    let down = false; const look = q => webSearch(env, q, false, { uid: u.id, src: 'agent', deep: true }).then(l => { down ||= !!l.down; return l; });
+    let down = false; const look = q => webSearch(env, q, false, { uid: u.id, src: 'agent', deep: true }).then(l => { down ||= !!l.down; return shieldList(env, l, { uid: u.id, door: 'agent' }); });
     const found = await Promise.all(topics.map(async t => { // ผลของแต่ละคำค้นสลับกันทีละหน้า ไม่ให้คำค้นแรกกินที่หมด · ทุกคำค้นได้แค่หน้าใกล้เคียง: ลองอีกครั้งด้วยชื่อหัวข้อกับคำถามหลัก
       const lists = await Promise.all(t.queries.map(look)), more = `${t.title} ${J.prompt}`.replace(/\s+/g, ' ').slice(0, 200); if (!down && t.title !== J.prompt.slice(0, 100) && lists.every(l => l.weak || !l.length)) lists.unshift(await look(more));
       return Array.from({ length: 8 }, (_, i) => lists.map(l => l[i])).flat().filter(Boolean);

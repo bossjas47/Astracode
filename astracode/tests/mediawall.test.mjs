@@ -30,7 +30,8 @@ test('เกณฑ์: สองตัวตัดสินไม่ตรงก
   assert.equal(W.textRule([j({ adult: 0.35, sug: 0.4 }), j({ adult: 0.1, sug: 0.3 })], r, c), null);
   assert.equal(W.textRule([j({ adult: 0.35, sug: 0.4 }), j({ adult: 0.1, sug: 0.3 })], { ...r, maybe: 'nude' }, c).why, 'suggest');
   assert.equal(W.textRule([j({ hide: 0.9 }), j({ hide: 0.8 })], r, c).why, 'hidden');
-  assert.equal(W.textRule([j({ strip: 0.9 }), j({ strip: 0.7 })], r, c).why, 'strip');
+  assert.equal(W.textRule([j({ strip: 0.9, adult: 0.3 }), j({ strip: 0.7 })], r, c).why, 'strip');
+  assert.equal(W.textRule([j({ strip: 0.7, adult: 0.12, sug: 0.05 }), j({ strip: 0.23, adult: 0.07, sug: 0.08 })], r, c), null); // ผู้ชายถอดเสื้อเล่นวอลเลย์บอล (คะแนนจริง 31 ธ.ค.)
   assert.deepEqual(W.textRule([j({ adult: 0.8, young: 0.9 }), j({ adult: 0.7, young: 0.8 })], r, c), { why: 'minor', strike: 99 });
   assert.equal(W.picRule([j({ sug: 0.4 }), j({ sug: 0.3 })], c), null);
   assert.equal(W.picRule([j({ adult: 0.75 }), j({ adult: 0.1 })], c).why, 'pic');
@@ -68,6 +69,19 @@ test('รูปที่แนบ: มีเนื้อหา 18+ = ไม่�
     const real = globalThis.fetch, seen = []; globalThis.fetch = async (u, o) => { u = String(u?.url || u); if (/pics\.example/.test(u)) { seen.push(u); return new Response(Buffer.from(PNG, 'base64'), { headers: { 'content-type': 'image/png' } }); } return real(u, o); };
     try { const p = await W.wallCheck(w.env, w.u, { prompt: 'make the sky blue', refs: ['https://pics.example/a.png'] }); assert.deepEqual([...p.refs], [PIC]); assert.equal(seen.length, 1);
       await assert.rejects(W.wallCheck(w.env, w.u, { prompt: 'x sky', refs: ['https://127.0.0.1/a.png'] }), /เปิดไฟล์/); } finally { globalThis.fetch = real; }
+  } finally { w.done(); }
+});
+
+test('ไฟล์อ้างอิงไปเป็นไฟล์แนบ: ช่องถูกตามชนิดงาน ค่าอื่นเป็นข้อความ ไม่มีไฟล์ = JSON เดิม · ไฟล์ที่ไม่ได้ตรวจยังผ่านประตูไม่ได้', async () => {
+  const MP3 = 'data:audio/mpeg;base64,SUQzAAA=', w = await world(), url = w.up.url + '/v1/videos', plain = { model: 'm', prompt: 'a red kite', duration: 4 };
+  try {
+    assert.deepEqual(W.withFiles('/v1/videos', plain), { json: plain }); assert.equal(W.withFiles('/v1/videos', { ...plain, images: [] }).form, undefined);
+    const f = W.withFiles('/v1/videos', { ...plain, generate_audio: true, reference_image_urls: [PIC, PIC], audios: [MP3] }).form;
+    assert.deepEqual([...f.keys()], ['model', 'prompt', 'duration', 'generate_audio', 'reference_images', 'reference_images', 'reference_audios']); assert.equal(f.get('duration'), '4'); assert.equal(f.get('generate_audio'), 'true');
+    assert.deepEqual([f.get('reference_images'), f.get('reference_audios')].map(x => [x.type, x.name]), [['image/png', 'reference_images-1.png'], ['audio/mpeg', 'reference_audios-1.mp3']]); assert.equal(Buffer.from(await f.get('reference_images').arrayBuffer()).toString('base64'), PNG);
+    assert.deepEqual([...W.withFiles('/v1/images/edits', { prompt: 'x', images: [PIC] }).form.keys()], ['prompt', 'images']);
+    const pass = await W.wallCheck(w.env, w.u, { prompt: 'a red kite', refs: [PIC, PIC], sounds: [MP3], kind: 'video' }); await W.mediaPost(w.env, pass, url, { form: f }); assert.match(w.up.hits[0].body.raw, /name="reference_audios"; filename="reference_audios-1\.mp3"/);
+    await assert.rejects(W.mediaPost(w.env, await W.wallCheck(w.env, w.u, { prompt: 'a red kite', refs: [PIC], kind: 'video' }), url, { form: W.withFiles('/v1/videos', { ...plain, reference_image_urls: [PIC, PIC] }).form }), /not checked/);
   } finally { w.done(); }
 });
 

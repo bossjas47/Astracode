@@ -52,7 +52,7 @@ test('sampling parameters are validated and forwarded', async () => {
 });
 
 test('rate limit answers 429 with retry-after after 60 calls a minute', async () => {
-  const { t, fm, v1, u } = await setup();
+  const { t, fm, v1 } = await setup();
   t.DB.raw.prepare('INSERT INTO rate (key,n,reset) VALUES (?,?,?)').run('api:1', 60, Date.now() + 30e3);
   const r = await v1('/v1/chat/completions', msg);
   assert.equal(r.status, 429); assert.equal(r.d.error.type, 'rate_limit_error'); assert.ok(+r.h.get('retry-after') >= 1); assert.equal(r.h.get('x-ratelimit-remaining-requests'), '0');
@@ -598,6 +598,7 @@ test('/v1 watchdog: a model that never answers is cut at first_token_s and the f
   assert.deepEqual(cs[0].astra_fallback, { requested: 'main', answered_by: 'backup' }); assert.equal(cs.map(x => x.choices?.[0]?.delta?.content || '').join(''), 'from backup');
   // รอบที่ตัดทิ้งเพราะหมดเวลา: บันทึกต้นทุน input ไว้ (ผู้ให้บริการคิดเงินเราแล้ว) แต่ไม่หักลิมิต/ไม่คิดเงินลูกค้า
   const lost = t.DB.raw.prepare("SELECT * FROM usage WHERE model_id=? AND flag='lost'").all(main.id);
+  const ev = t.DB.raw.prepare("SELECT detail FROM events WHERE kind='error' AND model_id=?").all(main.id); assert.ok(ev.some(e => /within 0 s|within 0\.3|no response from the model/.test(e.detail)), JSON.stringify(ev));
   assert.ok(lost.length >= 2, 'one row per cut attempt: ' + lost.length); assert.ok(lost.every(x => x.cost > 0 && x.units === 0 && x.src === 'system' && !x.charge && x.tokens_in > 0));
   hang.close(); good.close();
 });
@@ -622,17 +623,6 @@ test('/v1: an upstream that ends at the length limit with nothing (Pure channel 
   } finally { empty.close(); good.close(); }
   const { UPSTREAM_REFUSAL } = await import('../src/ai.js');
   assert.ok(UPSTREAM_REFUSAL.test("This request was blocked as it seems to violate Anthropic's Terms of Service restrictions"));
-});
-
-test('/v1 stream sends keepalive pings while the model is slow', async () => {
-  const fm = await fakeModel((q, res) => setTimeout(() => fm.sse(res, 'hello'), 250));
-  const t = await makeEnv({ K: 'k', SSE_PING_MS: '40' }); addModel(t.DB, { name: 'Slow One', base_url: fm.url });
-  const u = await t.user({ balance: 100 }), key = 'sk-astra-' + Math.random().toString(36).slice(2, 12);
-  t.DB.raw.prepare('INSERT INTO api_keys (user_id,name,key_hash,prefix,created_at) VALUES (?,?,?,?,?)').run(u.id, 'k', await sha(key), key.slice(0, 14), Date.now());
-  const r = await t.call('/v1/chat/completions', { method: 'POST', body: { model: 'slow-one', stream: true, messages: [{ role: 'user', content: 'hi' }] }, headers: { authorization: 'Bearer ' + key } });
-  const text = await r.text(); await Promise.all(t.ctx.pending);
-  assert.match(text, /^: ping$/m); assert.match(text, /hello/); assert.match(text, /data: \[DONE\]\s*$/);
-  fm.close();
 });
 
 test('context guard: a very long agent history gets old tool results trimmed before the model (OpenCode with a 1M context setting)', async () => {

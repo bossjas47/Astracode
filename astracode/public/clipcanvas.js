@@ -224,5 +224,5 @@
     const toks = []; String(text).split(/(\s+)/).forEach(chunk => { if (/^\s+$/.test(chunk)) toks.push(' '); else if (chunk) toks.push(...K.splitWords(chunk)); });
     const lines = ['']; for (const w of toks) { if (w === ' ') { if (lines.at(-1)) lines[lines.length - 1] += ' '; continue; } const tryL = lines.at(-1) + w; if (lines.at(-1).trim() && ctx.measureText(tryL).width > maxW) lines.push(w); else lines[lines.length - 1] = tryL; } return lines.map(l => l.trim()); }
   const seekTo = (v, t) => new Promise(ok => { if (!v.src) return ok(); if (Math.abs(v.currentTime - t) < 0.02 && v.readyState >= 2) return ok(); const done = () => { v.removeEventListener('seeked', done); ok(); }; v.addEventListener('seeked', done); v.currentTime = t; setTimeout(done, 3000); });
-  window.ClipPlayer = ClipPlayer; window.ClipFonts = loadFonts; window.ClipSfx = sfx;
+  window.ClipPlayer = ClipPlayer; window.ClipSfx = sfx;
 })();
