@@ -45,7 +45,7 @@ window.V1P = (() => {
 
   // ── ตัวอย่างผลงานวิดีโอและรูป (แอดมินเพิ่มในหลังบ้าน · ใช้ในหน้า /studio และหน้าแรก) ──
   // ภาพปกขึ้นก่อนเสมอ คลิปเบาไม่มีเสียงเล่นเองเมื่ออยู่ในจอ · ไฟล์เต็มโหลดเมื่อแตะเท่านั้น
-  const showName = s => esc((window.LANG === 'en' ? s.title_en || s.title : s.title || s.title_en) || ''), showFacts = s => [s.model, s.kind === 'video' && s.secs ? L(`${Math.round(s.secs)} วินาที`, `${Math.round(s.secs)} s`) : ''].filter(Boolean).map(esc).join(' · ');
+  const showName = s => esc((window.LANG === 'en' ? s.title_en || s.title : s.title || s.title_en) || ''), showFacts = s => [s.model, s.kind === 'video' && s.secs ? L(`${Math.round(s.secs)}\u00a0วินาที`, `${Math.round(s.secs)}\u00a0s`) : ''].filter(Boolean).map(esc).join(' · ');
   const showWall = list => `<div class="st-g st-w">${list.map(s => `<figure class="st-s" style="--a:${Math.min(2.4, Math.max(.56, s.w / s.h)).toFixed(3)}"><button type="button" class="st-i" data-show="${s.id}" aria-label="${s.kind === 'video' ? L('ดูคลิป', 'Watch') : L('ดูรูป', 'See')} ${showName(s) || showFacts(s)}"><img src="${esc(s.poster)}" alt="" loading="lazy" decoding="async">${s.kind === 'video' ? `<i class="st-play" aria-hidden="true">${vi('play', 18)}</i>` : ''}</button><figcaption>${showName(s) ? `<b>${showName(s)}</b>` : ''}<span>${showFacts(s)}</span></figcaption></figure>`).join('')}</div>`;
   /** use(s) = กดใช้คำสั่งของตัวอย่าง · ไม่ส่ง = ไปหน้า /studio (ยังไม่ล็อกอินผ่านหน้าเข้าสู่ระบบก่อน) */
   const showTry = s => { const to = '/studio?try=' + s.id; location.href = me ? to : '/login?next=' + encodeURIComponent(to); };
