@@ -12,6 +12,7 @@ import { blockedText, getSetting, getSettings, mail, mailBox, sideErr, siteUrl, 
 import { sendPush } from './push.js';
 import { ensureVideos, fileKey, refundVideo, vidMarker } from './video.js';
 import { providers } from './provider.js';
+import { showList } from './mediashow.js';
 import { b64 } from './projects.js';
 
 const bad = (message, status = 400, more) => Object.assign(new Error(message), { status, more });
@@ -348,17 +349,17 @@ export function planView(p, models) {
 }
 /** หน้าแพลนของคนที่ยังไม่ล็อกอิน: ชื่อ ราคา และจำนวนที่ทำได้ ไม่มีต้นทุน */
 export async function publicPlans(env) {
-  const c = await studioConf(env); if (!c.on) return { on: false, plans: [], models: [] }; await ensureStudio(env);
-  const rows = (await env.DB.prepare('SELECT * FROM media_plans WHERE active=1 ORDER BY sort,id').all()).results;
-  return { on: true, plans: rows.map(p => planView(p, c.models)), models: c.models.map(m => modelView(m, c, null)) };
+  const c = await studioConf(env); if (!c.on) return { on: false, plans: [], models: [], shows: [] }; await ensureStudio(env);
+  const [rows, shows] = await Promise.all([env.DB.prepare('SELECT * FROM media_plans WHERE active=1 ORDER BY sort,id').all().then(r => r.results), showList(env)]);
+  return { on: true, shows, plans: rows.map(p => planView(p, c.models)), models: c.models.map(m => modelView(m, c, null)) };
 }
 export async function studioApi(req, env, u, path, M) {
   if (!path.startsWith('/api/studio')) return null;
   const c = await studioConf(env); if (!canUse(c, u)) return err('ยังไม่เปิดให้ใช้', 404);
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const DB = env.DB;
   if (path === '/api/studio' && M === 'GET') {
-    const sub = await mediaSub(env, u.id), [team, plans, run] = await Promise.all([teamView(env, u, sub), DB.prepare(`SELECT * FROM media_plans WHERE active=1${c.on ? '' : ' OR 1=1'} ORDER BY sort,id`).all().then(r => r.results), DB.prepare(`SELECT COUNT(*) n FROM videos WHERE user_id=? AND ${RUNNING}`).bind(u.id).first().then(r => r.n)]);
-    return json({ on: c.on, ready: c.ready, balance: r2(u.balance || 0), plan: subView(sub, u.id), team, jobs: sub ? sub.jobs : c.jobs, running: run, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
+    const sub = await mediaSub(env, u.id), [team, shows, plans, run] = await Promise.all([teamView(env, u, sub), showList(env), DB.prepare(`SELECT * FROM media_plans WHERE active=1${c.on ? '' : ' OR 1=1'} ORDER BY sort,id`).all().then(r => r.results), DB.prepare(`SELECT COUNT(*) n FROM videos WHERE user_id=? AND ${RUNNING}`).bind(u.id).first().then(r => r.n)]);
+    return json({ on: c.on, ready: c.ready, balance: r2(u.balance || 0), plan: subView(sub, u.id), team, jobs: sub ? sub.jobs : c.jobs, running: run, shows, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
   }
   if (path === '/api/studio' && M === 'POST') {
     const b = await req.json().catch(() => ({}));

@@ -58,8 +58,9 @@ async function pricingBody(env) {
     ]);
     const st = await getSettings(env, ['official_prices', 'price_note', 'price_markup']), mk = st.price_markup; // ค่าตั้งอ่านครั้งเดียว (เดิม priceOf อ่าน price_markup ซ้ำ 2 ครั้งต่อโมเดล)
     let official = {}; try { official = JSON.parse(st.official_prices || '{}') || {}; } catch { /* ค่าเสีย ไม่แสดงเทียบ */ }
+    const shows = await import('./mediashow.js').then(S => S.homeShows(env)).catch(() => []); // ตัวอย่างวิดีโอและรูปบนหน้าแรก (เฉพาะเปิดขายแล้ว)
     return {
-      note: st.price_note,
+      note: st.price_note, ...(shows.length ? { shows } : {}),
       plans: ps.results.map(({ limit_week, ...p }) => ({ ...p, limit_week: limit_week > 0 ? 1 : 0 })), // ส่งเฉพาะสถานะว่ามีลิมิตหรือไม่ (ไม่เปิดเผยงบต้นทุนจริงเป็นบาท)
       models: await Promise.all(ms.results.map(async m => {
         const p = await priceOf(env, m, false, mk), b = await priceOf(env, m, true, mk), on = promoOn(m);
@@ -129,6 +130,7 @@ async function serve(req, env, ctx) {
   }
   if (path.startsWith('/logo/')) return await (await import('./sitelogo.js')).serveLogo(req, env, ctx, path); // โลโก้ของเว็บที่ค้นเจอ (เราไปเอามาเอง เบราว์เซอร์ลูกค้าไม่แตะเว็บนั้น)
   if (path.startsWith('/lib3d/') || path.startsWith('/made3d/')) return await (await import('./lib3d.js')).serve3d(req, env, ctx, path); // โมเดลกับพื้นผิว 3 มิติฟรี และไฟล์ 3 มิติที่ทำให้ผู้ใช้ (หน้าเว็บอื่นเปิดได้)
+  if (path.startsWith('/show/')) return secure(await (await import('./mediashow.js')).showFile(req, env, path)); // ตัวอย่างผลงานของหน้าวิดีโอและรูป (ไม่ต้องล็อกอินเมื่อเปิดขายแล้ว)
   const pre = path.startsWith('/v1/') ? preload(req, env, path) : null; // เริ่มอ่านไปพร้อมกับตรวจโครงสร้างฐานข้อมูล
   if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
   if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
@@ -205,7 +207,7 @@ async function serve(req, env, ctx) {
     if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
     const res = await env.ASSETS.fetch(path === '/' ? new Request(new URL('/home', req.url), req) : req);
     if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
-    return secure(versioned(res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
+    return secure(versioned(path === '/studio' ? await (await import('./mediashow.js')).showHead(env, url, res) : res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
   }
   if (M !== 'GET' && M !== 'HEAD') {
     const o = req.headers.get('origin'); // กัน CSRF: รับคำขอแก้ข้อมูลจากเว็บตัวเองเท่านั้น
