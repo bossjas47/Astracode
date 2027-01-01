@@ -161,10 +161,10 @@ export async function makeMedia(env, u, a) {
   if (after.status === 'failed') throw bad(`เริ่มงานไม่สำเร็จ (${plan ? 'คืนลิมิตแล้ว' : 'คืนเงินแล้ว'}): ${after.error || ''}`, 502);
   return { id: v.id, kind: m.kind, name: m.name, seconds, plan, price: plan ? 0 : price, pct: plan ? r2(cost / sub.limit * 100) : null, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan ? undefined : paid.results[0].balance };
 }
-/** คำสั่งที่ส่งผู้ให้บริการ · ชื่อช่องของรูปอ้างอิงต่างกันตามรุ่น จึงตั้งได้ใน send */
+/** คำสั่งที่ส่งผู้ให้บริการ · ชื่อช่องของรูปอ้างอิงต่างกันตามรุ่น จึงตั้งได้ใน send · send.res = ช่องที่ต้องเพิ่มเมื่อเลือกความละเอียดนั้น (บางรุ่นใช้ชื่อรุ่นเดียวทุกความละเอียด) */
 export function bodyOf(m, { prompt, aspect, seconds, res, images = [], audios = [] }) {
   const model = m.ups[res] || m.up, pic = m.send.images || 'images', snd = m.send.audios || 'audios', chan = m.channel ? { channel_slug: m.channel } : {};
-  const more = { ...(images.length ? { [pic]: images } : {}), ...(audios.length && m.audios ? { [snd]: audios.slice(0, m.audios) } : {}), ...(m.send.extra || {}) };
+  const more = { ...(images.length ? { [pic]: images } : {}), ...(audios.length && m.audios ? { [snd]: audios.slice(0, m.audios) } : {}), ...(m.send.extra || {}), ...(m.send.res?.[res] || {}) };
   if (m.kind === 'image') return { path: images.length ? '/v1/images/edits' : '/v1/images/generations', body: { ...chan, async: true, model, prompt, n: 1, size: aspect, response_format: 'url', ...more } };
   return { path: '/v1/videos', body: { ...chan, model, prompt, duration: seconds, aspect_ratio: aspect, resolution: res, ...more } };
 }
