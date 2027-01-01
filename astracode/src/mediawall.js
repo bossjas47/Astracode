@@ -245,11 +245,26 @@ const ADULT_SAID = /sexual|nsfw|nudity|\bnude|\bnaked|adult|porn|erotic|explicit
 export const adultRefusal = t => ADULT_SAID.test(String(t || '')) && POLICY.test(String(t || ''));
 /** งานที่ผู้ให้บริการบอกว่าเป็น 18+ (ทั้งตอนรับงานและตอนทำเสร็จ): จดไว้ให้ตัวหยุดอัตโนมัตินับ */
 export async function wallSide(env, x) { try { await ensureWall(env); const c = await wallConf(env); await Promise.all([hit(env, { ...x, stage: 'side', why: x.why || 'side', c }), count(env, { side: 1 })]); } catch (e) { console.log('wall side', e.message); } }
+/**
+ * ระบบสร้างรูปและคลิปรับไฟล์อ้างอิงเป็นไฟล์แนบเท่านั้น (data URL ใน JSON ถูกปฏิเสธทั้งคำสั่ง)
+ * มีไฟล์ = แปลงเป็น multipart: ค่าทุกช่องเป็นข้อความ ไฟล์อยู่ในช่องของมัน · ไม่มีไฟล์ = ส่ง JSON เดิม
+ */
+const SLOTS = { images: 'reference_images', reference_image_urls: 'reference_images', audios: 'reference_audios', reference_audio_urls: 'reference_audios', first_image_url: 'first_image', last_image_url: 'last_image' };
+export function withFiles(path, json) {
+  const isFile = x => typeof x === 'string' && x.startsWith('data:'); if (!Object.values(json).some(v => [].concat(v).some(isFile))) return { json };
+  const form = new FormData(), video = path.endsWith('/videos');
+  for (const [k, v] of Object.entries(json)) {
+    const list = [].concat(v).filter(isFile); if (!list.length) { form.append(k, v && typeof v === 'object' ? JSON.stringify(v) : String(v)); continue; }
+    const slot = video ? SLOTS[k] || k : k;
+    list.forEach((d, i) => { const type = d.slice(5, d.search(/[;,]/)) || 'application/octet-stream'; form.append(slot, new Blob([bytesOf(d)], { type }), `${slot}-${i + 1}.${type.split('/')[1].replace('jpeg', 'jpg').replace('mpeg', 'mp3').replace(/\W.*/, '')}`); });
+  }
+  return { form };
+}
 export async function mediaPost(env, pass, url, { json, form, headers = {}, timeout = 0 } = {}) {
   const p = PASS.get(pass); if (!p || Date.now() - p.at > 15 * 60e3 || ++p.n > 8) throw new Error('media wall: no valid pass');
   let body; if (form) {
     if (form.get('prompt') !== pass.prompt) throw new Error('media wall: the text is not the one that was checked');
-    const sizes = pass.refs.map(sizeOf); if ([...form.values()].filter(v => typeof v !== 'string').some(f => { const i = sizes.indexOf(f.size); if (i >= 0) sizes.splice(i, 1); return i < 0; })) throw new Error('media wall: a file was not checked'); for (const k of [...form.keys()]) if (LOOSE.test(k)) form.delete(k); body = form;
+    const sizes = [...pass.refs, ...pass.sounds].map(sizeOf); if ([...form.values()].filter(v => typeof v !== 'string').some(f => { const i = sizes.indexOf(f.size); if (i >= 0) sizes.splice(i, 1); return i < 0; })) throw new Error('media wall: a file was not checked'); for (const k of [...form.keys()]) if (LOOSE.test(k)) form.delete(k); body = form;
   } else {
     if (json.prompt !== pass.prompt) throw new Error('media wall: the text is not the one that was checked'); const o = {}, ok = new Set([...pass.refs, ...pass.sounds]);
     const files = v => typeof v === 'string' ? /^(?:data:|https?:)/i.test(v) ? [v] : [] : v && typeof v === 'object' ? Object.values(v).flatMap(files) : [];

@@ -2,7 +2,7 @@
 // { uid: บัญชีทดสอบ, max: เพดานรวมเป็นบาท, jobs: [{ kind, path, cost, body: { model, prompt, … }, refs: ช่องที่ใส่รูปตัวอย่าง }] }
 // ผลเก็บเป็นแถวใน videos ของบัญชีทดสอบ (ไม่คิดเงิน) ตัวจับเวลาเดิมของวิดีโอรับช่วงต่อ: ตามงาน ตรวจผลงาน เก็บไฟล์
 import { getSettings } from './billing.js';
-import { mediaPost, wallCheck } from './mediawall.js';
+import { mediaPost, wallCheck, withFiles } from './mediawall.js';
 import { providers } from './provider.js';
 import { ensureVideos } from './video.js';
 
@@ -24,7 +24,7 @@ export async function mediaTry(env) {
     const row = { model: j.body.model, cost: +j.cost }, kind = j.kind === 'image' ? 'image' : 'video', slot = j.refs || 'images';
     try {
       const refs = [].concat(j.body[slot] || []), pass = await wallCheck(env, { id: +o.uid }, { prompt: j.body.prompt, refs, door: 'try', kind }), t0 = Date.now();
-      const r = await mediaPost(env, pass, base + j.path, { json: { ...j.body, ...(refs.length ? { [slot]: [...pass.refs] } : {}) }, headers: { authorization: 'Bearer ' + key }, timeout: 60e3 }), text = await r.text();
+      const r = await mediaPost(env, pass, base + j.path, { ...withFiles(j.path, { ...j.body, ...(refs.length ? { [slot]: [...pass.refs] } : {}) }), headers: { authorization: 'Bearer ' + key }, timeout: 60e3 }), text = await r.text();
       let d = {}; try { d = JSON.parse(text); } catch { /* ตอบไม่ใช่ JSON */ } Object.assign(row, { status: r.status, ms: Date.now() - t0, said: text.slice(0, 500) });
       if (r.ok && d.id) row.id = (await env.DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,upstream_id,charged,cost,created_at,updated_at,duration,model,kind,res) VALUES (?,?,?,'processing',?,0,?,?,?,?,?,?,?) RETURNING id")
         .bind(+o.uid, j.body.prompt, String(j.body.aspect_ratio || j.body.size || ''), String(d.id), +j.cost, Date.now(), Date.now(), +j.body.duration || null, j.name || 'try', kind, j.body.resolution || null).first()).id;
