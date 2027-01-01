@@ -249,3 +249,11 @@ test('search credit: read once an hour, a warning before it runs out, once per l
   s.t.env.SEARCHIDX = {}; plan(5); await look(); plan(960); await look(); assert.match(alerts().at(-1), /ทางสำรอง.*การค้นยังใช้คลังของเราได้ตามปกติ/, 'with our own index an empty reserve stops nobody');
   assert.doesNotMatch(kept, /tvly/); const none = await shop(); assert.equal(await U.pollSearch(none.t.env), null);
 });
+
+test('the hours left also count the clips and pictures of the video plans, which have no row in usage', async () => {
+  const s = await shop({ env: { K1: 'msk-one' } }), U = await import('../src/supply.js'), env = s.t.env, { ensureVideos } = await import('../src/video.js'), { ensureStudio } = await import('../src/studio.js'); await ensureVideos(env); await ensureStudio(env);
+  addModel(s.t.DB, { name: 'One', base_url: 'https://api.mainsup.test/v1', key_name: 'K1' }); const put = s.t.DB.raw.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,src) VALUES (?,'x','16:9',?,0,?,?,0,?)");
+  for (const [st, cost, src] of [['done', 60, 'plan'], ['failed', 500, 'plan'], ['done', 500, null]]) put.run(s.u.id, st, cost, Date.now() - HOUR, src); // นับเฉพาะงานที่สำเร็จของระบบแพลน: ฿60 ใน 6 ชม.
+  await withFetch(url => (url.startsWith('https://api.mainsup.test/v1/me') ? Response.json({ user: { id: 7 }, credit_usd: 3000 }) : null), () => U.pollWallets(env));
+  const w = Object.values(JSON.parse(s.all("SELECT value v FROM settings WHERE key='key_wallets'")[0].v).w)[0]; assert.equal(w.burn, 10); assert.equal(w.hours, 100);
+});

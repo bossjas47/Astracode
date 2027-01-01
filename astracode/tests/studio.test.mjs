@@ -359,3 +359,19 @@ test('studio in chat: the AI makes a picture, then a clip from it; an expensive 
     await V.cronVideos(x.t.env); await ask('ดูรูปนี้', ['เห็นแล้วครับ'], { images: [PNG] }); const before = sent().length; await ask('เอารูปเมื่อกี้ไปทำคลิป', [['generate_video', { prompt: 'slow push in', model: 'breeze', duration: 4, use_attached_images: true }], 'ได้ครับ']); assert.equal(sent().length, before + 1); assert.match(JSON.stringify(sent().at(-1).body), /image\/png/);
   } finally { fm.close(); x.end(); }
 });
+
+test('studio: when our credit at the supplier is nearly gone, jobs and plan sales pause before anything is charged, and open again by themselves', async () => {
+  const x = await setup(), put = (k, v) => x.raw.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(k, v), purse = (thb, at = Date.now()) => put('key_wallets', JSON.stringify({ at, w: { 'w:1': { keys: ['K1'], credits: thb * 3 + 30, floor: 30, at } } }));
+  try {
+    const u = await x.t.user(); x.money(u, 500); const sent = () => x.S.calls.filter(c => c.m === 'POST').length;
+    purse(40); const d = await x.get(u); assert.equal(d.paused, true); assert.deepEqual(d.models.map(m => m.state), ['down', 'down', 'down']); assert.doesNotMatch(JSON.stringify(d), /"left"|mainsup/);
+    assert.equal((await x.t.json('/api/studio/plans')).data.paused, true);
+    for (const r of [await x.make(u, { model: 'breeze' }), await x.make(u, {}), await x.buy(u, 'Small')]) { assert.equal(r.status, 503); assert.match(r.data.error, /พัก/); } assert.equal(x.bal(u), 500); assert.equal(sent(), 0);
+    const { cronStudio } = await import('../src/studio.js'); await cronStudio(x.t.env); assert.equal(x.raw.prepare("SELECT COUNT(*) n FROM videos").get().n, 0);
+    purse(40, Date.now() - 3600e3); assert.equal((await x.get(u)).paused, false, 'an old reading says nothing about now');
+    purse(70); assert.equal((await x.buy(u, 'Large')).status, 200); x.S.mode = 'wait'; // ฿70 ที่ผู้ให้บริการ กัน 50 เหลือ 20
+    assert.equal((await x.make(u, { model: 'gale', res: '1080p', seconds: 5 })).status, 503, '40 baht of cost does not fit'); assert.equal(x.sub(u).used, 0);
+    assert.equal((await x.make(u, { model: 'breeze', seconds: 15 })).status, 200); const full = await x.make(u, { model: 'breeze', seconds: 10 }); assert.equal(full.status, 503, 'jobs still running count too'); assert.match(full.data.error, /สั้นลง/); assert.equal(x.sub(u).used, 15);
+    purse(500); assert.equal((await x.make(u, { model: 'breeze', seconds: 10 })).status, 200, 'topped up: open again without touching anything');
+  } finally { x.end(); }
+});

@@ -8,7 +8,8 @@
 // สั่งในแชตได้สองทาง: บอก AI (เครื่องมือ generate_video / generate_image, mediaTools) หรือช่องพิมพ์ของแชตในโหมดวิดีโอและรูป (POST /api/studio พร้อม chat: true)
 import { BUSY_MSG, PERIOD, err, esc, json, limited, plainErr, rand, schemaOnce, walletBusy, walletIdle } from './core.js';
 import { mediaPost, small, wallCheck, withFiles } from './mediawall.js';
-import { blockedText, getSetting, getSettings, mail, mailBox, sideErr, siteUrl, walletAdd } from './billing.js';
+import { blockedText, getSetting, getSettings, mail, mailBox, notify, sideErr, siteUrl, walletAdd } from './billing.js';
+import { leftThb } from './supply.js';
 import { sendPush } from './push.js';
 import { ensureVideos, fileKey, refundVideo, vidMarker } from './video.js';
 import { providers } from './provider.js';
@@ -47,14 +48,16 @@ export const costOf = (m, res, seconds) => r4(m.res[res] * unitsOf(m, seconds));
 /** ราคาจากเครดิต: หน้าเว็บคิดสูตรเดียวกันจาก thb ต่อหน่วยที่เซิร์ฟเวอร์ส่งไป (ปัดขึ้นที่ 10 สตางค์) */
 export const creditPrice = (unitThb, units) => Math.ceil(r4(unitThb * units) * 10 - 1e-6) / 10;
 
+// แชตกับวิดีโอใช้เงินที่ผู้ให้บริการก้อนเดียวกัน: กัน ฿50 ไว้ให้แชต เหลือน้อยกว่านั้นพักรับงานและพักขายแพลน (ไม่ขายของที่ยังทำให้ไม่ได้)
+const KEEP = 50, PAUSED = 'ตอนนี้พักรับงานวิดีโอและรูปชั่วคราว ยังไม่หักลิมิตหรือเครดิต ลองใหม่อีกครั้งภายหลัง';
 export async function studioConf(env) {
-  const s = await getSettings(env, ['studio_on', 'studio_models', 'studio_markup', 'studio_rpm', 'studio_jobs', 'studio_health', 'video_key_name']);
+  const s = await getSettings(env, ['studio_on', 'studio_models', 'studio_markup', 'studio_rpm', 'studio_jobs', 'studio_health', 'video_key_name', 'key_wallets', 'api2_guard']), left = s.api2_guard === '0' ? null : leftThb(s.key_wallets), paused = left != null && left < KEEP;
   const base = (await providers(env)).api, health = (() => { try { return JSON.parse(s.studio_health || '{}'); } catch { return {}; } })();
   const models = parseModels(s.studio_models).filter(m => m.on), keyName = s.video_key_name || 'VIDEO_KEY';
   // สถานะเก่ากว่า 30 นาทีไม่ใช้ (ผู้ให้บริการอาจกลับมาแล้ว)
   const fresh = Date.now() - (+health.at || 0) < 30 * 60e3, st = id => (fresh ? health.m?.[id] : null) || 'ok';
-  for (const m of models) { const ids = [m.up, ...Object.values(m.ups)].filter(Boolean); m.state = ids.length && ids.every(i => st(i) === 'down') ? 'down' : ids.some(i => st(i) !== 'ok') ? 'slow' : 'ok'; }
-  return { on: s.studio_on === '1', ready: !!(base && env[keyName] && env.SLIPS && models.length), base, keyName, models, markup: num(s.studio_markup, 1.7), rpm: num(s.studio_rpm, 9), jobs: num(s.studio_jobs, 2) };
+  for (const m of models) { const ids = [m.up, ...Object.values(m.ups)].filter(Boolean); m.state = paused || (ids.length && ids.every(i => st(i) === 'down')) ? 'down' : ids.some(i => st(i) !== 'ok') ? 'slow' : 'ok'; }
+  return { on: s.studio_on === '1', left, paused, ready: !!(base && env[keyName] && env.SLIPS && models.length), base, keyName, models, markup: num(s.studio_markup, 1.7), rpm: num(s.studio_rpm, 9), jobs: num(s.studio_jobs, 2) };
 }
 export const canUse = (c, u) => c.on || u?.role === 'admin';
 /** แชต, Code และ API ใช้โมเดลชุดนี้แทนระบบคลิปราคาเดียว: เปิดขายแล้ว หรือแอดมินลองก่อนเปิด */
@@ -174,6 +177,7 @@ const same = (a, b) => Math.abs(a - b) < 0.005;
 
 /** เลือกโมเดล ขนาด และความยาวที่ใช้ได้จริงจากคำสั่ง · ใช้ทั้งตอนบอกราคาและตอนสั่ง ราคาที่บอกจึงตรงกับที่ตัดเสมอ */
 function choose(c, a) {
+  if (c.paused) throw bad(PAUSED, 503);
   const kind = a.kind === 'image' ? 'image' : 'video', m = a.model ? c.models.find(x => x.id === a.model) : c.models.find(x => x.kind === kind && x.state !== 'down');
   if (!m) throw bad('ไม่พบโมเดลนี้ หรือปิดใช้แล้ว', 404);
   if (m.state === 'down') { const alt = c.models.find(x => x.id === m.like && x.state !== 'down'); throw bad(`${m.name} หยุดให้บริการชั่วคราว${alt ? ` ลองใช้ ${alt.name}` : ''}`, 503, { alt: alt?.id }); }
@@ -203,6 +207,8 @@ export async function makeMedia(env, u, a) {
   const sub = await mediaSub(env, u.id), { cost, price, plan, pct } = bill(c, sub, { m, res, seconds }, a.pay);
   if (!plan && a.price != null && !same(+a.price, price)) throw bad(`ราคาเปลี่ยนเป็น ฿${price} แล้ว กดสร้างอีกครั้งเพื่อยืนยัน`, 409, { price });
   if (plan && sub.left < cost) throw bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true });
+  // งานที่กำลังทำยังไม่ถูกหักที่ผู้ให้บริการ (เขาคิดเงินตอนเสร็จ) จึงต้องหักออกเอง
+  if (c.left != null && c.left - KEEP - ((await DB.prepare(`SELECT SUM(cost) n FROM videos WHERE src IS NOT NULL AND ${RUNNING}`).first())?.n || 0) < cost) throw bad('ตอนนี้ยังรับงานขนาดนี้ไม่ได้ ยังไม่หักลิมิตหรือเครดิต ลองงานที่สั้นลง หรือลองใหม่ภายหลัง', 503);
   const pass = await wallCheck(env, u, { prompt, refs: images, sounds: audios, said: a.said || [], door: a.door || 'studio', kind: m.kind }); // กำแพงกันสื่อ 18+: ไม่ผ่าน = หยุดก่อนตัดเงิน
   const jobs = sub ? sub.jobs : c.jobs, now = Date.now();
   // จองคิวก่อนตัดเงิน: นับงานที่ค้างกับเพิ่มแถวในคำสั่งเดียว กดรัวพร้อมกันก็ไม่เกินจำนวนของแพลน
@@ -276,6 +282,7 @@ export const stateOf = p => (/^(closed|disabled|down|outage|offline|maintenance|
 export async function cronStudio(env) {
   if ((await getSetting(env, 'studio_on')) !== '1') return;
   await sweepNew(env).catch(() => {});
+  const c = await studioConf(env); if (c.paused && !await limited(env, 'studio:paused', 1, 6 * 3600e3)) await notify(env, `🎬 พักรับงานวิดีโอและรูป และพักขายแพลนวิดีโอ: เครดิตที่ผู้ให้บริการเหลือราว ฿${Math.round(c.left)} (กัน ฿${KEEP} ไว้ให้แชต) · เติมแล้วเปิดเองภายใน 5 นาที`).catch(() => {});
   const site = (await providers(env)).studio; if (!site) return; const m = {};
   for (const kind of ['video', 'image']) { const d = await fetch(`${site}/api/gen-preview?view=health&kind=${kind}`, { signal: AbortSignal.timeout(15e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null); for (const p of d?.pairs || []) if (p?.model) { const s = stateOf(p); if (m[p.model] !== 'ok') m[p.model] = s; } } // หลายช่องทางขายรุ่นเดียวกัน: ช่องเดียวใช้ได้ = ใช้ได้
   if (Object.keys(m).length) await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('studio_health',?)").bind(JSON.stringify({ at: Date.now(), m })).run();
@@ -351,7 +358,7 @@ export function planView(p, models) {
 export async function publicPlans(env) {
   const c = await studioConf(env); if (!c.on) return { on: false, plans: [], models: [], shows: [] }; await ensureStudio(env);
   const [rows, shows] = await Promise.all([env.DB.prepare('SELECT * FROM media_plans WHERE active=1 ORDER BY sort,id').all().then(r => r.results), showList(env)]);
-  return { on: true, shows, plans: rows.map(p => planView(p, c.models)), models: c.models.map(m => modelView(m, c, null)) };
+  return { on: true, paused: c.paused, shows, plans: rows.map(p => planView(p, c.models)), models: c.models.map(m => modelView(m, c, null)) };
 }
 export async function studioApi(req, env, u, path, M) {
   if (!path.startsWith('/api/studio')) return null;
@@ -359,7 +366,7 @@ export async function studioApi(req, env, u, path, M) {
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const DB = env.DB;
   if (path === '/api/studio' && M === 'GET') {
     const sub = await mediaSub(env, u.id), [team, shows, plans, run] = await Promise.all([teamView(env, u, sub), showList(env), DB.prepare(`SELECT * FROM media_plans WHERE active=1${c.on ? '' : ' OR 1=1'} ORDER BY sort,id`).all().then(r => r.results), DB.prepare(`SELECT COUNT(*) n FROM videos WHERE user_id=? AND ${RUNNING}`).bind(u.id).first().then(r => r.n)]);
-    return json({ on: c.on, ready: c.ready, balance: r2(u.balance || 0), plan: subView(sub, u.id), team, jobs: sub ? sub.jobs : c.jobs, running: run, shows, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
+    return json({ on: c.on, ready: c.ready, paused: c.paused, balance: r2(u.balance || 0), plan: subView(sub, u.id), team, jobs: sub ? sub.jobs : c.jobs, running: run, shows, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
   }
   if (path === '/api/studio' && M === 'POST') {
     const b = await req.json().catch(() => ({}));
@@ -367,6 +374,7 @@ export async function studioApi(req, env, u, path, M) {
   }
   const m = path.match(/^\/api\/studio\/plans\/(\d+)\/buy$/);
   if (m && M === 'POST') {
+    if (c.paused) return err('ตอนนี้พักขายแพลนวิดีโอชั่วคราว ยังไม่ได้ตัดเครดิต ลองใหม่อีกครั้งภายหลัง', 503);
     if (await limited(env, 'mplan:' + u.id, 10, 3600e3)) return err('ซื้อบ่อยเกินไป ลองใหม่ภายหลัง', 429);
     const b = await req.json().catch(() => ({})), r = await buyMedia(env, u, +m[1], '', b.seats, b.shown); return r.error ? json({ error: r.error, need: r.need }, r.status || 400) : json(r);
   }

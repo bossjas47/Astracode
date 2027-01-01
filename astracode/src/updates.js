@@ -10,7 +10,7 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, kind?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
-  { v: '1.6.1', at: Date.parse('2027-01-03T00:05:00+07:00'),
+  { v: '1.6.2', at: Date.parse('2027-01-04T00:05:00+07:00'),
     t: { th: 'Codex ใช้ชื่อโมเดลสั้น เช่น gpt-6.2-sol กับ Kyber ได้ครบ ทั้งแก้ไฟล์และรันคำสั่ง', en: 'Codex now works fully with short model names such as gpt-6.2-sol on Kyber: it edits files and runs commands' },
     h: { th: 'Codex ใช้ชื่อโมเดลสั้นได้', en: 'short model names in Codex' },
     s: { th: 'พิมพ์ชื่อโมเดลแบบที่ Codex รู้จัก แล้วให้ AI แก้ไฟล์และรันคำสั่งในคอมของคุณได้ตามปกติ', en: 'Use the model names Codex knows, and the AI edits files and runs commands on your computer as usual.' },
@@ -29,7 +29,7 @@ export const UPDATES = [
       { th: 'เว็บ อีเมล หรือไฟล์ที่แอบสั่ง AI ให้ทำสิ่งที่คุณไม่ได้ขอ: Kyber ตัดคำสั่งที่ตรวจพบออก และบอกคุณว่ามาจากที่ไหน', en: 'Web pages, mail or files can hide orders to an AI that you never gave. Kyber cuts out the ones it finds and tells you where they came from.' },
       { th: 'ก่อน AI ส่งข้อมูลไปที่อยู่ที่มาจากข้อความของคนอื่น Kyber ถามคุณก่อน แม้ตั้งไว้ว่าอนุญาตเสมอ ส่วนการตอบกลับผู้ส่งเมลเดิมทำได้ตามปกติ ใช้ในแชต API และแอปคอม 0.26.3', en: 'Before the AI sends data to an address found in someone else\'s text, Kyber asks you, even with "always allow" on. Replying to the sender works as usual. Chat, API, desktop app 0.26.3.' },
     ] },
-  { v: '1.6', at: Date.parse('2027-01-02T00:05:00+07:00'),
+  { v: '1.6.1', at: Date.parse('2027-01-03T00:05:00+07:00'),
     t: { th: 'AI ปรับงานจนถึงเป้าที่คุณตั้ง คำนวณแผนที่คุ้มที่สุด และให้ผู้ใช้จำลอง 8 แบบลองเว็บของคุณ', en: 'The AI works until your target is met, computes the best plan, and lets eight simulated users try your site' },
     h: { th: 'ทำจนถึงเป้าที่ตั้ง', en: 'works until your target is met' },
     s: { th: 'ตั้งเป้าเป็นตัวเลข ให้โปรแกรมคำนวณแผนที่คุ้มที่สุด แล้วให้คน 8 แบบลองเว็บก่อนลูกค้าจริง', en: 'Set a target number, get the best plan by calculation, and see eight kinds of people try your site first.' },
@@ -57,6 +57,30 @@ export const UPDATES = [
       { th: 'ให้ผู้ใช้จำลอง 8 แบบ เช่น ผู้สูงอายุ คนเน็ตช้า และคนใช้โปรแกรมอ่านจอ ลองทำงานบนเว็บของคุณ แล้วบอกว่าใครติดขั้นไหนเพราะอะไร พร้อมภาพ ไม่มีการส่งข้อมูลจริง', en: 'Eight simulated users, such as an older person, someone on a weak signal and a screen reader user, try a job on your site. You see who gets stuck, where and why, with pictures. Nothing is really sent.' },
       { th: 'วิธีแก้ปัญหาที่ตรวจแล้วว่าผ่าน ถูกจำไว้ในบัญชีคุณ เจออาการเดิมอีก โมเดลไหนก็หยิบมาใช้ได้ ไม่มีใครอื่นเห็น ดูและลบได้ที่หน้าความจำ ปิดความจำไว้ก็จะไม่จำ', en: 'A fix that passed its check is kept on your account, so any model can use it when the same trouble returns. Nobody else sees it. View or delete it on the Memory page. With memory off, nothing is kept.' },
       { th: 'การตั้งเป้ากับการย้ายภาษาใช้ในแอปคอม 0.26 ขึ้นไป Kyber Cloud, Claude Code และ Codex แก้แล้ว: งาน Python ไม่ค้างเมื่อเปิดหลายแชต และ scipy กับกราฟไม่พังหลังลงแพ็กเกจเพิ่ม', en: 'Targets and moving code work in desktop app 0.26 or later, Kyber Cloud, Claude Code and Codex. Fixed: Python jobs no longer stop with several chats open, and scipy survives added packages.' },
+    ] },
+  { v: '1.6', at: Date.parse('2027-01-02T00:05:00+07:00'),
+    t: { th: 'สร้างคลิปและรูปได้แล้ว เลือกได้ 13 โมเดล จ่ายเป็นแพลนรายเดือน หรือจ่ายทีละงานจากเครดิต', en: 'Make clips and pictures with 13 models, on a monthly plan or one job at a time from credit' },
+    h: { th: 'สร้างคลิปและรูป', en: 'clips and pictures' },
+    s: { th: 'พิมพ์สิ่งที่อยากเห็น เลือกโมเดล แล้วดูราคาก่อนกด ใช้ได้ทั้งหน้าวิดีโอและรูป และในแชต', en: 'Say what you want to see, pick a model, and see the price first. On its own page and in chat.' },
+    art: [['kite', 'makes'], ['fruit', 'wok'], ['frame', 'river']],
+    hi: [
+      { i: 'play', th: 'คลิป 10 โมเดล รูป 3 โมเดล', en: '10 clip models, 3 picture models' },
+      { i: 'wallet', th: 'แพลนเริ่มเดือนละ ฿499', en: 'Plans from THB 499 a month' },
+      { i: 'msg', th: 'สั่งจากในแชตได้เลย', en: 'Order them right in chat' },
+    ],
+    go: [
+      { t: { th: 'เริ่มสร้าง', en: 'Start making' }, l: [
+        { i: 'play', th: 'สร้างคลิปแรก', en: 'Make a first clip', href: '/studio' },
+        { i: 'wallet', th: 'ดูแพลนวิดีโอและรูป', en: 'See the video and picture plans', href: '/studio?plans=1' },
+      ] },
+    ],
+    d: [
+      { th: 'คลิปเลือกได้ 10 โมเดล เช่น Seedance 2.6, Kling 4.5, Muse Video 2.0 และ MAGI 2.5 รูปเลือกได้ 3 โมเดล คือ ChatGPT Image 2.6, Nano Banana 3 และ Seedream 5.5', en: '10 clip models, such as Seedance 2.6, Kling 4.5, Muse Video 2.0 and MAGI 2.5, and 3 picture models: ChatGPT Image 2.6, Nano Banana 3 and Seedream 5.5.' },
+      { th: 'สั่งได้ที่หน้าวิดีโอและรูป หรือในแชต: กดเครื่องหมายบวกแล้วเลือกสร้างวิดีโอ หรือบอก AI ว่าอยากได้อะไร งานที่ราคาสูง AI บอกราคาก่อนเริ่ม', en: 'Use the Video and pictures page, or stay in chat: press the plus sign, or tell the AI what you want. It tells you the price before an expensive job.' },
+      { th: 'แพลนวิดีโอและรูปเริ่มเดือนละ ฿499 มีทั้งแบบคนเดียวและแบบทีม แยกจากแพลนแชตและถือคู่กันได้ แพลนเดิมของคุณไม่เปลี่ยน', en: 'Video and picture plans start at THB 499 a month, for one person or a team. They are separate from chat plans, you can hold both, and your present plan stays the same.' },
+      { th: 'ไม่มีแพลนก็ใช้ได้ จ่ายทีละงานจากเครดิต เช่น คลิป 5 วินาที 720p ด้วย Seedance 2.6 Flash ราคา ฿8.50 หน้าจอบอกราคาก่อนกดทุกครั้ง', en: 'No plan needed: pay per job from credit. A 5-second 720p clip with Seedance 2.6 Flash is THB 8.50, and the page shows the price before you press.' },
+      { th: 'งานที่ทำไม่สำเร็จคืนลิมิตหรือเครดิตให้เอง คลิปส่วนใหญ่ใช้เวลา 1 ถึง 12 นาทีตามโมเดลและความยาว ปิดหน้าไปก่อนได้', en: 'A failed job gives the limit or credit back by itself. Most clips take 1 to 12 minutes, depending on model and length. You can close the page meanwhile.' },
+      { th: 'แพลนไม่ต่ออายุเอง ลิมิตเริ่มใหม่ทุก 30 วัน และ Kyber เตือนก่อนหมด 3 วัน', en: 'Plans never renew by themselves. The limit starts again every 30 days, and Kyber reminds you 3 days before the plan ends.' },
     ] },
   { v: '1.5.1', at: Date.parse('2027-01-01T00:06:00+07:00'),
     t: { th: 'แพลนเฉพาะโมเดล ChatGPT มี 6 ขนาด เริ่มที่ ฿259 ต่อเดือน ใช้ในแชต โค้ด และ Codex', en: 'Plans for ChatGPT models come in six sizes, from THB 259 a month, for chat, code and Codex' },
