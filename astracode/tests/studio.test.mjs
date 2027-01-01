@@ -218,6 +218,12 @@ test('studio: a model sold under one name for every size gets the field that ask
   } finally { x.end(); }
 });
 
+test('studio: a field set to null is left out for a model that does not take it; the others still get their size', async () => {
+  const { bodyOf, parseModels } = await import('../src/studio.js');
+  const [a, b] = parseModels(JSON.stringify([{ id: 'a', name: 'A', up: 'a-1', res: { '720p': 1 }, send: { res: { '720p': { resolution: null } } } }, { id: 'b', name: 'B', up: 'b-1', res: { '720p': 1 } }])), ask = m => bodyOf(m, { prompt: 'kite', aspect: '16:9', seconds: 4, res: '720p' }).body;
+  assert.deepEqual(ask(a), { model: 'a-1', prompt: 'kite', duration: 4, aspect_ratio: '16:9' }); assert.equal(ask(b).resolution, '720p');
+});
+
 // ── แพลนทีม ──
 async function team(x, { seats = 3, cap = 20, price = 50, min = 2, max = 5 } = {}) {
   x.raw.prepare('INSERT INTO media_plans (name,price,cap,jobs,active,sort,created_at,seat_min,seat_max) VALUES (?,?,?,2,1,9,1,?,?)').run('Pair', price, cap, min, max);

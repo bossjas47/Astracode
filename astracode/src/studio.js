@@ -217,7 +217,7 @@ export function bodyOf(m, { prompt, aspect, seconds, res, images = [], audios = 
   const model = m.ups[res] || m.up, pic = m.send.images || 'images', snd = m.send.audios || 'audios', chan = m.channel ? { channel_slug: m.channel } : {};
   const more = { ...(images.length ? { [pic]: images } : {}), ...(audios.length && m.audios ? { [snd]: audios.slice(0, m.audios) } : {}), ...(m.send.extra || {}), ...(m.send.res?.[res] || {}) };
   if (m.kind === 'image') return { path: images.length ? '/v1/images/edits' : '/v1/images/generations', body: { ...chan, async: true, model, prompt, n: 1, size: aspect, response_format: 'url', ...more } };
-  return { path: '/v1/videos', body: { ...chan, model, prompt, duration: seconds, aspect_ratio: aspect, resolution: res, ...more } };
+  return { path: '/v1/videos', body: Object.fromEntries(Object.entries({ ...chan, model, prompt, duration: seconds, aspect_ratio: aspect, resolution: res, ...more }).filter(([, v]) => v !== null)) }; // ช่องที่ตั้งเป็น null ใน send = รุ่นนั้นไม่รับช่องนี้ ไม่ต้องส่ง
 }
 const reqKey = v => fileKey(v).replace(/\.\w+$/, '.req');
 const LATER = s => s === 429 || s === 408 || s >= 500; // ผู้ให้บริการแน่นหรือสะดุด: เก็บไว้ในคิวแล้วส่งใหม่
