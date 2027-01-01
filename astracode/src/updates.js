@@ -62,7 +62,7 @@ export const UPDATES = [
     t: { th: 'สร้างคลิปและรูปได้แล้ว เลือกได้ 13 โมเดล จ่ายเป็นแพลนรายเดือน หรือจ่ายทีละงานจากเครดิต', en: 'Make clips and pictures with 13 models, on a monthly plan or one job at a time from credit' },
     h: { th: 'สร้างคลิปและรูป', en: 'clips and pictures' },
     s: { th: 'พิมพ์สิ่งที่อยากเห็น เลือกโมเดล แล้วดูราคาก่อนกด ใช้ได้ทั้งหน้าวิดีโอและรูป และในแชต', en: 'Say what you want to see, pick a model, and see the price first. On its own page and in chat.' },
-    art: [['kite', 'makes'], ['fruit', 'wok'], ['frame', 'river']],
+    art: [['kite', 'makes', 'fruit', 'frame'], ['fruit', 'wok', 'frame', 'kite'], ['frame', 'river', 'kite', 'makes']],
     hi: [
       { i: 'play', th: 'คลิป 10 โมเดล รูป 3 โมเดล', en: '10 clip models, 3 picture models' },
       { i: 'wallet', th: 'แพลนเริ่มเดือนละ ฿499', en: 'Plans from THB 499 a month' },
