@@ -218,6 +218,12 @@ test('studio: a model sold under one name for every size gets the field that ask
   } finally { x.end(); }
 });
 
+test('studio: the usual waiting time of a model reaches the page; a model without one says nothing', async () => {
+  const { parseModels } = await import('../src/studio.js');
+  const [a, b, c] = parseModels(JSON.stringify([{ id: 'a', name: 'A', up: 'a-1', mins: 10.6, res: { '720p': 1 } }, { id: 'b', name: 'B', up: 'b-1', res: { '720p': 1 } }, { id: 'c', name: 'C', up: 'c-1', mins: 'soon', res: { '720p': 1 } }]));
+  assert.deepEqual([a.mins, b.mins, c.mins], [11, 0, 0]);
+});
+
 test('studio: a field set to null is left out for a model that does not take it; the others still get their size', async () => {
   const { bodyOf, parseModels } = await import('../src/studio.js');
   const [a, b] = parseModels(JSON.stringify([{ id: 'a', name: 'A', up: 'a-1', res: { '720p': 1 }, send: { res: { '720p': { resolution: null } } } }, { id: 'b', name: 'B', up: 'b-1', res: { '720p': 1 } }])), ask = m => bodyOf(m, { prompt: 'kite', aspect: '16:9', seconds: 4, res: '720p' }).body;

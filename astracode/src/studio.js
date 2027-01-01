@@ -34,7 +34,7 @@ export function parseModels(raw) {
     if (!m?.id || !m.name || !Object.keys(res).length || !(m.up || m.ups)) return null;
     const image = m.kind === 'image';
     return { id: String(m.id), name: String(m.name), by: String(m.by || ''), kind: image ? 'image' : 'video', unit: image ? 'image' : m.unit === 'clip' ? 'clip' : 's', up: m.up || '', ups: m.ups || {}, res, base: res[m.base] ? m.base : Object.keys(res)[0],
-      min: num(m.min, 4), max: num(m.max, 10), def: num(m.def, 8), ar: Array.isArray(m.ar) && m.ar.length ? m.ar.map(String) : ['16:9', '9:16', '1:1'], refs: Math.max(0, Math.floor(+m.refs || 0)), audios: Math.max(0, Math.floor(+m.audios || 0)), sound: !!m.sound,
+      min: num(m.min, 4), max: num(m.max, 10), def: num(m.def, 8), ar: Array.isArray(m.ar) && m.ar.length ? m.ar.map(String) : ['16:9', '9:16', '1:1'], refs: Math.max(0, Math.floor(+m.refs || 0)), audios: Math.max(0, Math.floor(+m.audios || 0)), sound: !!m.sound, mins: Math.max(0, Math.round(+m.mins || 0)),
       th: String(m.th || ''), en: String(m.en || ''), like: m.like || null, send: m.send || {}, channel: m.channel || null, key: m.key || null, on: m.on !== false };
   }).filter(Boolean);
 }
@@ -277,7 +277,7 @@ export async function remindStudio(env, now = Date.now()) {
 }
 
 // ── API ของหน้าเว็บ ──
-const modelView = (m, c, sub) => ({ id: m.id, name: m.name, by: m.by, kind: m.kind, unit: m.unit, min: m.min, max: m.max, def: Math.min(m.max, Math.max(m.min, m.def)), ar: m.ar, refs: m.refs, sound: m.sound, th: m.th, en: m.en, like: m.like, state: m.state, base: m.base,
+const modelView = (m, c, sub) => ({ id: m.id, name: m.name, by: m.by, kind: m.kind, unit: m.unit, min: m.min, max: m.max, def: Math.min(m.max, Math.max(m.min, m.def)), ar: m.ar, refs: m.refs, sound: m.sound, mins: m.mins, th: m.th, en: m.en, like: m.like, state: m.state, base: m.base,
   res: Object.entries(m.res).map(([k, b]) => ({ k, thb: r4(b * c.markup), pct: sub?.limit > 0 ? Math.round(b / sub.limit * 1e6) / 1e4 : null })) });
 /** แพลนบอกเป็นจำนวนที่ทำได้ของโมเดลอ้างอิง (คลิปหนึ่งตัว รูปหนึ่งตัว) คิดจากต้นทุนเดียวกับที่หักจริง */
 export function planView(p, models) {
