@@ -337,9 +337,9 @@ export async function applyPayment(env, p) {
   const small = p.kind === 'topup' && p.amount < (+(await getSetting(env, 'topup_min')) || 10); // ต่ำกว่าขั้นต่ำ: เติมให้ตามยอด แต่ไม่ให้โบนัสครั้งแรก/ชวนเพื่อน (เก็บสิทธิ์ไว้ให้การเติมครั้งถัดไป · กันโอน ฿1 เอาโบนัส)
   if (p.kind === 'media') { // แพลนวิดีโอและรูป (โอนตรง): เงินเข้าเครดิตแล้วเปิดแพลนทันที · แพลนปิดขายระหว่างรอ = เงินคงอยู่ในเครดิต
     await walletAdd(env, u.id, p.amount, 'topup', 'payment#' + p.id);
-    const r = await import('./studio.js').then(S => S.buyMedia(env, u, p.plan_id, 'payment#' + p.id)).catch(e => ({ error: e.message }));
+    const r = await import('./studio.js').then(S => S.buyMedia(env, u, p.plan_id, 'payment#' + p.id, p.seats)).catch(e => ({ error: e.message }));
     if (r.error) await notify(env, `⚠️ สลิปแพลนวิดีโอ #${p.id} ผ่านแล้วแต่เปิดแพลนไม่ได้ (${r.error}) เงิน ฿${p.amount} เข้าเป็นเครดิตของ ${u.email} แล้ว`).catch(() => {});
-    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพลนไม่ได้ (${r.error}) เงินเข้าเป็นเครดิตของคุณแล้ว` : `เปิดแพลนวิดีโอและรูป ${r.name} ให้แล้ว ใช้งานได้ทันที`)).catch(() => {});
+    await mail(env, u.email, 'Kyber: ชำระเงินสำเร็จ', mailBox('ชำระเงินสำเร็จ', r.error ? `รับเงิน ฿${p.amount} แล้ว แต่เปิดแพลนไม่ได้ (${r.error}) เงินเข้าเป็นเครดิตของคุณแล้ว` : `เปิดแพลนวิดีโอและรูป ${r.name} ให้แล้ว ใช้งานได้ทันที${r.seats > 1 ? ` (${r.seats} ที่นั่ง) ลิงก์เชิญเข้าทีมอยู่ที่หน้าแพลนวิดีโอและรูป` : ''}`)).catch(() => {});
     return;
   }
   if (p.kind === 'pack') { // แพ็กเหมา Token (โอนตรง): เงินเข้า Wallet แล้วซื้อแพ็กทันที · ซื้อไม่ได้ (แพ็กปิดขายระหว่างรอ) = เงินคงอยู่ใน Wallet
@@ -468,7 +468,8 @@ async function pay0(req, env, u) {
   } else if (kind === 'media') {
     const S = await import('./studio.js'), mp = S.canUse(await S.studioConf(env), u) ? await S.mediaPlanById(env, fd.get('media_id')) : null;
     if (!mp) return err('ไม่พบแพลนนี้ หรือปิดขายแล้ว');
-    plan = { id: mp.id, name: 'แพลนวิดีโอ ' + mp.name }; amount = mp.price;
+    const n = S.seatsOf(mp, fd.get('seats')); if (n > 1) seats = n; // แพลนทีมคิดต่อที่นั่ง
+    plan = { id: mp.id, name: 'แพลนวิดีโอ ' + mp.name + (n > 1 ? ` ${n} ที่นั่ง` : '') }; amount = S.mediaPrice(mp, n);
   } else {
     amount = Math.round(+fd.get('amount') * 100) / 100;
     const min = +(await getSetting(env, 'topup_min')) || 10;

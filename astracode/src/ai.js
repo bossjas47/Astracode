@@ -35,7 +35,7 @@ import { blockedText, dayCapHit, event, getSetting, getSettings, notify, priceOf
 import { payItems, runItems } from './bill.js';
 import { b64, unb64 } from './projects.js';
 import { createAccountFile, fileTool } from './files.js';
-import { videoConf, videoToolDef, videoTool } from './video.js';
+import { videoDefs, videoTool } from './video.js';
 import { makeModelDef, modelConf, modelTool } from './makemodel.js';
 import { ADVISOR_SYS, ADV_FIRST, ADV_FIRST_SYS, ADV_MS, ADV_CODE, ADV_LINES, ADV_OUT, ADV_REVIEW, ADV_STUCK, NO_ADVICE, adviceText, advCost, advisorBrief, advisorFor, advisorNote, advisorTool, reviewFound, reviewNote as advFix } from './advisor.js';
 import { CHECK_SYS, CHK_JOB, CHK_LOOKS, CHK_MS, CHK_OUT, FIX_SYS, changedPart, checkBrief, checkerFor, fixAsk, fixFiles, fixMade, madeFiles, mendWith, readCheck, worthCheck } from './checker.js';
@@ -1403,7 +1403,7 @@ export async function runChat(env, J, send, st) {
   const made = new Map(); // ไฟล์ที่ทำในคำตอบนี้: ทำงานเดิมซ้ำ = เวอร์ชันใหม่ของไฟล์เดิม
   const officeFor = () => dexRun ? { docNames: async () => [...(J.dexKit?.files || new Map()).keys()], docText: async n => { const F = J.dexKit?.files || new Map(), k = nameLike([...F.keys()], n); return k ? { name: k, text: String(F.get(k)), pdf: false } : null; } } : officeCtx(env, u, J.eph ? null : cid, { files: openFiles, put: putImage, pic: loadImage, temp: !!J.eph, made, page: artPaid(plan) && (a => a.spec ? artSpec(env, u, a.spec) : artifactTool(env, u, cid, a)), said: () => hist.filter(x => x.role === 'user').map(x => typeof x.content === 'string' ? x.content : '').join('\n') });
   const ws = codeRows ? seenInMessage(codeWorkspace(codeRows, ghSkip), lastText) : null;
-  const vconf = useTools && !J.bg ? await videoConf(env).catch(() => null) : null, vidT = vconf?.enabled && env.SLIPS ? [videoToolDef(vconf.price)] : []; // สร้างวิดีโอได้ทั้งแชตและ Code
+  const vidT = useTools && !J.bg ? await videoDefs(env).catch(() => []) : []; // สร้างวิดีโอได้ทั้งแชตและ Code
   const rhc = useTools && !J.bg && rhEligible(model) ? await rhConf(env).catch(() => null) : null, rhT = rhc?.enabled ? [rhToolDef(rhc)] : []; // Red Hot (สื่อ 18+): เฉพาะโมเดล Uncen ที่ไม่ใช่ GPT
   const m3d = useTools && !J.bg && !studio ? await modelConf(env).then(c => c.enabled && c).catch(() => null) : null; let made3d = 0; // โมเดล 3 มิติ (makemodel.js): ปิดอยู่จนกว่าจะตั้งในหลังบ้าน
   let vids = 0, adults = 0, apiCalls = 0; // adults = งาน Red Hot ต่อคำตอบ (สูงสุด 1: โมเดลเคยเรียกซ้ำ 2 ครั้งในคำตอบเดียว = หักเงินซ้ำ)

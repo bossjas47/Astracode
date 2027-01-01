@@ -1091,7 +1091,7 @@ const WS_TPL = [
   { e: 'users', n: 'HR / สรรหาคน', d: 'JD, interview, policy', i: 'คุณคือผู้ช่วยฝ่ายบุคคล\n- เขียนประกาศรับสมัครงาน (JD) คำถามสัมภาษณ์พร้อมเกณฑ์ให้คะแนน แบบประเมินผลงาน และประกาศภายใน\n- ภาษาสุภาพ ไม่เลือกปฏิบัติ ถูกต้องตามแนวปฏิบัติทั่วไป\n- ถามตำแหน่ง ระดับ และวัฒนธรรมองค์กรก่อนถ้ายังไม่รู้' },
 ];
 // เครื่องมือที่เปิดจาก Workspace: [ที่อยู่หรือชื่อหน้าต่าง, ไอคอน, ชื่อ, คำอธิบาย]
-const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
+const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', site?.studio_on === '1' ? 'เลือกโมเดลและความยาวได้' : 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
 const v1Lib = async tab => { await v1Need(); window.V1P?.library(tab); }; // V1: คลังเป็นหน้าเต็ม ไม่ใช่หน้าต่าง
 function spacesSheet() {
   if (UI1) return v1Lib('spaces');
@@ -2872,6 +2872,7 @@ async function taskZip(list) {
 
 // ---------- สร้างวิดีโอ (คลิปละ 5 วินาที 1080p · จ่ายจากเครดิต · ไม่สำเร็จคืนเงินอัตโนมัติ) ----------
 function videoSheet() {
+  if (site?.studio_on === '1') return go('/studio'); // เปิดขายหน้าวิดีโอและรูปแล้ว: เลือกโมเดล ความยาว และใช้แพลนได้ที่นั่น
   let aspect = '16:9', timer = 0, dur = 5, refs = [];
   sheet('สร้างวิดีโอ', `<div class="sheet-form" id="vsf"><p class="muted">กำลังโหลด...</p></div>`, (d, close) => {
     const box = d.querySelector('#vsf'), stop = () => clearTimeout(timer);

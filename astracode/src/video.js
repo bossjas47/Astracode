@@ -15,9 +15,17 @@ export const ensureVideos = env => once(env, 'videos', async () => {
 });
 export const VIDEO_MAX_S = 30, VIDEO_IMGS = 9, VIDEO_AUDIOS = 3;
 // เครื่องมือของ AI (แชต / Code / Kyber Harness): สร้างวิดีโอในเซสชันนั้นเลย · ราคาเหมาต่อคลิป (ไม่ขึ้นกับความยาว)
-export const videoToolDef = price => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (1080p, 4-30 seconds, Seedance) when the user asks for a video/clip/animation. Costs ฿${price} per clip from the user's credit, given back automatically if it fails, so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
+const VIDEO_KIND = '1080p, 4-30 seconds, Seedance', videoCost = price => `Costs ฿${price} per clip from the user's credit, given back automatically if it fails,`;
+export const videoToolDef = (price, kind = VIDEO_KIND, cost = videoCost(price)) => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (${kind}) when the user asks for a video/clip/animation. ${cost} so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
   prompt: { type: 'string', description: 'Detailed English scene description' }, duration: { type: 'integer', description: 'Seconds, 4-30 (default 5)' }, aspect: { type: 'string', enum: ['16:9', '9:16'] },
   use_attached_images: { type: 'boolean', description: 'Use the images the user attached in this message as references (up to 9)' } }, required: ['prompt'] } } });
+/** เครื่องมือสร้างวิดีโอของแชตและ Code · เปิดขายหน้าสร้างวิดีโอแล้วบอกโมเดล ความละเอียด และวิธีคิดเงินของชุดนั้น */
+export async function videoDefs(env) {
+  const S = await import('./studio.js'), c = await S.studioConf(env); if (!env.SLIPS) return [];
+  if (!c.on) { const v = await videoConf(env); return v.enabled ? [videoToolDef(v.price)] : []; }
+  const m = c.ready && c.models.find(x => x.kind === 'video'); if (!m) return [];
+  return [videoToolDef(0, `${m.base}, ${m.min}-${m.max} seconds, ${m.name}`, `Paid from the user's video plan if they have one, otherwise about ฿${Math.round(m.res[m.base] * c.markup * 100) / 100} per ${m.unit === 's' ? 'second' : 'clip'} from their credit; given back automatically if it fails. Other models and sizes: the user picks them on the Videos and pictures page (/studio). Making a video spends their money or limit,`)];
+}
 export const vidMarker = id => `\n\n[[vid:${id}]]\n`;
 // สร้างคลิป: หัก Wallet → ส่งงานให้ผู้ให้บริการ → ไม่สำเร็จคืนเงิน · images/audios = data URL หรือ URL
 export async function createVideo(env, u, { prompt, aspect, duration, images = [], audios = [], chat_id = null, said = [], door = 'video' }) {
@@ -45,7 +53,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
 }
 // เรียกจากลูปเครื่องมือของแชต/Code
 export async function videoTool(env, u, cid, a, { images = [], said = [] } = {}) {
-  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid, said, door: 'chat' }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was taken from the user's credit (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
+  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid, said, door: 'chat' }); return { result: `Video #${r.id} (${r.duration}s) is being created; ${r.pct != null && !r.price ? `${r.pct}% of the user's monthly video limit was used` : `฿${r.price} was taken from the user's credit`} (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
   catch (e) { return { result: 'Error: ' + e.message + (e.wall ? WALL_TOLD : ''), ok: false, label: 'สร้างวิดีโอ' }; }
 }
 export async function videoConf(env) {
@@ -59,7 +67,7 @@ const upErr = async r => { const d = await r.json().catch(() => ({})); return `$
 
 export async function refundVideo(env, v, why) {
   const now = Date.now();
-  const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged, cost, src, round, user_id").bind(String(why).slice(0, 300), now, v.id).first();
+  const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged, cost, src, round, user_id, spec").bind(String(why).slice(0, 300), now, v.id).first();
   if (done?.src === 'plan') return (await import('./studio.js')).refundLimit(env, done);
   if (!done?.charged) return;
   const b = await env.DB.prepare('UPDATE users SET balance=balance+? WHERE id=? RETURNING balance').bind(done.charged, v.user_id).first();

@@ -399,9 +399,11 @@ CREATE INDEX IF NOT EXISTS cowork_user ON cowork_tasks(user_id, updated_at);
 
 CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, id);
--- แพลนวิดีโอและรูป (src/studio.js): cap = ลิมิตเป็นต้นทุนบาทต่อ 30 วัน · ถือได้คนละใบ คู่กับแพลนแชต
-CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, lead TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS media_subs (user_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, cap REAL NOT NULL, extra REAL NOT NULL DEFAULT 0, used REAL NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+-- แพลนวิดีโอและรูป (src/studio.js): cap = ลิมิตเป็นต้นทุนบาทต่อ 30 วัน · ถือได้คนละใบ คู่กับแพลนแชต · seat_max > 1 = แพลนทีม ราคาและ cap คิดต่อที่นั่ง media_mates = สมาชิกที่ใช้ลิมิตในใบของหัวหน้า
+CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL, cap REAL NOT NULL, jobs INTEGER NOT NULL DEFAULT 2, lead TEXT, featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, seat_min INTEGER NOT NULL DEFAULT 0, seat_max INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS media_subs (user_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, cap REAL NOT NULL, extra REAL NOT NULL DEFAULT 0, used REAL NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, seats INTEGER NOT NULL DEFAULT 1, code TEXT, reminded_at INTEGER);
+CREATE TABLE IF NOT EXISTS media_mates (user_id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, joined_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS media_mates_owner ON media_mates(owner_id);
 
 -- Kyber Sites: เว็บที่ผู้ใช้เผยแพร่ที่ /s/<slug>/ (ไฟล์อยู่ใน R2 sites/<id>/<ver>/)
 CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0, live_ver INTEGER, status TEXT NOT NULL DEFAULT 'live', reports INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ai_on INTEGER, ai_model INTEGER, ai_day INTEGER, db_public TEXT, preview TEXT, dex_made INTEGER NOT NULL DEFAULT 0, gallery INTEGER NOT NULL DEFAULT 0, dex_task INTEGER);

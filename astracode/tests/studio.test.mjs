@@ -217,3 +217,93 @@ test('studio: a model sold under one name for every size gets the field that ask
     const b = x.S.calls.filter(c => c.m === 'POST').map(c => c.body); assert.deepEqual(b.map(q => [q.model, q.quality]), [['dab-1', undefined], ['dab-1', '4k']]);
   } finally { x.end(); }
 });
+
+// ── แพลนทีม ──
+async function team(x, { seats = 3, cap = 20, price = 50, min = 2, max = 5 } = {}) {
+  x.raw.prepare('INSERT INTO media_plans (name,price,cap,jobs,active,sort,created_at,seat_min,seat_max) VALUES (?,?,?,2,1,9,1,?,?)').run('Pair', price, cap, min, max);
+  const own = await x.t.user(), P = (u, what, body = {}) => x.t.json('/api/studio/team/' + what, { method: 'POST', cookie: u.cookie, body }), buy = (u, n, more) => x.t.json(`/api/studio/plans/${x.id('Pair')}/buy`, { method: 'POST', cookie: u.cookie, body: { seats: n, ...more } });
+  x.money(own, 2000); if (seats) assert.equal((await buy(own, seats)).status, 200);
+  return { own, P, buy, code: () => x.sub(own)?.code };
+}
+
+test('studio team: price and limit are per seat, everyone uses one pool, a failed job goes back to the owner', async () => {
+  const x = await setup();
+  try {
+    const { own, P, code } = await team(x), a = await x.t.user(), b = await x.t.user(), c = await x.t.user();
+    assert.equal(x.bal(own), 1850, '3 seats x 50'); assert.equal(x.sub(own).cap, 60); let d = await x.get(own); assert.deepEqual([d.team.role, d.team.seats, d.team.members.length, d.plan.seats], ['owner', 3, 1, 3]); assert.deepEqual(d.plans.find(p => p.name === 'Pair').seats, [2, 5]); assert.equal(d.plans.find(p => p.name === 'Small').seats, null);
+    const look = await P(a, 'join', { code: code().toLowerCase(), look: true }); assert.equal(look.data.name, 'Pair'); assert.equal(look.data.members, 1); assert.doesNotMatch(JSON.stringify(look.data), new RegExp(own.email)); assert.equal((await x.get(a)).plan, null, 'looking does not join');
+    assert.equal((await P(a, 'join', { code: code() })).status, 200); assert.equal((await P(a, 'join', { code: code() })).data.already, true); assert.equal((await P(b, 'join', { code: code() })).status, 200);
+    const full = await P(c, 'join', { code: code() }); assert.equal(full.status, 409); assert.match(full.data.error, /เต็ม/); assert.equal((await P(c, 'join', { code: 'NOPE' })).status, 404); assert.equal((await P(own, 'join', { code: code() })).status, 409);
+    const m = await x.make(a, { model: 'breeze', seconds: 30 }); assert.equal(m.status, 200); assert.equal(m.data.plan, true); assert.equal(m.data.left_pct, 50); assert.equal(x.sub(own).used, 30); assert.equal(x.sub(a), undefined, 'a member has no row of their own');
+    d = await x.get(a); assert.equal(d.plan.left_pct, 50); assert.equal(d.team.role, 'mate'); assert.equal(d.team.owner, own.email); assert.equal(d.team.code, undefined, 'only the owner sees the invite code'); assert.equal(d.team.members, undefined);
+    d = await x.get(own); assert.deepEqual(d.team.members.map(z => [z.email, z.you, z.pct]), [[own.email, true, 0], [a.email, false, 50], [b.email, false, 0]]); assert.doesNotMatch(JSON.stringify(d.team), /paper boat/, 'the owner never sees what members asked for');
+    x.S.mode = 'reject'; assert.equal((await x.make(b, { model: 'breeze', seconds: 10 })).status, 502); assert.equal(x.sub(own).used, 30, 'given back to the pool'); x.S.mode = 'ok';
+    assert.equal((await x.make(b, { model: 'breeze', seconds: 30 })).status, 200); const none = await x.make(own, { model: 'breeze', seconds: 4 }); assert.equal(none.status, 402); assert.equal(none.data.limit, true);
+  } finally { x.end(); }
+});
+
+test('studio team: jobs at a time are counted per person, and many people joining at once never pass the seats', async () => {
+  const x = await setup();
+  try {
+    const { own, P, code } = await team(x, { seats: 4, cap: 500, price: 400 }), many = []; for (let i = 0; i < 6; i++) many.push(await x.t.user());
+    const r = await Promise.all(many.map(u => P(u, 'join', { code: code() }))); assert.equal(r.filter(z => z.status === 200).length, 3); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM media_mates').get().n, 3);
+    const a = many[r.findIndex(z => z.status === 200)]; x.S.mode = 'wait';
+    for (const u of [own, a]) { assert.equal((await x.make(u, { model: 'breeze' })).status, 200); assert.equal((await x.make(u, { model: 'breeze' })).status, 200); assert.equal((await x.make(u, { model: 'breeze' })).status, 429); }
+  } finally { x.end(); }
+});
+
+test('studio team: remove, leave, new code, own plan first, another team only after leaving', async () => {
+  const x = await setup();
+  try {
+    const { own, P, code } = await team(x), a = await x.t.user(), b = await x.t.user(), old = code();
+    await P(a, 'join', { code: old }); await P(b, 'join', { code: old });
+    assert.equal((await P(a, 'remove', { id: b.id })).status, 404, 'a member cannot remove anyone'); assert.equal((await P(a, 'code')).status, 404);
+    assert.equal((await P(own, 'remove', { id: b.id })).status, 200); assert.equal((await x.get(b)).plan, null);
+    const n = await P(own, 'code'); assert.notEqual(n.data.code, old); assert.equal((await P(b, 'join', { code: old })).status, 404);
+    x.money(a, 500); await x.buy(a, 'Small'); let d = await x.get(a); assert.equal(d.plan.name, 'Small'); assert.equal(d.team.later, true); await x.make(a, { model: 'breeze', seconds: 10 }); assert.equal(x.sub(a).used, 10); assert.equal(x.sub(own).used, 0);
+    x.raw.prepare('UPDATE media_subs SET expires_at=1 WHERE user_id=?').run(a.id); assert.equal((await x.get(a)).plan.name, 'Pair', 'back on the team when the own plan ends');
+    x.money(b, 2000); await x.t.json(`/api/studio/plans/${x.id('Pair')}/buy`, { method: 'POST', cookie: b.cookie, body: { seats: 2 } }); const other = x.sub(b).code; assert.match((await P(a, 'join', { code: other })).data.error, /ทีมอื่น/);
+    await P(a, 'leave'); assert.equal((await P(a, 'join', { code: other })).status, 200); assert.equal((await x.get(a)).team.owner, b.email);
+    x.raw.prepare('UPDATE media_subs SET expires_at=1 WHERE user_id=?').run(b.id); d = await x.get(a); assert.equal(d.plan, null); assert.equal(d.team.live, false); assert.equal((await P(a, 'join', { code: n.data.code })).status, 200, 'a team without a plan does not hold anyone back');
+  } finally { x.end(); }
+});
+
+test('studio team: seats are clamped, never fewer than the people in it, and changing them carries what is left', async () => {
+  const x = await setup();
+  try {
+    const { own, P, buy, code } = await team(x), a = await x.t.user(), b = await x.t.user(), old = code(); await P(a, 'join', { code: old }); await P(b, 'join', { code: old });
+    const few = await buy(own, 2); assert.equal(few.status, 409); assert.match(few.data.error, /3 คน/); assert.equal(x.bal(own), 1850, 'nothing taken');
+    const seen = await buy(own, 4, { shown: 150 }); assert.equal(seen.status, 409); assert.equal(x.bal(own), 1850);
+    x.raw.prepare('UPDATE media_subs SET used=10 WHERE user_id=?').run(own.id); assert.equal((await buy(own, 4, { shown: 200 })).status, 200); let s = x.sub(own); assert.deepEqual([s.seats, s.cap, s.extra, s.used, s.code], [4, 80, 50, 0, old]);
+    assert.equal((await buy(own, 4)).status, 200); s = x.sub(own); assert.deepEqual([s.seats, s.cap, s.extra], [4, 80, 50], 'same plan and seats: only the days grow'); assert.ok(s.expires_at - Date.now() > 59 * DAY);
+    x.raw.prepare('UPDATE media_subs SET expires_at=1 WHERE user_id=?').run(own.id); assert.equal((await buy(own, 99)).data.seats, 5); assert.equal(x.sub(own).code, old, 'the invite link survives a gap between plans'); assert.equal((await x.get(a)).plan.name, 'Pair');
+    const solo = await x.t.user(); x.money(solo, 500); const one = await x.t.json(`/api/studio/plans/${x.id('Small')}/buy`, { method: 'POST', cookie: solo.cookie, body: { seats: 9 } }); assert.equal(one.data.seats, 1); assert.equal(x.bal(solo), 400, 'a single plan has one seat whatever is sent'); assert.equal(x.sub(solo).code, null);
+  } finally { x.end(); }
+});
+
+test('studio team: paying by slip keeps the seats; refund, back office and account deletion know about them', async () => {
+  const x = await setup();
+  try {
+    const { own, P } = await team(x, { seats: 0 }), pid = x.id('Pair'), a = await x.t.user(); x.money(own, 0);
+    const fd = new FormData(); for (const [k, v] of [['kind', 'media'], ['media_id', String(pid)], ['seats', '3']]) fd.append(k, v); fd.append('slip', new File([Uint8Array.from(atob(PNG.split(',')[1]), c => c.charCodeAt(0))], 's.png', { type: 'image/png' }));
+    const r = await x.t.json('/api/pay', { method: 'POST', cookie: own.cookie, rawBody: fd }); assert.equal(r.status, 200, JSON.stringify(r.data)); const row = x.raw.prepare('SELECT * FROM payments WHERE user_id=?').get(own.id); assert.deepEqual([row.amount, row.seats, row.kind, row.status], [150, 3, 'media', 'pending']);
+    assert.equal((await x.t.json(`/api/admin/payments/${row.id}/approve`, { method: 'POST', cookie: x.adm.cookie, body: {} })).status, 200); assert.deepEqual([x.sub(own).seats, x.sub(own).cap, x.bal(own)], [3, 60, 0]);
+    assert.match((await x.t.json('/api/receipt/' + row.id, { cookie: own.cookie })).data.item, /Pair \(3 ที่นั่ง/); assert.match((await x.t.json('/api/admin/payments', { cookie: x.adm.cookie })).data.find(p => p.id === row.id).plan_name, /3 ที่นั่ง/); assert.match((await x.t.json('/api/pay', { cookie: own.cookie })).data[0].plan_name, /×3/);
+    await P(a, 'join', { code: x.sub(own).code }); const A = (await x.t.json('/api/admin/media', { cookie: x.adm.cookie })).data; assert.deepEqual([A.holders[0].seats, A.holders[0].people], [3, 2]);
+    const bad = await x.t.json('/api/admin/media', { method: 'POST', cookie: x.adm.cookie, body: { name: 'Odd', price: 10, cap: 5, jobs: 1, seat_min: 1, seat_max: 4 } }); assert.match(bad.data.error, /ที่นั่ง/); assert.equal((await x.t.json('/api/admin/media', { method: 'POST', cookie: x.adm.cookie, body: { name: 'Crowd', price: 10, cap: 5, jobs: 1, seat_min: 5, seat_max: 15 } })).status, 200); assert.equal(x.raw.prepare("SELECT seat_min||'-'||seat_max s FROM media_plans WHERE name='Crowd'").get().s, '5-15');
+    await x.t.json(`/api/admin/payments/${row.id}/refund`, { method: 'POST', cookie: x.adm.cookie, body: {} }); assert.ok(x.sub(own).expires_at <= Date.now()); assert.equal((await x.get(a)).plan, null);
+    assert.match(JSON.stringify((await x.t.json('/api/me/export', { cookie: own.cookie })).data.video_plan), /"seats":3/);
+    await x.t.json('/api/me/delete', { method: 'POST', cookie: own.cookie, body: { confirm: own.email } }); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM media_mates').get().n, 0); assert.equal(x.sub(own), undefined);
+  } finally { x.end(); }
+});
+
+test('studio: a reminder once before the plan ends, the chat tool tells the real model and price, and the page is in the sitemap only when on sale', async () => {
+  const x = await setup();
+  try {
+    const S = await import('../src/studio.js'), V = await import('../src/video.js'), { own } = await team(x), a = await x.t.user(); x.money(a, 500); await x.buy(a, 'Small');
+    assert.equal(await S.remindStudio(x.t.env), 0); x.raw.prepare('UPDATE media_subs SET expires_at=? WHERE user_id=?').run(Date.now() + 2 * DAY, own.id); assert.equal(await S.remindStudio(x.t.env), 1); assert.equal(await S.remindStudio(x.t.env), 0, 'once a round');
+    x.raw.prepare('UPDATE media_subs SET expires_at=? WHERE user_id=?').run(Date.now() + 2 * DAY + 5, own.id); assert.equal(await S.remindStudio(x.t.env), 1, 'again for the next round');
+    const d = (await V.videoDefs(x.t.env))[0].function; assert.match(d.description, /video plan if they have one, otherwise about ฿[\d.]+ per second/); assert.match(d.description, /seconds, Breeze/i); assert.doesNotMatch(d.description, /1080p|per clip/);
+    const map = async () => (await x.t.call('/sitemap.xml')).text(); assert.match(await map(), /\/studio<\/loc>/); await x.t.env.DB.prepare("UPDATE settings SET value='0' WHERE key='studio_on'").run(); assert.match((await V.videoDefs(x.t.env))[0]?.function.description || '1080p', /1080p/);
+  } finally { x.end(); }
+});

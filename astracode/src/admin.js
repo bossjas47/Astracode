@@ -191,7 +191,7 @@ export async function admin(req, env, path, url, me) {
     const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); // แพ็กเหมา Token: plan_id = id แพ็ก
     for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || '#' + p.plan_id);
     const md = rows.filter(p => p.kind === 'media'), mn = md.length ? await import('./studio.js').then(S => S.mediaPlanNames(env, [...new Set(md.map(p => p.plan_id))])) : null; // แพลนวิดีโอและรูป: plan_id = media_plans.id
-    for (const p of md) p.plan_name = 'แพลนวิดีโอ ' + (mn.get(p.plan_id) || '#' + p.plan_id);
+    for (const p of md) p.plan_name = 'แพลนวิดีโอ ' + (mn.get(p.plan_id) || '#' + p.plan_id) + (p.seats > 1 ? ` ${p.seats} ที่นั่ง` : '');
     return json(rows.map(p => p.status === 'rejected' && slipLooksOk(p, st) ? { ...p, likely_ok: 1 } : p));
   }
   if ((r = path.match(/^\/api\/admin\/payments\/(\d+)\/(approve|reject)$/)) && M === 'POST') {
