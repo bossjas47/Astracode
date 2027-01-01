@@ -59,7 +59,7 @@ const STUDIO = (() => {
     async function send() {
       const text = t.value.trim(), msgs = chat.msgs, pics = [...chat.images]; if (chat.busy) return toast(L('รอให้คำตอบนี้จบก่อน แล้วค่อยสั่งสร้าง', 'Wait for this answer to finish, then make it'));
       if (text.length < 5) { showErr(L('อธิบายสิ่งที่อยากได้ก่อน', 'Describe what you want first')); return t.focus(); } if (chat.files.length) return showErr(L('โหมดนี้ใช้ได้เฉพาะรูป เอาไฟล์อื่นออกก่อน', 'Only pictures work here. Remove the other files first.')); if (O.blocked()) return toast(O.notice()[0].replace(/<(button|a)[\s\S]*$/, '').trim(), 'bad'); // ทางไปต่ออยู่ในกล่องแล้ว
-      $('#e').textContent = ''; const body = O.body(text), said = { role: 'user', content: '🎨 ' + text, imgs: pics.length ? pics : null }, ai = { role: 'assistant', content: '', model: film() ? 'สร้างวิดีโอ' : 'สร้างรูป', streaming: true };
+      $('#e').textContent = ''; const body = O.body(text), said = { role: 'user', content: (film() ? '🎬 ' : '🎨 ') + text, imgs: pics.length ? pics : null }, ai = { role: 'assistant', content: '', model: film() ? 'สร้างวิดีโอ' : 'สร้างรูป', streaming: true };
       for (const m of [said, ai]) { chat.msgs.push(m); appendMsg(m); } t.value = ''; grow(); chat.images = []; drawThumbs(); setBusy(true); let r = null, bad = null;
       try { r = await api('/studio', { method: 'POST', body: { ...body, images: pics, chat: true, chat_id: chat.id || null, folder_id: chat.spaceId || null } }); O.take(r); } catch (x) { bad = x; await O.fresh(x); }
       if (chat.msgs !== msgs) return bad ? toast(bad.message, 'bad') : undefined; // เปิดแชตอื่นไปแล้ว: งานอยู่ในแชตเดิม

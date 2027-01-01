@@ -303,7 +303,7 @@ const saidIn = async (env, cid) => (cid ? (await env.DB.prepare("SELECT content 
 async function keepInChat(env, u, cid, b, r) {
   const DB = env.DB, now = Date.now(), pics = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && x.startsWith('data:image/')), { putImage } = await import('./ai.js');
   const kept = await Promise.all(pics.map(d => putImage(env, u.id, d.slice(5, d.indexOf(';')), d.slice(d.indexOf(',') + 1)).catch(() => null))), prompt = String(b.prompt).trim().slice(0, 4000);
-  const said = '🎨 ' + prompt + (kept.every(Boolean) ? kept.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : `\n\n[แนบรูป ${pics.length} รูป]`);
+  const said = (r.kind === 'image' ? '🎨 ' : '🎬 ') + prompt + (kept.every(Boolean) ? kept.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : `\n\n[แนบรูป ${pics.length} รูป]`);
   if (!cid) cid = (await DB.prepare('INSERT INTO chats (user_id,title,created_at,folder_id) VALUES (?1,?2,?3,(SELECT id FROM folders WHERE id=?4 AND (user_id=?1 OR (team_id IS NOT NULL AND team_id=(SELECT team_id FROM team_members WHERE user_id=?1))))) RETURNING id').bind(u.id, prompt.slice(0, 40), now, +b.folder_id || null).first()).id;
   const add = (role, text) => DB.prepare('INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?) RETURNING id').bind(cid, role, text, now), [a, z] = await DB.batch([add('user', said), add('assistant', vidMarker(r.id).trim()), DB.prepare('UPDATE videos SET chat_id=? WHERE id=?').bind(cid, r.id)]);
   return { chat_id: cid, said: a.results[0].id, mid: z.results[0].id };
