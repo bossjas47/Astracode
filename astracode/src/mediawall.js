@@ -295,7 +295,7 @@ const streamOf = b => new Blob([b]).stream();
 const shrink = async (env, b) => { if (!env.MEDIA) throw new Error('no MEDIA binding'); const r = await env.MEDIA.input(streamOf(b)).transform({ width: 640, height: 640, fit: 'scale-down' }).output({ mode: 'video', time: '0s', duration: '60s' }).response(), o = await r.arrayBuffer(); if (!r.ok || !o.byteLength || o.byteLength > 16e6) throw new Error('still too large'); return o; };
 const frames = async (env, b) => { // เวลาที่เกินความยาวคลิปจะไม่ได้ภาพ ข้ามไป
   if (!env.MEDIA) return []; const one = async t => { try { const r = await env.MEDIA.input(streamOf(b)).transform({ width: 768, height: 768, fit: 'scale-down' }).output({ mode: 'frame', time: t + 's', format: 'jpg' }).response(), o = r.ok && await r.arrayBuffer(); return o && kindOf(o) ? 'data:image/jpeg;base64,' + B64(o) : null; } catch { return null; } };
-  const out = (await Promise.all([0, 1, 2, 4, 7, 11, 17, 25].map(one))).filter(Boolean); return out.length >= 3 ? out : [];
+  const out = (await Promise.all([0, 1, 2, 4, 7, 11, 17, 25, 33, 41].map(one))).filter(Boolean); return out.length >= 3 ? out : [];
 };
 /** ผลงานที่เป็นรูป: ไม่ผ่านหรือตรวจไม่ได้ = โยน error (ลูกค้าไม่ได้รูปและไม่ถูกคิดเงิน) */
 export async function wallPicture(env, x) { const r = await wallOut(env, { ...x, kind: 'image' }); if (!r.ok) throw no(r.why === 'dead' ? 'dead' : 'out', r.why === 'dead' ? 503 : 422); }
