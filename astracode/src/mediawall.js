@@ -167,7 +167,7 @@ async function grab(url, max, want) {
     const mime = want === 'image' ? kindOf(b) : want === 'video' ? String.fromCharCode(...new Uint8Array(b.slice(4, 8))) === 'ftyp' && 'video/mp4' : /^audio\/[\w.+-]+/.exec(r.headers.get('content-type') || '')?.[0]; if (!mime) throw no('open'); return `data:${mime};base64,${B64(b)}`;
   } throw no('open');
 }
-async function small(env, data, side = 1024) { // ใหญ่เกินที่ตัวตัดสินรับ หรือชนิดไฟล์อื่น: ย่อสำเนาไว้ตรวจ (ตัวที่ส่งจริงยังเป็นต้นฉบับ)
+export async function small(env, data, side = 1024) { // ใหญ่เกินที่ตัวตัดสินรับ หรือชนิดไฟล์อื่น: ย่อสำเนาไว้ตรวจ (ตัวที่ส่งจริงยังเป็นต้นฉบับ)
   if (!env.IMAGES) return data; const r = await env.IMAGES.input(new Blob([bytesOf(data)]).stream()).transform({ width: side, height: side, fit: 'scale-down' }).output({ format: 'image/jpeg', quality: 85 }); return 'data:image/jpeg;base64,' + B64(await r.response().arrayBuffer());
 }
 async function eyes(env, pics) { return Promise.all(pics.map(async d => { const real = kindOf(bytesOf(d.slice(0, d.indexOf(',') + 65)).buffer); if (real && sizeOf(d) <= 3.5e6) return `data:${real};base64,` + d.slice(d.indexOf(',') + 1); return small(env, d); })); }
@@ -295,7 +295,7 @@ const streamOf = b => new Blob([b]).stream();
 const shrink = async (env, b) => { if (!env.MEDIA) throw new Error('no MEDIA binding'); const r = await env.MEDIA.input(streamOf(b)).transform({ width: 640, height: 640, fit: 'scale-down' }).output({ mode: 'video', time: '0s', duration: '60s' }).response(), o = await r.arrayBuffer(); if (!r.ok || !o.byteLength || o.byteLength > 16e6) throw new Error('still too large'); return o; };
 const frames = async (env, b) => { // เวลาที่เกินความยาวคลิปจะไม่ได้ภาพ ข้ามไป
   if (!env.MEDIA) return []; const one = async t => { try { const r = await env.MEDIA.input(streamOf(b)).transform({ width: 768, height: 768, fit: 'scale-down' }).output({ mode: 'frame', time: t + 's', format: 'jpg' }).response(), o = r.ok && await r.arrayBuffer(); return o && kindOf(o) ? 'data:image/jpeg;base64,' + B64(o) : null; } catch { return null; } };
-  const out = (await Promise.all([0, 1, 2, 4, 7, 11, 17, 25].map(one))).filter(Boolean); return out.length >= 3 ? out : [];
+  const out = (await Promise.all([0, 1, 2, 4, 7, 11, 17, 25, 33, 41].map(one))).filter(Boolean); return out.length >= 3 ? out : [];
 };
 /** ผลงานที่เป็นรูป: ไม่ผ่านหรือตรวจไม่ได้ = โยน error (ลูกค้าไม่ได้รูปและไม่ถูกคิดเงิน) */
 export async function wallPicture(env, x) { const r = await wallOut(env, { ...x, kind: 'image' }); if (!r.ok) throw no(r.why === 'dead' ? 'dead' : 'out', r.why === 'dead' ? 503 : 422); }

@@ -58,8 +58,9 @@ async function pricingBody(env) {
     ]);
     const st = await getSettings(env, ['official_prices', 'price_note', 'price_markup']), mk = st.price_markup; // ค่าตั้งอ่านครั้งเดียว (เดิม priceOf อ่าน price_markup ซ้ำ 2 ครั้งต่อโมเดล)
     let official = {}; try { official = JSON.parse(st.official_prices || '{}') || {}; } catch { /* ค่าเสีย ไม่แสดงเทียบ */ }
+    const shows = await import('./mediashow.js').then(S => S.homeShows(env)).catch(() => []); // ตัวอย่างวิดีโอและรูปบนหน้าแรก (เฉพาะเปิดขายแล้ว)
     return {
-      note: st.price_note,
+      note: st.price_note, ...(shows.length ? { shows } : {}),
       plans: ps.results.map(({ limit_week, ...p }) => ({ ...p, limit_week: limit_week > 0 ? 1 : 0 })), // ส่งเฉพาะสถานะว่ามีลิมิตหรือไม่ (ไม่เปิดเผยงบต้นทุนจริงเป็นบาท)
       models: await Promise.all(ms.results.map(async m => {
         const p = await priceOf(env, m, false, mk), b = await priceOf(env, m, true, mk), on = promoOn(m);
@@ -110,7 +111,7 @@ export async function dlFile(env, req, name, tag, type = 'application/octet-stre
 const dlText = async (env, name, tag) => { const o = env.SLIPS && await env.SLIPS.get('dl/' + name).catch(() => null); return o ? o.text() : fetch(GH_DL + tag + '/' + name).then(r => r.ok ? r.text() : '').catch(() => ''); };
 export default {
   async fetch(req, env, ctx) { try { return await serve(req, env, ctx); } catch (e) { return crashed(req, env, ctx, e); } },
-  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message)), import('./mediatry.js').then(T => T.mediaTry(env)).catch(e => console.log('media try', e.message)), import('./injudge.js').then(J => J.judgeTry(env)).catch(e => console.log('injection judge', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
+  scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron === '* * * * *' ? import('./searchbot.js').then(B => B.crawlCron(env)).catch(e => console.log('search crawl', e.message)) : ev.cron === '*/5 * * * *' ? Promise.all([import('./studio.js').then(S => S.cronStudio(env)).then(() => import('./video.js')).then(V => V.cronWaiting(env)).catch(e => console.log('studio', e.message)), import('./bill.js').then(B => B.sweepBills(env)).catch(e => console.log('bill sweep', e.message)), import('./upfiles.js').then(F => F.upClean(env)).catch(e => console.log('up clean', e.message)), import('./webhookbox.js').then(H => H.hookClean(env)).catch(e => console.log('hook clean', e.message)), import('./memory.js').then(M => M.moveCloudMemory(env)).catch(e => console.log('cloud memory', e.message)), import('./billing.js').then(B => B.recheckSlips(env)).catch(e => console.log('recheckSlips', e.message)), import('./dexhook.js').then(H => H.sweepOutbox(env)).catch(e => console.log('dex outbox', e.message)), import('./dexsched.js').then(S => S.runDueSchedules(env)).catch(e => console.log('dex schedules', e.message)), import('./dex.js').then(D => D.recoverTasks(env)).catch(e => console.log('dex recover', e.message)), import('./bg.js').then(B => B.sweepBg(env)).catch(e => console.log('bg sweep', e.message)), import('./supply.js').then(S => S.supplyTick(env)).catch(e => console.log('supply', e.message)), import('./mediawall.js').then(W => W.wallQueue(env)).catch(e => console.log('media wall', e.message)), import('./mediatry.js').then(T => T.mediaTry(env)).catch(e => console.log('media try', e.message)), import('./injudge.js').then(J => J.judgeTry(env)).catch(e => console.log('injection judge', e.message))]) : cron(env)); }, // Cron Trigger: ทุกนาที = เก็บหน้าเว็บเข้าคลังค้น · ทุกชั่วโมง = งานประจำ · ทุก 5 นาที = ตรวจสลิปที่ธนาคารยังไม่พร้อมซ้ำ
 };
 async function serve(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, M = req.method; let r;
@@ -129,6 +130,7 @@ async function serve(req, env, ctx) {
   }
   if (path.startsWith('/logo/')) return await (await import('./sitelogo.js')).serveLogo(req, env, ctx, path); // โลโก้ของเว็บที่ค้นเจอ (เราไปเอามาเอง เบราว์เซอร์ลูกค้าไม่แตะเว็บนั้น)
   if (path.startsWith('/lib3d/') || path.startsWith('/made3d/')) return await (await import('./lib3d.js')).serve3d(req, env, ctx, path); // โมเดลกับพื้นผิว 3 มิติฟรี และไฟล์ 3 มิติที่ทำให้ผู้ใช้ (หน้าเว็บอื่นเปิดได้)
+  if (path.startsWith('/show/')) return secure(await (await import('./mediashow.js')).showFile(req, env, path)); // ตัวอย่างผลงานของหน้าวิดีโอและรูป (ไม่ต้องล็อกอินเมื่อเปิดขายแล้ว)
   const pre = path.startsWith('/v1/') ? preload(req, env, path) : null; // เริ่มอ่านไปพร้อมกับตรวจโครงสร้างฐานข้อมูล
   if (path.startsWith('/api/') || path.startsWith('/v1/')) await ensureCols(env);
   if (path.startsWith('/h/')) { const { coworkShareServe } = await import('./cowork.js'); const hr = await coworkShareServe(req, env, path); if (hr) return hr; } // ลิงก์แชร์ผลงาน Kyber Harness
@@ -205,7 +207,7 @@ async function serve(req, env, ctx) {
     if (clean) return new Response(null, { status: 301, headers: { location: clean + url.search } }); // Location แบบ relative: ผ่าน Vercel แล้วไม่หลุดไปโดเมน workers.dev
     const res = await env.ASSETS.fetch(path === '/' ? new Request(new URL('/home', req.url), req) : req);
     if (res.status === 404 && M === 'GET') return secure(new Response((await env.ASSETS.fetch(new Request(new URL('/404', req.url), req))).body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } })); // หน้าไม่มีจริง: แสดงหน้าแรก
-    return secure(versioned(res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
+    return secure(versioned(path === '/studio' ? await (await import('./mediashow.js')).showHead(env, url, res) : res, path, url, env)); // บังคับใช้ CSP จริง (เดิม report-only): XSS ในหน้าเว็บ + สะพานแอป Desktop = รันคำสั่งในเครื่องผู้ใช้ได้
   }
   if (M !== 'GET' && M !== 'HEAD') {
     const o = req.headers.get('origin'); // กัน CSRF: รับคำขอแก้ข้อมูลจากเว็บตัวเองเท่านั้น
@@ -300,7 +302,7 @@ export async function route(req, env, ctx, url, path, M) {
   if (path.startsWith('/api/') && !/(?:^|;\s*)sid=/.test(req.headers.get('cookie') || '') && !/^Bearer kya_/.test(req.headers.get('authorization') || '') && burstHit('anon:' + ip(req, env), 240, 60e3)) return err('ส่งคำขอถี่เกินไป รอสักครู่', 429);
     try {
       if (path === '/api/settings/public') { // ประกาศ, โหมดปิดปรับปรุง, ปุ่มล็อกอินที่เปิดใช้
-        const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos']);
+        const s = await getSettings(env, ['opendex', 'ui_v1', 'announcement', 'announcement_level', 'popup_title', 'popup', 'maintenance', 'referral_bonus', 'search_enabled', 'image_enabled', 'uncen_notice', 'topup_min', 'model_icons', 'picker_filter', 'picker_mult', 'picker_logos', 'studio_on']);
         return json({ ...s, turnstile: env.TURNSTILE_SECRET ? await getSetting(env, 'turnstile_site') : '', google: !!(env.GOOGLE_CLIENT_ID || await getSetting(env, 'google_client_id')), line: !!env.LINE_CHANNEL_ID, search: !!(env.SEARCHIDX || env.TAVILY_KEY) && s.search_enabled !== '0', promo: await limitBoost(env), image: s.image_enabled === '1', mail: !!env.RESEND_KEY, cl_latest: Math.max(outUpdates()[0].at, (await env.DB.prepare('SELECT MAX(created_at) t FROM posts WHERE published=1 AND changelog=1').first().catch(() => null))?.t || 0) });
       }
       if (path === '/api/roadmap') { // Roadmap สาธารณะ: เรียงตามโหวต · ล็อกอินอยู่ = บอกว่าโหวตข้อไหนแล้ว
@@ -348,6 +350,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path.startsWith('/api/passkey/login')) { const pr = await passkeyPublic(req, env, path); if (pr) return pr; }
       if (path === '/api/auth' && M === 'POST') return await emailAuth(req, env);
       if (path === '/api/app/session' && M === 'POST') return await appSession(req, env); // แอปมือถือ: แลกตั๋วเป็นโทเคน
+      if (path === '/api/studio/plans' && M === 'GET') return json(await import('./studio.js').then(S => S.publicPlans(env)));
       if ((path === '/api/pricing' || path === '/api/plans' || path === '/api/status') && M === 'GET') { const ttl = path === '/api/status' ? 300 : 30; // /api/status สแกน usage 30 วัน (ราว 10 วิบน production) จึงเก็บ 5 นาที
         // ข้อมูลสาธารณะที่คิดหนัก (หลาย query): เก็บในหน่วยความจำ 30 วินาที แอดมินแก้แล้วเห็นผลภายใน 30 วิ
         const hit = pubCache.get(path), send = async body => new Response(path === '/api/status' ? await statusNow(env, body) : body, { headers: { 'content-type': 'application/json' } });
@@ -615,7 +618,7 @@ export async function route(req, env, ctx, url, path, M) {
         await notify(env, `🔎 ${u.email} ขอให้ตรวจสลิป #${p.id} (฿${p.amount}) ที่ถูกปฏิเสธ · หลังบ้าน → ชำระเงิน`);
         return json({ ok: true });
       }
-      if (path === '/api/pay') { const rows = (await env.DB.prepare('SELECT p.id,p.plan_id,p.amount,p.status,p.created_at,p.kind,p.period,p.discount,p.review,pl.name plan_name FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE user_id=? ORDER BY p.id DESC LIMIT 20').bind(u.id).all()).results; const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || ''); return json(rows); }
+      if (path === '/api/pay') { const rows = (await env.DB.prepare('SELECT p.id,p.plan_id,p.amount,p.status,p.created_at,p.kind,p.period,p.discount,p.review,p.seats,pl.name plan_name FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE user_id=? ORDER BY p.id DESC LIMIT 20').bind(u.id).all()).results; const pn = await import('./packs.js').then(P => P.packNames(env, [...new Set(rows.filter(p => p.kind === 'pack').map(p => p.plan_id))])); for (const p of rows) if (p.kind === 'pack') p.plan_name = 'แพ็ก ' + (pn.get(p.plan_id) || ''); const md = rows.filter(p => p.kind === 'media'); if (md.length) { const mn = await import('./studio.js').then(S => S.mediaPlanNames(env, [...new Set(md.map(p => p.plan_id))])); for (const p of md) p.plan_name = (mn.get(p.plan_id) || 'Video') + (p.seats > 1 ? ' ×' + p.seats : ''); } return json(rows); }
 
       if (path === '/api/admin-gate') return STAFF.includes(u.role) ? await adminGate(req, env, u) : err('forbidden', 403);
       if (path.startsWith('/api/admin/')) {

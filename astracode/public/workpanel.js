@@ -33,7 +33,7 @@ window.WP = (() => {
     if (m.role === 'user') {
       const all = [...c.matchAll(FILE_RE)].map((f, k) => ({ k, name: f[1], text: f[2], ref: REF_RE.exec(f[2])?.[1] }));
       if (isAuto(m)) { r.made = all.filter(f => f.ref); return r; }
-      r.att = all; r.pics = m.imgs || attImgsOf(c); r.say = noAttImgs(c).replace(KD_RE, '').replace(FILE_RE, '').replace(/^🎨 /, '').trim(); if (r.say.includes('```')) r.code = fences(r.say); return r;
+      r.att = all; r.pics = m.imgs || attImgsOf(c); r.say = noAttImgs(c).replace(KD_RE, '').replace(FILE_RE, '').replace(/^(?:🎨|🎬) /u, '').trim(); if (r.say.includes('```')) r.code = fences(r.say); return r;
     }
     const p = parseTools(c); r.dls = p.files.map((f, k) => ({ name: f.name, k })); r.approves = p.approves; r.py = p.py; r.code = fences(p.text); if (/```ask/.test(p.text)) r.asks = parseAsk(hideAsks(p.text, m.streaming), m.streaming).asks || [];
     return r;

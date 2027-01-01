@@ -154,6 +154,15 @@ test('คลิป: ดูทั้งคลิปและภาพนิ่ง
   } finally { w.done(); }
 });
 
+test('คลิปยาว 45 วินาที: ภาพนิ่งไล่ไปถึงท้ายคลิป เจอช่วงท้ายก็ไม่ส่งให้', async () => {
+  let bad = 99; const late = [], jpg = t => Buffer.concat([Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/', 'base64'), Buffer.from(t >= bad ? 'BADBADBAD' : 'okokokoko')]), media = { input: () => ({ transform: () => ({ output: o => ({ response: async () => { const t = parseInt(o.time); if (o.mode === 'frame') late.push(t); return o.mode === 'video' ? new Response(new Uint8Array(100)) : t > 45 ? new Response('no', { status: 400 }) : new Response(jpg(t)); } }) }) }) };
+  const w = await world({ score: q => (q.images?.some(x => Buffer.from(x.split(',')[1], 'base64').includes('BADBADBAD')) ? { adult: 0.9 } : {}), extra: { MEDIA: media } });
+  try {
+    const go = () => W.wallOut(w.env, { bytes: new TextEncoder().encode('....ftypmp42').buffer, kind: 'video', mime: 'video/mp4', dry: true });
+    assert.equal((await go()).ok, true); assert.ok(Math.max(...late) >= 40); bad = 40; assert.equal((await go()).ok, false); bad = 30; assert.equal((await go()).ok, false);
+  } finally { w.done(); }
+});
+
 test('API และแชตกับโมเดลรูป: ได้เหตุผลตรงๆ ไม่ลองซ้ำ ไม่คิดเงิน ลิงก์ของผู้ให้บริการไม่หลุด', async () => {
   const w = await world({ upstream: ({ url }, res) => { if (/out\.png/.test(url)) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: [{ url: w.up.url + '/out.png' }] })); } });
   try {
@@ -181,5 +190,5 @@ test('โค้ดส่วนอื่นห้ามส่งงานรู�
   const dir = new URL('../src/', import.meta.url), bad = [];
   for (const f of readdirSync(dir).filter(x => x.endsWith('.js') && !['mediawall.js', 'redhot.js'].includes(x))) readFileSync(new URL(f, dir), 'utf8').split('\n').forEach((l, i) => { if (/fetch\([^)]*\/(?:v1\/)?(?:images\/(?:generations|edits)|videos)\b/.test(l) || /\bup\([^)]*'\/v1\/videos',\s*\{\s*method: 'POST'/.test(l) || /adult_content/.test(l)) bad.push(`${f}:${i + 1}`); });
   assert.deepEqual(bad, []);
-  for (const f of ['ai.js', 'user.js', 'agent.js', 'video.js', 'makemodel.js']) assert.match(readFileSync(new URL(f, dir), 'utf8'), /wallCheck\(/, f);
+  for (const f of ['ai.js', 'user.js', 'agent.js', 'video.js', 'makemodel.js', 'studio.js']) assert.match(readFileSync(new URL(f, dir), 'utf8'), /wallCheck\(/, f);
 });

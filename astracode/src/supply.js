@@ -11,6 +11,9 @@ export const EMPTY = 0.1, STALE = 900e3; // ยอดต่ำกว่านี
 export const usable = w => w.credits - (w.floor || 0);
 const parse = v => { try { return JSON.parse(v || '{}') || {}; } catch { return {}; } }, num = v => (Number.isFinite(+v) ? +v : 0), n0 = v => Math.round(v).toLocaleString('en-US');
 
+/** เงินที่ใช้ได้จริงของผู้ให้บริการหลัก (บาท) จากค่าใน settings.key_wallets · null = ไม่รู้ (ยังไม่เคยอ่าน หรืออ่านไว้นานแล้ว) ห้ามใช้ตัดสินว่าหมด */
+export const leftThb = (raw, now = Date.now()) => { const w = Object.values(parse(raw).w || {}).filter(x => now - (x.at || 0) < STALE); return w.length ? Math.max(0, ...w.map(usable)) / DEF_RATE : null; };
+
 // ---------- ข้อผิดพลาดแบบไหนคือเงินหมด ----------
 // ไม่นับ 400 (คำขอผิด): ต้นทางอาจทวนคำของลูกค้ากลับมาในข้อความ แล้วทั้งก้อนจะถูกข้ามเพราะลูกค้าพิมพ์คำพวกนี้เอง
 export const CREDIT_RE = /\bupstream 402\b|insufficient[_ ]?(?:available |account |user_)?(?:credit|balance|funds|quota)|exceeded your current quota|no active subscription|balance is zero|spending limit/i;
@@ -117,11 +120,13 @@ export async function pollWallets(env, now = Date.now()) {
   }
   for (const [id, x] of Object.entries(was)) { const miss = x.keys.filter(k => got.has(k) && !got.get(k)); if (miss.length) (w[id] ||= { ...x, keys: [] }).keys.push(...miss); }
   const use = new Map((await env.DB.prepare('SELECT m.key_name k, SUM(CASE WHEN g.created_at>=?1 THEN g.cost ELSE 0 END) h6, SUM(g.cost) h24, MAX(CASE WHEN g.tokens_out>0 THEN g.created_at END) last FROM usage g JOIN models m ON m.id=g.model_id WHERE g.created_at>=?2 GROUP BY 1').bind(now - 6 * HOUR, now - DAY).all()).results.map(r => [r.k, r]));
+  // คลิปและรูปของแพลนวิดีโอใช้เงินก้อนเดียวกันแต่ไม่มีแถวใน usage: ไม่นับแล้วจะเตือนช้า
+  const film = await env.DB.prepare("SELECT SUM(CASE WHEN created_at>=?1 THEN cost ELSE 0 END) h6, SUM(cost) h24 FROM videos WHERE src IS NOT NULL AND status='done' AND created_at>=?2").bind(now - 6 * HOUR, now - DAY).first().catch(() => null);
   s.W = { at: now, w, lim }; s.group = groupMap(s.rows, s.kf, s.W, s.P);
   for (const [id, x] of Object.entries(w)) {
     if (x.at !== now) continue;
     if (x.dry && x.keys.some(k => use.get(k)?.last > x.dry.at)) { if (x.dry.was != null) x.floor = x.dry.was; else delete x.floor; delete x.dry; } // มีคำขอผ่านหลังจากที่เขาบอกว่ายอดเป็น 0: ส่วนที่กันไว้กลับไปเท่าที่รู้เดิม
-    const a = acctOf(s, id), sum = f => x.keys.reduce((t, k) => t + (use.get(k)?.[f] || 0), 0), burn = Math.max(sum('h6') / 6, sum('h24') / 24), left = Math.max(0, usable(x)) / a.rate, h = burn > 0 ? left / burn : null; // บาทต่อชั่วโมง: ใช้ค่าที่สูงกว่า ไม่ให้เตือนช้า
+    const a = acctOf(s, id), sum = f => x.keys.reduce((t, k) => t + (use.get(k)?.[f] || 0), film?.[f] || 0), burn = Math.max(sum('h6') / 6, sum('h24') / 24), left = Math.max(0, usable(x)) / a.rate, h = burn > 0 ? left / burn : null; // บาทต่อชั่วโมง: ใช้ค่าที่สูงกว่า ไม่ให้เตือนช้า
     x.burn = +burn.toFixed(3); x.hours = h == null ? null : +h.toFixed(1);
     const lvl = usable(x) < EMPTY || (h != null && h < .1) ? 0 : h != null && h <= 3 ? 1 : h != null && h <= 24 ? 2 : 3, up = usable(x) > (was[id] ? was[id].credits - (x.floor || 0) : Infinity) * 1.2 + 1; // เติมเงินแล้ว (หรือใช้น้อยลงจนพอเกิน 2 วัน): เริ่มเตือนรอบใหม่ได้
     if (lvl > x.told && (up || h == null || h > 48)) x.told = lvl;

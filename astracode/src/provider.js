@@ -42,7 +42,7 @@ function blank(b, from, to, words) { // เขียนทับคำ (ไม�
 }
 /** @returns {{ bytes: Uint8Array, hit: number, left: boolean }} hit = จำนวนป้ายที่แก้ · left = ยังมีชื่ออยู่ในใบรับรอง AI ที่เราไม่แตะ */
 export function cleanMedia(buf, p = last) {
-  const b = new Uint8Array(buf), enc = new TextEncoder(), words = [...new Set([...Object.values(p.hosts), ...Object.keys(p.hosts), ...p.names])].filter(n => n.length > 3).sort((x, y) => y.length - x.length).map(n => enc.encode(n.toLowerCase()));
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf), enc = new TextEncoder(), /* แก้ในก้อนเดิม ไม่คัดลอก: คลิปอาจใหญ่หลายสิบ MB */ words = [...new Set([...Object.values(p.hosts), ...Object.keys(p.hosts), ...p.names])].filter(n => n.length > 3).sort((x, y) => y.length - x.length).map(n => enc.encode(n.toLowerCase()));
   let hit = 0, left = false; if (!words.length || b.length < 12) return { bytes: b, hit, left };
   const kept = (f, t) => { if (blank(b.slice(f, t), 0, t - f, words)) left = true; };
   if (cc(b, 4) === 'ftyp') { // MP4: ไล่ทีละกล่องชั้นนอก ข้าม mdat (ภาพและเสียง) · uuid = ใบรับรอง

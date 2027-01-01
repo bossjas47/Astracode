@@ -251,7 +251,7 @@ function laneDraw() {
 const curModel = () => $('#model')?.value === 'auto' ? AUTO() : (me?.models || []).find(m => m.id === +$('#model')?.value) || startModel();
 
 async function chatView(id) {
-  if (!me) return go('/login?next=' + encodeURIComponent(here()));
+  chat.mk = null; if (!me) return go('/login?next=' + encodeURIComponent(here()));
   try { const n = sessionStorage.getItem('next'); sessionStorage.removeItem('next'); if (n && !safeNext(n).startsWith('/chat')) return go(safeNext(n)); } catch {} // ปลายทางที่จำไว้ก่อนล็อกอินด้วย Google/LINE
   if (bgJs || window.kbg || (me.bg && me.bg !== 'null')) loadBg().then(() => window.kbg?.sync(me.bg)).catch(() => {}); // พื้นหลังแชตที่ตั้งไว้ในบัญชี (ตั้งจากอีกเครื่องก็ตามมา)
   const keep = $('#cmain'); keep?.remove(); // โหมด Code ที่เปิดค้างไว้ อยู่ต่อเมื่อวาดแชตใหม่
@@ -373,7 +373,7 @@ async function chatView(id) {
   });
   $('#lim').onclick = limitSheet; if (UI1) V1.chat();
   // แถบเมนูล่าง (มือถือ): แชต = รายการแชต · โค้ด = สลับไปโหมดโค้ด · การใช้งาน = ลิมิต/Wallet
-    $('#flags').onclick = e => { const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'tut') toggleTutor(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
+    $('#flags').onclick = e => { if (chat.mk?.tap(e)) return; const f = e.target.closest('[data-flag]')?.dataset.flag; if (f === 'smart' || f === 'bon') { localStorage.setItem(f, localStorage.getItem(f) === '1' ? '0' : '1'); modelUI(); if (f === 'smart' && localStorage.getItem('smart') === '1') toast('Smart เปิดแล้ว: Opus วางแผนและตรวจ · Sol ลงมือ (ประหยัดลิมิต)', 'ok'); } if (f === 'mk') exitMedia(); if (f === 'imgmore') enterMedia('image'); if (f === 'img') exitImageMode(); if (f === 'imgsize') imgSizeSheet(); if (f === 'enh') enhancePrompt(false); if (f === 'enhauto') { localStorage.setItem('imgAuto', localStorage.getItem('imgAuto') === '0' ? '1' : '0'); modelUI(); } if (f === 'web') toggleWeb(); if (f === 'tut') toggleTutor(); if (f === 'pc') pcSheet(); if (f === 'pcset') pcSheet(); if (f === 'pcag') { localStorage.setItem('pcAgent', '0'); modelUI(); toast('ปิดโหมด Agent แล้ว · เปิดคืนได้ที่ปุ่ม "เปิดโหมด Agent" ใต้ช่องพิมพ์'); } if (f === 'pcagon') { localStorage.setItem('pcAgent', '1'); localStorage.setItem('pc', '1'); modelUI(); toast('เปิดโหมด Agent แล้ว', 'ok'); } if (f === 'sk') { chat.skills = chat.skills.filter(x => x !== +e.target.closest('[data-sid]').dataset.sid); localStorage.setItem('skills', JSON.stringify(chat.skills)); modelUI(); }
     if (f === 'mc') { chat.mcps = chat.mcps.filter(x => x !== +e.target.closest('[data-mid]').dataset.mid); localStorage.setItem('mcps', JSON.stringify(chat.mcps)); modelUI(); } };
   app.querySelector('[data-new]').onclick = e => { e.preventDefault(); openChat(null); };
   $('#spc').onclick = () => { $('#sclose')?.click(); spacesSheet(); }; if ($('#arts')) $('#arts').onclick = () => { $('#sclose')?.click(); artsSheet(); }; if ($('#bms')) $('#bms').onclick = () => { $('#sclose')?.click(); bookmarksSheet(); }; $('#newc').onclick = () => { $('#sclose').click(); openChat(null); };
@@ -425,7 +425,7 @@ async function chatView(id) {
     .then(fs => { fs = fs.filter(Boolean); if (fs.length) addFiles(fs); else toast('ไฟล์ที่แชร์หมดอายุแล้ว แชร์ใหม่อีกครั้ง', 'bad'); history.replaceState(null, '', '/chat'); }).catch(() => {});
   slashSkills(t, () => chat.skills, ids => { chat.skills = ids; localStorage.setItem('skills', JSON.stringify(ids)); modelUI(); });
   t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } };
-  $('#f').onsubmit = e => { e.preventDefault(); if (!chat.busy) return send(); if (qHas()) return qAdd(); stopRun(); }; // กำลังทำงาน: มีข้อความหรือไฟล์ = เข้าคิว · ช่องว่าง = หยุด
+  $('#f').onsubmit = e => { e.preventDefault(); if (chat.mk && !(chat.busy && !t.value.trim())) return chat.mk.send(); if (!chat.busy) return send(); if (qHas()) return qAdd(); stopRun(); }; // กำลังทำงาน: มีข้อความหรือไฟล์ = เข้าคิว · ช่องว่าง = หยุด
   t.addEventListener('input', goIcon);
   $('#file').onchange = async e => { await addFiles([...e.target.files]); e.target.value = ''; };
   // เลือกข้อความในคำตอบ → แถบลอย "อธิบาย / แปล / ถามต่อ" เหนือช่องพิมพ์ (มือถือ: เมนูคัดลอกของระบบบังบริเวณข้อความ จึงไม่วางติดข้อความ)
@@ -613,15 +613,16 @@ function modelUI() {
   chatEnvDraw(); requestAnimationFrame(crowFit);
   const m = curModel();
   estSoon(); mpill(m); noticeDraw();
-  const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
+  const mw = $('#mwarn'); if (mw) mw.innerHTML = isImgMode() || chat.mk ? '' : modelWarnHTML(m, { harness: agentOn(), flagged: chat.agQ || [], sel: '#model' }); // Uncen กำลังปรับคุณภาพ · โหมด Agent + โมเดลไม่เหมาะ = เตือน
   if (!UI1) $('#mdl').innerHTML = mdlHTML(m);
   laneDraw();
   const efs = modelEfforts(m);
   $('#eff').hidden = !efs.length;
   $('#effort').value = effortFor(m, $('#effort').value);
   DOTS.mood($('.empty-pet'), '', $('#effort').value); effChip($('#eff'), $('#effort').value); if (UI1) { const f = V1.pickFace(m, $('#effort').value); $('#mdl').innerHTML = f.mdl; $('#eff').innerHTML = f.eff; V1.wake(.7); }
-  const img = isImgMode(); $('#t').placeholder = img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
-  $('#flags').innerHTML = (typeof advBar === 'function' ? advBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) : '') + chkBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) + (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button><button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
+  const img = isImgMode(); $('#f').classList.toggle('mk', !!chat.mk); $('#t').placeholder = chat.mk ? chat.mk.hint() : img ? 'Describe the image you want · attach a picture as a reference' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill';
+  if (chat.mk) { $('#flags').innerHTML = chat.mk.html(); return; } // โหมดวิดีโอและรูป: ไม่เรียกโมเดลแชต ปุ่มอื่นจึงไม่เกี่ยว
+  $('#flags').innerHTML = (typeof advBar === 'function' ? advBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) : '') + chkBar($('#model').value === 'auto' ? { id: 'auto', name: '' } : m) + (img ? `<button type="button" class="flag on" data-flag="img" aria-label="ออกจากโหมดสร้างภาพ">${ic('palette', 'sm')}สร้างภาพ${ic('x', 'sm')}</button><button type="button" class="flag" data-flag="imgsize" aria-label="ขนาดภาพ">${ic('image', 'sm')}${IMG_SIZES[imgSize()][1]}</button>${mediaIn() ? `<button type="button" class="flag" data-flag="imgmore">${ic('layers', 'sm')}${L4('โมเดลรูปอื่น', 'More picture models')}</button>` : ''}<button type="button" class="flag" data-flag="enh">${ic('sparkles', 'sm')}ปรับ prompt</button><button type="button" class="flag ${localStorage.getItem('imgAuto') !== '0' ? 'on' : ''}" data-flag="enhauto" aria-pressed="${localStorage.getItem('imgAuto') !== '0'}">ปรับอัตโนมัติ: ${localStorage.getItem('imgAuto') !== '0' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m?.name || '') ? `<button type="button" class="flag${localStorage.getItem('smart') === '1' ? ' on' : ''}" data-flag="smart" title="Opus วางแผนและตรวจ · ChatGPT 6.2 Sol ลงมือ · ประหยัดลิมิตมากในงานโค้ด/งานหลายขั้นตอน">${ic('sparkles', 'sm')}Smart ${localStorage.getItem('smart') === '1' ? 'เปิด' : 'ปิด'}</button>` : '')
     + (!img && !chat.project && me?.plan?.paid && localStorage.getItem('bon') === '1' ? `<button type="button" class="flag on" data-flag="bon" aria-label="ปิดโหมดเทพ">🔥 โหมดเทพ${ic('x', 'sm')}</button>` : '')
     + (localStorage.getItem('tutor') === '1' && !agentOn() ? `<button type="button" class="flag" data-flag="tut" aria-label="ปิดโหมดติวเตอร์">${ic('book', 'sm')}ติวเตอร์${ic('x', 'sm')}</button>` : '')
@@ -666,12 +667,12 @@ function toolRows(web) {
 // หน้าตา V1: รายการเดียวกับแผ่น "Add" แต่เป็นเมนูไอคอนกับชื่อ (v1.js tray) · [ค่า, ไอคอน, ชื่อ, เปิดอยู่ไหม]
 window.chatTools = () => ({
   files: [['camera', 'camera', L4('กล้อง', 'Camera')], ['photos', 'image', L4('รูปภาพ', 'Photos')], ['file', 'clip', L4('เพิ่มรูปหรือไฟล์', 'Add photos or files')]],
-  tools: [site.search && ['web', 'globe', L4('ค้นเว็บ', 'Web search'), localStorage.getItem('web') === '1'], site.search && ['rsch', 'deep', 'Deep research'], (me.models.some(m => m.provider === 'image') || site.image) && ['img', 'brush', L4('สร้างภาพ', 'Create image'), isImgMode()], PCD && ['pc', 'laptop', L4('ใช้คอมเครื่องนี้', 'Use this computer'), pcOn()], ['mcp', 'plug', 'Connectors']].filter(Boolean),
+  tools: [site.search && ['web', 'globe', L4('ค้นเว็บ', 'Web search'), localStorage.getItem('web') === '1'], site.search && ['rsch', 'deep', 'Deep research'], (me.models.some(m => m.provider === 'image') || site.image || mediaIn()) && ['img', 'brush', L4('สร้างภาพ', 'Create image'), chat.mk ? chat.mk.kind === 'image' : isImgMode()], mediaIn() && ['vid', 'play', L4('สร้างวิดีโอ', 'Create video'), chat.mk?.kind === 'video'], PCD && ['pc', 'laptop', L4('ใช้คอมเครื่องนี้', 'Use this computer'), pcOn()], ['mcp', 'plug', 'Connectors']].filter(Boolean),
   more: [['ups', 'expand', L4('ขยายภาพให้คม', 'Upscale image')], ['skl', 'sparkles', 'Skills'], ['prm', 'book', 'Prompt library'], ['meet', 'mic', L4('AI ประชุม', 'Meeting notes')], ...(chat.id ? [['exp', 'download', L4('ส่งออกแชต', 'Export chat')]] : [])],
   act: v => { toolUsed(v); toolAct(v); },
 });
 const filePick = (accept, capture) => { const i = $('#file'); i.accept = accept; if (capture) i.setAttribute('capture', capture); else i.removeAttribute('capture'); i.click(); setTimeout(() => { i.accept = ''; i.removeAttribute('capture'); }, 1000); }; // ใช้ช่องไฟล์เดียวกัน เปลี่ยนแค่ชนิดที่เลือกได้
-const toolAct = v => ({ photos: () => filePick('image/*'), camera: () => filePick('image/*', 'environment'), file: () => filePick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: () => isImgMode() ? exitImageMode() : enterImageMode(), web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[v]?.();
+const toolAct = v => ({ photos: () => filePick('image/*'), camera: () => filePick('image/*', 'environment'), file: () => filePick(''), pc: pcSheet, rsch: () => { seen('rsch'); researchSheet(); }, ups: () => { seen('ups'); upscaleSheet(); }, meet: () => go('/meetings?rec=1'), img: () => chat.mk?.kind === 'image' ? exitMedia() : isImgMode() && !chat.mk ? exitImageMode() : mediaIn() && !me.models.some(m => m.provider === 'image') ? enterMedia('image') : enterImageMode(), vid: () => chat.mk?.kind === 'video' ? exitMedia() : enterMedia('video'), web: toggleWeb, voice: () => { seen('voice'); toggleVoice(); }, tut: () => { seen('tut'); toggleTutor(); }, bon: () => { localStorage.setItem('bon', localStorage.getItem('bon') === '1' ? '0' : '1'); modelUI(); }, mcp: () => connInChat(), skl: skillsOpen, prm: promptsOpen, exp: exportMenu })[v]?.();
 // แชตใหม่: ทำงานที่ไหน และเก็บไว้ใน Workspace ไหน (แทนการ์ดที่ทำงานของชุดเดิม)
 function whereHTML() {
   const cur = chatEnvOf(), e = ENVS[cur] || ENVS.chat, name = cur === 'pc' && chat.pc ? chat.pc.name || chat.pc.path : e[1];
@@ -685,7 +686,15 @@ document.addEventListener('click', e => {
 // โหมดสร้างภาพ = เลือกโมเดลสร้างภาพในช่องพิมพ์ (จำโมเดลเดิมไว้ กด × แล้วกลับ) · ✨ ให้ AI ช่วยปรับ prompt · ปรับอัตโนมัติก่อนส่ง (ปิดได้)
 const imgModel = () => me.models.find(m => m.provider === 'image' && !m.locked);
 const isImgMode = () => curModel()?.provider === 'image';
+// โหมดวิดีโอและรูป: สั่งโมเดลของหน้า /studio จากช่องพิมพ์นี้ได้เลย (studio.js STUDIO.chat) · ผลงานขึ้นในแชตนี้
+let mkLoad = null; const mkNeed = () => typeof STUDIO !== 'undefined' ? Promise.resolve() : mkLoad ||= new Promise(r => { const s = document.createElement('script'); s.src = '/studio.js'; s.onload = r; s.onerror = () => { mkLoad = null; r(); }; document.head.appendChild(s); });
+async function enterMedia(kind = 'video', v = null, ref = false) {
+  if (!mediaIn()) return go('/studio'); await mkNeed(); if (typeof STUDIO === 'undefined') return toast(L4('โหลดไม่สำเร็จ ลองอีกครั้ง', 'Couldn’t load it. Try again.'), 'bad');
+  return STUDIO.chat(kind, v, ref);
+}
+function exitMedia() { chat.mk = null; modelUI(); drawThumbs(); $('#t')?.focus(); }
 function enterImageMode() {
+  chat.mk = null;
   const im = imgModel(), locked = !im && me.models.find(m => m.provider === 'image');
   if (locked) { toast(`${locked.name} ต้องเติมเครดิต (ขั้นต่ำ ฿1) แล้วจ่ายตามที่ใช้จริง`); return go('/plans?topup=1'); } // มีโมเดลสร้างภาพแต่ล็อก: พาไปเติมเงิน ไม่ใช้ทางสำรองที่ไม่ได้สลับโมเดล
   if (!im) return genImage();
@@ -747,7 +756,7 @@ async function researchSheet() {
 // ประมาณลิมิตที่ข้อความนี้จะใช้ (ก่อนกดส่ง) + แนะนำโมเดลที่ถูกกว่าในแพลน
 function estSoon() {
   clearTimeout(chat.estT); chat.estT = setTimeout(async () => {
-    const el = $('#est'), m = curModel(), t = $('#t'); if (!el || !m || !t?.value.trim() || isImgMode()) { if (el) el.hidden = true; return; }
+    const el = $('#est'), m = curModel(), t = $('#t'); if (!el || !m || !t?.value.trim() || isImgMode() || chat.mk) { if (el) el.hidden = true; return; }
     const chars = t.value.length + (chat.files || []).reduce((a, f) => a + (f.text?.length || 0), 0);
     const r = await api(`/estimate?model_id=${laneId(m)}&chat_id=${chat.id || ''}&chars=${chars}&smart=${localStorage.getItem('smart') === '1' ? 1 : 0}`).catch(() => null);
     if (!r || r.pct == null) { el.hidden = true; return; }
@@ -1091,7 +1100,7 @@ const WS_TPL = [
   { e: 'users', n: 'HR / สรรหาคน', d: 'JD, interview, policy', i: 'คุณคือผู้ช่วยฝ่ายบุคคล\n- เขียนประกาศรับสมัครงาน (JD) คำถามสัมภาษณ์พร้อมเกณฑ์ให้คะแนน แบบประเมินผลงาน และประกาศภายใน\n- ภาษาสุภาพ ไม่เลือกปฏิบัติ ถูกต้องตามแนวปฏิบัติทั่วไป\n- ถามตำแหน่ง ระดับ และวัฒนธรรมองค์กรก่อนถ้ายังไม่รู้' },
 ];
 // เครื่องมือที่เปิดจาก Workspace: [ที่อยู่หรือชื่อหน้าต่าง, ไอคอน, ชื่อ, คำอธิบาย]
-const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
+const wsTools = () => { const P = !!me?.plan?.artifacts; return [['files', 'sheet', 'ไฟล์ของฉัน', 'ไฟล์ที่อัปโหลดและที่ AI สร้าง'], P && ['/sites', 'globe', 'เว็บของฉัน', 'เผยแพร่เว็บ/แอปที่ AI สร้าง'], ['/meetings', 'mic', 'AI ประชุม', 'ถอดเสียง สรุป งานที่ต้องทำ'], ['/extract', 'sheet', 'ดึงข้อมูลเอกสาร', 'ใบเสร็จ สลิป ใบกำกับ → Excel'], ['/translate', 'globe', 'แปลทั้งไฟล์', 'Word / PowerPoint / Excel คงรูปแบบ'], ['/arena', 'compare', 'Arena เทียบโมเดล', 'ถามครั้งเดียว ดูคำตอบ 2-3 โมเดล'], P && ['/bots', 'msg', 'บอทตอบแชตร้าน', 'ใส่ในเว็บร้าน ตอบลูกค้าแทน'], ['video', 'play', 'สร้างวิดีโอ', site?.studio_on === '1' ? 'เลือกโมเดลและความยาวได้' : 'คลิป 5 วินาที 1080p'], P && ['sched', 'clock', 'Scheduled tasks', 'ให้ AI ทำงานตามเวลา']].filter(Boolean); };
 const v1Lib = async tab => { await v1Need(); window.V1P?.library(tab); }; // V1: คลังเป็นหน้าเต็ม ไม่ใช่หน้าต่าง
 function spacesSheet() {
   if (UI1) return v1Lib('spaces');
@@ -1429,13 +1438,14 @@ async function readFile(f, item) {
 const AUDIO_MAX_S = 300;
 // ข้อความที่วางยาวเกินช่องพิมพ์ → ไฟล์แนบ · โหมด Agent กับโมเดลสร้างรูปใช้ไฟล์แนบไม่ได้ จึงคงเป็นข้อความ
 function pasteFile(text) {
-  if (agentOn() || isImgMode()) return false;
+  if (agentOn() || isImgMode() || chat.mk) return false;
   if (!pasteInto(chat.files, text)) return false; drawThumbs(); draft.keep(); return true;
 }
 // กันพลาดตอนกดส่ง: ข้อความในช่องยาวเกิน (วางหลายครั้ง พิมพ์ด้วยเสียง หรือเพิ่งปิดโหมด Agent) = เก็บเป็นไฟล์ แทนที่จะขึ้น error
 function longText() { const t = $('#t'), v = t.value.trim(); if (v.length <= PASTE_MAX || !pasteFile(v)) return; t.value = ''; t.oninput?.(); pasteSaid(v.length); }
 async function addFiles(list) {
   $('#e').textContent = '';
+  if (chat.mk) { const pics = [...list].filter(f => f.type.startsWith('image/') && !/\.svg$/i.test(f.name)); if (pics.length < list.length) showErr(L4('โหมดนี้แนบได้เฉพาะรูป JPG หรือ PNG', 'Only JPG or PNG pictures can be attached here')); return pics.length ? chat.mk.addPics(pics) : undefined; }
   for (const f of list) {
     if (f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|opus|flac)$/i.test(f.name)) {
       if (curModel()?.audio && typeof meetDecode === 'function') { // Gemini: ฟังไฟล์เสียงในแชตได้เลย (ไม่เกิน 5 นาที) · ยาวกว่านั้นหรือโมเดลอื่น: ถอดเป็นบันทึกประชุม
@@ -1576,10 +1586,10 @@ function msgHTML(m, i, isNew) {
   if (m.role === 'user') {
     const kd = /\n\n\[Kyber Design\]\n(?!ผู้ใช้ล็อก)/.test(m.content), files = [...m.content.matchAll(FILE_RE)];
     const shots = m.imgs || (attImgsOf(m.content).length ? attImgsOf(m.content) : null); // รูปที่แนบ: ตอนส่ง (ในเครื่อง) หรือที่เซิร์ฟเวอร์เก็บไว้ (หลังโหลดใหม่)
-    return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs${kd ? ' spot' : ''}">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : ''}${esc(noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').replace(/^🎨 /, '').trim())}${files.length ? `<div class="mfiles">${files.map((f, k) => `<button type="button" class="fchip" data-fopen="${i}:${k}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></button>`).join('')}</div>` : ''}</div>
-      ${i >= 0 && !m.content.startsWith('🎨') ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy && !kd ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">${L4('จำไว้', 'Remember')}</button>`}</div>` : ''}</div>`;
+    return `<div class="msg user ${isNew ? 'new' : ''}"><div class="b">${shots ? `<div class="mimgs${kd ? ' spot' : ''}">${shots.map(d => `<img src="${esc(d)}" alt="" loading="lazy">`).join('')}</div>` : ''}${m.content.startsWith('🎨 ') ? ic('image') + ' ' : m.content.startsWith('🎬 ') ? ic('play') + ' ' : ''}${esc(noAttImgs(m.content).replace(KD_RE, '').replace(FILE_RE, '').replace(/^(?:🎨|🎬) /u, '').trim())}${files.length ? `<div class="mfiles">${files.map((f, k) => `<button type="button" class="fchip" data-fopen="${i}:${k}" title="${L4('ดูข้อความในไฟล์', 'See the text')}">${ic('filetext')}<span>${esc(f[1])}</span><small>${tok(f[2].length)}</small></button>`).join('')}</div>` : ''}</div>
+      ${i >= 0 && !/^(?:🎨|🎬)/u.test(m.content) ? `<div class="acts"><button data-copy="${i}" aria-label="คัดลอกข้อความ">${ic('copy', 'sm')}</button>${m.id && !chat.busy && !kd ? `<button data-edit="${i}">${ic('pen', 'sm')} Edit</button>` : ''}${me?.auto_memory === -1 ? '' : `<button data-mem="${i}">${L4('จำไว้', 'Remember')}</button>`}</div>` : ''}</div>`;
   }
-  const last = i === chat.msgs.length - 1;
+  const last = i === chat.msgs.length - 1; if (vidOnly(m.content)) return `<div class="msg ai ${isNew ? 'new' : ''}">${vidCards(m.content)}</div>`;
   const { text: tTools, files: dlFiles, py: pyCodes, approves, arts } = parseTools(m.content);
   const { text: t0, prompt: imgP } = parseImg(hideAsks(tTools, m.streaming), m.streaming), { text: t1a, asks } = parseAsk(t0, m.streaming), { text: t1, follows } = typeof parseFollow === 'function' ? parseFollow(t1a, m.streaming) : { text: t1a, follows: [] }, text = pcFmt(t1);
   const W = wkOn(m), folded = t0 => { const t = t0.replace(/[ \t]*(?:[—–:-][ \t]*)?(?:\(`?file_id ?[=:] ?\d+`?\)|`file_id ?[=:] ?\d+`)/g, ''), f = !m.streaming && typeof splitSummary === 'function' ? splitSummary(t) : null; return f ? `${md(f.head)}<details class="fold" data-fold="${i}" ${m.unfold ? 'open' : ''}><summary><span class="fold-o">อ่านรายละเอียดทั้งหมด</span><span class="fold-c">ย่อรายละเอียด</span>${ic('down', 'sm')}</summary>${md(f.rest)}</details>` : md(t); };
@@ -1699,7 +1709,7 @@ function chatWorkTick() {
   el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
-function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); window.WP?.soon(); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode()) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
+function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); window.WP?.soon(); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode() && !chat.mk) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
 function goIcon() { const g = $('#go'); if (!g) return; const q = chat.busy && qHas(); g.innerHTML = ic(!chat.busy ? 'up' : q ? 'clock' : 'stop'); g.setAttribute('aria-label', !chat.busy ? 'ส่ง' : q ? 'เข้าคิว (ส่งเมื่องานนี้เสร็จ)' : 'หยุด'); g.title = q ? 'เข้าคิว: ส่งให้เองเมื่องานนี้เสร็จ' : ''; g.classList.toggle('stop', chat.busy && !q); }
 // ---------- คิวข้อความ: สั่งงานถัดไปไว้รอระหว่างที่งานเดิมยังทำ (ต่อแชต) ----------
 // แชตใหม่ที่ยังไม่ได้เลข: ใช้กุญแจชั่วคราวของแชตนั้น (เดิมใช้ 0 ร่วมกันทุกแชตใหม่ ข้อความในคิวไปโผล่ผิดแชต) · ได้เลขแล้วย้ายคิวตาม
@@ -2872,6 +2882,7 @@ async function taskZip(list) {
 
 // ---------- สร้างวิดีโอ (คลิปละ 5 วินาที 1080p · จ่ายจากเครดิต · ไม่สำเร็จคืนเงินอัตโนมัติ) ----------
 function videoSheet() {
+  if (mediaIn()) return enterMedia('video'); if (site?.studio_on === '1') return go('/studio'); // เปิดขายวิดีโอและรูปแล้ว: เลือกโมเดล ความยาว และใช้แพลนได้ในช่องพิมพ์ (หน้าตาเดิม: ไปหน้า /studio)
   let aspect = '16:9', timer = 0, dur = 5, refs = [];
   sheet('สร้างวิดีโอ', `<div class="sheet-form" id="vsf"><p class="muted">กำลังโหลด...</p></div>`, (d, close) => {
     const box = d.querySelector('#vsf'), stop = () => clearTimeout(timer);

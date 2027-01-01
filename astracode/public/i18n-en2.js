@@ -414,6 +414,7 @@ window.I18N_WHOLE = {
 "ใส่ในเว็บร้าน ตอบลูกค้าแทน":"Sits on your shop's site and answers customers",
 "สร้างวิดีโอ":"Make a video",
 "คลิป 5 วินาที 1080p":"5-second clip, 1080p",
+"เลือกโมเดลและความยาวได้":"Pick the model and length",
 "ให้ AI ทำงานตามเวลา":"Have the AI work on a schedule",
 "เก็บถาวร (#)":"Archived (#)",
 "ถังขยะ (#)":"Trash (#)",

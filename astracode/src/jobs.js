@@ -104,6 +104,7 @@ export async function cron(env) {
     if (code) await sendPush(env, u.id, { title: `ต่ออายุ ${u.pname} ลด ${RENEW_PCT}%`, body: `แพลนหมด ${when} · ใช้โค้ด ${code}`, url: `/plans?plan=${u.plan_id}&coupon=${code}` });
     await DB.prepare('UPDATE users SET reminded_at=plan_expires WHERE id=?').bind(u.id).run();
   } });
+  await step('media', () => import('./studio.js').then(S => S.remindStudio(env, now)).then(n => { if (n) log.push('media ' + n); })); // แพลนวิดีโอและรูปใกล้หมด
   await step('lapsed', async () => { const n = await lapsedReminders(env, now); if (n) log.push('lapsed ' + n); }); // แพลนหมดแล้วยังไม่ต่อ: เตือนอีกครั้งเดียว
   // 3) แจ้งเตือนต้นทุนวันนี้เกินกำหนด (วันละครั้ง)
   await step('alerts', async () => {
@@ -242,7 +243,8 @@ export async function statusNow(env, body) {
 export function robots(req, env) { return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin(req, env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } }); }
 export async function sitemap(req, env) {
   const base = origin(req, env), posts = (await env.DB.prepare('SELECT slug,created_at FROM posts WHERE published=1').all()).results;
-  const urls = ['/', '/kyber35', '/kyber25', '/pricing', '/plans', '/try', '/coding', '/developers', '/gallery', '/security', '/blog', '/status', '/terms'].map(p => `<url><loc>${base}${p}</loc></url>`)
+  const studio = (await getSetting(env, 'studio_on')) === '1' ? ['/studio'] : []; // หน้าวิดีโอและรูป เฉพาะตอนเปิดขาย
+  const urls = ['/', '/kyber35', '/kyber25', '/pricing', '/plans', '/try', '/coding', '/developers', '/gallery', '/security', '/blog', '/status', '/terms', ...studio].map(p => `<url><loc>${base}${p}</loc></url>`)
     .concat(posts.map(p => `<url><loc>${base}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.created_at).toISOString().slice(0, 10)}</lastmod></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }

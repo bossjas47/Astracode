@@ -377,6 +377,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       messages: await q('SELECT m.chat_id,m.role,m.content,m.created_at FROM messages m JOIN chats c ON c.id=m.chat_id WHERE c.user_id=?', u.id),
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       videos: await import('./video.js').then(x => x.ensureVideos(env)).then(() => q("SELECT id,COALESCE(kind,'video') kind,prompt,aspect,status,created_at FROM videos WHERE user_id=?", u.id)),
+      video_plan: await import('./studio.js').then(x => x.ensureStudio(env)).then(async () => ({ holds: await q('SELECT p.name,s.seats,s.starts_at,s.expires_at FROM media_subs s LEFT JOIN media_plans p ON p.id=s.plan_id WHERE s.user_id=?', u.id), team_joined_at: (await q('SELECT joined_at FROM media_mates WHERE user_id=?', u.id))[0]?.joined_at || null })),
       refused_media: await import('./mediawall.js').then(x => x.ensureWall(env)).then(() => q('SELECT at,why,text FROM wall_hits WHERE user_id=?', u.id)),
       blocked_texts: await import('./shield.js').then(x => x.shieldRows(env, u.id)),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
@@ -386,7 +387,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json();
     if (u.role === 'admin' || u.staff === 'admin') return err('บัญชีแอดมินลบเองไม่ได้');
     if (String(b.confirm || '').trim().toLowerCase() !== u.email) return err('อีเมลไม่ตรง', 401);
-    await import('./video.js').then(x => x.dropVideos(env, u.id)); await import('./mediawall.js').then(x => x.dropWall(env, u.id)); await import('./shield.js').then(x => x.dropShield(env, u.id));
+    await import('./video.js').then(x => x.dropVideos(env, u.id)); await import('./studio.js').then(x => x.dropStudio(env, u.id)).catch(() => {}); await import('./mediawall.js').then(x => x.dropWall(env, u.id)); await import('./shield.js').then(x => x.dropShield(env, u.id));
     await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'recipes', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
@@ -421,6 +422,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       return json({ accepted: true });
     }
   }
+  if (path.startsWith('/api/studio')) { const { studioApi } = await import('./studio.js'); const r = await studioApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/videos')) { const { videoApi } = await import('./video.js'); const r = await videoApi(req, env, u, path, M); if (r) return r; }
   if (path.startsWith('/api/cowork')) { const { coworkApi } = await import('./cowork.js'); const r = await coworkApi(req, env, u, path, M, new URL(req.url)); if (r) return r; }
   if (path === '/api/py/run' && M === 'POST') return pyApi(req, env, u);
@@ -509,7 +511,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!p || (p.user_id !== u.id && u.role !== 'admin')) return err('ไม่พบใบเสร็จ', 404);
     const b = await getSettings(env, ['business_name', 'business_address', 'business_tax_id']);
     return json({ id: p.id, no: 'AC' + String(p.id).padStart(6, '0'), date: p.approved_at || p.created_at, email: p.email, amount: p.amount, discount: p.discount, coupon: p.coupon,
-      item: p.kind === 'topup' ? 'เติมเครดิต' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
+      item: p.kind === 'topup' ? 'เติมเครดิต' : p.kind === 'pack' ? `แพ็กเหมา Token ${(await import('./packs.js').then(P => P.packNames(env, [p.plan_id]))).get(p.plan_id) || ''}` : p.kind === 'media' ? `แพลนวิดีโอและรูป ${(await import('./studio.js').then(S => S.mediaPlanNames(env, [p.plan_id]))).get(p.plan_id) || ''} (${p.seats > 1 ? p.seats + ' ที่นั่ง · ' : ''}30 วัน)` : `แพลน ${p.plan_name} (${p.period === 'year' ? '1 ปี' : '30 วัน'})`, business: b, buyer: (() => { try { return JSON.parse(p.bill_info || 'null'); } catch { return null; } })(), mine: p.user_id === u.id });
   }
   if (path === '/api/tickets') {
     if (M === 'GET') return json((await DB.prepare('SELECT * FROM tickets WHERE user_id=? ORDER BY updated_at DESC').bind(u.id).all()).results);
