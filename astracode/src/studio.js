@@ -216,7 +216,7 @@ const modelView = (m, c, sub) => ({ id: m.id, name: m.name, by: m.by, kind: m.ki
   res: Object.entries(m.res).map(([k, b]) => ({ k, thb: r4(b * c.markup), pct: sub?.limit > 0 ? Math.round(b / sub.limit * 1e6) / 1e4 : null })) });
 /** แพลนบอกเป็นจำนวนที่ทำได้ของโมเดลอ้างอิง (คลิปหนึ่งตัว รูปหนึ่งตัว) คิดจากต้นทุนเดียวกับที่หักจริง */
 export function planView(p, models) {
-  const v = models.filter(m => m.kind === 'video' && m.unit === 's'), i = models.filter(m => m.kind === 'image'), secs = m => Math.floor(p.cap / m.res[m.base]);
+  const film = models.filter(m => m.kind === 'video'), v = [...film.filter(m => m.unit === 's'), ...film.filter(m => m.unit !== 's')], i = models.filter(m => m.kind === 'image'), secs = m => Math.floor(p.cap / m.res[m.base]);
   return { id: p.id, name: p.name, price: p.price, jobs: p.jobs, lead: p.lead || '', featured: !!p.featured, video: v.map(m => ({ id: m.id, name: m.name, res: m.base, n: secs(m) })), image: i.flatMap(m => Object.entries(m.res).map(([k, b]) => ({ id: m.id, name: m.name, res: k, n: Math.floor(p.cap / b) }))) };
 }
 /** หน้าแพลนของคนที่ยังไม่ล็อกอิน: ชื่อ ราคา และจำนวนที่ทำได้ ไม่มีต้นทุน */

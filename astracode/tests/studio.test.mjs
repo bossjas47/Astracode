@@ -50,7 +50,7 @@ test('studio: closed until the owner opens it (admins can try), and nobody ever 
     const d = await x.get(x.adm); assert.equal(d.on, false); assert.deepEqual(d.models.map(m => m.id), ['breeze', 'gale', 'sketch'], 'a model without a cost is never offered');
     const s = JSON.stringify(d); assert.doesNotMatch(s, /up-breeze|sk-4k|mainsup|"cap"|"cost"/); assert.equal(d.models[0].res[0].thb, 2);
     assert.deepEqual(d.plans.map(p => p.name), ['Small', 'Large', 'Closed'], 'admins see plans that are not on sale yet');
-    const small = d.plans[0]; assert.equal(small.video.find(v => v.id === 'breeze').n, 60); assert.equal(small.image.find(v => v.res === '4K').n, 30);
+    const small = d.plans[0]; assert.equal(small.video.find(v => v.id === 'breeze').n, 60); const { planView } = await import('../src/studio.js'); assert.deepEqual(planView({ cap: 60 }, [{ id: 'clip', name: 'Clip', kind: 'video', unit: 'clip', base: '1080p', res: { '1080p': 8 } }, { id: 'sec', name: 'Sec', kind: 'video', unit: 's', base: '720p', res: { '720p': 2 } }]).video.map(v => [v.id, v.n]), [['sec', 30], ['clip', 7]], 'models priced per clip are listed after those priced per second'); assert.equal(small.image.find(v => v.res === '4K').n, 30);
   } finally { x.end(); }
 });
 
