@@ -713,6 +713,8 @@ const k4i = (id, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use h
 const k4Art = k => UI1 && !['defs', 'desk'].includes(k) ? '' : window.K4ART?.[k] || ''; // V1 ไม่ใช้ภาพวิวของธีม 4.0
 // โหลดภาพและไอคอน 4.0 เมื่อหน้าแรกที่เปิดไม่ได้โหลดไว้ (เช่น เข้าจาก /status แล้วกดมาหน้าแรก)
 const k4Need = () => window.K4ART ? Promise.resolve() : new Promise(r => { const s = document.createElement('script'); s.src = '/k4art.js'; s.onload = s.onerror = r; document.head.appendChild(s); });
+// วิดีโอและรูป (studio.js): เปิดขายแล้ว หรือแอดมินลองก่อนเปิด · หน้าตาเดิมไม่มีโหมดนี้ในแชต
+const mediaIn = () => !!UI1 && (site?.studio_on === '1' || me?.role === 'admin');
 let v1Load = null; const v1Need = () => window.V1P ? Promise.resolve() : v1Load ||= new Promise(r => { const s = document.createElement('script'); s.src = '/v1pages.js'; s.onload = r; s.onerror = () => { v1Load = null; r(); }; document.head.appendChild(s); }); // หน้าแรกและหน้าเข้าสู่ระบบของ V1
 const k4Pub = () => !me && !!window.K4ART;
 const pubFoot = () => k4Pub() ? '' : footer();
@@ -2582,6 +2584,7 @@ const ADULT_TERMS = ['คุณอายุ 18 ปีบริบูรณ์ข
 const vidCards = t => [...new Set([...String(t || '').matchAll(VID_RE)].map(m => m[1] || 'adult'))].map(id => id === 'adult'
   ? `<div class="vid-card adult-card" data-adult="1"><b>เงื่อนไขการสร้างรูปและคลิป 18+</b><ul>${ADULT_TERMS.map(x => `<li>${x}</li>`).join('')}</ul><label class="row"><input type="checkbox" class="adult-chk"> ฉันอายุ 18 ปีขึ้นไป อ่านและยอมรับเงื่อนไขและความเสี่ยงทางกฎหมายด้วยตัวเอง</label><button type="button" class="btn sm adult-ok" disabled>ยอมรับ</button></div>`
   : `<div class="vid-card" data-vid="${id}"><div class="vid-wait"><span class="cw-spin"></span> กำลังสร้าง… รูปไม่ถึงนาที คลิปประมาณ 1–5 นาที</div></div>`).join('');
+const vidOnly = t => /^\s*\[\[vid:\d+\]\]\s*$/.test(t || ''); // สั่งตรงจากช่องพิมพ์ ไม่มีคำตอบของ AI
 let ADULT_OK = null;
 const adultDone = el => { el.dataset.ok = '1'; el.classList.add('done'); el.innerHTML = `<span class="muted">${ic('check', 'sm')} ยอมรับเงื่อนไข 18+ แล้ว · พิมพ์สั่งอีกครั้งได้เลย</span>`; };
 async function adultInit() {
@@ -2604,10 +2607,28 @@ async function vidPoll() {
     const img = v.kind === 'image', m3 = v.kind === 'model', what = img ? 'รูป' : m3 ? L4('โมเดล 3 มิติ', 'the 3D model') : 'วิดีโอ';
     if (m3 && v.status === 'done') { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait">${ic('cube')} ${L4('โมเดล 3 มิติพร้อมแล้ว', '3D model ready')}</div><div class="row"><small class="muted">${v.tris ? (+v.tris).toLocaleString() + L4(' สามเหลี่ยม · ', ' triangles · ') : ''}${v.kb ? v.kb.toLocaleString() + ' KB · ' : ''}฿${v.charged}</small><a class="btn out sm" href="${esc(v.url)}" download>${ic('download', 'sm')} ${L4('ดาวน์โหลด .glb', 'Download .glb')}</a></div>`; continue; }
     if (m3 && v.status !== 'failed') { const w = el.querySelector('.vid-wait'); if (w) w.innerHTML = `<span class="cw-spin"></span> ${L4('กำลังสร้างโมเดล 3 มิติ… ประมาณ 1–3 นาที', 'Making the 3D model… about 1–3 minutes')}`; continue; }
+    if (v.name) { vidStudio(el, v, img, !known); continue; }
     if (v.status === 'done') { el.dataset.ok = '1'; el.innerHTML = `${img ? `<img src="${v.url}" alt="" loading="lazy" class="${v.aspect === '9:16' ? 'tall' : ''}">` : `<video src="${v.url}" controls playsinline preload="metadata" class="${v.aspect === '9:16' ? 'tall' : ''}"></video>`}<div class="row"><small class="muted">${img ? '' : (v.duration || 5) + ' วินาที · '}${v.res ? v.res + ' · ' : ''}${v.aspect} · ฿${v.charged}</small><a class="btn out sm" href="${v.url}" download="kyber-${img ? 'image' : 'video'}-${v.id}">${ic('download', 'sm')} ดาวน์โหลด</a></div>`; }
     else if (v.status === 'failed') { el.dataset.ok = '1'; el.innerHTML = `<div class="vid-wait failed">${ic('x')} สร้าง${what}ไม่สำเร็จ (คืนเงินแล้ว)${v.error ? ': ' + esc(v.error.slice(0, 120)) : ''}</div>`; }
   }
 }
+// งานของโมเดลในหน้าวิดีโอและรูป: บอกโมเดล เวลาปกติ และสิ่งที่ใช้ไปจริง ทำต่อจากผลงานในช่องพิมพ์ของแชตได้
+const vidAgo = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function vidStudio(el, v, img, first) {
+  const plan = v.src === 'plan', used = plan ? L4(`ใช้ลิมิต ${v.pct < .1 ? '<0.1' : Math.round(v.pct * 10) / 10}%`, `${v.pct < .1 ? '<0.1' : Math.round(v.pct * 10) / 10}% of limit`) : `฿${v.charged}`, facts = [v.name, !img && v.duration ? `${v.duration} ${L4('วินาที', 's')}` : '', v.res, v.aspect].filter(Boolean).map(esc).join(' · ');
+  const [w, h] = String(v.aspect || '16:9').split(':').map(Number), a = w > 0 && h > 0 ? w / h : 16 / 9; el.style.setProperty('--a', a.toFixed(3)); el.classList.add('vst'); el.classList.toggle('tall', a < .95); el.classList.toggle('sq', a >= .95 && a < 1.2);
+  if (v.status === 'done') {
+    el.dataset.ok = '1'; const here = el.closest('#msgs') && typeof enterMedia === 'function' && mediaIn();
+    el.innerHTML = `${img ? `<img src="${v.url}" alt="${esc(v.prompt.slice(0, 200))}" loading="lazy">` : `<video src="${v.url}" controls playsinline preload="metadata"></video>`}<p class="vid-f">${facts} · ${used}</p><div class="vid-b"><a class="btn out sm" href="${v.url}" download="kyber-${img ? 'image' : 'video'}-${v.id}.${img ? 'png' : 'mp4'}">${ic('download', 'sm')} ${L4('ดาวน์โหลด', 'Download')}</a>${here ? `${img ? `<button type="button" class="btn out sm" data-mk="clip">${ic('play', 'sm')} ${L4('ทำเป็นคลิป', 'Make a clip')}</button>` : ''}<button type="button" class="btn out sm" data-mk="again">${ic('refresh', 'sm')} ${L4('แก้แล้วสร้างอีก', 'Change and remake')}</button>` : ''}</div>`;
+  } else if (v.status === 'failed') {
+    el.dataset.ok = '1'; if (first && typeof chat !== 'undefined') chat.mk?.fresh(); // คืนลิมิตหรือเงินแล้ว: ตัวเลขในช่องพิมพ์ต้องตาม
+    el.innerHTML = `<div class="vid-wait failed">${ic('x')} <span>${L4(`สร้าง${img ? 'รูป' : 'วิดีโอ'}ไม่สำเร็จ`, `The ${img ? 'picture' : 'clip'} didn’t work`)} (${plan ? L4('คืนลิมิตแล้ว', 'limit given back') : L4('คืนเงินแล้ว', 'money given back')})${v.error ? ': ' + esc(v.error.slice(0, 160)) : ''}</span></div>${el.closest('#msgs') && typeof enterMedia === 'function' && mediaIn() ? `<div class="vid-b"><button type="button" class="btn out sm" data-mk="again">${ic('refresh', 'sm')} ${L4('แก้แล้วลองใหม่', 'Edit and try again')}</button></div>` : ''}`;
+  } else if (el.dataset.st !== v.status) {
+    el.dataset.st = v.status; el.innerHTML = `<div class="vid-wait vid-dots"><span class="st-dots" aria-hidden="true"></span><p><b>${v.status === 'queued' ? L4('รอคิว', 'In line') : L4('กำลังสร้าง', 'Making it')}</b> <span data-vt="${v.created_at}">${vidAgo(v.created_at)}</span> · ${v.mins ? L4(`ปกติราว ${v.mins} นาที`, `usually about ${v.mins} min`) : img ? L4('ปกติไม่เกิน 2 นาที', 'usually under 2 min') : L4('ปกติ 1 ถึง 5 นาที', 'usually 1 to 5 min')}</p><small>${facts} · ${used}</small></div>`;
+  }
+  el.onclick = e => { const k = e.target.closest('[data-mk]')?.dataset.mk; if (k) enterMedia(k === 'clip' || !img ? 'video' : 'image', v, k === 'clip'); };
+}
+setInterval(() => { for (const e of document.querySelectorAll('.vid-card [data-vt]')) e.textContent = vidAgo(+e.dataset.vt); }, 1000);
 setInterval(() => { if (document.querySelector('.vid-card[data-vid]:not([data-ok])') && document.visibilityState === 'visible') vidPoll(); }, 10000);
 new MutationObserver(() => { if (document.querySelector('.adult-card:not([data-ok]):not([data-init])')) adultInit(); const el = document.querySelector('.vid-card[data-vid]:not([data-ok]):not([data-seen])'); if (el) { document.querySelectorAll('.vid-card:not([data-seen])').forEach(x => x.dataset.seen = '1'); setTimeout(vidPoll, 300); } }).observe(document.documentElement, { childList: true, subtree: true });
 

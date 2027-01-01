@@ -309,13 +309,53 @@ test('studio team: paying by slip keeps the seats; refund, back office and accou
   } finally { x.end(); }
 });
 
-test('studio: a reminder once before the plan ends, the chat tool tells the real model and price, and the page is in the sitemap only when on sale', async () => {
+test('studio: a reminder once before the plan ends, the chat tools tell the real models and prices, and the page is in the sitemap only when on sale', async () => {
   const x = await setup();
   try {
     const S = await import('../src/studio.js'), V = await import('../src/video.js'), { own } = await team(x), a = await x.t.user(); x.money(a, 500); await x.buy(a, 'Small');
     assert.equal(await S.remindStudio(x.t.env), 0); x.raw.prepare('UPDATE media_subs SET expires_at=? WHERE user_id=?').run(Date.now() + 2 * DAY, own.id); assert.equal(await S.remindStudio(x.t.env), 1); assert.equal(await S.remindStudio(x.t.env), 0, 'once a round');
     x.raw.prepare('UPDATE media_subs SET expires_at=? WHERE user_id=?').run(Date.now() + 2 * DAY + 5, own.id); assert.equal(await S.remindStudio(x.t.env), 1, 'again for the next round');
-    const d = (await V.videoDefs(x.t.env))[0].function; assert.match(d.description, /video plan if they have one, otherwise about ฿[\d.]+ per second/); assert.match(d.description, /seconds, Breeze/i); assert.doesNotMatch(d.description, /1080p|per clip/);
-    const map = async () => (await x.t.call('/sitemap.xml')).text(); assert.match(await map(), /\/studio<\/loc>/); await x.t.env.DB.prepare("UPDATE settings SET value='0' WHERE key='studio_on'").run(); assert.match((await V.videoDefs(x.t.env))[0]?.function.description || '1080p', /1080p/);
+    const defs = who => V.mediaDefs(x.t.env, who), D = await defs(a), d = D.video[0].function, P = d.parameters.properties; assert.match(d.description, /breeze: Breeze 2, 4-30 s, 720p ฿2 per second, up to 2 reference pictures/); assert.match(d.description, /gale: Gale 5, 5-10 s, 480p ฿4 720p ฿6 1080p ฿16 per second, no reference/); assert.deepEqual([P.model.enum, P.resolution.enum], [['breeze', 'gale'], ['720p', '480p', '1080p']]);
+    assert.match(D.image.text, /sketch: Sketch 3, 1K ฿3 4K ฿4 per picture/); assert.deepEqual(D.image.props.model.enum, ['sketch']); assert.doesNotMatch(JSON.stringify(D), /up-|sk-1k|mainsup|Sketch 3[^"]*per second/); assert.deepEqual(await defs(own), D, 'the same words for everybody: the provider keeps them in its cache');
+    const map = async () => (await x.t.call('/sitemap.xml')).text(); assert.match(await map(), /\/studio<\/loc>/); await x.t.env.DB.prepare("UPDATE settings SET value='0' WHERE key='studio_on'").run(); assert.deepEqual(await defs(a), { video: [], image: null }, 'closed: customers get nothing new'); assert.equal((await defs(x.adm)).image.props.model.enum.length, 1, 'an admin can try it in Chat before it opens');
   } finally { x.end(); }
+});
+
+// ── ทำในแชต ──
+test('studio in chat: ordering from the message box saves the prompt, the reference and the result card in that chat; nobody can write into another chat', async () => {
+  const x = await setup();
+  try {
+    const a = await x.t.user(), b = await x.t.user(); x.money(a, 100); x.money(b, 100); const say = (u, body) => x.make(u, { model: 'breeze', seconds: 4, chat: true, ...body });
+    const r = await say(a, { images: [PNG] }); assert.equal(r.status, 200, JSON.stringify(r.data)); const cid = r.data.chat_id, rows = () => x.raw.prepare('SELECT id,role,content FROM messages WHERE chat_id=? ORDER BY id').all(cid); assert.equal(x.raw.prepare('SELECT title FROM chats WHERE id=?').get(cid).title, 'a paper boat on a calm lake');
+    const [m, z] = rows(); assert.deepEqual([m.id, m.role, z.id, z.role, z.content], [r.data.said, 'user', r.data.mid, 'assistant', `[[vid:${r.data.id}]]`]); assert.match(m.content, new RegExp(`^🎨 a paper boat on a calm lake\\n\\n!\\[รูปที่แนบ\\]\\(/api/img/${a.id}/[\\w-]+\\.png\\)$`)); assert.equal(x.raw.prepare('SELECT chat_id FROM videos WHERE id=?').get(r.data.id).chat_id, cid);
+    assert.equal((await say(a, { chat_id: cid, prompt: 'the same boat at night' })).data.chat_id, cid); assert.equal(rows().length, 4); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM usage').get().n, 0, 'no chat model, no chat limit');
+    const n = x.S.calls.length; assert.equal((await say(b, { chat_id: cid })).status, 404); assert.equal(x.bal(b), 100); assert.equal(x.S.calls.length, n); assert.equal(rows().length, 4);
+    x.raw.prepare('UPDATE chats SET deleted_at=1 WHERE id=?').run(cid); assert.equal((await say(a, { chat_id: cid })).status, 404);
+    await (await import('../src/video.js')).cronVideos(x.t.env); const left = x.raw.prepare('SELECT COUNT(*) n FROM chats').get().n; x.money(a, 1); assert.equal((await say(a, {})).status, 402); assert.equal(x.raw.prepare('SELECT COUNT(*) n FROM chats').get().n, left, 'a refused order leaves no empty chat'); x.money(a, 100);
+    const plain = await x.make(a, { model: 'breeze', seconds: 4, chat_id: cid, price: undefined }); assert.ok(!plain.data.chat_id); const { stripMarkers } = await import('../src/codetools.js'); assert.equal(stripMarkers('[[vid:12]]'), '[clip or picture #12 made here]');
+  } finally { x.end(); }
+});
+
+test('studio in chat: the AI makes a picture, then a clip from it; an expensive job is quoted first and starts only after the user has seen the price', async () => {
+  const x = await setup(), { addModel, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], seen = [], tools = null;
+  const fm = await fakeModel((req, res, body) => { const done = body.messages.slice(body.messages.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool'); if (body.tools) tools = body.tools; seen = done.map(m => m.content); const next = plan[done.length]; if (!next || typeof next === 'string') return fm.sse(res, next || 'เรียบร้อยครับ');
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c' + done.length, type: 'function', function: { name: next[0], arguments: JSON.stringify(next[1]) } }] } }] }) + '\n\ndata: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n'); });
+  try {
+    const m = addModel(x.t.DB, { name: 'M', base_url: fm.url }); x.raw.prepare("UPDATE models SET tools='on', vision=1 WHERE id=?").run(m.id); const p = addPlan(x.t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 349 }), users = [];
+    for (let i = 0; i < 2; i++) { const u = await x.t.user(); x.raw.prepare('UPDATE users SET plan_id=?, plan_expires=?, balance=500 WHERE id=?').run(p.id, Date.now() + DAY, u.id); users.push(u); } const [u, other] = users; let cid = null;
+    const ask = async (text, steps, extra = {}) => { plan = steps; seen = []; const ev = await readSSE(await x.t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id: cid, ...extra } })); cid ||= ev.find(e => e.chat_id)?.chat_id; return ev.filter(e => e.t).map(e => e.t).join(''); }, jobs = () => x.raw.prepare('SELECT * FROM videos ORDER BY id').all(), sent = () => x.S.calls.filter(c => c.m === 'POST');
+    const t1 = await ask('วาดเรือกระดาษให้หน่อย', [['generate_image', { prompt: 'a paper boat, studio light', model: 'sketch', resolution: '4K' }], 'กำลังวาดให้ครับ']); const pic = jobs()[0]; assert.match(t1, new RegExp(`\\[\\[vid:${pic.id}\\]\\]`)); assert.deepEqual([pic.kind, pic.res, pic.chat_id, x.bal(u)], ['image', '4K', cid, 496]); assert.match(seen[0], new RegExp(`Picture #${pic.id} is being made .*฿4 from the user's credit`));
+    const def = n => tools.find(f => f.function.name === n).function; assert.match(def('generate_image').description, /Sketch 3/); assert.match(def('generate_video').description, /Breeze 2/); assert.ok(def('generate_image').parameters.properties.pictures);
+    await ask('ทำเป็นคลิป', [['generate_video', { prompt: 'the boat drifts slowly', model: 'breeze', duration: 4, pictures: [String(pic.id)] }], 'รูปยังไม่เสร็จครับ']); assert.match(seen[0], /^Error: .*ยังทำไม่เสร็จ/); assert.equal(jobs().length, 1);
+    const V = await import('../src/video.js'); await V.cronVideos(x.t.env); assert.equal(jobs()[0].status, 'done');
+    await ask('ลองใหม่', [['generate_video', { prompt: 'the boat drifts slowly', model: 'breeze', duration: 4, pictures: ['#' + pic.id] }], 'ได้ครับ']); assert.equal(jobs().length, 2); assert.equal(x.bal(u), 488); assert.match(JSON.stringify(sent().at(-1).body), /image\/png/, 'the picture itself goes along');
+    // เกิน ฿20: บอกราคาก่อน · ยืนยันเองในคำตอบเดียวกัน หรือยืนยันทั้งที่ไม่เคยบอกราคา ไม่นับ
+    const big = { prompt: 'a storm over the sea, wide shot', model: 'gale', resolution: '1080p', duration: 5 }; await ask('ขอคลิปพายุ 1080p', [['generate_video', { ...big, confirmed: true }], ['generate_video', { ...big, confirmed: true }], 'คลิปนี้ ฿80 ทำเลยไหมครับ']); assert.match(seen[0], /^Not started: this one costs ฿80 from the user's credit/); assert.match(seen[1], /^Not started/); assert.deepEqual([jobs().length, x.bal(u)], [2, 488]);
+    await ask('ทำเลย', [['generate_video', { ...big, confirmed: true }], 'เริ่มแล้วครับ']); assert.deepEqual([jobs().length, x.bal(u)], [3, 408]);
+    // ใช้ได้เฉพาะรูปของตัวเอง · โมเดลผิดชนิดบอกทางที่ถูก · คลิปไม่เกิน 2 ต่อคำตอบ
+    const theirs = x.raw.prepare("INSERT INTO videos (user_id,prompt,aspect,status,kind,created_at,updated_at) VALUES (?,'private','1:1','done','image',1,1) RETURNING id").get(other.id).id; await x.SLIPS.put(`video/${other.id}/${theirs}.img`, [1, 2]);
+    await ask('ใช้รูปนั้น', [['generate_video', { prompt: 'the boat drifts slowly', pictures: [String(theirs)] }], ['generate_video', { prompt: 'the boat drifts slowly', model: 'sketch' }], ['generate_video', { prompt: 'the boat drifts slowly' }], 'ทำไม่ได้ครับ']); assert.match(seen[0], /ไม่พบรูป/); assert.match(seen[1], /use generate_image/); assert.match(seen[2], /at most 2 videos/); assert.equal(jobs().filter(v => v.user_id === u.id).length, 3);
+    // รูปที่แนบในข้อความก่อนหน้า
+    await V.cronVideos(x.t.env); await ask('ดูรูปนี้', ['เห็นแล้วครับ'], { images: [PNG] }); const before = sent().length; await ask('เอารูปเมื่อกี้ไปทำคลิป', [['generate_video', { prompt: 'slow push in', model: 'breeze', duration: 4, use_attached_images: true }], 'ได้ครับ']); assert.equal(sent().length, before + 1); assert.match(JSON.stringify(sent().at(-1).body), /image\/png/);
+  } finally { fm.close(); x.end(); }
 });

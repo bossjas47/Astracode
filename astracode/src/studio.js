@@ -5,12 +5,14 @@
 // ไม่มีแพลน (หรือเลือกเอง) = จ่ายจากเครดิตตามวินาที/รูป: ต้นทุน × studio_markup
 // โมเดล ต้นทุน และชื่อรุ่นที่ส่งไปผู้ให้บริการอยู่ใน settings.studio_models (JSON) ห้ามเขียนลงโค้ดหรือเอกสาร
 // settings.studio_on = '1' เปิดให้ทุกคน · ไม่ตั้ง = เห็นเฉพาะแอดมิน (ลองก่อนเปิดขาย)
+// สั่งในแชตได้สองทาง: บอก AI (เครื่องมือ generate_video / generate_image, mediaTools) หรือช่องพิมพ์ของแชตในโหมดวิดีโอและรูป (POST /api/studio พร้อม chat: true)
 import { BUSY_MSG, PERIOD, err, esc, json, limited, plainErr, rand, schemaOnce, walletBusy, walletIdle } from './core.js';
-import { mediaPost, wallCheck, withFiles } from './mediawall.js';
+import { mediaPost, small, wallCheck, withFiles } from './mediawall.js';
 import { blockedText, getSetting, getSettings, mail, mailBox, sideErr, siteUrl, walletAdd } from './billing.js';
 import { sendPush } from './push.js';
-import { ensureVideos, fileKey, refundVideo } from './video.js';
+import { ensureVideos, fileKey, refundVideo, vidMarker } from './video.js';
 import { providers } from './provider.js';
+import { b64 } from './projects.js';
 
 const bad = (message, status = 400, more) => Object.assign(new Error(message), { status, more });
 const r4 = x => Math.round(x * 1e4) / 1e4, r2 = x => Math.round(x * 100) / 100;
@@ -54,6 +56,8 @@ export async function studioConf(env) {
   return { on: s.studio_on === '1', ready: !!(base && env[keyName] && env.SLIPS && models.length), base, keyName, models, markup: num(s.studio_markup, 1.7), rpm: num(s.studio_rpm, 9), jobs: num(s.studio_jobs, 2) };
 }
 export const canUse = (c, u) => c.on || u?.role === 'admin';
+/** แชต, Code และ API ใช้โมเดลชุดนี้แทนระบบคลิปราคาเดียว: เปิดขายแล้ว หรือแอดมินลองก่อนเปิด */
+export const inUse = (c, u) => c.on || (canUse(c, u) && c.ready);
 const keyOf = (env, c, m) => env[m?.key || c.keyName];
 
 // ── แพลนที่ลูกค้าถือ ──
@@ -167,22 +171,35 @@ const PIC = /^(data:image\/(png|jpe?g|webp);base64,|https:\/\/)/, SND = /^(data:
 const RUNNING = "status IN ('new','queued','processing') AND COALESCE(kind,'video')<>'model'";
 const same = (a, b) => Math.abs(a - b) < 0.005;
 
+/** เลือกโมเดล ขนาด และความยาวที่ใช้ได้จริงจากคำสั่ง · ใช้ทั้งตอนบอกราคาและตอนสั่ง ราคาที่บอกจึงตรงกับที่ตัดเสมอ */
+function choose(c, a) {
+  const kind = a.kind === 'image' ? 'image' : 'video', m = a.model ? c.models.find(x => x.id === a.model) : c.models.find(x => x.kind === kind && x.state !== 'down');
+  if (!m) throw bad('ไม่พบโมเดลนี้ หรือปิดใช้แล้ว', 404);
+  if (m.state === 'down') { const alt = c.models.find(x => x.id === m.like && x.state !== 'down'); throw bad(`${m.name} หยุดให้บริการชั่วคราว${alt ? ` ลองใช้ ${alt.name}` : ''}`, 503, { alt: alt?.id }); }
+  return { m, res: m.res[a.res] ? a.res : m.base, aspect: m.ar.includes(a.aspect) ? a.aspect : m.ar[0], seconds: m.kind === 'image' ? null : Math.min(m.max, Math.max(m.min, Math.round(+a.seconds || m.def))) };
+}
+function bill(c, sub, { m, res, seconds }, pay) {
+  const cost = costOf(m, res, seconds), price = creditPrice(m.res[res] * c.markup, unitsOf(m, seconds)), plan = !!sub && pay !== 'credit';
+  return { cost, price, plan, pct: plan ? r2(cost / sub.limit * 100) : null };
+}
+/** ราคาของงานก่อนสั่ง (ให้ AI ในแชตบอกผู้ใช้ก่อนงานแพง) */
+export async function quoteMedia(env, u, a) {
+  await ensureStudio(env); const c = await studioConf(env); if (!canUse(c, u)) throw bad('ยังไม่เปิดให้ใช้', 503); if (!c.ready) throw bad('ระบบสร้างวิดีโอและรูปยังไม่พร้อม', 503);
+  const q = choose(c, a), sub = await mediaSub(env, u.id), b = bill(c, sub, q, a.pay); return { name: q.m.name, kind: q.m.kind, res: q.res, aspect: q.aspect, seconds: q.seconds, mins: q.m.mins, plan: b.plan, pct: b.pct, price: b.price };
+}
+
 /** @param {{ model?: string, kind?: string, prompt: string, seconds?: number, res?: string, aspect?: string, images?: string[], audios?: string[], pay?: 'plan'|'credit', price?: number, chat_id?: number, said?: string[], door?: string }} a */
 export async function makeMedia(env, u, a) {
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const c = await studioConf(env), DB = env.DB;
   if (!canUse(c, u)) throw bad('ยังไม่เปิดให้ใช้', 503); if (!c.ready) throw bad('ระบบสร้างวิดีโอและรูปยังไม่พร้อม', 503);
-  const m = a.model ? c.models.find(x => x.id === a.model) : c.models.find(x => x.kind === (a.kind === 'image' ? 'image' : 'video') && x.state !== 'down');
-  if (!m) throw bad('ไม่พบโมเดลนี้ หรือปิดใช้แล้ว', 404);
-  if (m.state === 'down') { const alt = c.models.find(x => x.id === m.like && x.state !== 'down'); throw bad(`${m.name} หยุดให้บริการชั่วคราว${alt ? ` ลองใช้ ${alt.name}` : ''}`, 503, { alt: alt?.id }); }
+  const { m, res, aspect, seconds } = choose(c, a);
   const prompt = String(a.prompt || '').trim().slice(0, 4000); if (prompt.length < 5) throw bad('อธิบายสิ่งที่อยากได้ก่อน');
   if (await blockedText(env, prompt)) throw bad('ข้อความนี้มีคำที่ใช้ไม่ได้ แก้แล้วลองใหม่');
-  const res = m.res[a.res] ? a.res : m.base, aspect = m.ar.includes(a.aspect) ? a.aspect : m.ar[0];
-  const seconds = m.kind === 'image' ? null : Math.min(m.max, Math.max(m.min, Math.round(+a.seconds || m.def)));
   const images = (Array.isArray(a.images) ? a.images : []).filter(x => typeof x === 'string' && PIC.test(x)), audios = (Array.isArray(a.audios) ? a.audios : []).filter(x => typeof x === 'string' && SND.test(x));
   if (images.length > m.refs) throw bad(m.refs ? `${m.name} ใส่รูปตัวอย่างได้ไม่เกิน ${m.refs} รูป` : `${m.name} ใส่รูปตัวอย่างไม่ได้`);
   if (await limited(env, 'studio:' + u.id, 120, 3600e3)) throw bad('สั่งงานถี่เกินไป รอสักครู่แล้วลองใหม่', 429);
 
-  const sub = await mediaSub(env, u.id), cost = costOf(m, res, seconds), price = creditPrice(m.res[res] * c.markup, unitsOf(m, seconds)), plan = !!sub && a.pay !== 'credit';
+  const sub = await mediaSub(env, u.id), { cost, price, plan, pct } = bill(c, sub, { m, res, seconds }, a.pay);
   if (!plan && a.price != null && !same(+a.price, price)) throw bad(`ราคาเปลี่ยนเป็น ฿${price} แล้ว กดสร้างอีกครั้งเพื่อยืนยัน`, 409, { price });
   if (plan && sub.left < cost) throw bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true });
   const pass = await wallCheck(env, u, { prompt, refs: images, sounds: audios, said: a.said || [], door: a.door || 'studio', kind: m.kind }); // กำแพงกันสื่อ 18+: ไม่ผ่าน = หยุดก่อนตัดเงิน
@@ -190,7 +207,7 @@ export async function makeMedia(env, u, a) {
   // จองคิวก่อนตัดเงิน: นับงานที่ค้างกับเพิ่มแถวในคำสั่งเดียว กดรัวพร้อมกันก็ไม่เกินจำนวนของแพลน
   const v = await DB.prepare(`INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration,model,kind,res,src,round,spec)
     SELECT ?1,?2,?3,'new',0,?4,?5,?5,?6,?7,?8,?9,?10,?11,?12,?13 WHERE (SELECT COUNT(*) FROM videos WHERE user_id=?1 AND ${RUNNING})<?14 RETURNING *`)
-    .bind(u.id, prompt, aspect, cost, now, a.chat_id || null, seconds, m.id, m.kind, res, plan ? 'plan' : 'credit', plan ? sub.starts_at : null, JSON.stringify({ n: m.name, k: m.key || undefined, o: plan && sub.user_id !== u.id ? sub.user_id : undefined, refs: images.length, pct: plan ? r2(cost / sub.limit * 100) : undefined }), jobs).first();
+    .bind(u.id, prompt, aspect, cost, now, a.chat_id || null, seconds, m.id, m.kind, res, plan ? 'plan' : 'credit', plan ? sub.starts_at : null, JSON.stringify({ n: m.name, k: m.key || undefined, o: plan && sub.user_id !== u.id ? sub.user_id : undefined, refs: images.length, w: m.mins || undefined, pct: pct ?? undefined }), jobs).first();
   if (!v) throw bad(`ทำพร้อมกันได้ ${jobs} งาน รอให้งานที่ค้างเสร็จก่อน`, 429, { busy: true });
   // ตัดเงินกับเปลี่ยนสถานะในทรานแซกชันเดียว: งานที่ยังไม่ได้ตัดเงินไม่มีวันถูกส่งออกไป
   let paid;
@@ -210,7 +227,7 @@ export async function makeMedia(env, u, a) {
   await send(env, c, v, m, body, pass);
   const after = (await DB.prepare('SELECT status,error FROM videos WHERE id=?').bind(v.id).first()) || {};
   if (after.status === 'failed') throw bad(`เริ่มงานไม่สำเร็จ (${plan ? 'คืนลิมิตแล้ว' : 'คืนเงินแล้ว'}): ${after.error || ''}`, 502);
-  return { id: v.id, kind: m.kind, name: m.name, seconds, plan, price: plan ? 0 : price, pct: plan ? r2(cost / sub.limit * 100) : null, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan ? undefined : paid.results[0].balance };
+  return { id: v.id, kind: m.kind, name: m.name, seconds, res, aspect, mins: m.mins, plan, price: plan ? 0 : price, pct, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan ? undefined : paid.results[0].balance };
 }
 /** คำสั่งที่ส่งผู้ให้บริการ · ชื่อช่องของรูปอ้างอิงต่างกันตามรุ่น จึงตั้งได้ใน send · send.res = ช่องที่ต้องเพิ่มเมื่อเลือกความละเอียดนั้น (บางรุ่นใช้ชื่อรุ่นเดียวทุกความละเอียด) */
 export function bodyOf(m, { prompt, aspect, seconds, res, images = [], audios = [] }) {
@@ -276,6 +293,51 @@ export async function remindStudio(env, now = Date.now()) {
   return rows.length;
 }
 
+// ── สั่งจากช่องพิมพ์ของแชต ──
+// ไม่เรียกโมเดลแชต จึงไม่กินลิมิตแชต: เก็บคำสั่งกับการ์ดผลงานไว้ในแชตนั้น AI เห็นในประวัติและทำต่อจากรูปที่ได้ได้
+async function chatOf(env, u, id) {
+  if (!id) return null; const c = await env.DB.prepare('SELECT id FROM chats WHERE id=? AND user_id=? AND deleted_at IS NULL AND project_id IS NULL').bind(+id || 0, u.id).first();
+  if (!c) throw bad('ไม่พบแชตนี้', 404); return c.id;
+}
+const saidIn = async (env, cid) => (cid ? (await env.DB.prepare("SELECT content FROM messages WHERE chat_id=? AND role='user' ORDER BY id DESC LIMIT 2").bind(cid).all()).results.reverse().map(x => String(x.content || '').slice(0, 600)) : []);
+async function keepInChat(env, u, cid, b, r) {
+  const DB = env.DB, now = Date.now(), pics = (Array.isArray(b.images) ? b.images : []).filter(x => typeof x === 'string' && x.startsWith('data:image/')), { putImage } = await import('./ai.js');
+  const kept = await Promise.all(pics.map(d => putImage(env, u.id, d.slice(5, d.indexOf(';')), d.slice(d.indexOf(',') + 1)).catch(() => null))), prompt = String(b.prompt).trim().slice(0, 4000);
+  const said = '🎨 ' + prompt + (kept.every(Boolean) ? kept.map(src => `\n\n![รูปที่แนบ](${src})`).join('') : `\n\n[แนบรูป ${pics.length} รูป]`);
+  if (!cid) cid = (await DB.prepare('INSERT INTO chats (user_id,title,created_at,folder_id) VALUES (?1,?2,?3,(SELECT id FROM folders WHERE id=?4 AND (user_id=?1 OR (team_id IS NOT NULL AND team_id=(SELECT team_id FROM team_members WHERE user_id=?1))))) RETURNING id').bind(u.id, prompt.slice(0, 40), now, +b.folder_id || null).first()).id;
+  const add = (role, text) => DB.prepare('INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,?,?,?) RETURNING id').bind(cid, role, text, now), [a, z] = await DB.batch([add('user', said), add('assistant', vidMarker(r.id).trim()), DB.prepare('UPDATE videos SET chat_id=? WHERE id=?').bind(cid, r.id)]);
+  return { chat_id: cid, said: a.results[0].id, mid: z.results[0].id };
+}
+/** รูปของผู้ใช้เองที่ AI อ้างถึง: เลขงาน (12 หรือ #12) หรือที่อยู่ /api/img/… ในแชต → ไฟล์จริง */
+export async function ownPictures(env, uid, list) {
+  const out = [];
+  for (const x of [].concat(list || []).slice(0, 9)) {
+    const s = String(x).slice(0, 120), p = /\/api\/img\/(\d+)\/([\w-]+)\.(png|jpg)/.exec(s), id = p ? 0 : +(/\d+/.exec(s)?.[0] || 0); let d = null;
+    if (p && +p[1] === uid) d = await import('./ai.js').then(A => A.loadImage(env, uid, p[2], p[3]));
+    else if (id) { const v = await env.DB.prepare("SELECT * FROM videos WHERE id=? AND user_id=? AND kind='image' AND status='done' AND COALESCE(adult,0)=0").bind(id, uid).first(), o = v && await env.SLIPS.get(fileKey(v)); if (o) d = `data:${v.mime || 'image/png'};base64,${b64(await new Response(o.body).arrayBuffer())}`; }
+    if (!d) throw bad(`ไม่พบรูป ${s} หรือรูปยังทำไม่เสร็จ`, 404); out.push(d.length > 4e6 ? await small(env, d, 2048) : d);
+  }
+  return out;
+}
+
+// ── เครื่องมือของ AI ในแชต ──
+// ข้อความนี้อยู่ต้นบทสนทนาทุกข้อความ: ใส่ได้เฉพาะค่าที่นาน ๆ เปลี่ยน (ไม่ใส่ยอดเงิน ลิมิตที่เหลือ หรือสถานะโมเดล) ไม่งั้น cache หาย
+const ASK_THB = 20, ASK_PCT = 10;
+/** งานที่ต้องบอกราคาก่อน: เกิน ฿20 จากเครดิต หรือเกิน 10% ของลิมิตแพลน */
+export const bigJob = q => (q.plan ? q.pct > ASK_PCT : q.price > ASK_THB);
+/** คำตอบก่อนหน้าบอกราคาของงานนี้ไว้แล้วหรือยัง (ตัวเลขตรงกันในระยะปัดเศษ) */
+export const saidPrice = (text, q) => { const n = q.plan ? q.pct : q.price; return (String(text || '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).some(x => Math.abs(+x - n) <= Math.max(.5, n * .02)); };
+const modelLine = (m, c) => `${m.id}: ${m.name}${m.kind === 'video' ? `, ${m.min === m.max ? m.max : m.min + '-' + m.max} s` : ''}, ${Object.entries(m.res).map(([k, b]) => `${k} ฿${creditPrice(b * c.markup, 1)}`).join(' ')} per ${{ s: 'second', clip: 'clip', image: 'picture' }[m.unit]}${m.refs ? `, up to ${m.refs} reference pictures` : ', no reference pictures'}${m.sound ? ', with sound' : ''}`;
+/** @returns {{ video: string[], image: string[], text: (kind: 'video'|'image') => string, pick: (kind: 'video'|'image') => object } | null} */
+export async function mediaTools(env, u) {
+  const c = await studioConf(env); if (!inUse(c, u)) return null; if (!c.ready) return { video: [], image: [] };
+  const of = k => c.models.filter(m => m.kind === k), all = (k, f) => [...new Set(of(k).flatMap(f))];
+  return { video: of('video').map(m => m.id), image: of('image').map(m => m.id), text: k => of(k).map(m => '- ' + modelLine(m, c)).join('\n'),
+    pick: k => ({ model: { type: 'string', enum: of(k).map(m => m.id) }, resolution: { type: 'string', enum: all(k, m => Object.keys(m.res)) }, aspect: { type: 'string', enum: all(k, m => m.ar) },
+      pictures: { type: 'array', items: { type: 'string' }, description: 'Pictures made or attached earlier in this chat to use as references: the number of the job ("12") or the /api/img/... address' }, use_attached_images: { type: 'boolean', description: 'Use the pictures the user attached (this message, or the latest ones in this chat) as references' },
+      confirmed: { type: 'boolean', description: 'true only after the user has said yes to the price the tool gave you' } }) };
+}
+
 // ── API ของหน้าเว็บ ──
 const modelView = (m, c, sub) => ({ id: m.id, name: m.name, by: m.by, kind: m.kind, unit: m.unit, min: m.min, max: m.max, def: Math.min(m.max, Math.max(m.min, m.def)), ar: m.ar, refs: m.refs, sound: m.sound, mins: m.mins, th: m.th, en: m.en, like: m.like, state: m.state, base: m.base,
   res: Object.entries(m.res).map(([k, b]) => ({ k, thb: r4(b * c.markup), pct: sub?.limit > 0 ? Math.round(b / sub.limit * 1e6) / 1e4 : null })) });
@@ -300,7 +362,7 @@ export async function studioApi(req, env, u, path, M) {
   }
   if (path === '/api/studio' && M === 'POST') {
     const b = await req.json().catch(() => ({}));
-    try { return json(await makeMedia(env, u, { ...b, chat_id: null })); } catch (x) { if (!x.status) console.log('studio', x.message); return json({ error: x.status ? x.message : 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง', ...(x.more || {}) }, x.status || 500); }
+    try { const cid = b.chat ? await chatOf(env, u, b.chat_id) : null, r = await makeMedia(env, u, { ...b, chat_id: cid, ...(b.chat ? { said: await saidIn(env, cid), door: 'chat' } : { said: [], door: 'studio' }) }); return json(b.chat ? { ...r, ...(await keepInChat(env, u, cid, b, r)) } : r); } catch (x) { if (!x.status) console.log('studio', x.message); return json({ error: x.status ? x.message : 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง', ...(x.more || {}) }, x.status || 500); }
   }
   const m = path.match(/^\/api\/studio\/plans\/(\d+)\/buy$/);
   if (m && M === 'POST') {

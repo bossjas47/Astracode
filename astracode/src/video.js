@@ -19,17 +19,19 @@ const VIDEO_KIND = '1080p, 4-30 seconds, Seedance', videoCost = price => `Costs 
 export const videoToolDef = (price, kind = VIDEO_KIND, cost = videoCost(price)) => ({ type: 'function', function: { name: 'generate_video', description: `Create a video clip (${kind}) when the user asks for a video/clip/animation. ${cost} so only call it when the user clearly wants a video, and at most 2 clips per answer. It takes 1-5 minutes; the clip appears under your answer by itself. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`, parameters: { type: 'object', properties: {
   prompt: { type: 'string', description: 'Detailed English scene description' }, duration: { type: 'integer', description: 'Seconds, 4-30 (default 5)' }, aspect: { type: 'string', enum: ['16:9', '9:16'] },
   use_attached_images: { type: 'boolean', description: 'Use the images the user attached in this message as references (up to 9)' } }, required: ['prompt'] } } });
-/** เครื่องมือสร้างวิดีโอของแชตและ Code · เปิดขายหน้าสร้างวิดีโอแล้วบอกโมเดล ความละเอียด และวิธีคิดเงินของชุดนั้น */
-export async function videoDefs(env) {
-  const S = await import('./studio.js'), c = await S.studioConf(env); if (!env.SLIPS) return [];
-  if (!c.on) { const v = await videoConf(env); return v.enabled ? [videoToolDef(v.price)] : []; }
-  const m = c.ready && c.models.find(x => x.kind === 'video'); if (!m) return [];
-  return [videoToolDef(0, `${m.base}, ${m.min}-${m.max} seconds, ${m.name}`, `Paid from the user's video plan if they have one, otherwise about ฿${Math.round(m.res[m.base] * c.markup * 100) / 100} per ${m.unit === 's' ? 'second' : 'clip'} from their credit; given back automatically if it fails. Other models and sizes: the user picks them on the Videos and pictures page (/studio). Making a video spends their money or limit,`)];
+/** เครื่องมือสร้างสื่อของแชตและ Code · video = นิยามของ generate_video · image = โมเดลรูปที่ generate_image เลือกเพิ่มได้ (codetools.js) */
+export async function mediaDefs(env, u) {
+  if (!env.SLIPS) return { video: [], image: null }; const S = await import('./studio.js'), T = await S.mediaTools(env, u);
+  if (!T) { const v = await videoConf(env); return { video: v.enabled ? [videoToolDef(v.price)] : [], image: null }; }
+  return { video: T.video.length ? [{ type: 'function', function: { name: 'generate_video', description: `Create a video clip when the user asks for a video, clip or animation. It takes minutes and appears under your answer by itself. At most 2 clips per answer. ${PAID_BY}\nModels (id: name, length, credit price by size):\n${T.text('video')}\nUse the first model unless the user names one or needs what only another one has (longer, sharper, cheaper, sound). For a character or product that must look the same in the clip, make its picture first and pass that picture in pictures once it is finished. Write the prompt in English: subject, action, camera movement, lighting, mood, style.`,
+    parameters: { type: 'object', properties: { prompt: { type: 'string', description: 'Detailed English scene description' }, duration: { type: 'integer', description: 'Seconds' }, ...T.pick('video') }, required: ['prompt'] } } }] : [],
+  image: T.image.length ? { text: `${PAID_BY}\nModels (id: name, credit price by size):\n${T.text('image')}`, props: T.pick('image') } : null };
 }
+const PAID_BY = 'It spends real money: the limit of the user\'s video and picture plan if they have one, otherwise their credit at the prices below; given back by itself if it fails. When the answer says the price must be confirmed, tell the user that price in one sentence, stop there, and call again with confirmed: true only after they say yes.';
 export const vidMarker = id => `\n\n[[vid:${id}]]\n`;
 // สร้างคลิป: หัก Wallet → ส่งงานให้ผู้ให้บริการ → ไม่สำเร็จคืนเงิน · images/audios = data URL หรือ URL
 export async function createVideo(env, u, { prompt, aspect, duration, images = [], audios = [], chat_id = null, said = [], door = 'video' }) {
-  const S = await import('./studio.js'); if ((await S.studioConf(env)).on) { const r = await S.makeMedia(env, u, { kind: 'video', prompt, aspect, seconds: duration, images, audios, chat_id, said, door }); return { id: r.id, price: r.price, pct: r.pct, name: r.name, balance: r.balance, duration: r.seconds }; } // เปิดขายหน้าสร้างวิดีโอแล้ว: แชต, Code และ API ใช้โมเดล ราคา และแพลนชุดเดียวกัน
+  const S = await import('./studio.js'); if (S.inUse(await S.studioConf(env), u)) { const r = await S.makeMedia(env, u, { kind: 'video', prompt, aspect, seconds: duration, images, audios, chat_id, said, door }); return { id: r.id, price: r.price, pct: r.pct, name: r.name, balance: r.balance, duration: r.seconds }; } // เปิดขายหน้าสร้างวิดีโอแล้ว: แชต, Code และ API ใช้โมเดล ราคา และแพลนชุดเดียวกัน
   await ensureVideos(env); const c = await videoConf(env), DB = env.DB;
   if (!c.enabled || !env.SLIPS) throw Object.assign(new Error('ยังไม่เปิดระบบสร้างวิดีโอ'), { status: 503 });
   if (await limited(env, 'video:' + u.id, 10, 3600e3)) throw Object.assign(new Error('สร้างวิดีโอถี่เกินไป ลองใหม่ภายหลัง'), { status: 429 });
@@ -51,10 +53,22 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
   } catch (e) { await sideErr(env, null, 'video', e); await refundVideo(env, v, 'เริ่มสร้างไม่สำเร็จ: ' + plainErr(e)); throw Object.assign(new Error('เริ่มสร้างวิดีโอไม่สำเร็จ (คืนเงินแล้ว): ' + plainErr(e)), { status: 502 }); }
   return { id: v.id, price: c.price, balance: took.balance, duration };
 }
-// เรียกจากลูปเครื่องมือของแชต/Code
-export async function videoTool(env, u, cid, a, { images = [], said = [] } = {}) {
-  try { const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid, said, door: 'chat' }); return { result: `Video #${r.id} (${r.duration}s) is being created; ${r.pct != null && !r.price ? `${r.pct}% of the user's monthly video limit was used` : `฿${r.price} was taken from the user's credit`} (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label: 'สร้างวิดีโอ' }; }
-  catch (e) { return { result: 'Error: ' + e.message + (e.wall ? WALL_TOLD : ''), ok: false, label: 'สร้างวิดีโอ' }; }
+// เรียกจากลูปเครื่องมือของแชต/Code · kind = 'image' เมื่อ generate_image เลือกโมเดลของหน้าวิดีโอและรูป
+// turn = สถานะของคำตอบนี้: asked = เพิ่งบอกราคาในคำตอบนี้ · outside = อ่านของจากข้างนอกมา · told = คำตอบก่อนหน้าของ AI ต้องมีราคาของงานนี้อยู่จริง confirmed ของ AI ถึงจะนับ
+export async function videoTool(env, u, cid, a, { images = [], said = [], kind = 'video', turn = {} } = {}) {
+  const label = kind === 'image' ? 'สร้างรูป' : 'สร้างวิดีโอ';
+  try {
+    const S = await import('./studio.js'); if (S.inUse(await S.studioConf(env), u)) return await studioTool(S, env, u, cid, a, { images, said, kind, turn, label });
+    const r = await createVideo(env, u, { prompt: a.prompt, aspect: a.aspect, duration: a.duration, images: a.use_attached_images ? images : [], chat_id: cid, said, door: 'chat' }); return { result: `Video #${r.id} (${r.duration}s) is being created; ฿${r.price} was taken from the user's credit (given back if it fails). It appears under your answer in 1-5 minutes. Do not paste a link.`, emit: vidMarker(r.id), ok: true, label };
+  } catch (e) { return { result: 'Error: ' + e.message + (e.wall ? WALL_TOLD : ''), ok: false, label }; }
+}
+async function studioTool(S, env, u, cid, a, { images, said, kind, turn, label }) {
+  const ask = { model: a.model, kind, prompt: a.prompt, seconds: a.duration, res: a.resolution, aspect: a.aspect }, q = await S.quoteMedia(env, u, ask);
+  if (q.kind !== kind) throw new Error(`${q.name} makes ${q.kind === 'image' ? 'pictures: use generate_image' : 'clips: use generate_video'}`);
+  const what = `${q.name}, ${q.seconds ? q.seconds + ' s, ' : ''}${q.res}, ${q.aspect}`, cost = q.plan ? `${q.pct}% of the user's monthly video and picture limit` : `฿${q.price} from the user's credit`;
+  if (S.bigJob(q) && (!a.confirmed || turn.asked || turn.outside || !S.saidPrice(turn.told, q))) { turn.asked = true; return { result: `Not started: this one costs ${cost} (${what}). Tell the user the price in one sentence and ask whether to go on. Do not call it again in this answer. After they say yes, call it again with the same arguments and confirmed: true.`, ok: true, label: 'บอกราคาก่อนสร้าง' }; }
+  const r = await S.makeMedia(env, u, { ...ask, price: q.plan ? undefined : q.price, images: [...(a.use_attached_images ? images : []), ...(await S.ownPictures(env, u.id, a.pictures))], chat_id: cid, said, door: 'chat' });
+  return { result: `${kind === 'image' ? 'Picture' : 'Clip'} #${r.id} is being made (${what}); ${cost} was used (given back if it fails). It appears under your answer by itself${r.mins ? `, usually after about ${r.mins} minutes` : kind === 'image' ? ', usually within 2 minutes' : ', usually in 1-5 minutes'}. Do not paste a link and do not describe it as finished. To use it later as a reference, pass "${r.id}" in pictures.`, emit: vidMarker(r.id), ok: true, label };
 }
 export async function videoConf(env) {
   const s = await getSettings(env, ['video_enabled', 'video_price', 'video_key_name', 'video_model']), base = (await providers(env)).api;
@@ -109,7 +123,7 @@ export async function checkVideo(env, v, c) {
 export const fileKey = v => `video/${v.user_id}/${v.id}.${v.kind === 'image' ? 'img' : 'mp4'}`;
 const specOf = v => { try { return JSON.parse(v.spec) || {}; } catch { return {}; } };
 const resOf = v => { try { return JSON.parse(v.res) || {}; } catch { return {}; } };
-const pub = v => v.kind === 'model' ? { kind: 'model', id: v.id, prompt: v.prompt, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? resOf(v).url : null, kb: resOf(v).kb, tris: resOf(v).tris } : ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status === 'new' ? 'queued' : v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null, ...(v.src ? { name: specOf(v).n, model: v.model, src: v.src, pct: specOf(v).pct, refs: specOf(v).refs || 0 } : {}) });
+const pub = v => v.kind === 'model' ? { kind: 'model', id: v.id, prompt: v.prompt, status: v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? resOf(v).url : null, kb: resOf(v).kb, tris: resOf(v).tris } : ({ kind: v.kind || 'video', adult: !!v.adult, res: v.res || null, id: v.id, prompt: v.prompt, aspect: v.aspect, duration: v.duration || 5, status: v.status === 'new' ? 'queued' : v.status, error: v.error, charged: v.charged, created_at: v.created_at, url: v.status === 'done' ? `/api/videos/${v.id}/file` : null, ...(v.src ? { name: specOf(v).n, model: v.model, src: v.src, pct: specOf(v).pct, refs: specOf(v).refs || 0, mins: specOf(v).w || 0 } : {}) });
 
 export async function videoApi(req, env, u, path, M) {
   if (!path.startsWith('/api/videos')) return null;

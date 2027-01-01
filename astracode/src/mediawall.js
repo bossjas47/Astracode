@@ -167,7 +167,7 @@ async function grab(url, max, want) {
     const mime = want === 'image' ? kindOf(b) : want === 'video' ? String.fromCharCode(...new Uint8Array(b.slice(4, 8))) === 'ftyp' && 'video/mp4' : /^audio\/[\w.+-]+/.exec(r.headers.get('content-type') || '')?.[0]; if (!mime) throw no('open'); return `data:${mime};base64,${B64(b)}`;
   } throw no('open');
 }
-async function small(env, data, side = 1024) { // ใหญ่เกินที่ตัวตัดสินรับ หรือชนิดไฟล์อื่น: ย่อสำเนาไว้ตรวจ (ตัวที่ส่งจริงยังเป็นต้นฉบับ)
+export async function small(env, data, side = 1024) { // ใหญ่เกินที่ตัวตัดสินรับ หรือชนิดไฟล์อื่น: ย่อสำเนาไว้ตรวจ (ตัวที่ส่งจริงยังเป็นต้นฉบับ)
   if (!env.IMAGES) return data; const r = await env.IMAGES.input(new Blob([bytesOf(data)]).stream()).transform({ width: side, height: side, fit: 'scale-down' }).output({ format: 'image/jpeg', quality: 85 }); return 'data:image/jpeg;base64,' + B64(await r.response().arrayBuffer());
 }
 async function eyes(env, pics) { return Promise.all(pics.map(async d => { const real = kindOf(bytesOf(d.slice(0, d.indexOf(',') + 65)).buffer); if (real && sizeOf(d) <= 3.5e6) return `data:${real};base64,` + d.slice(d.indexOf(',') + 1); return small(env, d); })); }
