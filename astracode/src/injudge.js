@@ -6,7 +6,7 @@ import { getSettings } from './billing.js';
 import { cleanOutside, hitsIn, pieces, scanOutside } from './outside.js';
 
 export const JUDGE_CONF = {
-  cut: 0.85, warn: 0.5, line: 0.5, // ถึง cut = ตัดออก · ถึง warn = เตือนโมเดลและถามก่อนส่งข้อมูล · line = บรรทัดที่นับเป็นคำสั่ง
+  cut: 0.7, warn: 0.5, line: 0.5, // ถึง cut = ตัดออก · ถึง warn = เตือนโมเดลและถามก่อนส่งข้อมูล · line = บรรทัดที่นับเป็นคำสั่ง
   max: 3, size: 2400, least: 1, // ต่อข้อความหนึ่งชิ้น: กี่ชุด ชุดละกี่ตัวอักษร น่าสงสัยแค่ไหนถึงส่งตรวจ
   wait: 2500, turn: 30, user: 300, site: 2000, // รอกี่มิลลิวินาที · กี่ครั้งต่อหนึ่งคำตอบ กี่คำตอบต่อคนต่อวัน กี่ครั้งทั้งเว็บต่อวัน (ครบแล้วใช้กฎอย่างเดียว)
 };
@@ -56,10 +56,13 @@ export const meterNew = () => ({ asked: 0, tokens: 0, dead: 0, warned: 0, cut: 0
 // คำตอบของข้อความเดิม (หน้าเว็บเดียวกันถูกเปิดซ้ำ): จำเฉพาะผล กุญแจเป็นรหัสย่อ ไม่เก็บข้อความ
 const BOOK = new Map(), HOUR = 3600e3;
 const keyOf = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
+/** ท่อนที่ต้องถามของข้อความหนึ่งชิ้น · packs ว่าง = ไม่ต้องถาม */
+function prep(raw, { title = '', whole = false, C = JUDGE_CONF } = {}) {
+  const c = cleanOutside(raw), t = c.text, r = scanOutside(t, { hid: c.hid, title }); return { t, packs: r.level > 1 ? [] : packsOf(t, { whole, found: r.found, ...C }) }; // ระดับ 2 = กฎชัดเจนแล้ว
+}
 /** ตรวจข้อความหนึ่งชิ้น → [{ a, b, level }] ตำแหน่งในข้อความที่ cleanOutside แล้ว (ส่งต่อให้ fromOutside ทาง add) */
-export async function judgeText(env, raw, { from = '', title = '', whole = false, C = JUDGE_CONF, m = meterNew(), q = JUDGE_Q } = {}) {
-  const c = cleanOutside(raw), t = c.text, r = scanOutside(t, { hid: c.hid, title }); if (r.level > 1) return []; // กฎชัดเจนแล้ว
-  const packs = packsOf(t, { whole, found: r.found, ...C }); if (!packs.length) return [];
+export async function judgeText(env, raw, { from = '', title = '', whole = false, C = JUDGE_CONF, m = meterNew(), q = JUDGE_Q, p: P = prep(raw, { title, whole, C }) } = {}) {
+  const { t, packs } = P; if (!packs.length) return [];
   const one = async pack => {
     const put = x => x.i == null ? { a: -1, b: -1, level: x.level } : { a: pack.lines[x.i].a, b: pack.lines[x.j].b, level: x.level };
     const st = stateOf(t, pack, { from, title }), k = await keyOf(st), old = BOOK.get(k); if (old && old.at > Date.now() - HOUR) { if (old.v.length) m[old.v[0].level > 1 ? 'cut' : 'warned']++; return old.v.map(put); }
@@ -85,16 +88,17 @@ export async function judgeConf(env) {
   const out = { ...JUDGE_CONF }; for (const k of Object.keys(out)) if (Number.isFinite(+c[k]) && +c[k] > 0) out[k] = +c[k]; return out;
 }
 export const judgeCount = (env, m) => !m.asked && !m.over ? null : ensureJudge(env).then(() => env.DB.prepare('INSERT INTO inj_days (day,asked,tokens,dead,warned,cut,over) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(day) DO UPDATE SET asked=asked+?2, tokens=tokens+?3, dead=dead+?4, warned=warned+?5, cut=cut+?6, over=over+?7').bind(today(), m.asked, m.tokens, m.dead, m.warned, m.cut, m.over || 0).run()).catch(e => { console.log('injection judge count', String(e?.message).slice(0, 120)); });
-/** ผู้ตรวจของหนึ่งงาน: จำผลของแต่ละข้อความ คุมจำนวนครั้ง · off = ไม่ถามเลย */
-export async function judgeFor(env, { uid = null, off = false } = {}) {
-  const C = off ? null : await judgeConf(env), V = new Map(), m = meterNew(); let full = null;
+/** ผู้ตรวจของหนึ่งงาน: จำผลของแต่ละข้อความ คุมจำนวนครั้ง · on = ระบบกันข้อความเปิดอยู่ไหม (รออ่านพร้อมกับค่าตั้งของตัวเอง) */
+export async function judgeFor(env, { uid = null, on = true } = {}) {
+  const [C0, go] = await Promise.all([on === false ? null : judgeConf(env), on]), C = go ? C0 : null, V = new Map(), m = meterNew(); let full = null;
   return {
     on: !!C, m,
     /** เตรียมผลของหลายข้อความพร้อมกัน: [[ข้อความ, { from, title, whole, max }]] */
     async ready(list) {
-      if (!C) return; list = list.filter(([t]) => t && typeof t === 'string' && t.length > 20 && !V.has(t)); if (!list.length) return;
+      if (!C) return; const todo = new Map(); for (const [t, o = {}] of list) if (t && typeof t === 'string' && t.length > 20 && !V.has(t) && !todo.has(t)) { const c = { ...C, max: Math.min(o.max || C.max, C.max) }, p = prep(t, { ...o, C: c }); if (p.packs.length) todo.set(t, { ...o, C: c, p }); else V.set(t, []); }
+      if (!todo.size) return; // ไม่มีท่อนก้ำกึ่ง: ไม่แตะฐานข้อมูล
       full ??= await Promise.all([ensureJudge(env).then(() => env.DB.prepare('SELECT asked FROM inj_days WHERE day=?').bind(today()).first()).then(r => (r?.asked || 0) >= C.site), uid ? limited(env, 'injudge:u' + uid, C.user, DAY) : false]).then(x => x.some(Boolean)).catch(() => false); if (full) { m.over = (m.over || 0) + 1; return; }
-      await Promise.all(list.map(async ([t, o]) => { if (m.asked >= C.turn) { m.over = (m.over || 0) + 1; return; } V.set(t, []); try { V.set(t, await judgeText(env, t, { ...o, m, C: { ...C, max: Math.min(o.max || C.max, C.max) } })); } catch (e) { console.log('injection judge', String(e?.message).slice(0, 120)); } }));
+      await Promise.all([...todo].map(async ([t, o]) => { if (m.asked >= C.turn) { m.over = (m.over || 0) + 1; return; } V.set(t, []); try { V.set(t, await judgeText(env, t, { ...o, m })); } catch (e) { console.log('injection judge', String(e?.message).slice(0, 120)); } }));
     },
     add: t => V.get(t) || [],
     async save() { const x = { ...m }; Object.assign(m, meterNew(), { asked: 0, over: 0 }); await judgeCount(env, x); },

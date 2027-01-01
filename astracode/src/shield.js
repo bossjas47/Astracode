@@ -37,11 +37,12 @@ export const HOLD = {
   cut: 'Not done. These arguments hold a note of Kyber ("Kyber cut a passage here"), so saving them would lose part of the original. Change only the part that needs it.',
 };
 const CUT = /\[Kyber cut a passage here/, DOCS = /\.(?:pdf|docx?|odt|rtf|txt|eml|msg|xlsx?|csv|pptx?|html?)$/i, bodyOf = t => { const m = typeof t === 'string' && MORE.exec(t); return m ? t.slice(0, m.index) : t; };
-const judged = async (env, uid, list) => { const J = await judgeFor(env, { uid }); await J.ready(list); return J; };
+/** ตัวตรวจของข้อความชุดหนึ่ง · null = ปิดระบบไว้ */
+const judged = async (env, uid, list) => { const on = shieldOn(env), J = await judgeFor(env, { uid, on }); if (!await on) return null; await J.ready(list); return J; };
 
 /** ตัวเฝ้าของหนึ่งคำตอบ · hist = ข้อความในแชต (ข้อความล่าสุดอยู่ท้าย) */
 export async function shieldFor(env, { u, cid = null, hist = [], door = 'chat', ask = true, known = [], off = false } = {}) {
-  const on = !off && await shieldOn(env), G = outsideGuard({ asked: typedBy(hist), known: [u?.email, ...known], mark: crypto.randomUUID().slice(0, 4) }), acts = [], J = await judgeFor(env, { uid: u?.id, off: !on }); let past, told = 0;
+  const live = off ? false : shieldOn(env), J = await judgeFor(env, { uid: u?.id, on: live }), on = await live, G = outsideGuard({ asked: typedBy(hist), known: [u?.email, ...known], mark: crypto.randomUUID().slice(0, 4) }), acts = []; let past, told = 0;
   const S = {
     on, G, get level() { return on ? G.level : 0; },
     /** ชื่อเรื่องหนึ่งบรรทัด: ถ้าสั่ง AI ใช้ชื่อเว็บแทน */
@@ -110,17 +111,17 @@ const TOOL_FROM = { find_fix: 'public discussions', version_docs: 'the documenta
 
 /** ผลของแอปที่ผู้ใช้เพิ่งกดอนุญาต: หน้าเว็บส่งกลับเข้าแชตเป็นข้อความถัดไป */
 export async function shieldApp(env, text, { uid, cid, name, door = 'app', bare = false }) {
-  if (!text || !await shieldOn(env)) return text; const J = await judged(env, uid, [[text, { from: `the app ${name}`, whole: true }]]), r = fromOutside(text, { from: `the app ${name}`, mark: crypto.randomUUID().slice(0, 4), bare, add: J.add(text) }); await J.save();
-  if (r.level) await shieldLog(env, [{ uid, cid, door, src: `the app ${name}`, why: [...new Set(r.found.flatMap(x => x.why))], level: r.level, act: r.level > 1 ? 'cut' : 'warn' }]); return r.text;
+  const J = text && await judged(env, uid, [[text, { from: `the app ${name}`, whole: true }]]); if (!J) return text; const r = fromOutside(text, { from: `the app ${name}`, mark: crypto.randomUUID().slice(0, 4), bare, add: J.add(text) });
+  await Promise.all([J.save(), r.level && shieldLog(env, [{ uid, cid, door, src: `the app ${name}`, why: [...new Set(r.found.flatMap(x => x.why))], level: r.level, act: r.level > 1 ? 'cut' : 'warn' }])]); return r.text;
 }
 /** ข้อความเว็บของช่องทางที่โปรแกรมของลูกค้าเรียก (/v1/mcp) */
 export async function shieldWeb(env, text, { uid, url = '', door = 'api', bare = false }) {
-  if (!text || !await shieldOn(env)) return text; const m = MORE.exec(text), src = hostOf(url) || 'the web', body = bodyOf(text), J = await judged(env, uid, [[body, { from: src }]]), r = fromOutside(body, { from: src, mark: crypto.randomUUID().slice(0, 4), bare, add: J.add(body) }); await J.save();
-  if (r.level) await shieldLog(env, [{ uid, door, src, why: [...new Set(r.found.flatMap(x => x.why))], level: r.level, act: r.level > 1 ? 'cut' : 'warn' }]); return r.text + (m ? m[0] : '');
+  if (!text) return text; const m = MORE.exec(text), src = hostOf(url) || 'the web', body = bodyOf(text), J = await judged(env, uid, [[body, { from: src }]]); if (!J) return text; const r = fromOutside(body, { from: src, mark: crypto.randomUUID().slice(0, 4), bare, add: J.add(body) });
+  await Promise.all([J.save(), r.level && shieldLog(env, [{ uid, door, src, why: [...new Set(r.found.flatMap(x => x.why))], level: r.level, act: r.level > 1 ? 'cut' : 'warn' }])]); return r.text + (m ? m[0] : '');
 }
 /** ผลค้นเว็บของงานที่ไม่มีตัวเฝ้า (งานวิจัย โปรแกรมของลูกค้า): ดูทีละหน้า ตัดท่อนที่สั่ง AI */
 export async function shieldList(env, list, { uid, door }) {
-  if (!list?.length || !await shieldOn(env)) return list; const J = await judged(env, uid, list.map(f => [f.content, { from: hostOf(f.url) || 'the web', title: f.title, max: 1 }])), rows = [], out = list.map(f => {
+  const J = list?.length && await judged(env, uid, list.map(f => [f.content, { from: hostOf(f.url) || 'the web', title: f.title, max: 1 }])); if (!J) return list; const rows = [], out = list.map(f => {
     const src = hostOf(f.url) || 'the web', t = scanOutside(cleanOutside(String(f.title || '')).text), r = fromOutside(f.content, { from: src, bare: true, title: f.title, add: J.add(f.content) }), lv = Math.max(t.level, r.level);
     if (lv) rows.push({ uid, door, src, why: [...new Set([...t.found, ...r.found].flatMap(x => x.why))], level: lv, act: lv > 1 ? 'cut' : 'warn' }); return { ...f, title: t.level > 1 ? src : cleanOutside(String(f.title || '')).text, content: r.text };
   });
