@@ -5,7 +5,7 @@ import { err, json, limited, once, plainErr } from './core.js';
 import { dayCapHit, getSettings, sideErr } from './billing.js';
 import { V1_CORS, monthKey } from './api.js';
 import { cleanMedia, providers } from './provider.js';
-import { WALL_TOLD, adultRefusal, mediaPost, wallCheck, wallOut, wallSide } from './mediawall.js';
+import { WALL_TOLD, adultRefusal, mediaPost, wallCheck, wallOut, wallSide, withFiles } from './mediawall.js';
 
 export const VIDEO_COST = 37.5;
 const TABLE = 'CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, prompt TEXT NOT NULL, aspect TEXT NOT NULL, status TEXT NOT NULL, upstream_id TEXT, error TEXT, charged REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, checked_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
@@ -35,7 +35,7 @@ export async function createVideo(env, u, { prompt, aspect, duration, images = [
   const v = await DB.prepare("INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration) VALUES (?,?,?,'queued',?,?,?,?,?,?) RETURNING *").bind(u.id, prompt, aspect, c.price, VIDEO_COST, now, now, chat_id || null, duration).first();
   await DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(u.id, -c.price, took.balance, 'video', 'สร้างวิดีโอ #' + v.id, now).run();
   try {
-    const r = await mediaPost(env, pass, c.base + '/v1/videos', { headers: { authorization: 'Bearer ' + c.key }, timeout: 30e3, json: { channel_slug: 'unified-video', model: c.model, prompt, duration, aspect_ratio: aspect, resolution: '1080p', ...(images.length ? { images } : {}), ...(audios.length ? { audios } : {}) } });
+    const r = await mediaPost(env, pass, c.base + '/v1/videos', { headers: { authorization: 'Bearer ' + c.key }, timeout: 30e3, ...withFiles('/v1/videos', { channel_slug: 'unified-video', model: c.model, prompt, duration, aspect_ratio: aspect, resolution: '1080p', ...(images.length ? { images } : {}), ...(audios.length ? { audios } : {}) }) });
     if (!r.ok) throw new Error(await upErr(r));
     const d = await r.json(); if (!d.id) throw new Error('ไม่ได้รับรหัสงาน');
     await DB.prepare("UPDATE videos SET upstream_id=?, status='processing', updated_at=? WHERE id=?").bind(String(d.id), Date.now(), v.id).run();

@@ -34,3 +34,9 @@ test('กำแพงกันสื่อ 18+ หยุดงานก่อน
     const o = w.out().out; assert.ok(o[0].err && !o[0].status); assert.equal(o[1].status, 400); assert.equal(o[2].status, 200); assert.equal(w.sent.length, 2); assert.equal(w.rows().length, 1);
   } finally { w.done(); }
 });
+test('งานที่มีรูปตัวอย่าง: รูปที่ตรวจแล้วไปเป็นไฟล์แนบในช่องที่ผู้ให้บริการรับ', async () => {
+  const w = await world(); try {
+    const pic = 'data:image/png;base64,iVBORw0KGgo='; w.set('media_try', { uid: w.uid, max: 10, jobs: [clip({ refs: 'reference_image_urls', body: { ...clip().body, reference_image_urls: [pic] } }), clip({ kind: 'image', path: '/v1/images/edits', body: { model: 'pic-1', prompt: 'put it on a desk', n: 1, images: [pic] } })] }); await mediaTry(w.env);
+    assert.deepEqual(w.out().out.map(x => x.status), [200, 200]); assert.match(w.sent[0].raw, /name="reference_images"; filename=/); assert.doesNotMatch(w.sent[0].raw, /reference_image_urls|data:image/); assert.match(w.sent[1].raw, /name="images"; filename=/);
+  } finally { w.done(); }
+});
