@@ -39,7 +39,7 @@ test('สิทธิ์รีเซ็ตที่ได้มา: ทุกข
   const all = (await c.api<{ credits: Right[]; left: number; usage: Usage }>('/api/limits/reset', { k: 'all' })).data; assert.equal(all.left, 3); assert.equal(all.usage.pctWeek, 0); assert.equal(all.credits.find(r => r.k === 'all')!.n, 1);
   assert.equal((await c.api('/api/limits/reset', { k: 'p:25' })).status, 400); // ใช้หมดแล้วหรือยังไม่ได้ใช้ลิมิต: ไม่เสียสิทธิ์อื่น
   for (const r of (await c.api<Past[]>('/api/limits/history')).data) assert.ok(!THAI.test(pastWord(r, 'en')), pastWord(r, 'en'));
-  for (const [text, en] of [['คืน 40%', '40% back'], ['ทั้งหมด', 'all models'], ['โมเดล #7', '#7'], ['อะไรก็ไม่รู้', '']]) assert.equal(scope(text!, 'en'), en);
+  for (const [text, en] of [['คืน 40%', '40% back'], ['ทั้งหมด', 'all models'], ['เฉพาะรอบ 4 ชม.', 'the 4-hour window'], ['โมเดล #7', '#7'], ['อะไรก็ไม่รู้', '']]) assert.equal(scope(text!, 'en'), en);
   assert.equal(pastWord({ kind: 'direct', scope: 'ทั้งหมด', n: null, created_at: 1 }, 'en'), 'Reset by Kyber'); assert.equal(pastWord({ kind: 'grant', scope: 'ทั้งหมด', n: 2, created_at: 1 }, 'en'), 'Got a reset: all models ×2');
 });
 

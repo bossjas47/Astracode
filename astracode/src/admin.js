@@ -1,4 +1,4 @@
-import { capsStart, resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
+import { H4, H4_LABEL, h4Sql, h4State, resetH4, capsStart, resyncPrimary, multiOn, BKK, DAY, PERIOD, creditsInit, err, esc, hex, json, limitBoost, limited, logReset, planOf, rand, resetUsage, roundFull, same, slipGet, unlimit, usageStatus } from './core.js';
 import { callModel, canSearch, ensureFb, isSafeMcpUrl, logUsage, mcpSync } from './ai.js';
 import { applyPayment, audit, promoOn, supplyIssue, releaseCoupon, getSetting, getSettings, mail, mailBox, notify, priceOf, siteUrl as siteUrlOf, slipLooksOk, walletAdd } from './billing.js';
 import { ensureToolCost } from './toolcost.js';
@@ -123,6 +123,11 @@ async function userProfit(env, uid, since, min_margin) {
 export async function admin(req, env, path, url, me) {
   const M = req.method, DB = env.DB;
   const ctxAudit = M === 'GET' ? async () => {} : (action, detail) => audit(env, me, action, detail); // บันทึกทุกการแก้ไขของแอดมิน
+  const h4One = async t => { // รีเซ็ตเฉพาะรอบ 4 ชม. ของลูกค้าคนเดียว · still/back = รอบอื่นที่ยังเต็มอยู่
+    const s = await h4State(env, t);
+    if (s.why) return { error: s.why === 'idle' ? 'ลูกค้าคนนี้ยังไม่ได้ใช้รอบ 4 ชม. นี้ ไม่ต้องรีเซ็ต' : 'ลูกค้าคนนี้ยังไม่มีรอบ 4 ชม.' + (s.at > Date.now() ? ' รอบนี้เริ่มใช้กับเขา ' + new Date(s.at).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' }) : '') };
+    await resetH4(env, t.id); await logReset(env, t.id, 'direct', H4_LABEL, { by: me.email }); return { pct: s.pct, still: s.still, back: s.back };
+  };
   let r;
   if ((r = path.match(/^\/api\/admin\/model-usage\/(\d+)$/)) && M === 'GET') { // กดดูรายละเอียดโมเดลในภาพรวม: ใครใช้ ใช้จากไหน คำขอล่าสุด
     const id = +r[1], days = Math.min(90, Math.max(1, +url.searchParams.get('days') || 7)), from = Date.now() - days * DAY;
@@ -294,8 +299,11 @@ export async function admin(req, env, path, url, me) {
     if (b.credit) { const v = Math.round(+b.credit * 100) / 100; if (!v) return err('จำนวนเงินไม่ถูกต้อง'); await walletAdd(env, +r[1], v, 'admin', String(b.note || '').slice(0, 100) || null); }
     if ('no_report' in b) await DB.prepare('UPDATE users SET no_report=? WHERE id=?').bind(b.no_report ? 1 : null, r[1]).run(); // ไม่นับในรายงาน
     if (b.logout) await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r[1]).run(); // รหัสผ่านอยู่ใน Firebase ผู้ใช้รีเซ็ตเองที่หน้าเข้าสู่ระบบ
-    let scopedRows = null;
-    if (b.reset_usage) {
+    let scopedRows = null, h4 = null;
+    if (b.reset_usage && b.scope?.h4) { // เฉพาะรอบ 4 ชม. ของคนนี้
+      const t = await DB.prepare('SELECT * FROM users WHERE id=?').bind(r[1]).first(); if (!t) return err('ไม่พบผู้ใช้', 404);
+      h4 = await h4One(t); if (h4.error) return err(h4.error);
+    } else if (b.reset_usage) {
       const n = await resetUsage(env, +r[1], b.scope), lbl = b.scope?.vendor ? 'ค่าย ' + String(b.scope.vendor).slice(0, 40) : b.scope?.model_id ? 'โมเดล #' + (+b.scope.model_id) : 'ทั้งหมด';
       await logReset(env, +r[1], 'direct', lbl, { by: me.email });
       scopedRows = n;
@@ -315,7 +323,7 @@ export async function admin(req, env, path, url, me) {
       await DB.prepare(`UPDATE users SET plan_id=?1, plan_expires=?2, caps_at=?4${fresh ? `, usage_reset_at=${now}, sess_start=NULL, week_start=NULL` : ''} WHERE id=?3`).bind(b.plan_id || null, t && t.plan_id === +b.plan_id ? Math.max(exp, t.plan_expires || 0) : exp, r[1], t && pl ? capsStart(t, pl, fresh ? now : t.plan_expires || now, now, now) : null).run();
     }
     if (b.banned) await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(r[1]).run();
-    return json(scopedRows == null ? { ok: true } : { ok: true, rows: scopedRows });
+    return json({ ok: true, ...(scopedRows != null && { rows: scopedRows }), ...h4 });
   }
   if (path === '/api/admin/stats') { // ช่วงเวลาปัจจุบันเทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
     const days = Math.min(365, Math.max(1, +url.searchParams.get('days') || 30));
@@ -568,24 +576,42 @@ export async function admin(req, env, path, url, me) {
       [where, args] = p.price > 0 ? ['plan_id=? AND plan_expires>?', [p.id, now]] : ['(plan_id IS NULL OR plan_expires IS NULL OR plan_expires<=? OR plan_id=?)', [now, p.id]];
     } else if (b.target !== 'all') return err('เลือกกลุ่มผู้ใช้');
     let count;
+    if (b.round === 'h4' && !credits) { // เฉพาะรอบ 4 ชม.: ลิมิตเดือนและรอบสัปดาห์ไม่เปลี่ยน
+      if (b.target === 'email') {
+        const t = await DB.prepare(`SELECT * FROM users WHERE banned=0 AND ${where}`).bind(...args).first(); if (!t) return err('ไม่พบผู้ใช้อีเมลนี้');
+        const x = await h4One(t); if (x.error) return err(x.error);
+        await ctxAudit('reset limits', { target: b.target, email: b.email, round: 'h4', count: 1 }); return json({ ok: true, count: 1, ...x });
+      }
+      await creditsInit(env);
+      const on = `banned=0 AND ${where} AND ${h4Sql(now)} AND sess_start>${now - H4}`; // กำลังอยู่ในรอบเท่านั้น
+      const res = await DB.batch([
+        DB.prepare(`INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) SELECT id,'direct','${H4_LABEL}',1,NULL,?,${now} FROM users WHERE ${on}`).bind(me.email, ...args), // บันทึกก่อนรีเซ็ต
+        DB.prepare(`UPDATE users SET sess_start=NULL WHERE ${on}`).bind(...args),
+      ]);
+      count = res[1].meta.changes; if (!count) return err('ตอนนี้ไม่มีใครในกลุ่มนี้อยู่ในรอบ 4 ชม.');
+      await ctxAudit('reset limits', { target: b.target, plan_id: b.plan_id, round: 'h4', count });
+      return json({ ok: true, count });
+    }
     if (credits) {
       const n = Math.min(50, Math.max(1, Math.round(+b.n || 1)));
       await creditsInit(env);
+      const r4 = b.round === 'h4'; if (r4) { b.scope = null; b.pct = null; } // สิทธิ์เฉพาะรอบ 4 ชม.: แจกให้เฉพาะคนที่มีรอบนี้อยู่
       const sc = b.scope?.vendor ? { vendor: String(b.scope.vendor).replace(/[%_]/g, '').trim().slice(0, 40) } : b.scope?.model_id ? { model_id: +b.scope.model_id } : null;
       if (sc?.vendor === '') return err('เลือกค่ายที่จะแจก');
       const gp = b.pct != null && Math.round(+b.pct) !== 100 ? Math.round(+b.pct) : null; // สิทธิ์คืนลิมิตบางส่วน 1-99%
       if (gp != null && !(gp >= 1 && gp <= 99)) return err('ใส่ 1-100%');
       if (gp && sc) return err('สิทธิ์คืนลิมิตบางส่วนแจกได้เฉพาะขอบเขตทั้งหมด (ทุกโมเดล)');
-      let label = gp ? `ทุกโมเดล คืน ${gp}%` : 'ทั้งหมด';
+      let label = r4 ? H4_LABEL : gp ? `ทุกโมเดล คืน ${gp}%` : 'ทั้งหมด';
       if (sc?.model_id) { const m = await DB.prepare('SELECT name FROM models WHERE id=?').bind(sc.model_id).first(); if (!m) return err('ไม่พบโมเดล', 404); label = 'โมเดล ' + m.name; } else if (sc?.vendor) label = 'ค่าย ' + sc.vendor;
       const days = Math.round(+b.days || 0), exp = days > 0 ? now + Math.min(days, 3650) * DAY : null; // ว่าง/0 = ไม่หมดอายุ
       // สมาชิกทีมที่ใช้ลิมิตรวมใช้สิทธิ์เองไม่ได้ จึงไม่แจกให้ · แจกทั้งก้อนใน batch เดียว (n รอบด้วย CTE) พร้อมบันทึกประวัติ
-      const pool = ' AND id NOT IN (SELECT tm.user_id FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE t.shared_pool=1 AND t.expires>?)', arg = [...args, now];
+      const pool = ' AND id NOT IN (SELECT tm.user_id FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE t.shared_pool=1 AND t.expires>?)' + (r4 ? ` AND ${h4Sql(now)}` : ''), arg = [...args, now];
       const res = await DB.batch([
-        DB.prepare(`WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<?5) INSERT INTO reset_grants (user_id,vendor,model_id,created_at,expires_at,pct) SELECT id,?1,?2,?3,?4,${gp ?? 'NULL'} FROM users, s WHERE banned=0 AND ${where}${pool}`).bind(sc?.vendor ?? null, sc?.model_id ?? null, now, exp, n, ...arg),
+        DB.prepare(`WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<?5) INSERT INTO reset_grants (user_id,vendor,model_id,created_at,expires_at,pct,h4) SELECT id,?1,?2,?3,?4,${gp ?? 'NULL'},${r4 ? 1 : 'NULL'} FROM users, s WHERE banned=0 AND ${where}${pool}`).bind(sc?.vendor ?? null, sc?.model_id ?? null, now, exp, n, ...arg),
         DB.prepare(`INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) SELECT id,'grant',?1,?2,?3,?4,?5 FROM users WHERE banned=0 AND ${where}${pool}`).bind(label, n, exp, me.email, now, ...arg),
       ]);
       count = Math.round(res[0].meta.changes / n);
+      if (r4 && !count) return err(b.target !== 'email' ? 'ยังไม่มีใครในกลุ่มนี้มีรอบ 4 ชม.' : await DB.prepare(`SELECT 1 FROM users WHERE banned=0 AND ${where}`).bind(...args).first() ? 'ลูกค้าคนนี้ยังไม่มีรอบ 4 ชม.' : 'ไม่พบผู้ใช้อีเมลนี้');
     } else if (b.pct != null && Math.round(+b.pct) !== 100) { // คืนลิมิตบางส่วน 1-99%: แถว usage หน่วยติดลบ (แบบเดียวกับที่ลูกค้าซื้อรีเซ็ต) ประวัติการใช้จริงไม่ถูกแก้
       const pct = Math.round(+b.pct); if (!(pct >= 1 && pct <= 99)) return err('ใส่ 1-100%');
       // shortcut: คำนวณทีละคน จำกัด 300 คนต่อครั้ง (เฉพาะคนที่มีการใช้ในรอบนี้) กลุ่มใหญ่กว่านี้ให้แบ่งตามแพลน

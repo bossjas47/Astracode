@@ -682,21 +682,34 @@ export async function resetUsage(env, uid, scope, team = true) { // team=false: 
   ]);
   return 1;
 }
+// รีเซ็ตเฉพาะรอบ 4 ชม. (หลังบ้าน): จบรอบนี้เลย ข้อความถัดไปเริ่มรอบใหม่ · ลิมิตเดือนและรอบสัปดาห์ไม่เปลี่ยน ต้นทุนสูงสุดของแพลนจึงเท่าเดิม
+export const H4_LABEL = 'เฉพาะรอบ 4 ชม.';
+/** เงื่อนไข SQL ของตาราง users: คนที่มีรอบ 4 ชม. อยู่ตอนนี้ (ไม่รวมสมาชิกทีมที่ใช้ลิมิตรวม) */
+export const h4Sql = now => `plan_expires>${now} AND caps_at<=${now} AND plan_id IN (SELECT id FROM plans WHERE cap4_pct>0) AND id NOT IN (SELECT tm.user_id FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE t.shared_pool=1 AND t.expires>${now})`;
+/** รีเซ็ตได้ไหม: none = ไม่มีรอบนี้ (at = วันที่รอบจะเริ่มใช้) · idle = รอบนี้ยังไม่ได้ใช้ · still = รอบอื่นที่เต็มอยู่ รีเซ็ตแล้วก็ยังใช้ไม่ได้จนถึง back */
+export async function h4State(env, u) {
+  const plan = await planOf(env, u), st = plan && await usageStatus(env, u, plan);
+  if (!st?.use4h || plan._team?.shared_pool) return { why: 'none', at: st?.capsAt || null };
+  if (!st.reset4h || !(st.pct4h > 0)) return { why: 'idle' };
+  const rest = { ...st, pct4h: 0 }; return { pct: st.pct4h, still: fullRound(rest), back: limitBack(rest) };
+}
+export const resetH4 = (env, uid) => env.DB.prepare('UPDATE users SET sess_start=NULL WHERE id=?').bind(uid).run();
 // สิทธิ์กดรีเซ็ตที่แอดมินแจก (ใช้แล้วหมดไป) · สร้างตารางเองครั้งแรก ไม่ต้องรัน migration
-// reset_credits = สิทธิ์รีเซ็ต "ทั้งหมด" (นับจำนวน) · reset_grants = สิทธิ์ที่แอดมินกำหนดขอบเขตไว้ (ค่าย หรือโมเดลเดียว) แถวละ 1 สิทธิ์
+// reset_credits = สิทธิ์รีเซ็ต "ทั้งหมด" (นับจำนวน) · reset_grants = สิทธิ์ที่แอดมินกำหนดขอบเขตไว้ (ค่าย โมเดลเดียว บางส่วน หรือเฉพาะรอบ 4 ชม.) แถวละ 1 สิทธิ์
 export let creditsReady = false;
 export async function creditsInit(env) {
   if (creditsReady) return;
-  await env.DB.batch([
+  const made = await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS reset_credits (user_id INTEGER PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS reset_grants (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, vendor TEXT, model_id INTEGER, created_at INTEGER NOT NULL, expires_at INTEGER)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS reset_grants_user ON reset_grants(user_id)'),
     // ประวัติ: grant = แอดมินแจก · use = ผู้ใช้กดใช้ · direct = แอดมินรีเซ็ตให้ทันที
     env.DB.prepare('CREATE TABLE IF NOT EXISTS reset_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, scope TEXT, n INTEGER, expires_at INTEGER, by_email TEXT, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS reset_log_user ON reset_log(user_id, created_at)'),
+    env.DB.prepare("SELECT name FROM pragma_table_info('reset_grants')"),
   ]);
-  try { await env.DB.prepare('ALTER TABLE reset_grants ADD COLUMN expires_at INTEGER').run(); } catch { /* มีคอลัมน์แล้ว */ }
-  try { await env.DB.prepare('ALTER TABLE reset_grants ADD COLUMN pct INTEGER').run(); } catch { /* มีคอลัมน์แล้ว */ } // 1-99 = คืนลิมิตบางส่วน · ว่าง = รีเซ็ตเต็ม
+  const have = new Set(made.at(-1).results.map(c => c.name)); // pct 1-99 = คืนลิมิตบางส่วน (ว่าง = รีเซ็ตเต็ม) · h4 = 1 เฉพาะรอบ 4 ชม.
+  for (const c of ['expires_at', 'pct', 'h4']) if (!have.has(c)) await env.DB.prepare(`ALTER TABLE reset_grants ADD COLUMN ${c} INTEGER`).run().catch(e => { if (!/duplicate column/i.test(e.message)) throw e; });
   creditsReady = true;
 }
 export const logReset = async (env, uid, kind, scope, { n = 1, exp = null, by = null } = {}) => { await creditsInit(env); await env.DB.prepare('INSERT INTO reset_log (user_id,kind,scope,n,expires_at,by_email,created_at) VALUES (?,?,?,?,?,?,?)').bind(uid, kind, scope, n, exp, by, Date.now()).run(); };
@@ -706,12 +719,13 @@ export async function creditList(env, uid) {
   const now = Date.now();
   const [legacy, gs] = await Promise.all([
     env.DB.prepare('SELECT n FROM reset_credits WHERE user_id=?').bind(uid).first(),
-    env.DB.prepare('SELECT g.vendor, g.model_id, g.pct, m.name mname, COUNT(*) n, MIN(g.expires_at) exp FROM reset_grants g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id=? AND (g.expires_at IS NULL OR g.expires_at>?) GROUP BY g.vendor, g.model_id, g.pct').bind(uid, now).all(),
+    env.DB.prepare('SELECT g.vendor, g.model_id, g.pct, g.h4, m.name mname, COUNT(*) n, MIN(g.expires_at) exp FROM reset_grants g LEFT JOIN models m ON m.id=g.model_id WHERE g.user_id=? AND (g.expires_at IS NULL OR g.expires_at>?) GROUP BY g.vendor, g.model_id, g.pct, g.h4').bind(uid, now).all(),
   ]);
   const out = [];
   let all = { k: 'all', label: 'ทั้งหมด (ทุกโมเดล)', n: legacy?.n || 0, exp: null };
   for (const g of gs.results) {
-    if (g.pct > 0 && g.pct < 100) out.push({ k: 'p:' + g.pct, label: `ทุกโมเดล คืน ${g.pct}%`, n: g.n, exp: g.exp, pct: g.pct }); // สิทธิ์คืนลิมิตบางส่วน
+    if (g.h4) out.push({ k: 'h4', label: H4_LABEL, n: g.n, exp: g.exp });
+    else if (g.pct > 0 && g.pct < 100) out.push({ k: 'p:' + g.pct, label: `ทุกโมเดล คืน ${g.pct}%`, n: g.n, exp: g.exp, pct: g.pct }); // สิทธิ์คืนลิมิตบางส่วน
     else if (!g.vendor && !g.model_id) { all.n += g.n; all.exp = g.exp; } // ขอบเขตทั้งหมด
     else out.push(g.vendor ? { k: 'v:' + g.vendor, label: 'ค่าย ' + g.vendor, n: g.n, exp: g.exp } : { k: 'm:' + g.model_id, label: 'โมเดล ' + (g.mname || g.model_id), n: g.n, exp: g.exp });
   }
