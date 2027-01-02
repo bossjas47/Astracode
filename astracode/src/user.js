@@ -3,6 +3,7 @@ import { APP_LINK, appTicket } from './move.js';
 export const RESET_PCTS = [25, 50, 75, 100], RESET_MARKUP = 1.3;
 import { fullRound, limitFull, COMPACT_MAX, COMPACT_MIN, multiOn, BKK, DAY, getUser, allowedModels, creditList, creditsInit, err, esc, ip, json, limited, walletIdle, walletBusy, BUSY_MSG, logReset, plainErr, planOf, rand, resetUsage, same, sessionCookie, sha, touchWindows, usageStatus, reqUnits, WALLET_MIN, HALF_PCT } from './core.js';
 import { keepSeen, sawUpdate, updateNotices } from './updates.js';
+import { buyPool, leftSql, poolLast, shares, teamGrow, teamLog, teamNotices } from './teams.js';
 import { priceShown, priceTick } from './planprice.js';
 import { callModel, cleanPrefs, ensureImgTable, imageEditCall, IMG_REF_MAX, isSafeMcpUrl, logUsage, mcpSync, putImage } from './ai.js';
 import { audit, claimCoupon, couponFor, discountOf, tieredPct, event, getSetting, getSettings, isMember, mail, mailBox, newToken, notify, origin, ref12Status, sideErr, siteUrl, walletAdd } from './billing.js';
@@ -20,7 +21,6 @@ import { ensureCowork } from './cowork.js';
 import { googleConnectFinish, googleConnectStart, googleDisconnect, googleStatus } from './google.js';
 export const ZIPREF_MAX = 25e6, ZIPREF_TEXT_MAX = 20e6;
 // ---------- ผู้ใช้: ตั้งค่า, ความจำ, โฟลเดอร์, wallet, คูปอง, API key, 2FA, ข้อมูลส่วนตัว, ใบเสร็จ, ซัพพอร์ต, สร้างรูป, เติมโค้ด ----------
-// ประวัติการจัดการทีม (หัวหน้าทีมดูได้)
 const PUBLIC_MAIL = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|proton|protonmail|aol|gmx|mail|yandex|zoho)\.[a-z.]+$/;
 // ล็อกอินด้วยอีเมล @โดเมนบริษัท: เข้าทีมที่ตั้งโดเมนนี้เองถ้ายังไม่อยู่ทีมไหนและที่นั่งยังว่าง (เรียกจาก /api/me)
 export async function autoJoinTeam(env, u) {
@@ -31,7 +31,6 @@ export async function autoJoinTeam(env, u) {
   if (r.meta?.changes) { await teamLog(env, t.id, u.id, 'auto join', '@' + dm); return t.id; }
   return null;
 }
-export const teamLog = (env, teamId, uid, action, detail = '') => env.DB.prepare('INSERT INTO team_log (team_id,user_id,action,detail,created_at) VALUES (?,?,?,?,?)').bind(teamId, uid || null, action, String(detail || '').slice(0, 300), Date.now()).run().catch(() => {});
 let agentQCache = { exp: 0, v: [] };
 export async function userRoutes(req, env, ctx, url, path, M, u) {
   if (path === '/api/agent/quality' && M === 'GET') { // โมเดลที่สถิติงาน Agent แย่ (หน้าเว็บเตือนก่อนเริ่ม Agent) · จำไว้ใน isolate 10 นาที
@@ -107,9 +106,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const plan = await planOf(env, u);
     if ((await getSetting(env, 'reset_buy_on')) !== '1') return err('ยังไม่เปิดขายรีเซ็ตลิมิต', 404); // แอดมินเปิดในหลังบ้าน (reset_buy_on = 1)
     if (!plan || !(plan.price > 0) || !(plan.limit_week > 0)) return err('ซื้อรีเซ็ตได้เฉพาะแพลนที่เสียเงิน', 400);
-    if (plan._team?.shared_pool) return err('แพลนทีมใช้ลิมิตรวมกัน ซื้อรีเซ็ตเองไม่ได้ ติดต่อแอดมิน', 400);
+    const team = plan._team?.shared_pool ? plan._team : null; if (team && team.role !== 'owner') return err('ลิมิตนี้ใช้ร่วมกันทั้งทีม ให้หัวหน้าทีมซื้อเพิ่ม', 403); // ทีม: เงินของหัวหน้า ลิมิตเข้าก้อนของทีม (teams.js)
     if (plan.count_req) return err('แพลนเหมา request ซื้อรีเซ็ตไม่ได้', 400); // ราคารีเซ็ตคิดจากต้นทุน แต่แพลนนี้นับเป็นจำนวนครั้ง
-    const last = (await DB.prepare("SELECT COALESCE(MAX(id),0) x FROM usage WHERE user_id=? AND src='reset'").bind(u.id).first()).x; // อ่านก่อนคำนวณราคา: มีแถวคืนลิมิตใหม่กว่านี้ = ราคาที่คำนวณไว้เก่าแล้ว
+    const last = team ? await poolLast(env, team.id) : (await DB.prepare("SELECT COALESCE(MAX(id),0) x FROM usage WHERE user_id=? AND src='reset'").bind(u.id).first()).x; // อ่านก่อนคำนวณราคา: มีแถวคืนลิมิตใหม่กว่านี้ = ราคาที่คำนวณไว้เก่าแล้ว
     const st = await usageStatus(env, u, plan), used = Math.min(plan.limit_week, (+st.pctWeek || 0) / 100 * plan.limit_week);
     const mk = +(await getSetting(env, 'reset_markup')) > 0 ? +(await getSetting(env, 'reset_markup')) : RESET_MARKUP;
     const quote = pct => { const units = Math.round(Math.min(used, plan.limit_week * pct / 100) * 100) / 100; return { pct, units, restore_pct: Math.round(units / plan.limit_week * 1000) / 10, price: units > 0 ? Math.max(5, Math.ceil(units * mk)) : 0 }; };
@@ -119,6 +118,11 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     const b = await req.json().catch(() => ({})); if (!RESET_PCTS.includes(+b.pct)) return err('เลือก 25, 50, 75 หรือ 100%');
     const q = quote(+b.pct); if (!(q.units > 0)) return err('ยังไม่ได้ใช้ลิมิตรอบนี้ ไม่ต้องรีเซ็ต');
     if (b.price != null && +b.price !== q.price) return err('ราคาเปลี่ยนแล้ว (ลิมิตที่ใช้ไปเปลี่ยน) ลองใหม่อีกครั้ง', 409);
+    if (team) {
+      const p = await buyPool(env, u, team, q, last); if (p.error) return p.error;
+      await logReset(env, u.id, 'buy', `ทีม ${q.pct}% (฿${q.price})`, { by: u.email }); await audit(env, u, 'buy team limit', { pct: q.pct, units: q.units, price: q.price });
+      return json({ ok: true, ...q, balance: p.balance, usage: await usageStatus(env, u, plan) });
+    }
     // คืนลิมิต + ตัดเงิน + บันทึกบัญชี ใน batch เดียว (ทรานแซกชัน) · แถวคืนลิมิตถูกเพิ่มเฉพาะเมื่อยังไม่มีการคืนลิมิตอื่นแทรกหลังคำนวณราคา
     // คำขอซ้อน (กดซ้ำ/สองแท็บ) จึงสำเร็จอันเดียว อีกอันไม่ถูกหักเงิน · at มีเศษสุ่ม ใช้ระบุแถวของคำขอนี้
     const now = Date.now(), at = now + Math.random(), subId = plan._sub ? (plan._sub.sid ?? plan._sub.id) || null : null, mine = "EXISTS (SELECT 1 FROM usage WHERE user_id=?1 AND src='reset' AND created_at=?2)";
@@ -231,6 +235,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const plan = await planOf(env, u), st = await usageStatus(env, u, plan).catch(() => null), day = Math.floor(now / DAY) * DAY;
+    out.push(...await teamNotices(env, plan, now).catch(() => [])); // หัวหน้าทีม: ใครใช้ลิมิตเกินส่วนของตัวเอง
     const cap = { week: ['รอบสัปดาห์', 'weekly', st?.reset7d], h4: ['รอบ 4 ชั่วโมง', '4-hour', st?.reset4h] }[fullRound(st)];
     if (cap) { const w = (await import('./apihelp.js')).whenText(cap[2]), left = Math.round(100 - st.pctWeek); out.push({ t: day, kind: 'warn', text: `ลิมิต${cap[0]}เต็มแล้ว${w ? ' ใช้ต่อได้' + w[1] : ''} · ลิมิตของเดือนยังเหลือ ${left}%`, en: `Your ${cap[1]} window is full.${w ? ` It resets ${w[0]}.` : ''} ${left}% of your monthly limit is left.`, href: '/account' }); }
     else if (st?.pctWeek >= 80) out.push({ t: day, kind: st.pctWeek >= 100 ? 'bad' : 'warn', text: st.pctWeek >= 100 ? 'ลิมิตเดือนเต็มแล้ว ต่ออายุหรืออัปเกรดแพลนเพื่อเริ่มรอบใหม่ หรือเติมเครดิตเพื่อใช้ต่อ' : `ใช้ลิมิตเดือนไป ${Math.round(st.pctWeek)}% แล้ว`, href: '/plans' });
@@ -391,7 +396,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     await creditsInit(env); await ensureImgTable(env); await ensureBg(env); await ensureCowork(env); await ensureMine(env); await ensureWork(env); await env.DB.prepare('DELETE FROM first_week WHERE user_id=?').bind(u.id).run().catch(() => {}); await env.SLIPS?.list?.({ prefix: `dexshot/${u.id}/` }).then(l => l.objects.length && env.SLIPS.delete(l.objects.map(o => o.key))).catch(() => {}); for (const t of ['work_state', 'work_rules', 'recipes', 'ai_accounts', 'dex_desk']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id).run().catch(() => {}); // ให้ตารางสิทธิ์รีเซ็ต ตารางรูป งานเบื้องหลัง Kyber Cloud และเครื่องมือของฉันมีอยู่ก่อนลบ
     const ut = 'SELECT id FROM user_tools WHERE user_id=?1', c = 'SELECT id FROM chats WHERE user_id=?1', pj = 'SELECT id FROM projects WHERE user_id=?1';
     await DB.batch([`DELETE FROM messages WHERE chat_id IN (${c})`, 'DELETE FROM chats WHERE user_id=?1', `DELETE FROM project_files WHERE project_id IN (${pj})`, `DELETE FROM file_versions WHERE project_id IN (${pj})`,
-      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM work_data WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
+      'DELETE FROM projects WHERE user_id=?1', 'DELETE FROM chat_images WHERE user_id=?1', leftSql(Date.now()), 'DELETE FROM team_members WHERE user_id=?1', 'DELETE FROM mcp_servers WHERE user_id=?1', 'DELETE FROM skills WHERE user_id=?1', 'DELETE FROM reset_grants WHERE user_id=?1', 'DELETE FROM reset_credits WHERE user_id=?1', 'DELETE FROM memories WHERE user_id=?1', 'DELETE FROM cowork_memory WHERE user_id=?1', 'DELETE FROM bg_tasks WHERE user_id=?1', 'DELETE FROM work_data WHERE user_id=?1', `DELETE FROM user_tool_data WHERE tool_id IN (${ut})`, `DELETE FROM user_tool_vers WHERE tool_id IN (${ut})`, 'DELETE FROM user_tools WHERE user_id=?1', 'DELETE FROM folders WHERE user_id=?1', 'DELETE FROM api_keys WHERE user_id=?1', 'DELETE FROM sessions WHERE user_id=?1',
       `DELETE FROM ticket_msgs WHERE ticket_id IN (SELECT id FROM tickets WHERE user_id=?1)`, 'DELETE FROM tickets WHERE user_id=?1', 'DELETE FROM tokens WHERE user_id=?1',
       "UPDATE users SET email='deleted-'||id||'@deleted.local', pass_hash='x', banned=1, gh_token=NULL, totp_secret=NULL, google_id=NULL, line_id=NULL, fb_uid=NULL, instructions='' WHERE id=?1", // เก็บแถวผู้ใช้ไว้เพราะประวัติการเงินต้องเก็บตามกฎหมาย
     ].map(q => DB.prepare(q).bind(u.id)));
@@ -596,8 +601,9 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
         const st = (await DB.prepare(`SELECT g.user_id, COUNT(*) n, (SELECT md.name FROM usage x JOIN models md ON md.id=x.model_id WHERE x.user_id=g.user_id AND x.created_at>=?1 GROUP BY x.model_id ORDER BY COUNT(*) DESC LIMIT 1) top FROM usage g WHERE g.created_at>=?1 AND g.user_id IN (SELECT user_id FROM team_members WHERE team_id=?2) GROUP BY g.user_id`).bind(Date.now() - 30 * DAY, tm.id).all()).results;
         const sm = new Map(st.map(x => [x.user_id, x])); members.forEach(m => { m.msgs30 = sm.get(m.id)?.n || 0; m.top = sm.get(m.id)?.top || null; });
       }
-      members.forEach(m => { if (own) m.wk_pct = tm.limit_week > 0 ? Math.round(m.wk / tm.limit_week * 1000) / 10 : 0; else { delete m.cap_pct; delete m.api_off; } delete m.wk; });
-      return json({ team: { domain: own ? tm.domain || null : undefined, id: tm.id, name: tm.name, plan_name: tm.plan_name, plan_id: tm.pid, expires: tm.expires, max_seats: tm.max_seats, shared_pool: !!tm.shared_pool, role: tm.role, invite_code: own ? tm.invite_code : null }, members });
+      const round = own && tm.shared_pool ? await shares(env, tm.id) : [], by = new Map(round.map(x => [x.id, x])); // ใครใช้ไปกี่ % ของลิมิตทีมในรอบนี้ (ยังไม่มีรอบ = ว่าง)
+      members.forEach(m => { const x = by.get(m.id); if (x) { m.pct = x.pct; m.over = x.over; } if (own) m.wk_pct = tm.limit_week > 0 ? Math.round(m.wk / tm.limit_week * 1000) / 10 : 0; else { delete m.cap_pct; delete m.api_off; } delete m.wk; });
+      return json({ team: { domain: own ? tm.domain || null : undefined, id: tm.id, name: tm.name, plan_name: tm.plan_name, plan_id: tm.pid, expires: tm.expires, max_seats: tm.max_seats, shared_pool: !!tm.shared_pool, role: tm.role, invite_code: own ? tm.invite_code : null, round: round.length ? { reset: round[0].reset, share: round[0].share } : undefined }, members });
     }
     if (M === 'PUT') {
       if (!tm || tm.role !== 'owner') return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);
@@ -619,6 +625,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       return json({ ok: true });
     }
   }
+  if (path === '/api/team/grow' && M === 'POST') return await teamGrow(req, env, u); // เพิ่มคนหรือเปลี่ยนเป็นแพลนที่ใหญ่ขึ้น จ่ายเฉพาะวันที่เหลือ
   if (path === '/api/team/log' && M === 'GET') { // หัวหน้าทีม: ใครทำอะไรกับทีมเมื่อไร (100 รายการล่าสุด)
     const own = await DB.prepare("SELECT team_id FROM team_members WHERE user_id=? AND role='owner'").bind(u.id).first(); if (!own) return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);
     return json((await DB.prepare('SELECT l.action, l.detail, l.created_at, us.email FROM team_log l LEFT JOIN users us ON us.id=l.user_id WHERE l.team_id=? ORDER BY l.id DESC LIMIT 100').bind(own.team_id).all()).results);
@@ -677,7 +684,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     if (!tm) return err('ไม่พบทีม', 404);
     if (targetId === tm.owner_id) return err('หัวหน้าทีมไม่สามารถออกจากทีมได้');
     if (tm.role !== 'owner' && targetId !== u.id) return err('ไม่มีสิทธิ์ลบสมาชิกคนอื่น', 403);
-    await DB.batch([DB.prepare('DELETE FROM team_members WHERE team_id=? AND user_id=?').bind(tm.id, targetId), DB.prepare('UPDATE folders SET team_id=NULL WHERE user_id=? AND team_id=?').bind(targetId, tm.id)]); // ออกทีม: Workspace ที่เคยแชร์เลิกแชร์
+    await DB.batch([DB.prepare(leftSql(Date.now(), tm.id)).bind(targetId), DB.prepare('DELETE FROM team_members WHERE team_id=? AND user_id=?').bind(tm.id, targetId), DB.prepare('UPDATE folders SET team_id=NULL WHERE user_id=? AND team_id=?').bind(targetId, tm.id)]); // ออกทีม: Workspace ที่เคยแชร์เลิกแชร์
     await teamLog(env, tm.id, u.id, targetId === u.id ? 'leave' : 'remove member', String(targetId));
     return json({ ok: true });
   }

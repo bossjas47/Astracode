@@ -7,7 +7,7 @@ import { sendPush } from './push.js';
 import { cronSchedules } from './schedules.js';
 import { remindClaudeCredits } from './credits.js';
 import { trialOffers } from './trial.js';
-import { lapsedReminders, renewLink } from './renew.js';
+import { lapsedReminders, renewLink, teamReminders } from './renew.js';
 import { backupCron } from './backup.js';
 import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 import { cleanOrig, ensureWork } from './office.js';
@@ -105,6 +105,7 @@ export async function cron(env) {
     await DB.prepare('UPDATE users SET reminded_at=plan_expires WHERE id=?').bind(u.id).run();
   } });
   await step('media', () => import('./studio.js').then(S => S.remindStudio(env, now)).then(n => { if (n) log.push('media ' + n); })); // แพลนวิดีโอและรูปใกล้หมด
+  await step('team', async () => { const n = await teamReminders(env, now); if (n) log.push('team ' + n); }); // แพลนทีมใกล้หมด
   await step('lapsed', async () => { const n = await lapsedReminders(env, now); if (n) log.push('lapsed ' + n); }); // แพลนหมดแล้วยังไม่ต่อ: เตือนอีกครั้งเดียว
   // 3) แจ้งเตือนต้นทุนวันนี้เกินกำหนด (วันละครั้ง)
   await step('alerts', async () => {

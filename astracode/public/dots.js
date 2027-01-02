@@ -79,7 +79,7 @@ window.DOTS = (() => {
       const more = draw(dt, now); if (seen && (more || move)) raf = requestAnimationFrame(tick); else last = 0;
     }
     const wake = () => { if (!raf) raf = requestAnimationFrame(tick); };
-    const say = () => { const b = host.parentElement?.querySelectorAll('.v-marks button')[near]; host.setAttribute('aria-valuenow', near); if (b) host.setAttribute('aria-valuetext', b.textContent.trim()); }; // โปรแกรมอ่านหน้าจออ่านค่าที่เลือก
+    const say = () => { const b = host.parentElement?.querySelectorAll('.v-marks button')[near]; host.setAttribute('aria-valuenow', near); if (b) host.setAttribute('aria-valuetext', b.getAttribute('aria-label') || b.textContent.trim()); }; // โปรแกรมอ่านหน้าจออ่านค่าที่เลือก
     function set(i, user) {
       i = clamp(i, 0, n - 1);
       if (i !== near) { near = i; say(); burst(6 + 16 * rank(i)); if (user) try { navigator.vibrate?.(top() ? [10, 30, 16] : 8); } catch { /* ไม่มีตัวสั่น */ } onInput(levels[i], user); }

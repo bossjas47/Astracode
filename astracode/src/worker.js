@@ -72,16 +72,18 @@ async function pricingBody(env) {
     };
 }
 const capsView = p => { const c = capsOf(p); return c.h4 || c.d7 ? { h4: c.h4 || null, d7: c.d7 || null, from: CAP_FROM } : null; }; // รอบย่อยของลิมิตเดือน (%)
-async function plansBody(env) {
-  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork,price_next,price_next_at,contact FROM plans WHERE active=1 ORDER BY sort').all()).results;
-  if (plans.some(p => priceDue(p)) && await priceTick(env)) return plansBody(env); // ราคาโปรหมดเวลาแล้ว ยังไม่ถึงรอบ cron
+async function plansBody(env, also = 0) { // also = แพลนที่ปิดขายแล้วแต่หัวหน้าทีมคนนี้ยังต่ออายุได้ (/api/team/plans)
+  const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork,price_next,price_next_at,contact FROM plans WHERE active=1 OR id=? ORDER BY sort').bind(also).all()).results;
+  if (plans.some(p => priceDue(p)) && await priceTick(env)) return plansBody(env, also); // ราคาโปรหมดเวลาแล้ว ยังไม่ถึงรอบ cron
   const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
   const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
   const base = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).sort((a, b) => a.limit_week - b.limit_week).map(p => ({ of: p.name, n: +p.limit_week }))[0]; // แพลนรายเดือนที่เล็กที่สุด
+  const solo = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).map(p => ({ of: p.name, n: +p.limit_week }));
   plans.forEach((p, i) => { // ประมาณจำนวนข้อความ/สัปดาห์ ตามต้นทุนจริงของ 1 ข้อความทั่วไป
     if (p.count_req) p.req = { month: +p.limit_week, h4: p.use_4h === 0 ? null : +p.limit_4h }; // แพลนเหมา request: จำนวนครั้งคือสิ่งที่ขาย เปิดเผยได้
     p.x_free = free > 0 && p.price > 0 && !p.count_req ? Math.round(p.limit_week / free * 10) / 10 : null; // จำนวนจุดในภาพแพลน (สัดส่วนลิมิต) · ห้ามเขียนเทียบกับ Free ให้ลูกค้าเห็น: Free ไม่มีโควตา
     p.vs = base?.n > 0 && p.price > 0 && !p.count_req && !(p.days > 0 && p.days < 28) ? { of: base.of, x: Math.round(p.limit_week / base.n * 10) / 10 } : null; // ลิมิตเป็นกี่เท่าของแพลนรายเดือนที่เล็กที่สุด
+    if (p.seats > 1 && p.shared_pool && solo.length) { const share = p.limit_week / p.seats, c = solo.reduce((a, b) => Math.abs(Math.log(b.n / share)) < Math.abs(Math.log(a.n / share)) ? b : a); p.each = { of: c.of, x: Math.round(share / c.n * 100) / 100 }; } // แพลนทีม: ลิมิตเฉลี่ยต่อคนเทียบกับแพลนเดี่ยวที่ใกล้ที่สุด
     const fr = freeIds(p); delete p.free_models;
     p.models = lists[i].filter(m => m.public !== 0).map(m => ({ name: m.name, week: p.count_req ? +p.limit_week : Math.floor(p.limit_week / Math.max(msgCost(m), 1e-6)), free: fr.includes(m.id) || undefined })).sort((a, b) => !!b.free - !!a.free); // โมเดลฟรีไม่จำกัดขึ้นก่อน
     const brand = new Set(p.models.map(m => m.name.split(' ')[0])); p.only = p.price > 0 && !p.req && brand.size === 1 && plans.length > 1 && lists.some(l => l.some(m => !brand.has(m.name.split(' ')[0]))) ? [...brand][0] : undefined; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว: หน้าแพลนแยกแท็บและบอกตรง ๆ ก่อนจ่าย
@@ -421,6 +423,11 @@ export async function route(req, env, ctx, url, path, M) {
       if (path === '/api/advisors' && M === 'GET') return json(await (await import('./advisor.js')).advisorList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /advisor
       if (path === '/api/checkers' && M === 'GET') return json(await (await import('./checker.js')).checkerList(env, u, await planOf(env, u))); // แผ่นตั้งค่า /check
       if (path === '/api/rules' || path.startsWith('/api/rules/')) { const r = await (await import('./workrules.js')).rulesApi(req, env, u, path, M); if (r) return r; }
+      if (path === '/api/team/plans' && M === 'GET') { // หัวหน้าทีม: แพลนที่ใช้อยู่ + ขนาดที่เพิ่มได้ · own = ข้อมูลเต็มของแพลนเดิมที่ปิดขายแล้ว ให้หน้าจ่ายเงินต่ออายุได้
+        const o = await (await import('./teams.js')).teamPlans(env, u);
+        if (o.plan?.old && o.plan.renew) o.own = (await plansBody(env, o.plan.id)).find(p => p.id === o.plan.id);
+        return json(o);
+      }
       if (path === '/api/me') {
         await autoJoinTeam(env, u).catch(() => null); // อีเมลโดเมนบริษัท: เข้าทีมเอง
         const plan = await planOf(env, u);
@@ -435,7 +442,7 @@ export async function route(req, env, ctx, url, path, M) {
         return json({
           // แพลนเสียเงินที่ถูกที่สุด (เช่น Go ฿69): หน้าแชตของผู้ใช้ Free ที่ไม่มีเครดิต แสดงปุ่มซื้อได้ทันที
           starter: !(plan.price > 0) && !models.length && !(u.balance >= WALLET_MIN) && !mcList.some(c => c.active) ? await env.DB.prepare('SELECT id, name, price FROM plans WHERE active=1 AND price>0 AND COALESCE(once,0)=0 ORDER BY (lower(name)=\'go\') DESC, price, sort LIMIT 1').first().catch(() => null) : null,
-          id: u.id, email: u.email, role: u.role, trial_offer: trial, renew: renewO, first, next_plan: (usage?.pct4h >= 80 || usage?.pct7d >= 80 || usage?.pctWeek >= 80 || plan.once) ? await nextPlan(env, plan).catch(() => null) : null, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, caps: capsView(plan), free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, once: !!plan.once, reset_buy: plan.price > 0 && !plan.count_req && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork || +u.cloud_until > Date.now(), cloud_addon: !plan.cowork && +u.cloud_until > Date.now() ? u.cloud_until : null, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
+          id: u.id, email: u.email, role: u.role, trial_offer: trial, renew: renewO, first, next_plan: (usage?.pct4h >= 80 || usage?.pct7d >= 80 || usage?.pctWeek >= 80 || plan.once) ? await nextPlan(env, plan).catch(() => null) : null, claude_credit: cc?.left > 0 ? { left: Math.round(cc.left * 100) / 100, usd: Math.round(cc.left * CC.usdPerBaht), exp: cc.exp, first: u.cc_first === 1 } : null, plan: { id: plan.id, name: plan.name, caps: capsView(plan), free_models: freeIds(plan), free_cap: freeCap(plan), paid: plan.price > 0, once: !!plan.once, reset_buy: plan.price > 0 && !plan.count_req && !(plan._team?.shared_pool && plan._team.role !== 'owner') && (await getSetting(env, 'reset_buy_on')) === '1', artifacts: artPaid(plan), cowork: !!plan.cowork || +u.cloud_until > Date.now(), cloud_addon: !plan.cowork && +u.cloud_until > Date.now() ? u.cloud_until : null, agent: !!plan.agent, open: plan._open || null, api_limit: !!plan.api_limit, expires: plan._team ? plan._team.expires : (plan.price > 0 ? u.plan_expires : null), period: u.plan_period, team: plan._team ? { id: plan._team.id, name: plan._team.name, role: plan._team.role, max_seats: plan._team.max_seats, shared_pool: plan._team.shared_pool } : null },
           upsell_year: yearAsk && paidN >= 1 ? { save: Math.round(plan.price * 12 - plan.price_year), price_year: plan.price_year, plan_id: plan.id } : null, // ต่อรายเดือนมาแล้ว 2 ครั้ง: ชวนเปลี่ยนเป็นรายปี
           balance: u.balance, ref_code: u.ref_code, email_verified: !!u.email_verified, totp_on: !!u.totp_on, google: !!u.google_id, line: !!u.line_id, has_password: !!u.has_password,
           updates: unseenUpdates(u), bg: u.bg || null, prefs: cleanPrefs((() => { try { return JSON.parse(u.prefs || '{}'); } catch { return {}; } })()), instructions: u.instructions, webhook_url: u.webhook_url || '', auto_compact: u.auto_compact !== 0, compact_at: compactSet(u), auto_memory: MODES[memMode(u)], digest: !u.digest_off, wallet_overflow: !!u.wallet_overflow, wallet_day_cap: u.wallet_day_cap || null, auto_renew: !!u.auto_renew,

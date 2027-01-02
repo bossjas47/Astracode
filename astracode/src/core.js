@@ -489,10 +489,13 @@ const inRound = (t, c, ms, sum, from = `${t}.${c}`) => `CASE WHEN ${t}.${c}+${ms
 const CAP = 'CASE WHEN users.caps_at<=?2 THEN users.caps_at ELSE 0 END', WK_FROM = `MAX(${CAP},users.week_start+CAST((?2-users.week_start)/${WEEK} AS INTEGER)*${WEEK})`;
 export const winSql = (who = '?1') => `SELECT sess_start, week_start, caps_at, ${inRound('users', 'sess_start', H4, U, `MAX(users.sess_start,${CAP})`)}user_id=users.id) END u4, ${inRound('users', 'week_start', PERIOD, U)}user_id=users.id) END uw,
     CASE WHEN users.caps_at<=?2 THEN ${inRound('users', 'week_start', PERIOD, U, WK_FROM)}user_id=users.id) END END u7 FROM users WHERE id=${who}`;
-// งบรวมของทีม: ยอดของทุกคนในทีม · mine = ของคนนี้เอง เฉพาะเมื่อหัวหน้าทีมตั้งเพดานต่อคน
-const MATES = "user_id IN (SELECT user_id FROM team_members WHERE team_id=t.id) AND COALESCE(src,'')<>'reset') END";
-export const teamWinSql = (who = '?1') => `SELECT t.id tid, t.sess_start, t.week_start, tm.cap_pct, ${inRound('t', 'sess_start', H4, U)}${MATES} u4, ${inRound('t', 'week_start', PERIOD, U)}${MATES} uw,
-      CASE WHEN tm.cap_pct>0 THEN (SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=tm.user_id AND created_at>=t.week_start) END mine
+// งบรวมของทีม = ยอดของทุกคนในทีมตั้งแต่วันที่เข้าทีม (ที่ใช้ก่อนเข้าทีมเป็นแพลนของตัวเอง) ลบสมุดบัญชีทีม (team_pool, teams.js) · mine = ของคนนี้เอง เฉพาะเมื่อหัวหน้าทีมตั้งเพดานต่อคน
+/** ยอดใช้ของสมาชิกในรอบ: m = แถว team_members, from = เวลาเริ่มรอบ */
+export const mateUse = (m, from = 't.week_start') => `(SELECT COALESCE(SUM(units),0) FROM usage WHERE user_id=${m}.user_id AND created_at>=MAX(${from},COALESCE(${m}.joined_at,0)) AND COALESCE(src,'')<>'reset')`;
+export const POOL_SUM = '(SELECT COALESCE(SUM(units),0) FROM team_pool WHERE team_id=t.id AND created_at>=t.week_start)';
+const teamUse = (from, less = '0') => `CASE WHEN ${from}+${from === 't.week_start' ? PERIOD : H4}>?2 THEN MAX(0,(SELECT COALESCE(SUM(${mateUse('m', from)}),0) FROM team_members m WHERE m.team_id=t.id)-${less}) END`;
+export const teamWinSql = (who = '?1') => `SELECT t.id tid, t.sess_start, t.week_start, tm.cap_pct, ${teamUse('t.sess_start')} u4, ${teamUse('t.week_start', POOL_SUM)} uw,
+      CASE WHEN tm.cap_pct>0 THEN ${mateUse('tm')} END mine
     FROM team_members tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=${who} AND t.shared_pool=1`;
 export async function usageStatus(env, u, plan, pre = null) { // pre = { win, teamWin } ที่อ่านมาแล้วในชุดเดียว (prefetch.js)
   const now = Date.now(), r0 = u.usage_reset_at || 0;
@@ -583,7 +586,7 @@ const PERF = [
   'CREATE INDEX IF NOT EXISTS sessions_parent ON sessions(parent) WHERE parent IS NOT NULL', // ออกจากระบบแอป = ลบหน้าเว็บในแอปด้วย ไม่ต้องไล่ทั้งตาราง
 ];
 // เพิ่มเมื่อแก้ NEW_COLS / PERF / ตารางที่สร้างเอง: isolate ใหม่เห็นเลขตรงกันแล้วข้ามทั้งหมด (เดิมสั่ง CREATE ~15 คำสั่งทีละรอบทุก isolate ก่อนตอบคำขอแรก)
-export const SCHEMA_VER = '2026-12-31c'; // messages.work, work_log · memories.kind/src/chat_id/updated_at/prev · users.src · sessions.app/parent · chats.updated_at · api_keys.full_log · api_log.wait_ms … · models.archived · chats.team_shared · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
+export const SCHEMA_VER = '2027-01-02a'; // team_pool · messages.work, work_log · memories.kind/src/chat_id/updated_at/prev · users.src · sessions.app/parent · chats.updated_at · api_keys.full_log · api_log.wait_ms … · models.archived · chats.team_shared · เปลี่ยนเลขนี้ทุกครั้งที่แก้ NEW_COLS/PERF/ตาราง (ไม่งั้นคอลัมน์ใหม่ไม่ถูกสร้าง และ SELECT ที่อ้างถึงพังทั้งระบบ: 2 ธ.ค. API ล่ม ~4 นาที)
 export const SCHEMA_FINGERPRINT = 'cols:154';
 // คีย์แคช migration: ใน Worker binding D1 อาจเป็น object ใหม่ทุกคำขอ (WeakMap ตาม env.DB จะ migrate ซ้ำทุกคำขอ) · เทสต์ใช้ DB จำลองแยกตัว (.raw)
 export const dbKey = db => (typeof db?.raw?.prepare === 'function' ? db.raw : 'd1');
@@ -607,6 +610,8 @@ export function schemaOnce(env, name, sig, fn) {
   });
 }
 const upToDate = async env => (await env.DB.prepare("SELECT value FROM settings WHERE key='schema_ver'").first().catch(() => null))?.value === SCHEMA_VER; // ยังไม่มีตาราง settings = ยังไม่ครบ
+// สมุดบัญชีลิมิตของทีม (หน่วยเดียวกับ usage.units): บวก = หัวหน้าซื้อเพิ่ม · ลบ = ยอดที่คนออกจากทีมใช้ไปแล้ว หรือส่วนของแพลนใหญ่ที่ไม่ได้จ่ายเพราะเพิ่มคนกลางเดือน
+const POOL_TABLES = ['CREATE TABLE IF NOT EXISTS team_pool (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, units REAL NOT NULL, price REAL NOT NULL DEFAULT 0, kind TEXT NOT NULL, created_at INTEGER NOT NULL)', 'CREATE INDEX IF NOT EXISTS team_pool_team ON team_pool(team_id, created_at)'];
 export const ensureCols = env => once(env, 'cols', async () => {
   if (await upToDate(env)) return;
   let todo = NEW_COLS.map(([t, c, ty]) => `ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`), apiLog = true;
@@ -622,7 +627,7 @@ export const ensureCols = env => once(env, 'cols', async () => {
     todo = todo.filter(q => !/^ALTER TABLE api_log /.test(q));
     todo.push(API_LOG, 'CREATE INDEX IF NOT EXISTS api_log_key ON api_log(key_id, id)');
   }
-  todo.push(...PAY_UQ, ...ART_TABLES, ...UF_TABLES, 'CREATE TABLE IF NOT EXISTS team_log (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, action TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL)', 'CREATE INDEX IF NOT EXISTS team_log_team ON team_log(team_id, id)'); // ถ้ามีข้อมูลซ้ำอยู่แล้วคำสั่งจะล้ม (ถูก catch ด้านล่าง) · ตรวจซ้ำที่หลังบ้านแล้วค่อยสร้างเอง
+  todo.push(...PAY_UQ, ...ART_TABLES, ...UF_TABLES, 'CREATE TABLE IF NOT EXISTS team_log (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, action TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL)', 'CREATE INDEX IF NOT EXISTS team_log_team ON team_log(team_id, id)', ...POOL_TABLES); // ถ้ามีข้อมูลซ้ำอยู่แล้วคำสั่งจะล้ม (ถูก catch ด้านล่าง) · ตรวจซ้ำที่หลังบ้านแล้วค่อยสร้างเอง
   todo.push("INSERT OR IGNORE INTO settings (key,value) VALUES ('open_until','1796057999000'),('open_features','cowork,agent'),('open_plans','')"); // ทดลอง Harness + Agent ฟรีถึง 30 พ.ย. 2569 (ตั้งครั้งเดียว แก้ได้ในหลังบ้าน)
   todo.push(...PERF, SUBS_TABLE, SUBS_INDEX, ...CREDIT_TABLES, ...SITE_TABLES, ...MEET_TABLES, ...BOT_TABLES, ...EX_TABLES);
   if (todo.some(q => / chats ADD COLUMN has_code /.test(q))) todo.push(HAS_CODE);

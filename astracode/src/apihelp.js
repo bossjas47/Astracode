@@ -101,6 +101,7 @@ export function tipText(t, now = Date.now()) {
 // ใช้ร่วมกันทั้ง /v1 และแชตเว็บ (key เดียวกัน = ไม่เตือนซ้ำสองทาง) · add = % ที่คำขอนี้เพิ่ม { wk, h4 } → อ่านสถานะหลังหักจริงก่อนเตือน (รอบเพิ่งเริ่มยังไม่มีเวลารีเซ็ตใน st)
 // ลิมิตเดือนเตือนที่ 50% (ใช้กับโมเดลไหน จะเต็มเมื่อไร) 80% และ 100% = push + อีเมล · รอบสัปดาห์และรอบ 4 ชม. เตือนที่ 80% และ 100% = push อย่างเดียว และเงียบเมื่อรอบที่ยาวกว่าถึงระดับเดียวกันแล้ว
 export async function limitAlert(env, k, plan, st, add = null) {
+  if (plan?._team?.shared_pool && st?.pctWeek >= HALF_PCT) await import('./teams.js').then(T => T.teamAlert(env, k, plan, { tell, once, limKey })).catch(e => console.log('team alert', e.message)); // หัวหน้าทีมต้องรู้แม้ไม่ได้ใช้เอง
   const mark = x => [['wk', monthLevel((x.pctWeek || 0) + (add?.wk || 0)), x.resetWeek], ['w7', level((x.pct7d || 0) + (add?.w7 || 0)), x.reset7d], ['h4', level((x.pct4h || 0) + (add?.h4 || 0)), x.reset4h]].filter(([, l], i, a) => l && a.slice(0, i).every(b => l > b[1]))
     .map(([w, l, reset]) => ({ w, l, reset, key: limKey(k.id, plan, w, l, reset) }));
   let hits = mark(st || {}); if (!hits.length) return null;
@@ -113,7 +114,7 @@ export async function limitAlert(env, k, plan, st, add = null) {
     }
     const full = h.l === 100, wk = h.w === 'wk', w = whenText(h.reset), url = k.balance >= 1 ? '/topup' : `/topup?amt=${TOPUP_AMT}`, over = k.wallet_overflow && k.balance >= 1, name = { wk: 'ลิมิตแพลน', w7: 'ลิมิตรอบสัปดาห์', h4: 'ลิมิต 4 ชม.' }[h.w];
     await tell(env, k, full ? `${name}เต็มแล้ว` : `ใช้${name}ไป ${Math.floor({ wk: st.pctWeek, w7: st.pct7d, h4: st.pct4h }[h.w])}% แล้ว`,
-      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? `${wk ? '' : 'รอให้ถึงเวลานั้นแล้วใช้ต่อได้เอง หรือ'}เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที` : wk ? 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง' : 'งานทั่วไปใช้โมเดลที่เบากว่าได้ จะใช้ได้นานขึ้น'}`, 'ใช้ต่อด้วยเครดิต', url, wk);
+      `${w ? `รีเซ็ต${w[1]} · ` : ''}${over ? 'ระบบใช้เครดิตต่อให้อัตโนมัติ' : full ? `${wk ? plan?._team?.shared_pool && plan._team.role !== 'owner' ? 'ให้หัวหน้าทีมซื้อลิมิตเพิ่ม หรือ' : '' : 'รอให้ถึงเวลานั้นแล้วใช้ต่อได้เอง หรือ'}เติมเครดิตแล้วเปิด "ใช้เครดิตต่อเมื่อลิมิตเต็ม" ใช้งานต่อได้ทันที` : wk ? 'เตรียมเครดิตไว้ งานจะได้ไม่หยุดกลางทาง' : 'งานทั่วไปใช้โมเดลที่เบากว่าได้ จะใช้ได้นานขึ้น'}`, 'ใช้ต่อด้วยเครดิต', url, wk);
   }
   return hits[0]?.l || null;
 }

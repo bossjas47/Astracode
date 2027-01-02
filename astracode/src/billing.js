@@ -1,4 +1,5 @@
 import { grantClaudeCredit } from './credits.js';
+import { OLD_RENEW, teamPeriod, tooSmall } from './teams.js';
 import { PRICE_GRACE, oldPriceSlip, oldPriceUntil, paidBy, paidPlan, priceShown, priceTick } from './planprice.js';
 import { capsStart, BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
@@ -370,7 +371,7 @@ export async function applyPayment(env, p) {
       const ex = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=? ORDER BY id DESC LIMIT 1').bind(u.id).first();
       spent = ex && pl.shared_pool ? await roundFull(env, u, { ...pl, _team: { id: ex.id, shared_pool: 1 } }) : 0;
       let base = ex && ex.plan_id === p.plan_id && ex.expires > now ? now + left(ex.expires, spent) : now;
-      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await paidPlan(env, u.id, ex.plan_id), u.plan_period, left(ex.expires, spent), paidBy(pl, p), p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
+      if (ex && ex.plan_id !== p.plan_id && ex.expires > now) base = now + carryMs(await paidPlan(env, u.id, ex.plan_id), await teamPeriod(env, u.id, ex.plan_id), left(ex.expires, spent), paidBy(pl, p), p.period); // อัปเกรดทีม: ทบเวลาที่เหลือ
       const seatsNew = p.seats || pl.seats;
       if (ex && ex.plan_id === p.plan_id && ex.expires > now && ex.max_seats > 0 && ex.max_seats !== seatsNew) base = now + Math.round(left(ex.expires, spent) * ex.max_seats / seatsNew); // ต่ออายุด้วยจำนวนที่นั่งใหม่: เวลาที่เหลือแปลงตามที่นั่ง-วันที่จ่ายไว้ (เดิมที่นั่งใหม่ได้เวลาที่เหลือทั้งหมด = ซื้อ 1 เดือน 100 ที่นั่ง ได้ 100 ที่นั่งทั้งปี)
       const exp = base + days * DAY;
@@ -448,7 +449,7 @@ async function pay0(req, env, u) {
   let plan = null, period = 'month', amount, coupon = null, discount = 0, seats = null, renewSub = null, late = null;
   if (kind === 'plan') {
     await priceTick(env); // ราคาโปรหมดเวลาพอดี: คิดราคาใหม่ทันที ไม่รอ cron
-    plan = await env.DB.prepare('SELECT * FROM plans WHERE id=? AND active=1 AND price>0').bind(fd.get('plan_id')).first();
+    plan = await env.DB.prepare('SELECT * FROM plans WHERE id=?1 AND price>0 AND (active=1 OR (seats>1 AND id IN (SELECT plan_id FROM teams WHERE owner_id=?2 AND expires>?3)))').bind(fd.get('plan_id'), u.id, Date.now() - OLD_RENEW).first(); // แพลนทีมที่ปิดขายแล้ว: หัวหน้าทีมเดิมต่ออายุราคาเดิมได้
     if (!plan) return err('ไม่พบแพลน');
     if (plan.once && await env.DB.prepare("SELECT 1 FROM payments WHERE user_id=? AND plan_id=? AND status IN ('approved','pending','refunded')").bind(u.id, plan.id).first()) return err('แพลนนี้ซื้อได้ครั้งเดียวต่อบัญชี');
     period = fd.get('period') === 'year' && plan.price_year ? 'year' : 'month';
@@ -459,6 +460,7 @@ async function pay0(req, env, u) {
     }
     amount = period === 'year' ? plan.price_year : plan.price;
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
+    if (plan.seats > 1) { const small = await tooSmall(env, u.id, seats || plan.seats); if (small) return err(small, 409); }
     coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
     discount = discountOf(coupon, amount, plan.price); amount = Math.round((amount - discount) * 100) / 100;
   } else if (kind === 'pack') { // แพ็กเหมา Token โอนจ่ายตรงแบบแพลน: ยอดต้องตรงราคาแพ็ก · อนุมัติแล้วเงินเข้า Wallet แล้วซื้อแพ็กให้ทันที (plan_id = id แพ็ก)

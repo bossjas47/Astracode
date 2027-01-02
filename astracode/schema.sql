@@ -388,6 +388,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS artifacts_share ON artifacts(share_token);
 
 CREATE TABLE IF NOT EXISTS team_log (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, action TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS team_log_team ON team_log(team_id, id);
+-- สมุดบัญชีลิมิตของทีม (src/teams.js): buy = หัวหน้าซื้อเพิ่ม (บวก) · left = ยอดที่คนออกจากทีมใช้ไปแล้ว (ลบ) · grow = ส่วนที่ไม่ได้จ่ายเพราะเพิ่มคนกลางเดือน (ลบ)
+CREATE TABLE IF NOT EXISTS team_pool (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, user_id INTEGER, units REAL NOT NULL, price REAL NOT NULL DEFAULT 0, kind TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS team_pool_team ON team_pool(team_id, created_at);
 
 -- ไฟล์ในบัญชี (Excel/Word ที่ AI สร้างหรือแก้) + เวอร์ชัน
 CREATE TABLE IF NOT EXISTS user_files (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, chat_id INTEGER, name TEXT NOT NULL, kind TEXT NOT NULL, ver INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);

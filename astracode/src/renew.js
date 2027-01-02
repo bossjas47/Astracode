@@ -4,6 +4,7 @@
 import { DAY, limited } from './core.js';
 import { mail, mailBox, siteUrl } from './billing.js';
 import { sendPush } from './push.js';
+import { ownTeam } from './teams.js';
 
 export const RENEW_SHOW_DAYS = 3, LAPSED_SHOW_DAYS = 14; // แถบเตือนในแอป: ก่อนหมด 3 วัน ถึงหลังหมด 14 วัน
 const fmt = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
@@ -13,6 +14,7 @@ export const renewLink = (planId, code) => `/plans?plan=${planId}${code ? '&coup
 
 // สำหรับ /api/me: แพลนใกล้หมดหรือเพิ่งหมด และยังไม่ได้ต่อ → หน้าเว็บโชว์แถบพร้อมปุ่มไปหน้าจ่ายเงิน
 export async function renewOffer(env, u, plan, now = Date.now()) {
+  if (plan?._team ? plan._team.role === 'owner' : !(plan?.price > 0)) { const t = await teamOffer(env, u, now); if (t || plan?._team) return t; }
   if (!u.plan_id || !u.plan_expires || plan?._team) return null;
   const left = u.plan_expires - now; if (left > RENEW_SHOW_DAYS * DAY || left < -LAPSED_SHOW_DAYS * DAY) return null;
   const p = await env.DB.prepare('SELECT id, name, price, COALESCE(once,0) once, active FROM plans WHERE id=?').bind(u.plan_id).first();
@@ -20,6 +22,25 @@ export async function renewOffer(env, u, plan, now = Date.now()) {
   if (left > 0 && u.auto_renew && u.balance >= p.price) return null; // จะต่อเองจาก Wallet
   const c = await liveCode(env, u.email, now);
   return { plan_id: p.id, name: p.name, exp: u.plan_expires, lapsed: left <= 0, code: c?.code || null, pct: c?.value || null };
+}
+
+// แพลนทีม: เฉพาะหัวหน้า (คนอื่นในทีมต่อให้ไม่ได้) · วันหมดอายุอยู่ที่ตาราง teams ไม่ใช่ users
+async function teamOffer(env, u, now) {
+  const t = await ownTeam(env, u.id), left = t ? t.expires - now : 0;
+  return t && t.price > 0 && left <= RENEW_SHOW_DAYS * DAY && left >= -LAPSED_SHOW_DAYS * DAY ? { plan_id: t.plan_id, name: t.plan_name, exp: t.expires, lapsed: left <= 0, code: null, pct: null, team: true } : null;
+}
+// ทีมที่จะหมดใน 3 วัน: เตือนหัวหน้าครั้งเดียวต่อรอบ (งานไม่หยุดทั้งทีมเพราะหัวหน้าไม่รู้)
+export async function teamReminders(env, now = Date.now()) {
+  const rows = (await env.DB.prepare('SELECT t.id, t.expires, t.plan_id, p.name pname, u.id uid, u.email, (SELECT COUNT(*) FROM team_members WHERE team_id=t.id) n FROM teams t JOIN plans p ON p.id=t.plan_id JOIN users u ON u.id=t.owner_id WHERE u.banned=0 AND p.price>0 AND t.expires BETWEEN ? AND ? LIMIT 200').bind(now, now + RENEW_SHOW_DAYS * DAY).all()).results;
+  let n = 0;
+  for (const t of rows) {
+    if (await limited(env, `teamrem:${t.id}:${t.expires}`, 1, 30 * DAY)) continue;
+    const link = renewLink(t.plan_id), when = fmt(t.expires);
+    await sendPush(env, t.uid, { title: `แพลนทีม ${t.pname} ใกล้หมดอายุ`, body: `หมด ${when} · คนในทีม ${t.n} คนจะใช้ต่อไม่ได้ ต่ออายุได้เลย`, url: link }).catch(() => {});
+    await mail(env, t.email, `Kyber: แพลนทีม ${t.pname} ใกล้หมดอายุ`, mailBox('แพลนทีมใกล้หมดอายุ', `${t.pname} ของทีมคุณ (${t.n} คน) จะหมดอายุ ${when} ต่ออายุก่อนถึงวันนั้น ทุกคนในทีมใช้งานต่อได้โดยไม่สะดุด วันที่เหลือทบให้`, 'Renew plan', siteUrl(env) + link)).catch(() => false);
+    n++;
+  }
+  return n;
 }
 
 // แพลนหมดมาแล้ว 1 ชม. ถึง 2 วัน และยังไม่ต่อ: เตือนอีกครั้งเดียว (อีเมล + push) ลิงก์ตรงไปหน้าจ่ายเงิน
