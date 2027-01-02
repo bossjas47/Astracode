@@ -93,7 +93,7 @@ jobs:
 
   # รุ่นทดลอง: ที่อยู่แยก ไม่มีลิงก์ในหน้าเว็บของลูกค้า · เลขรุ่นอยู่ใน beta.txt ให้แอปรุ่นทดลองชวนอัปเดตเอง (/api/app/beta)
   beta:
-    if: github.event_name == 'workflow_dispatch' && inputs.beta && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.beta && github.ref == 'refs/heads/main' }} # ทุกงานที่ต่อจาก sign ต้องขึ้นต้นแบบนี้: old ที่ถูกข้ามทำให้งานท้ายสายถูกข้ามเงียบ ๆ
     needs: sign
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -117,7 +117,7 @@ jobs:
 
   # ปล่อยให้ลูกค้าทุกคน · เก็บแอปเดิมไว้ก่อนทับครั้งแรก (release mobile-1) · APK ขึ้นก่อนเลขรุ่น: แอปต้องไม่ชวนไปโหลดไฟล์ที่ยังไม่มา
   release:
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main' && needs.sign.result == 'success' }}
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main' }}
     needs: sign
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -148,7 +148,7 @@ jobs:
   # วัดสามเครื่องพร้อมกัน: เครื่องของ GitHub เร็วช้าต่างกันได้เท่าตัว ตัวเลขจากเครื่องเดียวเชื่อไม่ได้
   # จอพิกเซลน้อย = ตัวตัดสิน (ไม่มีการ์ดจอ จอใหญ่จึงช้าที่การวาดพิกเซล แม้แต่แอป Settings ของระบบ) · จอใหญ่ = เก็บไว้เทียบ
   measure:
-    if: github.ref != 'refs/heads/main' && !inputs.only # หน้าทดสอบไม่มีใน build ของ main
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }} # หน้าทดสอบไม่มีใน build ของ main
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -175,7 +175,7 @@ jobs:
 
   # แอปเดิมจากเว็บจริง → ติดตั้งทับ → ล็อกอินผ่าน Chrome · ต่อกับ Worker ตัวจริงที่รันบนเครื่องของ GitHub ไม่แตะ production
   upgrade:
-    if: github.ref != 'refs/heads/main' && !inputs.only # อ่านผลจาก log ที่มีเฉพาะ build ทดสอบ
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }} # อ่านผลจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -200,7 +200,7 @@ jobs:
 
   # ประตูเฟส 2: ล็อกอิน ส่ง หยุด แก้ แนบรูป แชร์เข้า หมุนจอ ตัดเน็ตกลางคำตอบ อ่านออฟไลน์ เปิดซ้ำจนพิมพ์ได้ · เซิร์ฟเวอร์ทดสอบกับโมเดลปลอมบนเครื่องของ GitHub
   gate:
-    if: github.ref != 'refs/heads/main' && inputs.only != 'rollback' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && inputs.only != 'rollback' }} # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
     permissions: { contents: read, actions: read } # actions: อ่าน APK ของรอบก่อน (versus)
     runs-on: ubuntu-latest
@@ -261,7 +261,7 @@ jobs:
         with: { name: unsigned-rollback, path: '${{ runner.temp }}/app-release.apk', retention-days: 3, if-no-files-found: error }
 
   rollback:
-    if: inputs.only == 'rollback' && github.ref != 'refs/heads/main'
+    if: ${{ !cancelled() && needs.sign.result == 'success' && inputs.only == 'rollback' && github.ref != 'refs/heads/main' }}
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -286,7 +286,7 @@ jobs:
 
   # เก่าสุดที่รองรับ (Android 7) และใหม่สุด
   ages:
-    if: github.ref != 'refs/heads/main' && !inputs.only
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }}
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30
