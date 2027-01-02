@@ -933,7 +933,7 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--blue); }
 @media (max-width: 420px) { .acc-big { padding: 16px; } .acc-big b { font-size: 26px; } }
 .mem.tm { flex-wrap: wrap; row-gap: 8px; }
 .mem .mu { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding: 0 8px 4px 0; font-size: 12px; }
-.mem .mu .bar1 { flex: 1; } .mem .mu select { min-height: 32px; width: auto; padding: 0 8px; font-size: 12px; border-radius: 9999px; }
+.mem .mu { flex-wrap: wrap; } .mem .mu .bar1 { flex: 1 1 calc(100% - 150px); } .mem .mu :is(.warn, .btn) { flex: none; white-space: nowrap; } #app .mem .mu [data-mkeys] { width: auto; padding: 0 14px; } .mem .mu select { min-height: 32px; width: auto; padding: 0 8px; font-size: 12px; border-radius: 9999px; }
 
 /* ---------- code page: file drawer (phones) behind a hamburger at the top left ---------- */
 .ide-files .ftools { order: -1; }
