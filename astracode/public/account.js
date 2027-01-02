@@ -77,6 +77,7 @@ PAGES.account = async function account() {
           <form id="tnamef" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="name" value="${esc(tm.team.name)}" maxlength="60" placeholder="ชื่อทีม" required><button class="btn out sm">${L4('เปลี่ยนชื่อทีม', 'Rename team')}</button></form>
           <label>โค้ดเชิญเข้าทีม</label>
           <div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input readonly value="${esc(tm.team.invite_code)}" id="tcode" aria-label="โค้ดเชิญเข้าทีม"><button type="button" class="btn out sm" id="cptc">${L4('คัดลอก', 'Copy')}</button><button type="button" class="btn out sm" id="regtc">${L4('สุ่มใหม่', 'Shuffle')}</button></div>
+          <div class="row" style="margin-bottom:10px"><button type="button" class="btn out sm" id="cptl">${L4('คัดลอกลิงก์เชิญ', 'Copy invite link')}</button><span class="muted" style="font-size:13px">${L4('ส่งให้คนในทีมทางแชตได้ กดแล้วล็อกอินหรือสมัคร โค้ดเชิญจะกรอกให้', 'Send it in any chat. They log in or sign up and the code is filled in.')}</span></div>
           <form id="taddf" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="email" type="email" placeholder="เพิ่มสมาชิกที่มีบัญชีอยู่แล้ว (อีเมล)" required><button class="btn out sm">${L4('เพิ่มสมาชิก', 'Add member')}</button></form>
           <details style="margin-bottom:10px"><summary class="muted">เชิญหลายคนพร้อมกัน · เข้าทีมด้วยโดเมนบริษัท</summary>
             <form id="tbulkf" class="sheet-form" style="margin-top:8px"><textarea name="emails" rows="3" placeholder="วางอีเมลได้หลายบรรทัด หรือคั่นด้วย , (คัดลอกจาก Excel ได้)"></textarea><button class="btn out sm">ส่งคำเชิญทั้งหมด</button></form>
@@ -161,8 +162,9 @@ PAGES.account = async function account() {
     if ('IntersectionObserver' in window && secs.length) { const io = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting) return; links.forEach(a => { const on = a.getAttribute('href') === '#' + x.target.id; a.classList.toggle('on', on); if (on) a.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }); }), { rootMargin: '-120px 0px -60% 0px' }); secs.forEach(x => io.observe(x)); }
   }
   $('#tbulkf')?.addEventListener('submit', async e => { e.preventDefault(); const list = [...new Set(String(new FormData(e.target).get('emails') || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))].slice(0, 20); if (!list.length) return toast('ไม่พบอีเมล', 'bad');
-    const b = e.submitter; b.disabled = true; let ok = 0, fail = 0, last = ''; for (const em of list) { try { await api('/team/invite', { method: 'POST', body: { email: em } }); ok++; } catch (x) { fail++; last = x.message; } b.textContent = `กำลังส่ง ${ok + fail}/${list.length}`; }
-    toast(`ส่งคำเชิญแล้ว ${ok} คน${fail ? ` · ไม่สำเร็จ ${fail} (${last})` : ''}`, fail ? 'bad' : 'ok'); b.disabled = false; b.textContent = 'ส่งคำเชิญทั้งหมด'; });
+    const b = e.submitter; b.disabled = true; const noMail = L4('ยังส่งอีเมลไม่ได้ ใช้ลิงก์เชิญแทน', 'email is not working, use the invite link'); let ok = 0, fail = 0, last = ''; for (const em of list) { try { const r = await api('/team/invite', { method: 'POST', body: { email: em } }); if (r.sent) ok++; else { fail++; last = noMail; if (!ok) break; } } catch (x) { fail++; last = x.message; } b.textContent = `กำลังส่ง ${ok + fail}/${list.length}`; }
+    if (!ok && last === noMail) toast(L4('ยังส่งอีเมลไม่ได้ กด "คัดลอกลิงก์เชิญ" แล้วส่งให้ทีมแทน', 'Email is not working. Press "Copy invite link" and send it to your team.'), 'bad');
+    else toast(`ส่งคำเชิญแล้ว ${ok} คน${fail ? ` · ไม่สำเร็จ ${fail} (${last})` : ''}`, fail ? 'bad' : 'ok'); b.disabled = false; b.textContent = 'ส่งคำเชิญทั้งหมด'; });
   $('#tdomf')?.addEventListener('submit', async e => { e.preventDefault(); try { await api('/team', { method: 'PUT', body: { domain: new FormData(e.target).get('domain') } }); toast('บันทึกโดเมนแล้ว', 'ok'); } catch (x) { toast(x.message, 'bad'); } });
   $('#tgrow')?.addEventListener('click', () => growSheet(() => boot())); $('#tlimit')?.addEventListener('click', () => limitSheet());
   $('#tlogb')?.addEventListener('click', async () => { const L = await api('/team/log').catch(x => { toast(x.message, 'bad'); return null; }); if (!L) return;
@@ -266,6 +268,8 @@ PAGES.account = async function account() {
     catch (x) { toast(x.message, 'bad'); }
   });
   $('#cptc')?.addEventListener('click', e => copy($('#tcode').value, e.target));
+  if (qs().get('join') && $('#tjoinf')) setTimeout(() => $('#tjoinf')?.scrollIntoView({ block: 'center' }), 150); // มาจากลิงก์เชิญ: พาไปที่ช่องเข้าทีมเลย ไม่ต้องเลื่อนหา
+  $('#cptl')?.addEventListener('click', e => copy(`${location.origin}/login?next=${encodeURIComponent('/account?join=' + $('#tcode').value)}`, e.target));
   $('#regtc')?.addEventListener('click', async () => {
     if (!await confirmSheet('สุ่มโค้ดเชิญใหม่? โค้ดเดิมจะใช้ไม่ได้', { title: 'สุ่มโค้ดเชิญ' })) return;
     await api('/team', { method: 'PUT', body: { regen_code: true } }); boot();
