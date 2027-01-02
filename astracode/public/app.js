@@ -418,7 +418,7 @@ const netMsg = x => x instanceof TypeError && !x.told ? L4('ส่งไม่�
  * คืน { ended } = จบครบ · { idle, list } = จบไปแล้วตอนไม่อยู่ คำตอบอยู่ใน list (null = ยังไม่มีคำตอบ)
  */
 async function liveRead(body, signal, on) {
-  let b = body.resume ? { ...body, run: '-' } : body, cid = body.chat_id || null, n = 0, top = -1, run = null, live = false, fails = 0, asked = 0;
+  let b = body.resume ? { ...body, run: '-' } : body, cid = body.chat_id || null, n = 0, top = -1, run = null, live = false, fails = 0, asked = 0, bad = false, news = 0; // bad: เซิร์ฟเวอร์บอกแล้วว่ารอบนี้ไม่สำเร็จ = จบ ไม่ขอต่อ · news: ได้รอบใหม่กี่ครั้งแล้ว
   for (;;) {
     const ac = new AbortController(), cut = () => ac.abort(); let last = Date.now(), head = false, over = false, late = 0; signal?.addEventListener('abort', cut);
     const back = () => { if (document.hidden || Date.now() - last < LIVE_T.away) return; const at = last; clearTimeout(late); late = setTimeout(() => { if (!over && last === at) ac.abort(); }, LIVE_T.look); };
@@ -435,7 +435,7 @@ async function liveRead(body, signal, on) {
         if (!live || ++asked > 4) return { idle: true, list: null }; throw new TypeError('not saved yet');
       }
       const id = r.headers.get('x-kyber-run'), from = +r.headers.get('x-kyber-from') || 0, len = +r.headers.get('x-kyber-len') || 0;
-      if (n && (from !== n || id !== run)) { n = 0; top = -1; on.anew?.(); } // คนละรอบ: ล้างของเดิมแล้วรับตั้งแต่ต้น
+      if (n && (from !== n || id !== run)) { if (++news > 5) { r.body?.cancel().catch(() => {}); return { ended: false }; } n = 0; top = -1; on.anew?.(); } // คนละรอบ: ล้างของเดิมแล้วรับตั้งแต่ต้น
       run = id; head = live = true; on.wait?.(false); on.open?.({ age: +r.headers.get('x-kyber-age') || 0 });
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', end = false;
       while (!end) {
@@ -444,15 +444,15 @@ async function liveRead(body, signal, on) {
         let i; while ((i = buf.indexOf('\n\n')) >= 0) {
           const line = buf.slice(0, i); buf = buf.slice(i + 2); if (!line.startsWith('data: ')) continue;
           let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // มาไม่ครบ: ขอใหม่ตอนต่อสาย
-          n++; fails = asked = 0; if (d.chat_id) cid = d.chat_id;
+          n++; fails = asked = 0; if (d.chat_id) cid = d.chat_id; if (d.error) bad = true;
           try { on.data(d, n <= len); } catch (x) { x.told = true; throw x; }
           if (d.done) { over = true; rd.cancel().catch(() => {}); return { ended: true }; }
         }
       }
-      if (!cid || n <= Math.max(0, top)) return { ended: false }; top = n; // ปิดสายโดยไม่มีเหตุการณ์จบ: ขอต่ออีกครั้ง ไม่มีอะไรเพิ่ม = จบแล้ว
+      if (bad) return { ended: true }; if (!cid || n <= Math.max(0, top)) return { ended: false }; top = n; // ปิดสายโดยไม่มีเหตุการณ์จบ: ขอต่ออีกครั้ง ไม่มีอะไรเพิ่ม = จบแล้ว
     } catch (x) {
       if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
-      if (x.told || x.status && x.status < 500) throw x;
+      if (x.told || x.status && x.status < 500) throw x; if (bad) return { ended: true };
       if (!cid || b === body && !live && !body.resume) throw x instanceof TypeError ? x : new TypeError(x.message); // ยังไม่ได้คำตอบแรก: ผู้เรียกถามเซิร์ฟเวอร์ว่ารับข้อความไปหรือยัง
       const off = document.hidden || !navigator.onLine; on.wait?.(true);
       if (!off && ++fails > LIVE_T.tries) throw Object.assign(new Error(L4('ต่อกลับไม่ได้ตอนนี้ งานยังทำอยู่ที่เซิร์ฟเวอร์ กดลองใหม่เมื่อเน็ตพร้อม', 'Could not reconnect. The work goes on at our server. Try again when you are back online.')), { lost: true });
