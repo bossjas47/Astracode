@@ -1758,6 +1758,8 @@ export async function runChat(env, J, send, st) {
   let regrown = false; // เริ่มรอบใหม่พร้อมกติกาของงานแล้ว (ครั้งเดียวต่อคำตอบ)
   let writeUp = 0, pen = null, thought0 = ''; const level = e => writeUp && e ? (writeUp > 1 && pen && work() !== 'visual' ? 'medium' : 'low') : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ · pen = รุ่นที่เขียนไวกว่า รับช่วงเมื่อรุ่นเดิมสั่งให้เขียนแล้วยังคิดต่อ (บางรุ่นปรับระดับความคิดไม่ได้) · หน้าเว็บใช้ระดับต่ำ: วัด 4 คู่จากบันทึกจริง เร็วขึ้น 19% คะแนนหน้าใกล้กัน และระดับกลางเคยคิดจนเต็มความยาวแล้วไม่ได้หน้า
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
+  // ไฟล์หรือหน้าที่เขียนจบแล้วต้องถูกบันทึกเสมอ แม้มาถึงหลังเส้นเวลาหรือในรอบสุดท้าย · เดิมตอบว่า "Not run" งานทั้งไฟล์หาย แล้วต้องเขียนใหม่หมด (2 ม.ค. 2570)
+  const saves = c => { if (!WRITE_TOOLS.has(c.function?.name) && c.function?.name !== 'artifact') return false; const a = toolArgs(c.function.arguments); return !a.bad && Object.keys(a.args).length > 0; };
   const roundMax = () => Math.min(lateAt, J.bg ? bgCap : Math.min(3, slips) + (ws && useTools ? maxRounds + 2 : attTools.length || mcpMap.size || st.howto || st.toolN || kit?.names.length || usedDev ? 12 : artUsed() ? 8 : 5)); // slips = รอบที่เสียไปกับการเรียกผิดเครื่องมือ: คืนให้
   let artKept = '', artAt = 0, artEnd = false; const artMute = () => !!artKept && !out.slice(artAt).replace(/\u2063/g, '').trim(); // คำตอบที่เอาออกเพื่อให้ลงมือแก้หน้าจริง: รอบหลังจากนั้นไม่ได้ข้อความอะไรเลย = ใส่กลับ
   for (let round = 0; ; round++) { // โหมด Code + Remote MCP
@@ -1888,7 +1890,8 @@ export async function runChat(env, J, send, st) {
     cumIn += ru ? ru.fresh + ru.read + ru.write : ctxUsed;
     if (ru && !ru.flag) lastCtx = ru.fresh + ru.read + ru.write + ru.out; // context จริงที่โมเดลเห็นรอบล่าสุด + คำตอบ = ฐานของข้อความถัดไป
     if (ru) addUse(ru);
-    force = undefined; if (timeCut || artEnd) break;
+    if (timeCut) for (const [k, c] of tcs) if (!saves(c)) tcs.delete(k); // ครบเวลากลางรอบ: ไฟล์ที่เขียนจบแล้วต้องถูกบันทึก ที่ค้างครึ่งทางทิ้ง
+    force = undefined; if (timeCut && !tcs.size || artEnd) break; if (timeCut) { regrow = null; stuck = -1; }
     if (failed && !part.trim() && !tcs.size) break; // แจ้งข้อผิดพลาดไปแล้ว: ไม่ถามโมเดลเดิมซ้ำ
     if (regrow && !st.gone) {
       grown = regrow; regrown = true; system = buildSystem(useTools); await event(env, 'rulesin', model.id, `${regrow} · ${tcs.size ? 'tool' : cutN ? 'text' : 'plan'} · ${partTh.length}`).catch(() => {}); for (const s of wip.values()) await steps.end(s);
@@ -1934,7 +1937,7 @@ export async function runChat(env, J, send, st) {
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}), ...(sigs.length === 1 && partTh.length <= 60000 ? { reasoning_content: partTh, reasoning_signature: sigs[0], reasoning_by: model.api_model } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด) · Claude: ต้องมีลายเซ็นด้วย ไม่งั้นความคิดถูกตัดทิ้ง แล้วโมเดลเล็กมักจบด้วยคำตอบว่างหลังเครื่องมือ
       let onlyWrites = true, allOk = true, wrote = false; const doing = [], seen = []; // seen = ภาพหน้าเว็บจาก see_page ของรอบนี้
       for (let tc of toolCalls) {
-        if (round >= roundCap || timeCut) { msgs.push({ role: 'tool', tool_call_id: tc.id, content: J.bg ? 'Not run: the time or round limit of this background run is reached. Do not call tools again. Write your final message now: everything found or finished so far, complete enough to go on from, and what is still missing.' : 'Not run: tool round limit for this answer reached. Do not call tools again. Tell the user now what you did, what is left, and that they can say "ทำต่อ" to continue.' }); continue; }
+        if ((round >= roundCap || timeCut) && !saves(tc) && !(tc.function?.name === 'todo_write' && toolCalls.some(saves))) { onlyWrites = false; msgs.push({ role: 'tool', tool_call_id: tc.id, content: J.bg ? 'Not run: the time or round limit of this background run is reached. Do not call tools again. Write your final message now: everything found or finished so far, complete enough to go on from, and what is still missing.' : 'Not run: tool round limit for this answer reached. Do not call tools again. Tell the user now what you did, what is left, and that they can say "ทำต่อ" to continue.' }); continue; }
         let tname = tc.function?.name || '';
         if (studio && !toolsNow().some(t => t.function.name === tname)) {
           msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Tool unavailable.' });
@@ -2100,6 +2103,7 @@ export async function runChat(env, J, send, st) {
       // รอบที่มีแต่การแก้ไฟล์และสำเร็จทุกอัน = งานเสร็จ (โมเดลเขียนสรุปมาในรอบเดียวกันแล้ว) ไม่ต้องเรียกโมเดลอีกรอบให้ผู้ใช้รอ
       // รอบที่มีแต่การติ๊กรายการงานครบทุกข้อหลังแก้ไฟล์แล้ว และเขียนสรุปแล้ว (ในรอบนี้ หรือก่อนที่ระบบทักให้ปิดรายการ) = จบเช่นกัน เดิมต้องเรียกโมเดลอีกรอบเพื่อพูดว่าเสร็จซ้ำ
       const said = t => t.replace(/```[\s\S]*?```/g, '').replace(/\u2063/g, '').trim().length >= 80;
+      if (timeCut) break;
       const closed = onlyWrites && !wrote && allOk && touched.size > 0 && !openTodo().length && (said(part) || (checks > 0 && said(out)));
       if (ws && useTools && ((onlyWrites && wrote && allOk) || closed)) { // รอบที่มีแต่การแก้ไฟล์: เดิมจบทันที → ตอนนี้ตรวจก่อน ถ้ายังมีปัญหา/งานค้างให้ทำต่อ
         // แก้ทีละจุดและยังมีข้อค้าง (จุดที่ที่ปรึกษาเจอ หรือรายการงานเมื่อเปิด /advisor): ปล่อยให้แก้ต่อจนโมเดลบอกเองว่าเสร็จ แล้วค่อยตรวจ เดิมนับเป็น "ไม่คืบหน้า" แล้วตัดจบกลางทางจนไฟล์พัง · ไม่ได้เปิด = ตรวจแบบเดิม จำนวนรอบเท่าเดิม

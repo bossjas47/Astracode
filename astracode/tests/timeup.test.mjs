@@ -26,9 +26,22 @@ test('the page made before the limit stays, and both rounds are charged', async 
   const { said, ev } = await ask('make a tea page'); assert.match(said, /\[\[art:1\|1\|Tea\]\][^]*Now I add[^]*Type "continue"/); assert.equal(ev.at(-1).done, true); assert.equal(row('SELECT html FROM artifact_versions').html, PAGE);
   const use = row('SELECT COUNT(*) n, SUM(tokens_in) i, SUM(tokens_out) o FROM usage'); assert.equal(use.n, 1); assert.ok(use.i > 100 && use.o > 50, JSON.stringify(use)); fm.close();
 });
-test('near the limit no more tools run: the model is told to sum up', async () => {
-  const { fm, row, ask } = await setup({ RUN_SOFT_MS: '1' }, (fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'The page is not made yet.') : tool(res, 'artifact', { title: 'Tea', html: PAGE }));
-  const { said } = await ask('make a tea page'); assert.equal(said, 'The page is not made yet.'); assert.equal(fm.hits.length, 2); assert.match(fm.hits[1].body.messages.at(-1).content, /^Not run/); assert.equal(row('SELECT COUNT(*) n FROM artifact_versions').n, 0); fm.close();
+test('near the limit: a finished page is still saved, other tools do not run any more', async () => {
+  const { fm, row, ask } = await setup({ RUN_SOFT_MS: '1' }, (fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'Here is the page.') : tool(res, 'artifact', { title: 'Tea', html: PAGE }));
+  const { said } = await ask('make a tea page'); assert.match(said, /\[\[art:1\|1\|Tea\]\][^]*Here is the page\./); assert.equal(fm.hits.length, 2); assert.doesNotMatch(fm.hits[1].body.messages.at(-1).content, /^Not run/); assert.equal(row('SELECT html FROM artifact_versions').html, PAGE); fm.close();
+  const b = await setup({ RUN_SOFT_MS: '1' }, (fm, res, body) => body.messages.some(x => x.role === 'tool') ? fm.sse(res, 'I could not look it up.') : tool(res, 'web_search', { query: 'tea' }));
+  assert.equal((await b.ask('search the web for tea')).said, 'I could not look it up.'); assert.match(b.fm.hits[1].body.messages.at(-1).content, /^Not run/); b.fm.close();
+});
+const calls = (res, list, end = true) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); list.forEach(([name, args], i) => chunk(res, { tool_calls: [{ index: i, id: 'c' + i + Math.random(), type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }] })); if (!end) return; chunk(res, {}, { c: { finish_reason: 'tool_calls' }, o: { usage: { prompt_tokens: 100, completion_tokens: 50 } } }); res.end('data: [DONE]\n\n'); };
+const project = async (t, u) => { const p = await t.json('/api/projects', { method: 'POST', cookie: u.cookie, body: { name: 'shop' } }); return p.id || p.data?.id || t.DB.raw.prepare('SELECT id FROM projects').get().id; };
+const wrote = ev => ev.filter(e => e.step?.k === 'write' || e.k === 'write').map(e => e.step || e).filter(s => s.st === 'ok').map(s => s.q);
+test('Code: a file finished after the time line is saved, and the page goes on by itself to check it', async () => {
+  const { t, u, fm, ask } = await setup({ RUN_SOFT_MS: '1' }, (fm, res) => calls(res, [['write_file', { path: 'index.html', content: PAGE }]])), pid = await project(t, u);
+  const { ev } = await ask('build the page', { project_id: pid }); assert.equal(fm.hits.length, 1, 'not asked to write it again'); assert.ok(JSON.stringify(ev).includes('<h1>Tea</h1>'), 'the page gets the file'); assert.deepEqual(wrote(ev), ['index.html']); assert.equal(ev.at(-1).more, true); fm.close();
+});
+test('Code: cut in the middle of the second file, the first one stays', async () => {
+  const { t, u, fm, ask } = await setup({ RUN_HARD_MS: '500' }, (fm, res) => calls(res, [['write_file', { path: 'index.html', content: PAGE }], ['write_file', '{"path":"app.js","content":"let half = 1; let']], false)), pid = await project(t, u);
+  const { ev, ms } = await ask('build the page', { project_id: pid }); assert.ok(ms < 6000, ms + ' ms'); assert.equal(fm.hits.length, 1); assert.deepEqual(wrote(ev), ['index.html']); assert.equal(ev.at(-1).more, true); assert.ok(!ev.some(e => e.error)); fm.close();
 });
 test('a model that keeps calling tools after that still ends', async () => {
   const { fm, ask } = await setup({ RUN_SOFT_MS: '1' }, (fm, res) => tool(res, 'artifact', { title: 'Tea', html: PAGE })); const { ev } = await ask('make a tea page'); assert.equal(ev.at(-1).done, true); assert.ok(fm.hits.length <= 3, String(fm.hits.length)); fm.close();
