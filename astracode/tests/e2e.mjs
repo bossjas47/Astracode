@@ -81,7 +81,7 @@ async function open(url, extra = {}) {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 }, locale: 'th-TH' }), errs = [], calls = [], api = { ...API(0, 1), ...extra };
   await page.addInitScript(() => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'th'); } catch {} });
   await page.addInitScript(SIZE_LOOP); page.on('console', m => { if (cspErr(m.text()) || m.text().startsWith('size loop')) errs.push('CSP: '.repeat(+cspErr(m.text())) + m.text().slice(0, 200)); });
-  page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was aborted/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
+  page.on('pageerror', e => { if (process.env.E2E_STACK) console.log(e.stack); if (!/Transition was (aborted|skipped)/.test(e.message)) errs.push(e.message); }); // เบราว์เซอร์ยกเลิกเอฟเฟกต์เปลี่ยนหน้าเมื่อไปหน้าถัดไประหว่างเล่น: ไม่ใช่ error ของเว็บ
   await page.addInitScript(([first, wn]) => { try { localStorage.setItem('onb', '1'); localStorage.setItem('whatsnew:2026-11-code', '1'); if (!first) localStorage.setItem('codeRepoAsk', '1'); if (!wn) localStorage.setItem('kyberWhatsNew', 'v1'); } catch {} }, [!!extra.firstCode, !!extra.whatsNew]);
   if (extra.init) await page.addInitScript(extra.init); // เช่น จำลองแอป Desktop (window.astraDesktop)
   await page.route('**/*', r => {
