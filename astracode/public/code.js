@@ -207,7 +207,7 @@ function leaveIDE() {
   if (IDE.busy) codeStop();
   const kept = (IDE.queue || []).map(q => q.text).filter(Boolean).join('\n\n');
   if (kept) { (IDE.kept ||= {})[IDE.pid] = kept; toast('ข้อความที่เข้าคิวไว้ยังไม่ได้ส่ง · เปิดโปรเจกต์นี้อีกครั้งจะรออยู่ในช่องพิมพ์'); }
-  Object.assign(IDE, { busy: false, cloudJob: null, queue: [], att: null, task: null, resyncing: false, reader: null }); // คิวและรูปที่แนบไว้เป็นของโปรเจกต์นี้ (เดิมไปส่งต่อในโปรเจกต์ถัดไป)
+  Object.assign(IDE, { busy: false, cloudJob: null, queue: [], att: null, task: null }); // คิวและรูปที่แนบไว้เป็นของโปรเจกต์นี้ (เดิมไปส่งต่อในโปรเจกต์ถัดไป)
   if (IDE.dirty.size) saveNow();
   if (IDE.node) for (const j of IDE.node.jobs.values()) j({ code: 130, stdout: '', stderr: 'ออกจากโปรเจกต์แล้ว', files: [] });
   IDE.node?.f.remove(); IDE.node = null; IDE.termBusy = false; IDE.round = 99;
@@ -2031,8 +2031,7 @@ async function reloadMsgs() {
 }
 async function codeResync() {
   if (!IDE.pid || !IDE.chatId || document.hidden || !$('#cmsgs')) return;
-  if (IDE.busy) { if (IDE.reader && Date.now() - (IDE.lastEv || 0) > 15000) { IDE.resyncing = true; IDE.ctrl?.abort(); } return; } // สตรีมเงียบนานหลังพับจอ: ตัดแล้วต่อใหม่
-  await reloadMsgs();
+  if (!IDE.busy) await reloadMsgs(); // กำลังตอบอยู่: liveRead (app.js) ต่อสายให้เอง
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) codeResync(); });
 window.addEventListener('online', () => codeResync());
@@ -2124,28 +2123,22 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
   if (!resume) IDE.msgs.push({ role: 'user', content: withFiles(full, files), imgs: images.length ? images : null, auto: !!auto, look: auto?.look });
   const ai = { role: 'assistant', content: '', model: m.name, streaming: true, perm: IDE.perm }; IDE.msgs.push(ai); if (!auto) AWAY.delete($('#cmsgs')); drawAI(); // ส่งเอง = ไปดูคำตอบใหม่
   IDE.busy = true; if (IDE.chatId) Work.touch('c' + IDE.chatId, true); IDE.ctrl = new AbortController(); $('#cgo').innerHTML = ic('stop'); $('#cgo').classList.add('stop');
-  let raf = 0, started = false, netLost = false, reload = false, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
+  const known = IDE.chatId ? null : chat.sessions?.[IDE.pid], top0 = Array.isArray(known) ? Math.max(0, ...known.map(x => +x.id || 0)) : null; let raf = 0, started = false, reload = false, sent = null, held = false; // held = AI กำลังตอบต่อจากผลงานเบื้องหลัง ข้อความนี้จึงรอในคิว
   try {
     const reqBody = resume ? { resume: true, chat_id: IDE.chatId } : { ...(subSel() ? { sub_id: subSel() } : {}), project_id: IDE.pid, chat_id: IDE.chatId, model_id: m.id, lane: laneOf(m) || undefined, smart: localStorage.getItem('smart') === '1' && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, text: full, files, images, advisor: advBody(advFirst, auto), check: chkBody(auto), effort: m.effort !== 'none' ? $('#ceffort').value || null : null, skill_ids: IDE.skills, mcp_ids: IDE.mcps, agent: !!IDE.agent, perm: IDE.perm || 'auto', local: IDE.local ? { os: navigator.userAgentData?.platform || navigator.platform } : undefined };
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: IDE.ctrl.signal, body: JSON.stringify(reqBody) });
-    if (!r.ok) { const d = await r.json(); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error), { busy: !!d.busy, live: !!d.live }); }
-    started = true;
-    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', ended = false; IDE.lastEv = Date.now(); IDE.reader = rd;
-    for (;;) {
-      const { done, value } = await rd.read();
-      // จบสตรีม: ถอดรหัสส่วนที่เหลือ + เติมตัวคั่น เพื่อให้ event สุดท้ายที่ไม่มี \n\n ปิดท้ายถูกอ่านด้วย (เดิมตกหล่น → done ไม่ถูกประมวลผล)
-      buf += (done ? dec.decode() + '\n\n' : dec.decode(value, { stream: true })).replace(/\r\n/g, '\n'); IDE.lastEv = Date.now();
-      let k; while ((k = buf.indexOf('\n\n')) >= 0) {
-        const line = buf.slice(0, k); buf = buf.slice(k + 2);
-        if (!line.startsWith('data: ')) continue;
-        let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // event ขาดครึ่ง (สตรีมถูกตัด) ไม่ทำให้ทั้งคำตอบพัง
-        if (d.done) { ended = true; if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
+    const got = await liveRead(reqBody, IDE.ctrl.signal, {
+      bad: async r => { const d = await r.json().catch(() => ({})); throw Object.assign(new Error(r.status === 429 && d.pct4h != null ? 'ลิมิตเต็มแล้ว' : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy, live: !!d.live }); },
+      wait: on => { const e = $('#ce'), t = L4('กำลังต่อกลับ งานยังทำอยู่ที่เซิร์ฟเวอร์', 'Reconnecting. Your work goes on at our server'); if (e && !gone() && (on || e.textContent === t)) e.textContent = on ? t : ''; },
+      anew: () => { aiAnew(ai); const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); },
+      data: (d, was) => {
+        started = true; if (IDE.gen !== g) return;
+        if (d.done) { if (d.mid) ai.id = d.mid; if (d.more) ai.more = true; if (d.applied) { ai.applied = d.applied; ai.live = true; } } // more = ครบรอบทั้งที่งานยังไม่เสร็จ
         if (d.chat_id) { const fresh = !IDE.chatId; IDE.chatId = d.chat_id; if (fresh) { Work.touch('c' + d.chat_id, true); lateUrl('code', `/code?p=${IDE.pid}&s=${d.chat_id}`, true); sessionsChanged(); } } // session ใหม่ได้เลขแล้ว
         if (d.forgot) (ai.forgot ||= []).push(d.forgot);
         if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d, !!auto); if (d.checker || d.step?.k === 'chk') chkEvent(d);
         if (d.todo) { ai.todos = d.todo; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
         if (d.mcp) { (ai.mcps ||= []).push(d.mcp); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) paintStreaming(last, ai); }); }
-        if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }
+        if (d.t || d.th || d.cut || d.step) { if (!d.step && !was) ai.tf ||= Date.now(); if (!IDE.useT) cuUse(); onStreamEvent(ai, d); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const b = $('#cmsgs'), last = b?.lastElementChild; if (last) { const stick = nearBottom(b); paintStreaming(last, ai); if (stick) toEnd(b); } }); }
         if (d.error) $('#ce').textContent = d.error;
         if (d.model && !ai.model) ai.model = d.model;
         if (d.fallback) { ai.model = d.fallback; ai.note = d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : d.slow ? `โมเดลที่เลือกคิดนานเกินเวลา คำตอบนี้เขียนจากที่คิดไว้โดย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`; toast(ai.note, 'bad'); } // แจ้งชัดว่าโมเดลที่ตอบไม่ใช่ตัวที่เลือก (เดิมโหมด Code เงียบ)
@@ -2158,33 +2151,26 @@ async function codeSend(auto) { // auto.own = ข้อความของผ�
         if (d.squeeze) { const id = IDE.chatId, q = { chat_id: id, project_id: IDE.pid, model_id: $('#cmodel')?.value || '' }; sumWait(q, () => IDE.msgs, () => IDE.chatId === id, () => { sumLine($('#cmsgs'), IDE.msgs); ctxMeter(); }); } // กำลังย่อแชต: สตรีมปิดก่อนย่อเสร็จ
         if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI', 'bad');
         if (d.done && IDE.agent && document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Kyber', { body: 'AI ทำงานเสร็จแล้ว แตะเพื่อดูผล' }); } catch { /* บางเบราว์เซอร์ต้องใช้ service worker */ }
-        if (d.done) { me.usage = d; setLim(d); lowWarn(d); IDE.resumeTries = 0; if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr ?? null; } if (d.ctx) ai.ctx = d.ctx; ctxMeter(); if (d.cost) ai.cost = d.cost; if (d.rounds > 1) ai.rounds = d.rounds; setStatus('บันทึกแล้ว ✓'); }
+        if (d.done) { me.usage = d; setLim(d); lowWarn(d); if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr ?? null; } if (d.ctx) ai.ctx = d.ctx; ctxMeter(); if (d.cost) ai.cost = d.cost; if (d.rounds > 1) ai.rounds = d.rounds; setStatus('บันทึกแล้ว ✓'); }
       }
-      if (done || ended) { if (!done) rd.cancel().catch(() => {}); break; } // ได้ done แล้วจบทันที ไม่รอให้เซิร์ฟเวอร์ปิดการเชื่อมต่อ
-    }
-    // สตรีมปิดโดยไม่มี done (เซิร์ฟเวอร์ตัด/เครือข่ายหลุดเงียบๆ): ดึงผลจริงจากเซิร์ฟเวอร์ แทนที่จะถือว่าคำตอบครึ่งเดียวคือคำตอบสุดท้าย
-    if (!ended && IDE.chatId) { if (resume) reload = true; else if ((IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true; }
+    });
+    if (got.list && started && !gone()) { IDE.msgs = [...got.list.slice(0, -1), Object.assign(ai, got.list.at(-1))]; if (appliedSet(ai).size) ai.live = true; api('/me').then(d => { if (d) setLim(me.usage = d.usage); }).catch(() => {}); } // ตอบจบไปแล้วตอนปิดจอ: ใช้ฉบับที่บันทึกไว้ แล้วทำขั้นต่อไปเหมือนรับสดจนจบ
+    else if (!got.ended) reload = true;
   } catch (x) {
-    if (x.name === 'AbortError' && IDE.resyncing && started && IDE.chatId) netLost = true; // กลับมาที่แท็บแล้วสตรีมเงียบนาน: ตัดแล้วต่อใหม่จากเซิร์ฟเวอร์ (ไม่ใช่ผู้ใช้กดหยุด)
-    else if (x.name !== 'AbortError' && !gone()) {
-      // เครือข่ายหลุดกลางคำตอบ (สลับแอป ปิดจอ): เซิร์ฟเวอร์ยังตอบต่อเบื้องหลัง จึงต่อสตรีมกลับมาให้เอง แทนที่จะแจ้ง network error
-      if (started && IDE.chatId && (IDE.resumeTries = (IDE.resumeTries || 0) + 1) <= 8) netLost = true;
-      else if (x.busy && !resume) { held = x.live ? 'live' : true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
-      else { $('#ce').textContent = x.message; if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto && !own) t.value = text; } }
-    }
+    if (x.name === 'AbortError' || gone()) { /* ผู้ใช้กดหยุด หรือออกจากโปรเจกต์แล้ว */ }
+    else if (x.busy && !resume) { held = x.live ? 'live' : true; IDE.msgs.splice(-2, 2); if (!auto) { (IDE.queue ||= []).unshift({ text: t0, att }); drawQueue(); } }
+    else if (!started && !resume && x instanceof TypeError && !x.told && (sent = await sentAnyway({ id: IDE.chatId, pid: IDE.pid, text: full, msgs: IDE.msgs, seen: top0 }, IDE.ctrl.signal))) { /* ทำต่อด้านล่าง */ } // ส่งถึงแล้วแต่ปิดจอก่อนได้คำตอบแรก
+    else if (!gone()) { $('#ce').textContent = netMsg(x); if (!started && !resume) { IDE.msgs.splice(-2, 2); if (!auto && !own) t.value = text; } }
   }
   if (gone()) { cancelAnimationFrame(raf); ai.streaming = false; return; } // ออกจากโปรเจกต์ระหว่างตอบ (leaveIDE สั่งหยุดแล้ว): ไม่แตะโปรเจกต์ที่เพิ่งเปิด · เดิมพังตรงปุ่มส่งที่ไม่มีแล้ว
-  IDE.resyncing = false; IDE.reader = null;
   cancelAnimationFrame(raf); ai.streaming = false; if (!ai.content && !ai.thinking && IDE.msgs.at(-1) === ai) IDE.msgs.pop();
-  if (netLost) { // ทิ้งข้อความที่ได้มาครึ่งเดียว แล้วรอจนหน้าจอกลับมา เพื่อดึงคำตอบเต็มจากเซิร์ฟเวอร์
-    if (IDE.msgs.at(-1) === ai) IDE.msgs.pop();
-    IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); $('#ce').textContent = 'เครือข่ายหลุด กำลังต่อให้อัตโนมัติ...';
-    const go = () => { if (gone()) return; $('#ce').textContent = ''; if (!IDE.busy && IDE.msgs.at(-1)?.role === 'user') codeSend({ resume: true }); };
-    if (document.hidden) document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); setTimeout(go, 600); } });
-    else setTimeout(go, 2000);
-    return;
+  if (sent) { // ข้อความอยู่ที่เซิร์ฟเวอร์แล้ว: ดูคำตอบต่อ แล้วทำขั้นหลังคำตอบเหมือนปกติ
+    const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); if (!IDE.chatId) { IDE.chatId = sent.id; lateUrl('code', `/code?p=${IDE.pid}&s=${sent.id}`, true); }
+    IDE.msgs = sent.list; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); if (!auto) sessionsChanged();
+    if (IDE.msgs.at(-1)?.role === 'user') await codeSend({ resume: true }); else await applyMissed(mine);
+    if (!gone() && !auto && !IDE.busy && IDE.round !== 99) await autoPush(); return void (!gone() && cqNext());
   }
-  if (resume && (reload || (!ai.content && !ai.thinking)) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.resumeTries = 0; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); cqNext(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
+  if ((reload || resume && !ai.content && !ai.thinking) && IDE.chatId) { const mine = Math.max(0, ...IDE.msgs.map(m => +m.id || 0)); IDE.msgs = await api('/chats/' + IDE.chatId).catch(() => IDE.msgs); if (gone()) return; IDE.busy = false; await applyMissed(mine); if (gone()) return; IDE.busy = false; $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI(); if (started && IDE.msgs.at(-1)?.role === 'user') $('#ce').textContent = L4('คำตอบนี้หยุดกลางทาง พิมพ์ "ทำต่อ" เพื่อให้ AI ทำต่อ', 'This answer stopped half way. Type "continue" to go on.'); else cqNext(); return; } // ต้องคืนปุ่มส่งด้วย ไม่งั้นปุ่มหยุดค้างหลังต่อสตรีมกลับมาแล้วพบว่าตอบจบไปแล้ว // เซิร์ฟเวอร์ตอบจบไปแล้ว: โหลดคำตอบที่บันทึกไว้
   IDE.busy = false; if (IDE.chatId) Work.touch('c' + IDE.chatId, false); $('#cgo').innerHTML = ic('up'); $('#cgo').classList.remove('stop'); drawAI();
   // โหมดอัตโนมัติ: ใช้การแก้ไขทันที แล้วให้ AI ดูผลลัพธ์เอง (สูงสุด 3 รอบ)
   // Auto-apply: ใช้การแก้ไขทันที (และรันคำสั่งที่ AI ขอ) · ตรวจผลเอง: ใช้การแก้ไข แล้วรัน + จับภาพให้ AI ดู (สูงสุด 3 รอบ)
