@@ -100,7 +100,7 @@ async function plansBody(env, also = 0) { // also = แพลนที่ปิ�
   return plans;
 }
 
-// ไฟล์ติดตั้งและไฟล์อัปเดตของแอป: เก็บใน R2 (dl/<ชื่อไฟล์>, workflow desktop.yml / mobile.yml อัปขึ้น) เพื่อไม่ต้องพึ่ง GitHub Release ที่ต้องเป็น repo สาธารณะ
+// ไฟล์ติดตั้งและไฟล์อัปเดตของแอป: เก็บใน R2 (dl/<ชื่อไฟล์>, workflow desktop.yml / app.yml อัปขึ้น) เพื่อไม่ต้องพึ่ง GitHub Release ที่ต้องเป็น repo สาธารณะ
 // ยังไม่มีใน R2 (ช่วงย้าย หรืออัปไม่สำเร็จ): ส่งต่อไป GitHub Release เหมือนเดิม
 const GH_DL = 'https://github.com/bossjas47/Astracode/releases/download/';
 const DL_DESKTOP = new Set(['latest.yml', 'latest-linux.yml', 'AstraCode-Desktop-Setup.exe', 'AstraCode-Desktop-Setup.exe.blockmap', 'AstraCode-Desktop-linux.AppImage']);
@@ -183,12 +183,15 @@ async function serve(req, env, ctx) {
   if (path === '/api/desktop/latest' && M === 'GET') { // เวอร์ชันล่าสุดของแอป Desktop (จาก latest.yml ที่ workflow อัปไว้) · หน้าเว็บในแอปเก่าใช้เตือนให้อัปเดต
     const t = await dlText(env, 'latest.yml', 'desktop-latest'), r = json({ version: (t.match(/^version:\s*([\d.]+)/m) || [])[1] || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
   }
-  if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow mobile.yml อัปไว้) · แอปใช้ชวนอัปเดต
+  if (path === '/api/app/android' && M === 'GET') { // เลข build ล่าสุดของแอป Android (version.txt ที่ workflow app.yml อัปตอนปล่อย) · แอปใช้ชวนอัปเดต
     const t = await dlText(env, 'version.txt', 'mobile-latest'), r = json({ build: +t.trim() || null }); r.headers.set('cache-control', 'public, max-age=600'); return r;
   }
   if (path.startsWith('/handoff/')) return handoffApi(req, env, path); // เบราว์เซอร์บนเซิร์ฟเวอร์หยิบ/ส่งไฟล์ของงานที่กำลังทำ (ใบส่งของอายุสั้น)
-  if (path === '/download/android-beta' && M === 'GET') return dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive'); // แอปใหม่ (app/): ยังไม่มีไฟล์จนกว่าจะเปิด beta
-  if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow mobile.yml)
+  if (path === '/download/android-beta' && M === 'GET') { // รุ่นทดลอง: เก่ากว่าหรือเท่ากับตัวจริงแล้ว = พาไปตัวจริง ลิงก์ในประกาศเก่าจึงได้แอปล่าสุดเสมอ
+    const [b, r] = await Promise.all([dlText(env, 'beta.txt', 'mobile-beta'), dlText(env, 'version.txt', 'mobile-latest')]);
+    return +r.trim() >= (+b.trim() || 0) ? Response.redirect(new URL('/download/android', req.url).href, 302) : dlFile(env, req, 'Kyber-beta.apk', 'mobile-beta', 'application/vnd.android.package-archive');
+  }
+  if (path === '/download/android' && M === 'GET') return dlFile(env, req, 'Kyber.apk', 'mobile-latest', 'application/vnd.android.package-archive'); // APK (workflow app.yml: release)
   if (path === '/download/cli' && M === 'GET') return dlFile(env, req, 'astra-cli.zip', 'desktop-latest', 'application/zip'); // Agent ในเทอร์มินัล (workflow desktop.yml)
   if (path === '/download/desktop' && M === 'GET') { // ตัวติดตั้ง Kyber Desktop
     const os = new URL(req.url).searchParams.get('os');

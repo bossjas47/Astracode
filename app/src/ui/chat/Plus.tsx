@@ -49,6 +49,7 @@ function Plus({ box, dock, close, closing }: { box: ComposerRef; dock: number; c
           {site.search ? row('globe', L('Web search', 'ค้นเว็บ'), () => prefs.set('search', !prefs.get('search')), { on: !!prefs.get('search'), testID: 'plus-search' }) : null}
           {site.search ? row('deep', 'Deep research', () => openResearch(box.text()), { testID: 'plus-research' }) : null}
           {me && (imageModel(me) || site.image) ? row('brush', L('Create image', 'สร้างภาพ'), () => { const m = imageModel(me); if (m) { kyber.picture(true, m.id); box.focus(); } else openPaint(conv, box.text()); }) : null}
+          {site.studio_on === '1' ? row('play', L('Create video', 'สร้างวิดีโอ'), () => openWeb('/studio', L('Videos and pictures', 'วิดีโอและรูป')), { testID: 'plus-video' }) : null}
           {row('bulb', L('Advisor', 'ที่ปรึกษา'), () => advisorDo(), { on: kyber.advising, testID: 'plus-advisor' })}
           {row('plug', 'Connectors', openConnectors, { testID: 'plus-connectors' })}
           <Row icon="more" title={L('More', 'เพิ่มเติม')} onPress={() => set(true)} testID="plus-more" right={null} />

@@ -1,10 +1,12 @@
 # แอปมือถือ Kyber 2.0 (app/): เทสต์ → APK → เซ็น → วัดบน emulator · iOS Simulator
-# ปล่อยรุ่นทดลอง: สั่งด้วยมือบน main แล้วเลือก beta เท่านั้น → /download/android-beta · ไม่แตะแอปตัวจริงของลูกค้า (Kyber.apk มาจาก mobile.yml) การแทนที่ตัวจริงต้องถามเจ้าของ
+# ปล่อยให้ลูกค้า: สั่งด้วยมือบน main แล้วเลือก release → /download/android (แอปของลูกค้าชวนอัปเดตเอง) · ใส่ only = rollback ด้วย = ถอยกลับไปแอปเดิม (mobile/) ที่ออกเลขใหม่
+# ปล่อยรุ่นทดลอง: สั่งด้วยมือบน main แล้วเลือก beta → /download/android-beta · ไม่แตะแอปตัวจริงของลูกค้า
 name: App (Android / iOS)
 on:
   workflow_dispatch:
     inputs:
       beta: { description: 'ปล่อยเป็นรุ่นทดลองที่ /download/android-beta (เฉพาะ main)', type: boolean, default: false }
+      release: { description: 'ปล่อยให้ลูกค้าทุกคนที่ /download/android (เฉพาะ main) · ใส่ only = rollback ด้วย = ถอยกลับไปแอปเดิม', type: boolean, default: false }
       only: { description: 'รันเฉพาะส่วนนี้ของประตู (regex เช่น opens) · rollback = ซ้อมถอยกลับ · ว่าง = ครบทุกชุด', type: string, default: '' }
       versus: { description: 'เลข run ของรุ่นที่จะเทียบเวลาเปิดแอปบนเครื่องเดียวกัน (ใช้คู่กับ only = versus)', type: string, default: '' }
   push:
@@ -67,7 +69,8 @@ jobs:
 
   # เซ็นด้วยกุญแจเดิมของแอป (ติดตั้งทับแอปเดิมได้) · ไม่รันโค้ดจาก npm หรือ gradle ในขั้นนี้
   sign:
-    needs: [test, android]
+    needs: [test, android, old]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.android.result == 'success' && needs.old.result != 'failure' }} # old ข้ามได้: มีเฉพาะตอนถอยกลับ
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,10 +87,13 @@ jobs:
         with: { name: kyber-app-arm64, path: out/Kyber-arm64-v8a.apk, retention-days: 14, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: kyber-app-x86_64, path: out/Kyber-x86_64.apk, retention-days: 14, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: inputs.only == 'rollback'
+        with: { name: kyber-rollback, path: out/Kyber-rollback.apk, retention-days: 14, if-no-files-found: error }
 
   # รุ่นทดลอง: ที่อยู่แยก ไม่มีลิงก์ในหน้าเว็บของลูกค้า · เลขรุ่นอยู่ใน beta.txt ให้แอปรุ่นทดลองชวนอัปเดตเอง (/api/app/beta)
   beta:
-    if: github.event_name == 'workflow_dispatch' && inputs.beta && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.beta && github.ref == 'refs/heads/main' }} # ทุกงานที่ต่อจาก sign ต้องขึ้นต้นแบบนี้: old ที่ถูกข้ามทำให้งานท้ายสายถูกข้ามเงียบ ๆ
     needs: sign
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -109,10 +115,40 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set"; exit 1; }
           for f in Kyber-beta.apk beta.txt; do npx --yes wrangler@4.162.0 r2 object put "astracode/dl/$f" --file "$f" --remote; done # APK ก่อนเลขรุ่น: แอปต้องไม่ชวนไปโหลดไฟล์ที่ยังไม่มา
 
+  # ปล่อยให้ลูกค้าทุกคน · เก็บแอปเดิมไว้ก่อนทับครั้งแรก (release mobile-1) · APK ขึ้นก่อนเลขรุ่น: แอปต้องไม่ชวนไปโหลดไฟล์ที่ยังไม่มา
+  release:
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main' }}
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency: { group: app-release }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.only == 'rollback' && 'kyber-rollback' || 'kyber-app-arm64' }}", path: out }
+      - name: Publish to every customer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACK: ${{ inputs.only == 'rollback' && '1' || '0' }} # แอปเดิมที่ออกเลขใหม่ใช้ 10001 + เลขรอบ
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set"; exit 1; }
+          if ! gh release view mobile-1 >/dev/null 2>&1; then
+            mkdir old && gh release download mobile-latest -p Kyber.apk -p version.txt -D old
+            [ "$(cat old/version.txt)" -lt 10000 ] || { echo "::error::mobile-latest is no longer the old app"; exit 1; }
+            gh release create mobile-1 old/Kyber.apk old/version.txt --prerelease --title "Kyber Mobile 1 (Android)" --notes "The first app, kept for upgrade tests and for going back" --target "$GITHUB_SHA"
+          fi
+          mv out/Kyber-*.apk Kyber.apk
+          echo "$((10000 + APP_BUILD + BACK))" > version.txt
+          gh release view mobile-latest >/dev/null 2>&1 || gh release create mobile-latest --title "Kyber Mobile (Android)" --notes "Latest Android app" --target "$GITHUB_SHA"
+          gh release upload mobile-latest Kyber.apk --clobber && gh release upload mobile-latest version.txt --clobber
+          for f in Kyber.apk version.txt; do npx --yes wrangler@4.162.0 r2 object put "astracode/dl/$f" --file "$f" --remote; done
+
   # วัดสามเครื่องพร้อมกัน: เครื่องของ GitHub เร็วช้าต่างกันได้เท่าตัว ตัวเลขจากเครื่องเดียวเชื่อไม่ได้
   # จอพิกเซลน้อย = ตัวตัดสิน (ไม่มีการ์ดจอ จอใหญ่จึงช้าที่การวาดพิกเซล แม้แต่แอป Settings ของระบบ) · จอใหญ่ = เก็บไว้เทียบ
   measure:
-    if: github.ref != 'refs/heads/main' && !inputs.only # หน้าทดสอบไม่มีใน build ของ main
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }} # หน้าทดสอบไม่มีใน build ของ main
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -139,7 +175,7 @@ jobs:
 
   # แอปเดิมจากเว็บจริง → ติดตั้งทับ → ล็อกอินผ่าน Chrome · ต่อกับ Worker ตัวจริงที่รันบนเครื่องของ GitHub ไม่แตะ production
   upgrade:
-    if: github.ref != 'refs/heads/main' && !inputs.only # อ่านผลจาก log ที่มีเฉพาะ build ทดสอบ
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }} # อ่านผลจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -149,7 +185,9 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { name: kyber-app-x86_64, path: apk }
-      - run: curl -fsSL --retry 3 https://kyber.hypatir.dev/download/android -o apk/old.apk
+      # แอปเดิม (WebView รุ่น 14) เก็บไว้ใน release mobile-1 ตั้งแต่วันที่ 2.0 แทนที่ · ก่อนวันนั้นใช้ไฟล์ที่หน้าดาวน์โหลดแจกอยู่
+      - run: gh release download mobile-1 -p Kyber.apk -O apk/old.apk || curl -fsSL --retry 3 https://kyber.hypatir.dev/download/android -o apk/old.apk
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
       - name: Emulator
         run: bash app/tools/emulator.sh 33 google_apis
       - name: Upgrade and log in
@@ -162,7 +200,7 @@ jobs:
 
   # ประตูเฟส 2: ล็อกอิน ส่ง หยุด แก้ แนบรูป แชร์เข้า หมุนจอ ตัดเน็ตกลางคำตอบ อ่านออฟไลน์ เปิดซ้ำจนพิมพ์ได้ · เซิร์ฟเวอร์ทดสอบกับโมเดลปลอมบนเครื่องของ GitHub
   gate:
-    if: github.ref != 'refs/heads/main' && inputs.only != 'rollback' # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && inputs.only != 'rollback' }} # อ่านเวลาจาก log ที่มีเฉพาะ build ทดสอบ
     needs: sign
     permissions: { contents: read, actions: read } # actions: อ่าน APK ของรอบก่อน (versus)
     runs-on: ubuntu-latest
@@ -198,8 +236,8 @@ jobs:
         if: always()
         with: { name: 'gate-${{ matrix.part }}', path: "gate-out\n${{ runner.temp }}/emulator.log", retention-days: 30 }
 
-  # ถอยกลับไปแอปเดิม: build โค้ดเก่า (mobile/) ด้วยเลขรุ่นที่สูงกว่า 2.0 · mobile.yml ใช้เลขรอบของตัวเอง (หลักสิบ) ซึ่งต่ำกว่า 10000 Android จึงไม่ยอมให้ลงทับ 2.0
-  # ซ้อมเท่านั้น ไม่ปล่อยให้ใคร · ถอยจริง: เจ้าของอนุมัติ แล้วใช้ไฟล์ Kyber-rollback.apk จาก artifact นี้แทน dl/Kyber.apk และ version.txt
+  # ถอยกลับไปแอปเดิม: build โค้ดเก่า (mobile/) ด้วยเลขรุ่นที่สูงกว่า 2.0 (Android ไม่ยอมให้ลงทับด้วยเลขที่ต่ำกว่า)
+  # บนสาขางาน = ซ้อม ไม่ปล่อยให้ใคร (งาน rollback) · บน main พร้อม release = ถอยจริง ต้องถามเจ้าของก่อน
   old:
     if: inputs.only == 'rollback'
     runs-on: ubuntu-latest
@@ -220,11 +258,11 @@ jobs:
           cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/app-release.apk"
       - uses: actions/upload-artifact@v4
-        with: { name: old-unsigned, path: '${{ runner.temp }}/app-release.apk', retention-days: 3, if-no-files-found: error }
+        with: { name: unsigned-rollback, path: '${{ runner.temp }}/app-release.apk', retention-days: 3, if-no-files-found: error }
 
   rollback:
-    if: inputs.only == 'rollback' && github.ref != 'refs/heads/main'
-    needs: [sign, old]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && inputs.only == 'rollback' && github.ref != 'refs/heads/main' }}
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -232,16 +270,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: old-unsigned, path: in/unsigned-rollback }
-      - name: Sign
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash app/tools/sign.sh in out
-      - uses: actions/upload-artifact@v4
-        with: { name: kyber-rollback, path: out/Kyber-rollback.apk, retention-days: 14, if-no-files-found: error }
+        with: { name: kyber-rollback, path: out }
       - uses: actions/download-artifact@v4
         with: { name: kyber-app-x86_64, path: apk }
       - name: Emulator
@@ -257,7 +286,7 @@ jobs:
 
   # เก่าสุดที่รองรับ (Android 7) และใหม่สุด
   ages:
-    if: github.ref != 'refs/heads/main' && !inputs.only
+    if: ${{ !cancelled() && needs.sign.result == 'success' && github.ref != 'refs/heads/main' && !inputs.only }}
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 30

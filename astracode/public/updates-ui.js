@@ -26,7 +26,7 @@ const UPDW = (() => {
     gaps: () => `<b>cart.ts</b>${rows([['yes', ok + 'total()'], ['yes', ok + 'discount()'], ['no', V1.icon('alert', 15) + 'refund()']])}<small>${L('refund ยังไม่มีเทสต์', 'refund has no test')}</small>`,
     up: () => `<b>package.json</b>${rows([['yes', ok + 'react', '19'], ['yes', ok + 'nanoid', '6'], ['no', back + 'chalk', '4']])}<small>${L('ถอยตัวที่ทำพังกลับ', 'The one that broke is back')}</small>`,
     rota: () => `<b>${L('ตารางเวร มกราคม', 'January rota')}</b>${dots(['1213121', '2131213', '3121312', '1312131', '2113213'], 21, 'big')}`,
-    app: () => `${DOTS.logo(64)}<b>${L('แอป Android', 'Android app')}</b><small>${L('รุ่นทดลอง', 'Beta')}</small>`,
+    app: () => `${DOTS.logo(64)}<b>${L('แอป Android', 'Android app')}</b><small>${L('เวอร์ชัน 2.0', 'Version 2.0')}</small>`,
     quiz: () => `<b>${L('ข้อ 3 จาก 10', 'Question 3 of 10')}</b>${rows([['', L('ก', 'A'), bar(72)], ['yes', L('ข', 'B') + bar(88), ok], ['', L('ค', 'C'), bar(54)]])}`,
     cells: () => `<b>${L('ยอดรวม.xlsx', 'Totals.xlsx')}</b>${dots(['111111', '111111', '111211', '111111'], 27, 'big')}<small>${L('D3 สูตรไม่นับแถวสุดท้าย', 'D3 leaves out the last row')}</small>`,
     slide: () => `<b>${L('สไลด์ 4 จาก 12', 'Slide 4 of 12')}</b><div>${bars([4, 6, 5, 8], 3)}</div><small>${L('ตัวหนังสือล้น แก้แล้ว', 'Text overflow fixed')}</small>`,
