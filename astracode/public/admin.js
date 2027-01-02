@@ -262,12 +262,14 @@ const ADMIN = {
   async users(box) {
     const [plans, models] = await Promise.all([api('/admin/plans'), api('/admin/models')]);
     const vendors = [...new Set(models.map(m => String(m.name).trim().split(/\s+/)[0]))];
-    box.innerHTML = `<details class="ed gift"><summary><b>${ic('refresh')} แจกรีเซ็ตลิมิต</b><span class="muted">รีเซ็ตให้ทันที หรือแจกปุ่มรีเซ็ตให้ผู้ใช้กดใช้เอง (กำหนดค่าย/โมเดลและวันหมดอายุได้)</span></summary>
-      <form id="rlf" class="ed-f"><label>รูปแบบ</label><select name="mode"><option value="grant">แจกปุ่มรีเซ็ต (ผู้ใช้กดใช้เอง)</option><option value="now">รีเซ็ตทันที (คืนลิมิตตาม % ที่เลือก)</option></select>
-        <label>คืนลิมิตกี่ % ของลิมิตรอบนี้ (1-100 · 100 = ล้างทั้งหมด · แจกปุ่มแบบไม่ถึง 100% ได้เฉพาะขอบเขตทั้งหมด)</label><input name="pct" type="number" min="1" max="100" step="1" value="100">
+    box.innerHTML = `<details class="ed gift"><summary><b>${ic('refresh')} แจกรีเซ็ตลิมิต</b><span class="muted">รีเซ็ตให้ทันที หรือแจกปุ่มให้ผู้ใช้กดเอง เลือกได้ทั้งลิมิตเดือนหรือเฉพาะรอบ 4 ชม.</span></summary>
+      <form id="rlf" class="ed-f"><label>รูปแบบ</label><select name="mode"><option value="grant">แจกปุ่มรีเซ็ต (ผู้ใช้กดใช้เอง)</option><option value="now">รีเซ็ตให้ทันที</option></select>
+        <label>รีเซ็ตส่วนไหน</label><select name="round"><option value="">ลิมิตทั้งเดือน</option><option value="h4">เฉพาะรอบ 4 ชม.</option></select>
+        <p class="muted rh" style="font-size:12.5px;margin:6px 0 0" hidden>เริ่มรอบ 4 ชม. ใหม่ให้ลูกค้า ลิมิตเดือนและรอบสัปดาห์ไม่เปลี่ยน มีผลเฉพาะคนที่มีรอบนี้อยู่</p>
+        <label class="rm">คืนลิมิตกี่ % ของลิมิตรอบนี้ (1-100 · 100 = ล้างทั้งหมด · แจกปุ่มแบบไม่ถึง 100% ได้เฉพาะขอบเขตทั้งหมด)</label><input class="rm" name="pct" type="number" min="1" max="100" step="1" value="100">
         <label class="gs">จำนวนสิทธิ์ต่อคน</label><input name="n" type="number" min="1" max="50" value="1" placeholder="จำนวนสิทธิ์ต่อคน" class="gs">
         <label class="gs">หมดอายุใน (วัน) เว้นว่าง = ไม่หมดอายุ</label><input name="days" type="number" min="1" max="3650" placeholder="เช่น 7" class="gs">
-        <label class="gs">ขอบเขตที่ผู้ใช้จะรีเซ็ตได้ (เลือกตอนแจก ผู้ใช้เปลี่ยนเองไม่ได้)</label><select name="scope" class="gs"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${models.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select>
+        <label class="gs rm">ขอบเขตที่ผู้ใช้จะรีเซ็ตได้ (เลือกตอนแจก ผู้ใช้เปลี่ยนเองไม่ได้)</label><select name="scope" class="gs rm"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${models.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select>
         <label>แจกให้</label><select name="who"><option value="all">ผู้ใช้ทุกคน</option>${plans.map(p => `<option value="plan:${p.id}">ทุกคนในแพลน ${esc(p.name)}</option>`).join('')}<option value="email">ผู้ใช้คนเดียว (ใส่อีเมล)</option></select>
         <input name="email" type="email" placeholder="อีเมลผู้ใช้" hidden>
         <div class="row" style="margin-top:12px"><button class="btn blue sm">Confirm</button><span class="ok sv"></span></div></form></details>
@@ -276,12 +278,13 @@ const ADMIN = {
     $('#rlh').ontoggle = async () => { if (!$('#rlh').open) return; try { $('#rlhb').innerHTML = resetLogTable(await api('/admin/reset-log')); } catch (x) { $('#rlhb').textContent = x.message; } };
     const rf = $('#rlf');
     rf.who.onchange = () => { rf.email.hidden = rf.who.value !== 'email'; rf.email.required = !rf.email.hidden; };
-    rf.mode.onchange = () => { const g = rf.mode.value === 'grant'; rf.querySelectorAll('.gs').forEach(e => e.hidden = !g); rf.querySelectorAll('.ns').forEach(e => e.hidden = g); }; rf.mode.onchange();
+    rf.round.onchange = rf.mode.onchange = () => { const g = rf.mode.value === 'grant', h4 = rf.round.value === 'h4'; rf.querySelectorAll('.gs,.rm').forEach(e => { e.hidden = (!g && e.classList.contains('gs')) || (h4 && e.classList.contains('rm')); }); rf.querySelector('.rh').hidden = !h4; }; rf.mode.onchange();
     rf.onsubmit = async e => {
       e.preventDefault(); const t = rf.who.value, label = rf.who.selectedOptions[0].textContent;
-      const grant = rf.mode.value === 'grant', n = +rf.n.value || 1, pct = Math.min(100, Math.max(1, Math.round(+rf.pct.value || 100))), who = t === 'email' ? rf.email.value : label, sv = rf.scope.value, scope = sv.startsWith('v:') ? { vendor: sv.slice(2) } : sv.startsWith('m:') ? { model_id: +sv.slice(2) } : null, sl = rf.scope.selectedOptions[0].textContent;
-      if (!await confirmSheet(grant ? `แจกปุ่มรีเซ็ต${pct < 100 ? ' คืน ' + pct + '%' : ''} ${n} ครั้ง (${sl}${+rf.days.value ? ' · หมดอายุใน ' + +rf.days.value + ' วัน' : ' · ไม่หมดอายุ'}) ให้ ${who}?` : `คืนลิมิต ${pct}% ให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
-      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0, pct } }); rf.querySelector('.sv').textContent = grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`; }
+      const grant = rf.mode.value === 'grant', h4 = rf.round.value === 'h4', n = +rf.n.value || 1, pct = Math.min(100, Math.max(1, Math.round(+rf.pct.value || 100))), who = t === 'email' ? rf.email.value : label, sv = rf.scope.value, scope = sv.startsWith('v:') ? { vendor: sv.slice(2) } : sv.startsWith('m:') ? { model_id: +sv.slice(2) } : null, sl = rf.scope.selectedOptions[0].textContent;
+      const life = +rf.days.value ? 'หมดอายุใน ' + +rf.days.value + ' วัน' : 'ไม่หมดอายุ';
+      if (!await confirmSheet(h4 ? (grant ? `แจกปุ่มรีเซ็ตเฉพาะรอบ 4 ชม. ${n} ครั้ง (${life}) ให้ ${who}?` : `รีเซ็ตเฉพาะรอบ 4 ชม. ให้ ${who}? ลิมิตเดือนและรอบสัปดาห์ไม่เปลี่ยน`) : grant ? `แจกปุ่มรีเซ็ต${pct < 100 ? ' คืน ' + pct + '%' : ''} ${n} ครั้ง (${sl}${' · ' + life}) ให้ ${who}?` : `คืนลิมิต ${pct}% ให้ ${who}?`, { title: grant ? 'แจกปุ่มรีเซ็ต' : 'รีเซ็ตลิมิต', ok: grant ? 'แจก' : 'รีเซ็ต' })) return;
+      try { const r = await api(grant ? '/admin/reset-credits' : '/admin/reset-limits', { method: 'POST', body: { target: t.split(':')[0], plan_id: +t.split(':')[1] || null, email: rf.email.value, n, scope, days: +rf.days.value || 0, pct, round: rf.round.value } }); rf.querySelector('.sv').textContent = (grant ? `✓ แจกแล้ว ${num(r.count)} คน` : `✓ รีเซ็ตแล้ว ${num(r.count)} คน`) + h4Still(r); }
       catch (x) { toast(x.message, 'bad'); }
     };
     const load = async () => {
@@ -1286,6 +1289,7 @@ async function editors(tab, box, reload, kind) {
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (await confirmSheet('ลบรายการนี้ถาวร?', { title: 'ยืนยันการลบ', ok: 'Delete forever', danger: true })) { await api(`/admin/${tab}/${b.dataset.del}`, { method: 'DELETE' }); reload(); } });
 }
 
+const h4Still = r => r.still ? ` แต่ลิมิต${r.still === 'week' ? 'สัปดาห์' : 'เดือน'}ยังเต็ม ใช้ต่อได้ ${when(r.back)}` : ''; // รีเซ็ตรอบ 4 ชม. แล้วยังติดรอบอื่น
 const RL_KIND = { grant: 'แจกสิทธิ์', use: 'ผู้ใช้กดใช้', direct: 'แอดมินรีเซ็ตให้' };
 const resetLogTable = (rows, withUser = true) => rows.length ? `<table class="tbl"><tr><th>เมื่อ</th>${withUser ? '<th>ผู้ใช้</th>' : ''}<th>รายการ</th><th>ขอบเขต</th><th>หมายเหตุ</th></tr>${rows.map(r => `<tr><td>${when(r.created_at)}</td>${withUser ? `<td>${esc(r.email || '-')}</td>` : ''}<td>${RL_KIND[r.kind] || esc(r.kind)}${r.kind === 'grant' ? ' ×' + (r.n || 1) : ''}</td><td>${esc(r.scope || '-')}</td><td class="muted">${r.kind === 'grant' ? (r.expires_at ? 'หมดอายุ ' + when(r.expires_at) : 'ไม่หมดอายุ') + (r.by_email ? ' · โดย ' + esc(r.by_email) : '') : (r.by_email && r.kind === 'direct' ? 'โดย ' + esc(r.by_email) : '')}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มีประวัติ</p>';
 // แผงรายละเอียดผู้ใช้ (เลื่อนออกมาจากขวา)
@@ -1331,7 +1335,8 @@ async function userDrawer(id, after) {
     <div class="dr-h"><span class="av lg">${esc(u.email[0].toUpperCase())}</span><div><b>${esc(u.email)}</b><div class="muted">สมัคร ${when(u.created_at)} · ${u.chats} แชต</div></div><span style="flex:1"></span><button class="btn out sm" id="dx">Close</button></div>
     <div class="kpis sm">
       <div class="kpi"><div class="muted">แพลน</div><div class="stat">${esc(u.current_plan)}</div><div class="kd muted">${u.plan_id && u.plan_expires > Date.now() ? 'ถึง ' + when(u.plan_expires) : 'ไม่มีวันหมด'}</div></div>
-      ${u.usage.use4h === false ? '' : `<div class="kpi"><div class="muted">ลิมิต 4 ชม.</div><div class="stat">${u.usage.pct4h}%</div><div class="bar1"><div style="width:${u.usage.pct4h}%"></div></div></div>`}
+      ${u.usage.use4h === false ? '' : `<div class="kpi"><div class="muted">ลิมิต 4 ชม.</div><div class="stat">${u.usage.pct4h}%</div><div class="bar1"><div style="width:${u.usage.pct4h}%"></div></div>${u.usage.pct4h > 0 && u.usage.reset4h ? `<div class="kd muted">รอบใหม่ ${when(u.usage.reset4h)}</div><button type="button" class="btn out sm" data-h4>รีเซ็ตรอบนี้</button>` : ''}</div>`}
+      ${u.usage.use7d ? `<div class="kpi"><div class="muted">ลิมิตสัปดาห์</div><div class="stat">${u.usage.pct7d}%</div><div class="bar1"><div style="width:${u.usage.pct7d}%"></div></div><div class="kd muted">${u.usage.reset7d ? 'รอบใหม่ ' + when(u.usage.reset7d) : ''}</div></div>` : ''}
       <div class="kpi"><div class="muted">ลิมิตเดือน</div><div class="stat">${u.usage.pctWeek}%</div><div class="bar1"><div style="width:${u.usage.pctWeek}%"></div></div></div>
       <div class="kpi"><div class="muted">ต้นทุน 30 วัน</div><div class="stat">฿${baht(total)}</div></div>
     </div>
@@ -1354,7 +1359,7 @@ async function userDrawer(id, after) {
     <h3>การชำระเงิน</h3>${u.payments.length ? u.payments.map(p => `<div class="row" style="padding:6px 0">${STATUS[p.status]} ${esc(p.plan_name)} ฿${baht(p.amount)} <span class="muted">${when(p.created_at)}</span></div>`).join('') : '<p class="muted">ยังไม่เคยจ่าย</p>'}
     <h3>จัดการ</h3>
     <label>เปลี่ยนแพลน (30 วันนับจากวันนี้)</label><div class="row"><select id="dp" style="flex:1"><option value="">Free</option>${plans.filter(p => p.price > 0).map(p => `<option value="${p.id}" ${p.id === u.plan_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button class="btn blue sm" id="dps">Choose plan</button></div>
-    <label>รีเซ็ตลิมิต</label><div class="row"><select id="dscope" style="flex:1"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${allModels.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select><button class="btn out sm" id="dr">Reset</button></div>
+    <label>รีเซ็ตลิมิต</label><div class="row"><select id="dscope" style="flex:1"><option value="all">ทั้งหมด (ทุกโมเดล)</option>${u.usage.use4h ? '<option value="h4">เฉพาะรอบ 4 ชม.</option>' : ''}${vendors.map(v => `<option value="v:${esc(v)}">ค่าย ${esc(v)} (ทุกโมเดลของค่ายนี้)</option>`).join('')}${allModels.map(m => `<option value="m:${m.id}">โมเดล ${esc(m.name)}</option>`).join('')}</select><button class="btn out sm" id="dr">Reset</button></div>
     <div class="row" style="margin-top:12px"><button class="btn out sm" id="dpw">Log out all devices</button><label class="row" style="gap:6px;margin-left:8px;font-size:13px"><input type="checkbox" id="dnorep" style="width:auto" ${u.no_report ? 'checked' : ''}> ไม่นับในรายงานรายได้/กำไร</label><button class="btn red sm" id="db">${u.banned ? 'Unban' : 'Ban'}</button>${u.email === me.email || me.role !== 'admin' ? '' : `<select id="drole" style="width:auto" aria-label="สิทธิ์">${[['user', 'ผู้ใช้ทั่วไป'], ['viewer', 'แอดมิน: ดูอย่างเดียว'], ['support', 'แอดมิน: ดูแลลูกค้า'], ['admin', 'แอดมินหลัก (ทุกอย่าง)']].map(([v, l]) => `<option value="${v}" ${u.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</div>
     <h3>ประวัติรีเซ็ตลิมิต</h3><div class="tw">${resetLogTable(rlog, false)}</div>
     <p class="ok" id="dmsg"></p></aside>`;
@@ -1376,8 +1381,13 @@ async function userDrawer(id, after) {
     if (!models.length || !(amount > 0)) return toast('ใส่จำนวนและเลือกโมเดล', 'bad');
     try { await api(`/admin/users/${id}/model-credits`, { method: 'POST', body: { models, amount, days: +d.querySelector('#mcd').value || 30, note: d.querySelector('#mcn').value } }); toast('เพิ่มยอดแล้ว', 'ok'); d.querySelectorAll('#mcm input').forEach(x => { x.checked = false; }); d.querySelector('#mca').value = ''; mcDraw(); } catch (x) { toast(x.message, 'bad'); } };
   d.querySelector('#dps').onclick = () => put({ plan_id: +d.querySelector('#dp').value || null, days: 30 }, 'เปลี่ยนแพลนแล้ว');
+  const reset4 = async () => {
+    if (!await confirmSheet(`รีเซ็ตเฉพาะรอบ 4 ชม. ของ ${u.email}? ลิมิตเดือนและรอบสัปดาห์ไม่เปลี่ยน`, { title: 'รีเซ็ตรอบ 4 ชม.', ok: 'รีเซ็ต' })) return;
+    try { const r = await api('/admin/users/' + id, { method: 'PUT', body: { reset_usage: true, scope: { h4: 1 } } }); toast('รีเซ็ตรอบ 4 ชม. แล้ว' + h4Still(r), 'ok'); userDrawer(id, after); } catch (x) { toast(x.message, 'bad'); }
+  };
+  d.querySelector('[data-h4]')?.addEventListener('click', reset4);
   d.querySelector('#dr').onclick = async () => {
-    const v = d.querySelector('#dscope').value, label = d.querySelector('#dscope').selectedOptions[0].textContent;
+    const v = d.querySelector('#dscope').value; if (v === 'h4') return reset4(); const label = d.querySelector('#dscope').selectedOptions[0].textContent;
     const scope = v.startsWith('v:') ? { vendor: v.slice(2) } : v.startsWith('m:') ? { model_id: +v.slice(2) } : null;
     if (!await confirmSheet(`รีเซ็ตลิมิตของ ${u.email}: ${label}?`, { title: 'รีเซ็ตลิมิต', ok: 'Reset' })) return;
     put(scope ? { reset_usage: true, scope } : { reset_usage: true }, 'รีเซ็ตลิมิตแล้ว: ' + label);

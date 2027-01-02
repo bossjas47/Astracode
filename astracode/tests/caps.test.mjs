@@ -100,3 +100,46 @@ test('caps: the back office warns before a model promo whose highest cost reache
   r = await put({ promo_mult: 0.1, promo_end: D1 - DAY }); assert.equal(r.status, 200, 'โปรที่จบแล้วไม่ต้องเตือน');
   const p = s.t.DB.raw.prepare('SELECT * FROM plans').get(), bad = await s.t.json('/api/admin/plans/' + p.id, { method: 'PUT', cookie: s.adm.cookie, body: { ...p, model_ids: [m.id], cap4_pct: 120 } }); assert.equal(bad.status, 400);
 });
+
+// ---------- หลังบ้านรีเซ็ตเฉพาะรอบ 4 ชม. ----------
+test('caps: the back office resets only the 4-hour window of one customer; the week and the month keep what was used', async () => {
+  const s = await setup(), plus = s.mk('Plus', 349, 100, 20, 50), u = await s.t.user(), other = await s.t.user(); await s.pay(u, plus, D1); await s.pay(other, plus, D1);
+  for (const x of [u, other]) { s.start(x, D1, D1); s.use(x, 20, D1 + MIN); } at(D1 + H); const seen = s.row(u).usage_reset_at;
+  assert.equal(limitFull(await s.usage(u)), true);
+  const put = (body, cookie = s.adm.cookie) => s.t.json('/api/admin/users/' + u.id, { method: 'PUT', cookie, body }), h4 = { reset_usage: true, scope: { h4: 1 } };
+  assert.equal((await put(h4, u.cookie)).status, 403, 'ลูกค้ากดเองไม่ได้');
+  const r = await put(h4); assert.deepEqual([r.status, r.data.pct, r.data.still], [200, 100, null], JSON.stringify(r.data));
+  let x = await s.usage(u); assert.deepEqual([x.pct4h, x.reset4h, x.pct7d, x.pctWeek, x.resetWeek], [0, null, 40, 20, D1 + 30 * DAY]); assert.equal(limitFull(x), false);
+  assert.equal(s.row(u).usage_reset_at, seen); assert.equal((await s.usage(other)).pct4h, 100, 'คนอื่นไม่เปลี่ยน');
+  const again = await put(h4); assert.equal(again.status, 400); assert.match(again.data.error, /ยังไม่ได้ใช้รอบ 4 ชม\./);
+  s.start(u, D1 + H, D1); s.use(u, 30, D1 + H + MIN); at(D1 + 2 * H); x = await s.usage(u); assert.deepEqual([x.pct4h, x.pct7d, x.pctWeek], [100, 100, 50], 'รอบใหม่นับใหม่ ยอดเดือนสะสมต่อ');
+  const full = await put(h4); assert.deepEqual([full.status, full.data.still, full.data.back], [200, 'week', D1 + 7 * DAY], 'บอกแอดมินว่ายังติดรอบสัปดาห์'); assert.equal(fullRound(await s.usage(u)), 'week');
+  const log = (await s.t.json('/api/limits/history', { cookie: u.cookie })).data; assert.deepEqual(log.map(l => [l.kind, l.scope]), [['direct', 'เฉพาะรอบ 4 ชม.'], ['direct', 'เฉพาะรอบ 4 ชม.']]);
+});
+
+test('caps: a 4-hour reset for a whole plan touches only people inside such a window, and says so when there is nobody', async () => {
+  const s = await setup(), plus = s.mk('Plus', 349, 100, 20, 50), lite = s.mk('Lite', 169, 100, null, null), pool = s.mk('Business 3', 1047, 300, null, null, { seats: 3, shared_pool: 1 });
+  const a = await s.t.user(), b = await s.t.user(), old = await s.t.user(), idle = await s.t.user(), l = await s.t.user(), mate = await s.t.user();
+  for (const x of [a, b, idle, mate]) await s.pay(x, plus, D1); await s.pay(l, lite, D1);
+  s.t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=?, caps_at=NULL WHERE id=?').run(plus.id, D1 + 20 * DAY, old.id); // จ่ายไว้ก่อนมีรอบย่อย
+  const tid = s.t.DB.raw.prepare("INSERT INTO teams (name,owner_id,plan_id,expires,invite_code,max_seats,shared_pool,created_at) VALUES ('T',?,?,?,'c',3,1,?) RETURNING id").get(l.id, pool.id, D1 + 20 * DAY, D1).id; s.t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,'member',?)").run(tid, mate.id, D1);
+  for (const x of [a, b, old, l, mate]) { s.start(x, D1, D1); s.use(x, 15, D1 + MIN); } at(D1 + H);
+  const go = body => s.t.json('/api/admin/reset-limits', { method: 'POST', cookie: s.adm.cookie, body: { round: 'h4', pct: 100, ...body } });
+  const r = await go({ target: 'plan', plan_id: plus.id }); assert.deepEqual([r.status, r.data.count], [200, 2], JSON.stringify(r.data));
+  for (const x of [a, b]) { const y = await s.usage(x); assert.deepEqual([y.pct4h, y.pctWeek], [0, 15]); } for (const x of [old, l, mate]) assert.equal(s.row(x).sess_start, D1);
+  assert.equal(s.t.DB.raw.prepare("SELECT COUNT(*) n FROM reset_log WHERE kind='direct'").get().n, 2, 'ประวัติเฉพาะคนที่ถูกรีเซ็ต');
+  const none = await go({ target: 'all' }); assert.equal(none.status, 400); assert.match(none.data.error, /ไม่มีใคร/);
+  const late = await go({ target: 'email', email: old.email }); assert.equal(late.status, 400); assert.match(late.data.error, /ยังไม่มีรอบ 4 ชม\. รอบนี้เริ่มใช้กับเขา 21 ม\.ค\. 2570/);
+  assert.match((await go({ target: 'email', email: 'nobody@example.com' })).data.error, /ไม่พบผู้ใช้/);
+});
+
+test('caps: a given 4-hour right is used by the customer once, kept while it would not help, and never works as a full reset', async () => {
+  const s = await setup(), plus = s.mk('Plus', 349, 100, 20, 50), u = await s.t.user(), old = await s.t.user(); await s.pay(u, plus, D1);
+  s.t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(plus.id, D1 + 20 * DAY, old.id);
+  const give = body => s.t.json('/api/admin/reset-credits', { method: 'POST', cookie: s.adm.cookie, body: { round: 'h4', n: 1, pct: 100, ...body } }), use = k => s.t.json('/api/limits/reset', { method: 'POST', cookie: u.cookie, body: { k } });
+  const g = await give({ target: 'plan', plan_id: plus.id, n: 2, days: 7 }); assert.deepEqual([g.status, g.data.count], [200, 1], JSON.stringify(g.data)); assert.match((await give({ target: 'email', email: old.email })).data.error, /ยังไม่มีรอบ 4 ชม\./);
+  const list = async () => (await s.t.json('/api/me', { cookie: u.cookie })).data.reset_list.map(x => [x.k, x.label, x.n]); assert.deepEqual(await list(), [['h4', 'เฉพาะรอบ 4 ชม.', 2]]);
+  assert.equal((await use('all')).status, 403); assert.equal((await use('h4')).status, 400, 'ยังไม่ได้ใช้ลิมิต สิทธิ์ยังอยู่');
+  s.start(u, D1, D1); s.use(u, 20, D1 + MIN); at(D1 + H); const r = await use('h4'); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.deepEqual([r.data.left, r.data.usage.pct4h, r.data.usage.pct7d, r.data.usage.pctWeek], [1, 0, 40, 20]);
+  s.start(u, D1 + H, D1); s.use(u, 30, D1 + H + MIN); at(D1 + 2 * H); const no = await use('h4'); assert.equal(no.status, 400); assert.match(no.data.error, /ลิมิตสัปดาห์เต็มอยู่/); assert.deepEqual(await list(), [['h4', 'เฉพาะรอบ 4 ชม.', 1]]);
+});

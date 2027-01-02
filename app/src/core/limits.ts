@@ -23,6 +23,7 @@ const THAI = /[\u0E01-\u0E3E\u0E40-\u0E7F]/; // ไม่นับ ฿
 /** ขอบเขตของสิทธิ์: เซิร์ฟเวอร์ส่งมาเป็นไทย */
 export function scope(text: string, lang: Lang): string {
   if (lang === 'th') return text;
+  if (/^เฉพาะรอบ 4 ชม/.test(text)) return 'the 4-hour window';
   const back = /คืน (\d+)%/.exec(text)?.[1], all = /^(?:ทั้งหมด|ทุกโมเดล)/.test(text);
   if (all || back) return [all ? 'all models' : '', back ? `${back}% back` : ''].filter(Boolean).join(', ');
   const maker = /^ค่าย (.+)$/.exec(text)?.[1]; if (maker) return `${maker} models`;
