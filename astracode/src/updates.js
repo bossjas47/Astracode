@@ -38,7 +38,7 @@ export const UPDATES = [
     t: { th: 'แอป Android ตัวใหม่ เวอร์ชัน 2.0 ใช้ได้แล้ว และ Codex ใช้ชื่อโมเดลสั้นอย่าง gpt-6.2-sol กับ Kyber ได้ครบ', en: 'The new Android app, version 2.0, is out, and Codex works fully with short model names such as gpt-6.2-sol' },
     h: { th: 'แอป Android 2.0', en: 'the Android app 2.0' },
     s: { th: 'แอปทำขึ้นใหม่ทั้งตัว ลงทับแอปเดิมได้ แชตและการล็อกอินยังอยู่ ใช้กับ Android 7 ขึ้นไป', en: 'Built from scratch. It installs over the old app and keeps your chats and login. Android 7 or later.' },
-    art: [['app', 'cli', 'names', 'tried'], ['wait', 'app', 'diff', 'cli'], ['names', 'tried', 'app', 'wait']],
+    art: [['wait', 'cli', 'names', 'tried'], ['app', 'diff', 'wait', 'cli'], ['tried', 'names', 'cli', 'diff']],
     hi: [
       { i: 'smartphone', th: 'แอป Android 2.0 ลงทับแอปเดิมได้', en: 'Android 2.0 installs over the old app' },
       { i: 'lock', th: 'ล็อกแอปด้วยลายนิ้วมือหรือใบหน้า', en: 'Lock the app by fingerprint or face' },
