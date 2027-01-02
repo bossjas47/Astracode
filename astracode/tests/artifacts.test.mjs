@@ -245,6 +245,33 @@ test('a model that says it cannot change the page it made, without trying, is to
   stubborn = true; at = fm.hits.length; const ev2 = await ask('make the heading bigger', cid); assert.equal(fm.hits.length - at, 2, 'told once, then its answer stands'); assert.match(seen(ev2), /^I couldn’t update the page directly\. Please paste the HTML\.$/);
   fm.close();
 });
+test('no rounds left: what the AI wrote stays, it is not taken away for a change that can no longer be made', async () => {
+  const SAY = 'ยังไม่ได้แก้หน้าเว็บครับ กล่องตารางกว้างเกินจอ จึงเลื่อนไปทางขวาได้', PAGE = '<html><body><h1>Tea</h1></body></html>'; let how = 'make', n = 0;
+  const { t, m, u, fm } = await setup(299, (fm, res, body) => {
+    const last = body.messages.at(-1), txt = String(last.content || ''); if (/title|ชื่อแชต/i.test(String(body.messages[0]?.content || '').slice(0, 200)) && !body.tools) return fm.sse(res, 'x');
+    if (how === 'make') return last.role === 'tool' ? fm.sse(res, 'Done.') : toolSSE(res, 'artifact', { title: 'Tea', html: PAGE });
+    if (/^\[System\] That is not right/.test(txt)) return how === 'mute' ? fm.sse(res, '') : toolSSE(res, 'artifact', { id: 1, read: true });
+    if (how === 'mute') return fm.sse(res, SAY);
+    return last.role === 'tool' && /^Not run: tool round limit/.test(txt) ? fm.sse(res, SAY) : toolSSE(res, 'search_chats', { query: 'tea ' + ++n });
+  });
+  const ask = async (text, chat_id) => { t.DB.raw.exec('DELETE FROM rate'); return readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text, model_id: m.id, chat_id } })); }, seen = ev => { let s = ''; for (const e of ev) { if (e.cut) s = s.slice(0, -e.cut); if (e.t) s += e.t; } return s.replace(/\u2063/g, '').trim(); };
+  const cid = (await ask('make a tea page')).find(e => e.chat_id).chat_id, kept = () => t.DB.raw.prepare("SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1").get(cid);
+  how = 'limit'; const ev = await ask('ทำไมเลื่อนหน้าไปทางขวาได้', cid); assert.equal(seen(ev), SAY); assert.ok(ev.at(-1).done && ev.at(-1).mid); assert.equal(kept().role, 'assistant'); assert.match(kept().content, /กล่องตารางกว้างเกินจอ/); assert.ok(!fm.hits.some(h => /That is not right/.test(JSON.stringify(h.body.messages))), 'not asked for a change when no round is left');
+  how = 'mute'; const ev2 = await ask('แก้ให้เลื่อนไม่ได้', cid); assert.ok(fm.hits.some(h => /That is not right/.test(JSON.stringify(h.body.messages)))); assert.equal(seen(ev2), SAY, 'the round after it gave nothing: the first text is back'); assert.match(kept().content, /กล่องตารางกว้างเกินจอ/);
+  fm.close();
+});
+test('a call that reaches the wrong tool: a search is searched, a command is not run and the model is told where the page is, and the customer sees no failed step', async () => {
+  const { wrongTool } = await import('../src/toolargs.js'), T = (name, ...p) => ({ function: { name, parameters: { type: 'object', properties: Object.fromEntries(p.map(k => [k, {}])) } } });
+  const L = [T('artifact', 'id', 'title', 'html', 'edits', 'read'), T('edit_account_file', 'file_id', 'ops', 'note'), T('web_search', 'query'), T('web_fetch', 'url'), T('search_chats', 'query'), T('run_python', 'code'), T('see_page', 'url'), T('run_steps', 'steps', 'command')];
+  assert.deepEqual(wrongTool('artifact', { query: 'chart.js gap' }, L), { run: 'web_search', args: { query: 'chart.js gap' } }); assert.deepEqual(wrongTool('edit_account_file', { url: 'https://a.co/x', prompt: 'read' }, L), { run: 'web_fetch', args: { url: 'https://a.co/x' } });
+  for (const [n, a] of [['artifact', { id: 1, edits: [] }], ['artifact', { id: 1, query: 'x' }], ['artifact', {}], ['web_search', { query: 'x' }], ['search_chats', { query: 'x' }], ['run_steps', { command: 'x' }], ['artifact', { query: 'select:Bash' }], ['artifact', { url: 'file:///etc/x' }], ['artifact', { query: 'x', danger: 1 }], ['artifact', { nope: 1 }], ['gone', { query: 'x' }], ['web_fetch', { url: 'https://example.com/invalid' }], ['web_fetch', { url: 'https://invalid.co/' }]]) assert.equal(wrongTool(n, a, L), null, n + JSON.stringify(a));
+  assert.equal(wrongTool('artifact', { query: 'x' }, L.slice(0, 2)), null, 'no search tool here'); assert.match(wrongTool('edit_account_file', { command: 'echo ok', description: 'd' }, L).say, /^Not run: there is no command line here[^]*run_python/); assert.doesNotMatch(wrongTool('edit_account_file', { command: 'ls' }, L, false).say, /no command line/); assert.match(wrongTool('web_fetch', { url: 'https://example.invalid/' }, L).say, /^Not opened/); assert.match(wrongTool('see_page', { url: 'http://test.invalid' }, L).say, /^Not opened/);
+  const steps = [['artifact', { title: 'Orbit', html: '<html><body><h1>Gate</h1></body></html>' }], ['web_fetch', { url: 'https://example.invalid' }], ['edit_account_file', { command: 'echo ok', description: 'Check tool availability' }], ['artifact', { id: 1, edits: [{ old_string: 'Gate', new_string: 'Open gate' }] }]], said = [];
+  const { t, m, u, fm } = await setup(299, (fm, res, body) => { const done = body.messages.filter(x => x.role === 'tool'); if (done.length) said[done.length - 1] = done.at(-1).content; const n = steps[done.length]; n && body.tools ? toolSSE(res, ...n) : fm.sse(res, 'เสร็จแล้ว'); });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำหน้าเว็บ', model_id: m.id } })); assert.ok(ev.at(-1).done);
+  assert.match(said[1], /^Not opened/); assert.match(said[2], /^Not run[^]*saved as artifact id=1 "Orbit"[^]*Do not write the whole page again/); assert.match(said[3], /version 2/); assert.ok(!ev.some(e => e.step?.st === 'bad'), 'no red step'); assert.ok(!JSON.parse(t.DB.raw.prepare("SELECT work FROM messages WHERE role='assistant'").get().work).some(s => s.st === 'bad' || s.k === 'edit'));
+  assert.deepEqual(t.DB.raw.prepare("SELECT detail FROM events WHERE kind='wrongtool' ORDER BY id").all().map(x => x.detail), ['web_fetch url', 'edit_account_file command,description']); fm.close();
+});
 test('changes to a page: the ones that match are kept, the others are named, and small slips of the model are understood', async () => {
   const { artEdit, artifactTool } = await import('../src/artifacts.js'), P = '<h1>Tea</h1>\n<p class="a">Open  every\n day</p>\n<b>x</b><b>x</b>';
   assert.deepEqual(artEdit(P, [{ old_string: '<h1>Tea</h1>', new_string: '<h1>$& Tea</h1>' }]).html, P.replace('<h1>Tea</h1>', () => '<h1>$& Tea</h1>'));
