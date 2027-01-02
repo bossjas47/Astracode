@@ -3,10 +3,12 @@
 export const TEAM = 'team', FEW = 10; // FEW = เหลือสิทธิ์ไม่เกินนี้จึงบอกจำนวนที่เหลือ
 /** แพลน Business: ทีมใช้ลิมิตก้อนเดียว ขายหน้าเว็บ ไม่ใช่แพลนที่ต้องคุยก่อน และไม่ใช่แพลนทีมเดิมที่ปิดขายแล้ว */
 export const bizPlan = p => !!p && p.active !== 0 && p.price > 0 && p.seats > 1 && !!p.shared_pool && !p.contact && !p.per_seat;
+/** เงื่อนไขเดียวกับ bizPlan ในคำสั่ง SQL (l = plans) */
+export const BIZ_SQL = 'l.active=1 AND l.seats>1 AND l.shared_pool=1 AND COALESCE(l.contact,0)=0 AND COALESCE(l.per_seat,0)=0';
 /** ส่วนลดเป็นบาท: ปัดราคาที่จ่ายลงเป็นบาทเต็ม ลูกค้าไม่ต้องโอนเศษสตางค์ */
 export const teamCut = (pct, price) => Math.round((price - Math.floor(price * (100 - pct) / 100 + 1e-6)) * 100) / 100;
 /** ยังไม่เคยซื้อแพลน Business และยังไม่เคยใช้ส่วนลดนี้ */
-export const firstTeam = async (env, uid) => !await env.DB.prepare(`SELECT 1 x FROM payments y JOIN plans l ON l.id=y.plan_id WHERE y.user_id=?1 AND y.kind='plan' AND y.status='approved' AND l.active=1 AND l.seats>1 AND l.shared_pool=1 AND COALESCE(l.contact,0)=0 AND COALESCE(l.per_seat,0)=0
+export const firstTeam = async (env, uid) => !await env.DB.prepare(`SELECT 1 x FROM payments y JOIN plans l ON l.id=y.plan_id WHERE y.user_id=?1 AND y.kind='plan' AND y.status='approved' AND ${BIZ_SQL}
   UNION ALL SELECT 1 FROM coupon_uses q JOIN coupons c ON c.code=q.code WHERE q.user_id=?1 AND c.scope='team' LIMIT 1`).bind(uid).first();
 /** เหตุผลที่โค้ดนี้ใช้กับรายการนี้ไม่ได้ ('' = ใช้ได้) */
 export async function teamNo(env, uid, { plan, period } = {}) {

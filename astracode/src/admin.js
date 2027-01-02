@@ -234,7 +234,7 @@ export async function admin(req, env, path, url, me) {
     if (p.kind === 'media') await import('./studio.js').then(S => S.undoMedia(env, p, !!b.wallet)); // plan_id เป็นของ media_plans ห้ามไปปิดแพลนแชต
     else if (!viaWallet) {
       const now = Date.now(), pl = await DB.prepare('SELECT seats FROM plans WHERE id=?').bind(p.plan_id).first();
-      if (pl?.seats > 1) await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run();
+      if (pl?.seats > 1) { await DB.prepare('UPDATE teams SET expires=? WHERE owner_id=? AND plan_id=? AND expires>?').bind(now, p.user_id, p.plan_id, now).run(); await import('./teamclips.js').then(C => C.endClips(env, p)); }
       else if (await multiOn(env) && (p.sub_id || await DB.prepare('SELECT 1 FROM subscriptions WHERE payment_id=?').bind(p.id).first().catch(() => null))) { // หลายแพลน: ปิดเฉพาะใบที่ซื้อด้วยรายการนี้ · รายการต่ออายุ = หักวันที่เพิ่มคืน
         const days = (p.period === 'year' ? 365 : (await DB.prepare('SELECT days FROM plans WHERE id=?').bind(p.plan_id).first())?.days || 30) * DAY;
         if (p.sub_id) await DB.prepare('UPDATE subscriptions SET expires_at=MAX(?, expires_at-?) WHERE id=?').bind(now, days, p.sub_id).run();

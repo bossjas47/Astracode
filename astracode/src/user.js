@@ -235,6 +235,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
     for (const k of (await DB.prepare('SELECT name,budget,spent,last_used FROM api_keys WHERE user_id=? AND revoked=0 AND budget>0 AND spent_month=? AND spent>=budget*0.8').bind(u.id, monthKey()).all()).results)
       out.push({ t: k.last_used || now, kind: k.spent >= k.budget ? 'bad' : 'warn', text: `API key "${k.name}" ใช้งบเดือนนี้ไป ฿${(+k.spent).toFixed(2)} จาก ฿${k.budget}`, href: '/developers' });
     const plan = await planOf(env, u), st = await usageStatus(env, u, plan).catch(() => null), day = Math.floor(now / DAY) * DAY;
+    if (plan?._team) out.push(...await import('./teamclips.js').then(C => C.clipNotice(env, u.id, now)).catch(() => [])); // คลิปแถมของทีม
     out.push(...await teamNotices(env, plan, now).catch(() => [])); // หัวหน้าทีม: ใครใช้ลิมิตเกินส่วนของตัวเอง
     const cap = { week: ['รอบสัปดาห์', 'weekly', st?.reset7d], h4: ['รอบ 4 ชั่วโมง', '4-hour', st?.reset4h] }[fullRound(st)];
     if (cap) { const w = (await import('./apihelp.js')).whenText(cap[2]), left = Math.round(100 - st.pctWeek); out.push({ t: day, kind: 'warn', text: `ลิมิต${cap[0]}เต็มแล้ว${w ? ' ใช้ต่อได้' + w[1] : ''} · ลิมิตของเดือนยังเหลือ ${left}%`, en: `Your ${cap[1]} window is full.${w ? ` It resets ${w[0]}.` : ''} ${left}% of your monthly limit is left.`, href: '/account' }); }
@@ -383,6 +384,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       projects: await q('SELECT p.name,f.path,f.content FROM projects p JOIN project_files f ON f.project_id=p.id WHERE p.user_id=?', u.id),
       videos: await import('./video.js').then(x => x.ensureVideos(env)).then(() => q("SELECT id,COALESCE(kind,'video') kind,prompt,aspect,status,created_at FROM videos WHERE user_id=?", u.id)),
       video_plan: await import('./studio.js').then(x => x.ensureStudio(env)).then(async () => ({ holds: await q('SELECT p.name,s.seats,s.starts_at,s.expires_at FROM media_subs s LEFT JOIN media_plans p ON p.id=s.plan_id WHERE s.user_id=?', u.id), team_joined_at: (await q('SELECT joined_at FROM media_mates WHERE user_id=?', u.id))[0]?.joined_at || null })),
+      team_clips: await import('./teamclips.js').then(x => x.ensureClips(env)).then(() => q('SELECT total,used,created_at,expires_at FROM team_clips WHERE user_id=?', u.id)),
       refused_media: await import('./mediawall.js').then(x => x.ensureWall(env)).then(() => q('SELECT at,why,text FROM wall_hits WHERE user_id=?', u.id)),
       blocked_texts: await import('./shield.js').then(x => x.shieldRows(env, u.id)),
       payments: await q('SELECT amount,kind,status,created_at FROM payments WHERE user_id=?', u.id), wallet: await q('SELECT amount,kind,created_at FROM wallet_tx WHERE user_id=?', u.id) };
@@ -603,7 +605,8 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
       }
       const round = own && tm.shared_pool ? await shares(env, tm.id) : [], by = new Map(round.map(x => [x.id, x])); // ใครใช้ไปกี่ % ของลิมิตทีมในรอบนี้ (ยังไม่มีรอบ = ว่าง)
       members.forEach(m => { const x = by.get(m.id); if (x) { m.pct = x.pct; m.over = x.over; } if (own) m.wk_pct = tm.limit_week > 0 ? Math.round(m.wk / tm.limit_week * 1000) / 10 : 0; else { delete m.cap_pct; delete m.api_off; } delete m.wk; });
-      return json({ team: { domain: own ? tm.domain || null : undefined, id: tm.id, name: tm.name, plan_name: tm.plan_name, plan_id: tm.pid, expires: tm.expires, max_seats: tm.max_seats, shared_pool: !!tm.shared_pool, role: tm.role, invite_code: own ? tm.invite_code : null, round: round.length ? { reset: round[0].reset, share: round[0].share } : undefined }, members });
+      const clips = tm.expires > Date.now() ? await import('./teamclips.js').then(async C => C.clipsView(await C.teamClips(env, u.id))).catch(() => null) : null;
+      return json({ clips, team: { domain: own ? tm.domain || null : undefined, id: tm.id, name: tm.name, plan_name: tm.plan_name, plan_id: tm.pid, expires: tm.expires, max_seats: tm.max_seats, shared_pool: !!tm.shared_pool, role: tm.role, invite_code: own ? tm.invite_code : null, round: round.length ? { reset: round[0].reset, share: round[0].share } : undefined }, members });
     }
     if (M === 'PUT') {
       if (!tm || tm.role !== 'owner') return err('เฉพาะหัวหน้าทีมเท่านั้น', 403);

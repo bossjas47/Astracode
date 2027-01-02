@@ -40,6 +40,7 @@ PAGES.account = async function account() {
   if (!me) return go('/login?next=' + encodeURIComponent(here()));
   await Promise.all([loadMe(), k4Need(), UI1 && v1Need()]);
   const [w, ud, tm] = await Promise.all([api('/wallet'), api('/usage/daily'), api('/team').catch(() => ({ team: null }))]);
+  const cday = tm.clips && new Date(tm.clips.until).toLocaleDateString(LOC, { dateStyle: 'medium' });
   const u = me.usage, refLink = me.ref_code ? `${location.origin}/login?ref=${me.ref_code}` : '';
   page(appNav('/account') + `<div class="wrap acc k4-acc k4m k4a">
     <div class="k4-acc-top"><section class="acc-head"><div class="acc-av" aria-hidden="true">${esc((me.email || '?')[0].toUpperCase())}</div>
@@ -73,6 +74,7 @@ PAGES.account = async function account() {
       ${tm.team ? `
         <p style="margin:0 0 8px"><b>${esc(tm.team.name)}</b> · <span class="pill">${tm.team.role === 'owner' ? 'หัวหน้าทีม' : 'สมาชิก'}</span> · <span class="muted">${tm.members.length}/${tm.team.max_seats} คน · ${tm.team.shared_pool ? 'งบรวมทั้งทีม' : 'แยกโควตาต่อคน'}</span></p>
         <p class="muted" style="margin:0 0 12px">แพลน ${esc(tm.team.plan_name || me.plan.name)} · หมดอายุ ${when(tm.team.expires)}${tm.team.shared_pool && me.plan.team?.id === tm.team.id && me.plan.team.role === 'owner' ? ` · ${L4(`ทีมใช้ลิมิตไป <b>${Math.round(+u?.pctWeek || 0)}%</b>`, `<b>${Math.round(+u?.pctWeek || 0)}%</b> of the team limit used`)}` : ''}</p>
+        ${tm.clips ? `<p class="row tclips" style="margin:0 0 12px"><span>${L4(`คลิปแถมของทีม เหลือ <b>${tm.clips.left}</b> จาก ${tm.clips.total} คลิป ใช้ได้ถึง ${cday}`, `Free team clips: <b>${tm.clips.left}</b> of ${tm.clips.total} left until ${cday}`)}</span>${tm.clips.left ? `<a class="btn out sm" href="/studio">${L4('สร้างวิดีโอ', 'Make a video')}</a>` : `<a class="btn out sm" href="/studio?plans=1">${L4('ดูแพลนวิดีโอ', 'See video plans')}</a>`}</p>` : ''}
         ${tm.team.role === 'owner' ? `
           <form id="tnamef" class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input name="name" value="${esc(tm.team.name)}" maxlength="60" placeholder="ชื่อทีม" required><button class="btn out sm">${L4('เปลี่ยนชื่อทีม', 'Rename team')}</button></form>
           <label>โค้ดเชิญเข้าทีม</label>

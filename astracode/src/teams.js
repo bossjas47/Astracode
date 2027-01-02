@@ -74,6 +74,8 @@ export async function teamGrow(req, env, u) {
     const t2 = await ownTeam(env, u.id); if (t2?.plan_id !== t.plan_id || t2?.expires !== t.expires) return err('แพลนของทีมเพิ่งเปลี่ยน โหลดหน้านี้ใหม่แล้วลองอีกครั้ง', 409);
     return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err(`เครดิตไม่พอ (ต้องใช้ ฿${q.price})`, 402);
   }
+  // ทีมเดิมที่ย้ายมา Business ครั้งแรกด้วยวิธีนี้ ได้คลิปแถมเหมือนซื้อใหม่
+  await import('./teamclips.js').then(async C => C.giveClips(env, { user_id: u.id, id: (await env.DB.prepare("SELECT id FROM payments WHERE user_id=? AND plan_id=? AND kind='plan' ORDER BY id DESC LIMIT 1").bind(u.id, p.id).first())?.id || 0, created_at: now }, { ...p, active: 1, shared_pool: 1 }, now)).catch(e => console.log('team clips', e.message));
   await teamLog(env, t.id, u.id, 'grow', `${t.plan_name} → ${p.name} (฿${q.price})`);
   await audit(env, u, 'team grow', { from: t.plan_id, to: p.id, price: q.price }).catch(() => {});
   return json({ ok: true, name: p.name, seats: p.seats, price: q.price, balance: paid.balance });
