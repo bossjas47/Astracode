@@ -4,7 +4,7 @@ import { addModel, addPlan, fakeModel, fakeWeb, makeEnv, readSSE } from './helpe
 import { askWords, bestComments, readError } from '../src/findfix.js';
 import { breaking, guidesFor, usesOf } from '../src/pkgdocs.js';
 import { scan } from '../src/seccheck.js';
-import { serveSet } from '../src/usepage.js';
+import { serveSet, findOn } from '../src/usepage.js';
 import { fitChat } from '../src/chatkit.js';
 import { OFFICE_NAMES } from '../src/office.js';
 import { devTools, runDevTool } from '../src/devtools.js';
@@ -104,4 +104,11 @@ test('find_fix: a long report counts only when the words of the error stand toge
   const pad = 'The build stops here and nothing else happens on my computer. '.repeat(12), far = `Package manager: pnpm ${pad} subpath ${pad} defined in tsconfig ${pad} exports ERR_PACKAGE_PATH_NOT_EXPORTED ${pad} ./config`, close = `${pad} Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './config' is not defined by "exports" ${pad}`;
   assert.ok(like(E, far) > .5, 'all the words are somewhere'); assert.ok(near(E, far) < .5, `scattered words are not the same error: ${near(E, far)}`); assert.ok(near(E, close) > .85);
   assert.equal(sameNames(E, close), 1); assert.ok(sameNames(E, "Package subpath './parseAst' is not defined by \"exports\"") < 1);
+});
+test('page tool: with a window open, what the AI names is looked for inside the window first', async () => {
+  const loc = (where, seen = true) => ({ where, count: async () => seen ? 1 : 0, isVisible: async () => seen, nth: () => ({ where, isVisible: async () => seen }), last() { return this; } });
+  const part = (where, has) => Object.assign(loc(where), Object.fromEntries(['getByRole', 'getByText', 'getByLabel', 'getByPlaceholder'].map(k => [k, x => loc(where, (k === 'getByRole' ? x === 'button' : true) && has)])), { locator: () => loc(where, false) });
+  const page = (open, inBox) => { const box = part('window', inBox); box.isVisible = async () => open; box.last = () => box; return Object.assign(part('page', true), { locator: q => /role=dialog/.test(q) ? box : loc('page', false) }); };
+  const where = async (open, inBox) => (await findOn(() => page(open, inBox))('Rate limit', '', 50)).where;
+  assert.equal(await where(false, true), 'page'); assert.equal(await where(true, true), 'window'); assert.equal(await where(true, false), 'page', 'not in the window: the rest of the page still counts');
 });

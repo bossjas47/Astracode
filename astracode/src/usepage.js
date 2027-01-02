@@ -67,9 +67,10 @@ export function findOn(page) {
   const nap = ms => new Promise(r => setTimeout(r, ms));
   return async (on, kind, ms) => {
     const pg = page(), s = String(on || '').trim(); if (!s) return null; const q = JSON.stringify(s), css = /^[#.[]|^[a-z][\w-]*(?:[#.[:]\S|\s*>\s*\S)|^(?:input|button|select|textarea|form|a|h[1-6]|canvas|svg|img|video|dialog|iframe|table)$/i.test(s), end = Date.now() + ms;
-    const tries = () => [...(css ? [pg.locator(s)] : []), ...(kind === 'field' ? [pg.getByLabel(s, { exact: true }), pg.getByPlaceholder(s, { exact: true }), pg.locator(`[name=${q}],[id=${q}]`), pg.getByLabel(s), pg.getByPlaceholder(s), pg.getByRole('textbox', { name: s })] : []),
+    const tries = pg => [...(css ? [pg.locator(s)] : []), ...(kind === 'field' ? [pg.getByLabel(s, { exact: true }), pg.getByPlaceholder(s, { exact: true }), pg.locator(`[name=${q}],[id=${q}]`), pg.getByLabel(s), pg.getByPlaceholder(s), pg.getByRole('textbox', { name: s })] : []),
       ...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch'].map(r => pg.getByRole(r, { name: s, exact: true })), pg.getByText(s, { exact: true }), ...['button', 'link', 'checkbox', 'radio'].map(r => pg.getByRole(r, { name: s })), pg.getByLabel(s), pg.getByText(s), pg.locator(`[title=${q}],[alt=${q}],[placeholder=${q}],[name=${q}],[data-testid=${q}],[value=${q}]`)];
-    for (;;) { for (const l of tries()) { let n = 0; try { n = Math.min(await l.count(), 8); } catch { continue; } for (let i = 0; i < n; i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); } if (Date.now() > end) return null; await nap(250); }
+    for (;;) { const box = pg.locator('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').last(), top = await box.isVisible().catch(() => false); // มีหน้าต่างเปิดทับอยู่: หาในนั้นก่อน เดิมไปกดปุ่มชื่อคล้ายกันที่อยู่ข้างหลังจนหน้าต่างปิด
+      for (const l of top ? [...tries(box), ...tries(pg)] : tries(pg)) { let n = 0; try { n = Math.min(await l.count(), 8); } catch { continue; } for (let i = 0; i < n; i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); } if (Date.now() > end) return null; await nap(250); }
   };
 }
 async function walk(x, O) {
