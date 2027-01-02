@@ -20,7 +20,7 @@ import { toast } from './overlay';
 import { prefs, type Prefs } from './prefs';
 import { session } from './session';
 
-export type Site = News & { search?: boolean; image?: boolean; picker_mult?: string; model_icons?: string; uncen_notice?: string };
+export type Site = News & { search?: boolean; image?: boolean; picker_mult?: string; model_icons?: string; uncen_notice?: string; /** '1' = เปิดขายวิดีโอและรูป (/studio) */ studio_on?: string };
 export type Folder = { id: number; name: string; shared?: number | boolean };
 type State = { me: Me | null; site: Site; folders: Folder[]; conv: Conversation | null; /** กระดิ่ง · null = ยังไม่ได้อ่าน */ notes: Notice[] | null };
 

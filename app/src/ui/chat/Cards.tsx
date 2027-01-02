@@ -45,7 +45,7 @@ function TaskTile({ id, title }: { id: number; title: string }) {
   const t = useTasks().find(x => x.id === id), st = t?.status ?? 'queued';
   return <Tile icon={taskIcon(st)} busy={st === 'running'} title={title} note={taskWord(st) + (t && doing(t) && st === 'running' ? ' · ' + doing(t) : '')} onPress={() => openTasks(id)} testID={'task-' + id} />;
 }
-type Media = { kind: 'video' | 'image' | 'model'; status: string; error?: string | null; tris?: number; kb?: number; charged?: number };
+type Media = { kind: 'video' | 'image' | 'model'; status: string; error?: string | null; tris?: number; kb?: number; charged?: number; /** ชื่อโมเดล ความยาว และนาทีที่ใช้ตามปกติ ของงานจากหน้าวิดีโอและรูป */ name?: string; duration?: number; res?: string; mins?: number; src?: string };
 /** วิดีโอ รูป หรือโมเดล 3 มิติที่ AI สั่งสร้าง: ถามเซิร์ฟเวอร์ทุก 8 วินาทีจนเสร็จ (เหมือนเว็บ) แล้วเปิดดูหรือบันทึกในหน้าเว็บ */
 function MediaTile({ id, web }: { id: number; web: string }) {
   const [v, set] = useState<Media | null>(null), over = v?.status === 'done' || v?.status === 'failed';
@@ -56,7 +56,9 @@ function MediaTile({ id, web }: { id: number; web: string }) {
   }, [id, over]);
   const k = v?.kind ?? 'video', title = k === 'model' ? L('3D model', 'โมเดล 3 มิติ') : k === 'image' ? L('Picture', 'รูป') : L('Video', 'วิดีโอ');
   const ready = k === 'model' ? [v?.tris && `${v.tris.toLocaleString('en-US')} ${L('triangles', 'สามเหลี่ยม')}`, v?.kb && `${v.kb.toLocaleString('en-US')} KB`, v?.charged != null && baht(v.charged), L('open to download the .glb file', 'เปิดเพื่อดาวน์โหลดไฟล์ .glb')].filter(Boolean).join(' · ') : L('Open to watch', 'เปิดเพื่อดู');
-  const note = !v || v.status === 'done' ? ready : v.status === 'failed' ? L('It could not be made. The money was given back.', 'สร้างไม่สำเร็จ คืนเงินแล้ว') : k === 'model' ? L('Being made, about 1 to 3 minutes', 'กำลังสร้าง ประมาณ 1–3 นาที') : k === 'image' ? L('Being made, under a minute', 'กำลังสร้าง ไม่ถึงนาที') : L('Being made, about 1 to 5 minutes', 'กำลังสร้าง ประมาณ 1–5 นาที');
+  const facts = v?.name ? [v.name, k === 'video' && v.duration ? L(`${v.duration} s`, `${v.duration} วินาที`) : '', v.res].filter(Boolean).join(' · ') : '';
+  const given = v?.src === 'plan' ? L('Your limit was given back.', 'คืนลิมิตแล้ว') : v?.src === 'gift' ? L('The free clip was given back.', 'คืนคลิปแถมแล้ว') : L('The money was given back.', 'คืนเงินแล้ว');
+  const note = !v || v.status === 'done' ? [facts, ready].filter(Boolean).join(' · ') : v.status === 'failed' ? L('It could not be made. ', 'สร้างไม่สำเร็จ ') + given : v.mins ? L(`Being made, usually about ${v.mins} min`, `กำลังสร้าง ปกติราว ${v.mins} นาที`) : k === 'model' ? L('Being made, about 1 to 3 minutes', 'กำลังสร้าง ประมาณ 1–3 นาที') : k === 'image' ? L('Being made, under a minute', 'กำลังสร้าง ไม่ถึงนาที') : L('Being made, about 1 to 5 minutes', 'กำลังสร้าง ประมาณ 1–5 นาที');
   return <Tile icon={v?.status === 'failed' ? 'alert' : k === 'model' ? 'cube' : k === 'image' ? 'image' : 'play'} busy={!!v && !over} title={title} note={note} onPress={() => openWeb(web, title)} testID={'media-' + id} />;
 }
 /** ไฟล์ที่ทำเสร็จแล้ว (ฟอร์มที่กรอก ใบเสนอราคา รูปสินค้า สไลด์): ภาพตัวอย่างกับปุ่มดาวน์โหลด */

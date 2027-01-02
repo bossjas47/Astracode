@@ -94,7 +94,8 @@
     try {
       if (Date.now() - (+localStorage.getItem('appupd') || 0) < 6 * 3600e3) return;
       const [i, r] = await Promise.all([P.App.getInfo(), fetch('/api/app/android').then(x => x.json())]); localStorage.setItem('appupd', Date.now());
-      if (r.build > +i.build) say('มีแอป Kyber เวอร์ชันใหม่ · แตะเพื่อดาวน์โหลด', '', { ms: 15000, onClick: () => P.Browser.open({ url: location.origin + '/download/android' }) });
+      const big = r.build >= 1e4, os = +(navigator.userAgent.match(/Android (\d+)/) || [])[1]; if (!(r.build > +i.build) || big && os < 7) return; // แอป 2.0 (เลข 10000 ขึ้นไป) ต้องใช้ Android 7: เครื่องเก่ากว่านั้นลงไม่ได้ จึงไม่ชวน
+      say(big && +i.build < 1e4 ? L4('แอป Kyber 2.0 มาแล้ว · ลงทับแอปนี้ได้ แชตยังอยู่ครบ · 76 MB · แตะเพื่อดาวน์โหลด', 'The new Kyber app 2.0 is ready · installs over this one, your chats stay · 76 MB · tap to download') : L4('มีแอป Kyber เวอร์ชันใหม่ · แตะเพื่อดาวน์โหลด', 'A new version of the Kyber app is ready · tap to download'), '', { ms: 15000, onClick: () => P.Browser.open({ url: location.origin + '/download/android' }) });
     } catch { /* ออฟไลน์หรือปลั๊กอินไม่พร้อม: ข้าม */ }
   }, 5000);
 })();

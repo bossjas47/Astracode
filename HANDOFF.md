@@ -46,7 +46,7 @@
 - push ที่ `main` และแตะ `astracode/**` = deploy ผ่าน `.github/workflows/deploy.yml` ราว 8–9 นาที · แก้ `container/` หรือไฟล์แอปคอมที่ใช้ร่วมกันราว 15–25 นาที เพราะสร้างอิมเมจให้เสร็จก่อนแล้วค่อย deploy ครั้งเดียว เครื่องคลาวด์จึงไม่หายไประหว่างรอ · ส่งอิมเมจใหม่ไม่ผ่านสองรอบ = รอบนั้นใช้อิมเมจล่าสุดที่มีในคลัง (มีคำเตือนในรอบปล่อย) แล้วรอบถัดไปลองใหม่เอง
 - ตรวจว่าขึ้นแล้ว: `GET /api/version` ต้องตรง commit บน `main` ถ้า workflow พังให้แก้จนผ่าน
 - push ที่แตะ `desktop/` ออก GitHub release ของแอปคอมอัตโนมัติ บอกเจ้าของทุกครั้ง
-- push ที่แตะ `mobile/` เข้า `main` ปล่อยแอป Android ตัวเดิมให้ลูกค้าทันที
+- แอป Android ของลูกค้า (`/download/android`) มาจาก `app/` ปล่อยด้วยมือเท่านั้น: สั่ง `app.yml` บน `main` แล้วเลือก release · push ไม่ปล่อยให้ใคร · ถอยกลับ = สั่งเหมือนกันแล้วใส่ `only=rollback` ด้วย จะสร้างแอปเดิมจาก `mobile/` ที่ออกเลขใหม่ ลูกค้าต้องล็อกอินใหม่หนึ่งครั้ง (ถามเจ้าของก่อน)
 - `app/`: `npm run typecheck` และ `npm test` · push ที่แตะโฟลเดอร์นี้ (ทุกสาขา `claude/**` และ `main`) สั่ง `app.yml` ให้สร้าง APK, build iOS Simulator และบนสาขางานวัดบน emulator ผลอยู่ใน artifact ไม่ปล่อยให้ใคร
 - คอลัมน์ใหม่ที่ทุกคำขอต้องใช้ (เช่นตาราง `usage`) เพิ่มใน D1 ก่อน deploy โค้ดเก่าไม่พังเพราะคอลัมน์เกิน
 - push ถูกปฏิเสธ: `git fetch` แล้ว `git merge --no-edit` ห้าม rebase และ force-push
@@ -102,7 +102,7 @@ Worker       src/worker.js (router, CSP, cron)
 | งานตามเวลา | `jobs.js`, `schedules.js`, `push.js` | |
 | แอปมือถือ 2.0 | `appapi.js` (โทเคน ตั๋วล็อกอิน ซิงก์แชต กล่องรวม), `push.js` (แจ้งเตือนตามชนิด), `ChatRun` ใน `jobs.js` (ต่อสตรีม) | `/app/auth`, `/app/return` ใน `app.js` |
 
-แอปคอม `desktop/` (Electron) · แอปมือถือตัวที่ลูกค้าใช้อยู่ `mobile/` (WebView ของเว็บจริง) · แอปมือถือ 2.0 `app/` (Expo + TypeScript · รุ่นทดลองที่ `/download/android-beta` ปล่อยด้วยมือจาก `app.yml` บน `main` แล้วเลือก beta · การแทนที่แอปตัวจริงต้องถามเจ้าของ) · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
+แอปคอม `desktop/` (Electron) · แอปมือถือที่ลูกค้าใช้ `app/` (2.0, Expo + TypeScript · แทนแอปเดิมตั้งแต่ 2 ม.ค. 2570 ตามคำสั่งเจ้าของ · รุ่นทดลองปล่อยด้วยมือที่ `/download/android-beta` ตัวจริงใหม่กว่าเมื่อไหร่ลิงก์นี้พาไปตัวจริงเอง) · แอปเดิม `mobile/` (WebView) เก็บไว้ใช้ถอยกลับและลองติดตั้งทับ ไฟล์อยู่ใน release `mobile-1` · เครื่องของเราเอง `astracode/vps/` · `desktop/vskills/` เป็นส่วนหนึ่งของสินค้า
 
 เว็บตัวอย่าง 3 มิติในคลิปและบล็อก: `demo-bangkok/` (Worker แยก `kyber-bangkok` ที่ https://bangkok.hypatir.dev ไฟล์นิ่งล้วน) · push ที่แตะโฟลเดอร์นี้เข้า `main` ขึ้นเว็บนั้นเอง ไม่กระทบเว็บหลัก · เวลาและราคาของงานนี้ในหน้า `/coding` คือค่า `MADE` ใน `public/coding.js` ต้องตรงกับตารางในบทความ `/blog/ai-3d-bangkok`
 
