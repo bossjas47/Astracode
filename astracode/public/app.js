@@ -780,6 +780,26 @@ function planBuys(p) {
   return out;
 }
 const k4Vs = p => p.vs?.x > 0 && p.vs.of !== p.name ? L4(`ลิมิต <b>${num(p.vs.x)}</b> เท่าของ ${esc(p.vs.of)}`, `<b>${num(p.vs.x)}×</b> the ${esc(p.vs.of)} limit`) : ''; // เทียบกับแพลนรายเดือนที่เล็กที่สุด (Free ไม่มีโควตาให้เทียบ)
+// แพลนทีมตระกูลเดียวกัน ("Business 3", "Business 5") ต่างกันที่จำนวนคน · ราคาต่อคนเป็นต่อเดือนเสมอ
+const teamFam = p => String(p.name).replace(/\s*\d+$/, '');
+const perHead = (p, period) => { const v = (period === 'year' && p.price_year ? p.price_year / 12 : p.price) / Math.max(1, p.seats); return (Number.isInteger(v) ? '' : L4('ราว ', 'about ')) + fmtPlanPrice(Math.round(v)); };
+const eachL = p => !p.each ? '' : p.each.x >= .98 && p.each.x < 1.06 ? L4(`ลิมิตเฉลี่ยต่อคนเท่าแพลน ${esc(p.each.of)}`, `On average each person gets the ${esc(p.each.of)} limit`) : L4(`ลิมิตเฉลี่ยต่อคนราว ${Math.round(p.each.x * 100)}% ของแพลน ${esc(p.each.of)}`, `On average each person gets about ${Math.round(p.each.x * 100)}% of the ${esc(p.each.of)} limit`);
+// เพิ่มคนกลางเดือน: จ่ายเฉพาะวันที่เหลือ (src/teams.js) · g = แพลนที่จะเปลี่ยนไป · t = แพลนทีมตอนนี้
+async function teamGrow(g, t) {
+  if (!await confirmSheet(L4(`เปลี่ยนจาก ${t.name} เป็น ${g.name} ใช้ได้ ${g.seats} คน วันนี้จ่าย ฿${baht(g.now)} จากเครดิต ใช้ได้ถึง ${when(t.expires)} ตามเดิม ครั้งต่อไปต่ออายุ ฿${baht(g.price)} ต่อ${t.period === 'year' ? 'ปี' : 'เดือน'}`, `Change from ${t.name} to ${g.name} for ${g.seats} people. Pay ฿${baht(g.now)} from credit today. It still runs until ${when(t.expires)}, then renews at ฿${baht(g.price)} a ${t.period === 'year' ? 'year' : 'month'}.`), { title: L4('เพิ่มคนในทีม', 'Add people to the team'), ok: L4(`จ่าย ฿${baht(g.now)}`, `Pay ฿${baht(g.now)}`) })) return false;
+  try { const r = await api('/team/grow', { method: 'POST', body: { plan_id: g.id, price: g.now } }); await loadMe(); toast(L4(`เปลี่ยนเป็น ${r.name} แล้ว ใช้ได้ ${r.seats} คน`, `You are on ${r.name} now, for ${r.seats} people`), 'ok'); return true; }
+  catch (x) { toast(x.message, 'bad'); return false; }
+}
+async function growSheet(done) {
+  let o; try { o = await api('/team/plans'); } catch (x) { return toast(x.message, 'bad'); }
+  const t = o.plan, mineF = t && teamFam(t); o.grow.sort((a, b) => (teamFam(a) !== mineF) - (teamFam(b) !== mineF) || a.price - b.price); // ตระกูลเดิมก่อน แล้วค่อยตระกูลที่ลิมิตต่อคนมากกว่า
+  const per = t?.period === 'year' ? L4('ปี', 'year') : L4('เดือน', 'month');
+  sheet(L4('เพิ่มคนในทีม', 'Add people to the team'), `<div class="v-grow">${o.grow.length ? `<p>${L4(`จ่ายเฉพาะวันที่เหลือของรอบนี้ (${o.days} วัน) ใช้ได้ถึง ${when(t.expires)} ตามเดิม ลิมิตของรอบนี้เพิ่มตามวันที่เหลือ`, `Pay only for the ${o.days} days left. It still runs until ${when(t.expires)}, and this month’s limit grows by the days left.`)}</p>
+    <ul>${o.grow.map(g => `<li><button type="button" data-grow="${g.id}"><b>${esc(g.name)}</b><span class="pr">฿${baht(g.now)}<small>${L4('วันนี้', 'today')}</small></span><small>${L4(`${g.seats} คน แล้ว${per}ละ ฿${baht(g.price)}`, `${g.seats} people, then ฿${baht(g.price)} a ${per}`)}</small></button></li>`).join('')}</ul>
+    <p class="muted">${L4(`เครดิตที่มี ฿${baht(o.balance)}`, `Credit: ฿${baht(o.balance)}`)} · <a href="/plans?topup=1">${L4('เติมเครดิต', 'Top up')}</a></p>` : `<p>${L4('ทีมใช้แพลนใหญ่สุดอยู่แล้ว ต้องการมากกว่านี้ คุยกับทีมงานได้', 'You already have the largest plan. Talk to us if you need more.')} <a href="/support?about=Business">${L4('ติดต่อเรา', 'Contact us')}</a></p>`}</div>`, (d, close) => {
+    d.querySelectorAll('[data-grow]').forEach(b => { b.onclick = async () => { const g = o.grow.find(x => x.id === +b.dataset.grow); if (o.balance < g.now) { close(); return go('/plans?topup=1&amt=' + Math.ceil(g.now - o.balance)); } close(); if (await teamGrow(g, t)) done?.(); }; }); // เครดิตไม่พอ: ไปหน้าเติมพร้อมยอดที่ขาด
+  });
+}
 const k4Lim = p => p.req ? L4(`<b>${num(p.req.month)}</b> request ต่อเดือน`, `<b>${num(p.req.month)}</b> requests a month`)
   : planBuys(p).slice(0, 1).map(([n, t]) => `<b>${n}</b> ${esc(t)}`)[0] || k4Vs(p);
 function k4Benefit(p, period = 'month') {
@@ -2186,7 +2206,7 @@ function limitSheet() {
     ${me.subs.map(subCard).join('')}` : `<div class="ls-head"><span class="ls-plan">${esc(me.plan.name)}</span><span class="muted">เครดิต ฿${baht(me.balance)}${me.wallet_overflow ? ' · ใช้ต่อเมื่อลิมิตเต็ม' : ''}</span></div>
     ${limRounds(u).map(r => card(limName(r.k), r.pct, r.reset, r.left)).join('')}`}
     <p class="muted ls-note">${(cs || u).req ? 'แพลนนี้นับเป็นจำนวน request: ส่ง 1 ครั้ง = 1 request ทุกโมเดล AI เรียกเครื่องมือกี่รอบนับเท่านั้น' : 'ลิมิตคิดตามต้นทุนจริงของแต่ละข้อความ โมเดลที่เก่งกว่าใช้ลิมิตเร็วกว่า'}${limRounds(u).length > 1 && me.plan?.caps ? L4(` · รอบ 4 ชม. และรอบสัปดาห์แบ่งมาจากลิมิตเดือนก้อนเดียวกัน (${capsLine(me.plan.caps)})`, ` · The shorter windows share the same monthly limit (${capsLine(me.plan.caps)})`) : capsNote(u)}</p>${reset}
-    ${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจากเครดิต · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
+    ${me.plan?.team?.shared_pool ? `<p class="muted ls-note">${me.plan.team.role === 'owner' ? L4('ลิมิตนี้ทุกคนในทีมใช้ร่วมกัน ซื้อเพิ่มแล้วทุกคนใช้ต่อได้ทันที', 'Everyone in the team shares this limit. Buy more and the whole team can go on at once.') : L4('ลิมิตนี้ทุกคนในทีมใช้ร่วมกัน เต็มแล้วให้หัวหน้าทีมซื้อเพิ่มได้', 'Everyone in the team shares this limit. When it is full, the team owner can buy more.')}</p>` : ''}${me.plan?.reset_buy ? '<div class="rst" id="rbuy"><div class="rst-h"><b>ซื้อรีเซ็ตลิมิต</b></div><p class="muted" style="font-size:13px;margin:6px 0 10px">คืนลิมิตรอบนี้ทันที จ่ายจากเครดิต · คิดเงินเฉพาะส่วนที่ใช้ไปแล้วจริง</p><div class="rbuy-o muted" style="font-size:13px">กำลังคำนวณราคา…</div><div class="err" id="rbe"></div></div>' : ''}
     <div id="rsh"></div>
     <div class="ls-acts"><a class="btn out" href="/plans?topup=1">${ic('wallet', 'sm')} เติมเงิน</a><a class="btn ${list.length ? 'out' : 'blue'}" href="/plans">${ic('layers', 'sm')} อัปเกรดแพลน</a></div></div>`, (d, close) => {
       api('/limits/history').then(h => { if (h.length) d.querySelector('#rsh').innerHTML = `<details class="rst-h2"><summary>ประวัติรีเซ็ตลิมิต</summary>${h.map(r => `<div class="rst-row"><span>${r.kind === 'grant' ? 'ได้รับสิทธิ์ ' + esc(r.scope || '') + ' ×' + (r.n || 1) : r.kind === 'use' ? 'ใช้สิทธิ์ ' + esc(r.scope || '') : r.kind === 'buy' ? 'ซื้อรีเซ็ต ' + esc(r.scope || '') : 'แอดมินรีเซ็ตให้'}</span><small>${when(r.created_at)}</small></div>`).join('')}</details>`; }).catch(() => {});

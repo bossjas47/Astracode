@@ -10,6 +10,30 @@
 /** @typedef {{ th: string, en: string }} Txt
  *  @type {{ v: string, at: number, t: Txt, d: Txt[], h: Txt, s: Txt, art: string[][], hi: (Txt & { i: string })[], go: { t: Txt, l: (Txt & { i: string, say?: Txt, file?: string, tool?: string, kind?: string, href?: string })[] }[] }[]} ใหม่สุดก่อน */
 export const UPDATES = [
+  { v: '1.6.3', at: Date.parse('2027-01-05T00:05:00+07:00'),
+    t: { th: 'แพลน Business สำหรับทีม 3 ถึง 20 คน ใช้ลิมิตก้อนเดียวกัน เพิ่มคนกลางเดือนได้ จ่ายเฉพาะวันที่เหลือ', en: 'Business plans for teams of 3 to 20 on one shared limit. Add people mid-month and pay only for the days left' },
+    h: { th: 'แพลน Business สำหรับทีม', en: 'Business plans for teams' },
+    s: { th: 'เลือกขนาดตามจำนวนคน ทุกคนใช้ลิมิตก้อนเดียวกัน ไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', en: 'Pick a size for your team. Everyone shares one limit, with no 4-hour or weekly window.' },
+    art: [['crew', 'pool', 'grow', 'seat'], ['pool', 'seat', 'crew', 'grow'], ['grow', 'crew', 'seat', 'pool']],
+    hi: [
+      { i: 'users', th: 'เลือกได้ 3, 5, 7, 10, 15 และ 20 คน', en: 'Sizes of 3, 5, 7, 10, 15 and 20' },
+      { i: 'plus', th: 'เพิ่มคนกลางเดือน จ่ายตามวันที่เหลือ', en: 'Add people, pay for the days left' },
+      { i: 'percent', th: 'เห็นว่าแต่ละคนใช้ลิมิตไปเท่าไร', en: 'See how much limit each person used' },
+    ],
+    go: [
+      { t: { th: 'ใช้งานเป็นทีม', en: 'Work as a team' }, l: [
+        { i: 'users', th: 'ดูแพลน Business', en: 'See the Business plans', href: '/plans?team=1' },
+        { i: 'user', th: 'จัดการทีมของคุณ', en: 'Manage your team', href: '/account#sec-team' },
+      ] },
+    ],
+    d: [
+      { th: 'Business มีขนาด 3, 5, 7, 10, 15 และ 20 คน ราคาคนละ ฿349 ต่อเดือน ส่วนขนาด 15 คนราคา ฿4,990 ต่อเดือน ลิมิตเฉลี่ยต่อคนใกล้เคียงแพลน Plus และทุกคนใช้ก้อนเดียวกัน', en: 'Business comes in sizes of 3, 5, 7, 10, 15 and 20 at THB 349 per person a month, and THB 4,990 a month for 15. The average limit per person is close to Plus, shared by the whole team.' },
+      { th: 'Business Pro สำหรับทีมที่ใช้งานหนักกว่า ราคาคนละ ฿749 ต่อเดือน ลิมิตเฉลี่ยต่อคนเท่าแพลน Pro มีขนาด 3, 5, 7, 10 และ 20 คน ทั้งสองแพลนไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', en: 'Business Pro is for heavier work: THB 749 per person a month, with the average limit of Pro, in sizes of 3, 5, 7, 10 and 20. Neither plan has a 4-hour or weekly window.' },
+      { th: 'ทีมโตขึ้นกลางเดือน หัวหน้าทีมเปลี่ยนเป็นขนาดที่ใหญ่ขึ้นได้ที่หน้าบัญชี จ่ายจากเครดิตเฉพาะวันที่เหลือ วันหมดอายุเท่าเดิม', en: 'When the team grows, the team owner can move to a larger size on the account page. It is paid from credit for the days left only, and the end date stays the same.' },
+      { th: 'ถ้าลิมิตของทีมหมดก่อนครบรอบ หัวหน้าทีมซื้อลิมิตเพิ่มจากเครดิตได้ แล้วทุกคนในทีมใช้ต่อได้ทันที', en: 'If the team limit runs out early, the team owner can buy more from credit, and everyone in the team can go on at once.' },
+      { th: 'หัวหน้าทีมเห็นว่าแต่ละคนใช้ลิมิตไปกี่เปอร์เซ็นต์ในรอบนี้ และได้รับแจ้งเตือนเมื่อมีคนใช้เกินส่วนเฉลี่ยของทีม', en: 'The team owner sees what share of the limit each person used in this period, and is told when somebody uses more than an even share.' },
+      { th: 'ทีมที่ใช้ Team 3 หรือ Team 5 อยู่ ใช้ต่อได้ตามเดิม และหัวหน้าทีมต่ออายุได้ในราคาเดิม', en: 'Teams on Team 3 or Team 5 keep their plan as it is, and the team owner can renew it at the same price.' },
+    ] },
   { v: '1.6.2', at: Date.parse('2027-01-04T00:05:00+07:00'),
     t: { th: 'Codex ใช้ชื่อโมเดลสั้น เช่น gpt-6.2-sol กับ Kyber ได้ครบ ทั้งแก้ไฟล์และรันคำสั่ง', en: 'Codex now works fully with short model names such as gpt-6.2-sol on Kyber: it edits files and runs commands' },
     h: { th: 'Codex ใช้ชื่อโมเดลสั้นได้', en: 'short model names in Codex' },

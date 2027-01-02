@@ -90,7 +90,7 @@ test('shared-pool team: per-member cap makes that member full before the team bu
   const now = Date.now();
   const tm = t.DB.raw.prepare('INSERT INTO teams (name,owner_id,plan_id,expires,invite_code,max_seats,shared_pool,created_at,week_start,sess_start) VALUES (?,?,?,?,?,5,1,?,?,?) RETURNING id').get('T', owner.id, plan.id, now + 864e5, 'CODE1234', now, now - 1000, now - 1000);
   t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?, 'owner', ?)").run(tm.id, owner.id, now);
-  t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at,cap_pct) VALUES (?,?, 'member', ?, 10)").run(tm.id, mem.id, now);
+  t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at,cap_pct) VALUES (?,?, 'member', ?, 10)").run(tm.id, mem.id, now - 1000); // ยอดของทีมนับตั้งแต่วันที่เข้าทีม
   t.DB.raw.prepare('INSERT INTO usage (user_id,model_id,tokens_in,tokens_out,tokens_cache,units,cost,created_at) VALUES (?,?,0,0,0,?,?,?)').run(mem.id, 1, 10, 10, now - 500);
   const me = await t.json('/api/me', { cookie: mem.cookie });
 

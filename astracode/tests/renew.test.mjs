@@ -132,7 +132,7 @@ test('other ways to pay with a used-up limit: a plan that already ended, a small
 test('a shared team plan and a plan given by the admin follow the same rule', async () => {
   const { t, pro, now, who, used } = await world(), team = addPlan(t.DB, { name: 'Team 3', price: 1090 }); t.DB.raw.prepare('UPDATE plans SET seats=3, shared_pool=1, limit_week=400, limit_4h=400, use_4h=0 WHERE id=?').run(team.id);
   const o = await t.user(), mate = await t.user(); t.DB.raw.prepare('UPDATE users SET balance=5000 WHERE id=?').run(o.id); assert.equal((await buy(t, o, team)).status, 200);
-  const tm = t.DB.raw.prepare('SELECT * FROM teams WHERE owner_id=?').get(o.id); t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,'member',?)").run(tm.id, mate.id, now);
+  const tm = t.DB.raw.prepare('SELECT * FROM teams WHERE owner_id=?').get(o.id); t.DB.raw.prepare("INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,'member',?)").run(tm.id, mate.id, now - 26 * DAY); t.DB.raw.prepare('UPDATE team_members SET joined_at=? WHERE user_id=?').run(now - 26 * DAY, o.id);
   t.DB.raw.prepare('UPDATE teams SET week_start=?, sess_start=?, expires=? WHERE id=?').run(now - 26 * DAY, now - 26 * DAY, now + 4 * DAY, tm.id); spend(t, mate, 390, now - DAY); spend(t, o, 10, now - DAY); assert.equal(await used(mate), 100);
   await buy(t, o, team); assert.equal(await used(mate), 0, 'everyone in the team can go on'); near(t.DB.raw.prepare('SELECT expires FROM teams WHERE id=?').get(tm.id).expires, now + 30 * DAY, 'team end');
   const adm = await t.user({ role: 'admin' }), u = await who(pro, 34, 26, 300), give = days => t.json('/api/admin/users/' + u.id, { method: 'PUT', cookie: adm.cookie, body: { plan_id: pro.id, days } });
