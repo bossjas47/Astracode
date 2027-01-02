@@ -10,7 +10,7 @@ import { readThread, shutSite, threadNote, threadOf, threadShut } from './thread
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
-import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageIn } from './artifacts.js';
+import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageAsFile, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
 import { allCode, askMend, nameBlocks, programOf, putBack, selfTest, withBefore, useFix } from './selftest.js';
@@ -1166,7 +1166,7 @@ export async function chat(req, env, u, ctx) {
     if (!env.CHATRUN || !cid || !await env.DB.prepare('SELECT 1 FROM chats WHERE id=? AND user_id=?').bind(cid, u.id).first()) return json({ ok: true, idle: true });
     const stub = runStub(env, u.id, cid);
     if (b.stop) { await stub.fetch('https://run/stop', { method: 'POST' }); return json({ ok: true }); }
-    return runStream(stub, b.from, b.run); // เว็บไม่ส่ง from/run = เล่นจากต้นเหมือนเดิม
+    return runStream(stub, b.from, b.run); // ไม่ส่ง from/run (หน้าเว็บรุ่นก่อน) = เล่นจากต้น
   }
   const images = Array.isArray(b.images) && !b.regenerate ? b.images.slice(0, ATT_IMGS) : [];
   if (images.some(d => typeof d !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d) || d.length > 2e6)) return err('รูปต้องเป็น jpeg/png/webp ไม่เกิน 1.5MB');
@@ -1324,11 +1324,11 @@ export async function chat(req, env, u, ctx) {
 export const SSE = { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } };
 export const runName = (uid, key) => 'run:' + uid + ':' + key;
 export const runStub = (env, uid, key) => env.CHATRUN.get(env.CHATRUN.idFromName(runName(uid, key)));
-// from = จำนวนเหตุการณ์ที่รับครบแล้ว · run = รหัสรอบ (หัว x-kyber-run ของคำตอบก่อนหน้า) แอปมือถือใช้ต่อหลังเน็ตหลุด · ส่ง run มาแล้วไม่มีอะไรให้ต่อ = { idle: true } ให้อ่านคำตอบจากแชต
+// from = จำนวนเหตุการณ์ที่รับครบแล้ว · run = รหัสรอบ (หัว x-kyber-run ของคำตอบก่อนหน้า) แอปมือถือและเว็บใช้ต่อหลังปิดจอหรือเน็ตหลุด · x-kyber-len = มีมาแล้วกี่เหตุการณ์ x-kyber-age = เริ่มมาแล้วกี่มิลลิวินาที · ส่ง run มาแล้วไม่มีอะไรให้ต่อ = { idle: true } ให้อ่านคำตอบจากแชต
 export async function runStream(stub, from, run) {
   const q = new URLSearchParams({ from: String(Math.max(0, Math.floor(+from) || 0)), ...(run ? { run: String(run).slice(0, 40) } : {}) }), r = await stub.fetch('https://run/stream?' + q);
   if (run && r.headers.get('x-kyber-idle')) { await r.body?.cancel(); return json({ ok: true, idle: true }); }
-  return new Response(r.body, { headers: { ...SSE.headers, ...Object.fromEntries(['x-kyber-run', 'x-kyber-from'].map(k => [k, r.headers.get(k)]).filter(x => x[1] != null)) } });
+  return new Response(r.body, { headers: { ...SSE.headers, ...Object.fromEntries(['x-kyber-run', 'x-kyber-from', 'x-kyber-len', 'x-kyber-age'].map(k => [k, r.headers.get(k)]).filter(x => x[1] != null)) } });
 }
 // ตอบแชต: เรียกโมเดล ส่ง event ผ่าน send บันทึกข้อความ/ค่าใช้จ่าย แล้วปลดล็อก (st.gone = ผู้ใช้กดหยุดเอง)
 // ข้อความที่ระบบพิมพ์แทนเมื่อโมเดลไม่ได้เขียนคำตอบ (OpenDex นับว่างานล้ม ไม่ใช่ผลงาน)
@@ -2499,7 +2499,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     if (/\.html?$/i.test(fname) && st.pages) { const r = await fileToPage(env, u, cid, content, { look: true, emoji: st.emoji }); if (r) return r; }
     return { result: `File ready: ${fname}. The user can download it from the button under your answer.`, emit: dlMarker(fname, content), ok: true, label: 'สร้างไฟล์ ' + fname };
   }
-  if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') return fileTool(env, u, cid, name, a);
+  if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') { const r = await fileTool(env, u, cid, name, a); return r.none && artPaid(st.plan) && await pageAsFile(env, u, cid, name, a, { look: true, emoji: st.emoji }) || r; }
   if (name === 'artifact') return artPaid(st.plan) ? artifactTool(env, u, cid, a, { look: true, emoji: st.emoji }) : fail('artifacts need the Lite plan or higher', 'Artifact');
   if (name === 'run_python') {
     const code = String(a.code || ''); if (!code.trim()) return fail('code is empty', 'รัน Python');

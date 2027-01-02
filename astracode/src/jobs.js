@@ -13,7 +13,7 @@ import { dryModels, guardOn, laterDigest, notifyLater } from './supply.js';
 import { cleanOrig, ensureWork } from './office.js';
 import { cleanSets } from './quiz.js';
 import { priceTick } from './planprice.js';
-import { finish, pruneWork } from './workstate.js';
+import { begin, finish, pruneWork } from './workstate.js';
 export const RENEW_PCT = 10;
 // ---------- งานอัตโนมัติ (Cron ทุกชั่วโมง) ----------
 // KPI ของวันก่อนหน้า (ตามเวลาไทย) สำหรับแจ้งแอดมิน
@@ -299,9 +299,15 @@ export async function blogIndex(req, env) {
   return new HTMLRewriter().on('#app', seoMain(`<h1>บทความ Kyber: ใช้ AI ให้คุ้ม</h1><ul>${posts.map(p => `<li><a href="/blog/${encodeURIComponent(p.slug)}">${escH(p.title)}</a>${p.summary ? ' — ' + escH(p.summary) : ''}</li>`).join('')}</ul>`)).transform(new Response(res.body, res));
 }
 
+// คำตอบในแชตและหน้า Code อยู่รอดเมื่อ Cloudflare ปิดตัวรันกลางทาง (ปล่อยรุ่นใหม่ หน่วยความจำเต็ม): งานอยู่ในที่เก็บจนส่ง done แล้ว on = { run, n ครั้งที่, at, acted } บอกว่ารอบนี้เริ่มไปแล้ว
+// งานชนิดอื่น (OpenDex Agent งานเบื้องหลัง) มีตารางและทางกลับมาทำต่อของตัวเอง · acted = ทำสิ่งที่ทำซ้ำไม่ได้ไปแล้ว (สั่งแอปข้างนอก สร้างรูปหรือคลิป) ไม่เริ่มใหม่เอง
+const keeps = J => !!J.cid && !(J.dex_user || J.agent_id || J.bg || J.bgTurn || J.studio || J.dex || J.dexPolicy || J.sub || J.eph);
+const ONCE = new Set(['app', 'image', 'video', 'make3d', 'bg', 'tool']), OURS = new Set(['ไฟล์', 'เว็บ', 'zip']);
+const heavy = o => !!(o.step && ONCE.has(o.step.k) || o.mcp && !OURS.has(o.mcp.server));
+export const CUT_ACTED = 'งานนี้หยุดกลางทางเพราะระบบเพิ่งอัปเดต และมีบางขั้นทำไปแล้ว จึงยังไม่ทำซ้ำให้ ตรวจผลก่อนแล้วค่อยกดลองใหม่', CUT_TWICE = 'งานนี้หยุดกลางทางเพราะระบบเพิ่งอัปเดต กดลองใหม่เพื่อให้ AI ตอบอีกครั้ง';
 // Durable Object: ทำงานตอบแชตต่อจนเสร็จ แม้ผู้ใช้ปิดจอ (ใช้ alarm เพราะไม่ถูกตัดตามคำขอ) · เก็บ event ไว้ในหน่วยความจำให้ต่อสตรีมกลับมาดูได้
 export class ChatRun {
-  constructor(state, env) { this.s = state; this.env = env; this.ev = []; this.done = true; this.ended = false; this.wake = []; this.st = { gone: false }; this.run = ''; this.seen = false; }
+  constructor(state, env) { this.s = state; this.env = env; this.ev = []; this.done = true; this.ended = false; this.wake = []; this.st = { gone: false }; this.run = ''; this.seen = false; this.at = 0; this.on = null; }
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/start') {
@@ -309,22 +315,22 @@ export class ChatRun {
       const sid = req.headers.get('x-sid'), until = +req.headers.get('x-until'); // wakeRun ใน core.js: คำขอที่มาถึงช้าจนผู้เรียกเลิกรอแล้ว หรือซ้ำของรอบที่รับไปแล้ว ไม่เริ่มงานอีก
       if (until && Date.now() > until) return new Response('late', { status: 409 });
       if (sid && sid === await this.s.storage.get('sid')) return new Response('ok');
-      J.by = +req.headers.get('x-by') || 0; await this.s.storage.put('job', J);
-      this.ev = []; this.done = false; this.ended = false; this.st = { gone: false }; this.run = J.run; this.seen = this.read = false;
+      J.by = +req.headers.get('x-by') || 0; J.at = Date.now(); await this.s.storage.put('job', J);
+      this.ev = []; this.done = false; this.ended = false; this.st = { gone: false }; this.run = J.run; this.at = J.at; this.seen = this.read = false;
       await this.s.storage.setAlarm(Date.now());
       if (sid) await this.s.storage.put('sid', sid);
       return new Response('ok');
     }
     if (url.searchParams.has('live')) return new Response((this.done ? await this.s.storage.get('job') : !this.ended && !this.st.gone) ? '1' : '0'); // ข้อความใหม่ในแชตเดิม: รอเฉพาะคำตอบที่ยังพิมพ์อยู่
     if (url.pathname === '/busy') return new Response(!this.done || await this.s.storage.get('job') ? '1' : '0'); // กำลังตอบแชตนี้อยู่ไหม (bg.js ส่งผลงานเบื้องหลังเข้าแชตที่ว่างเท่านั้น)
-    if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} return new Response('ok'); }
+    if (url.pathname === '/stop') { this.st.gone = true; try { this.st.abort?.(); } catch {} if (this.on && this.on === this.run) await this.drop(this.run); /* หยุดแล้ว: ถูกปิดกลางทางก็ไม่เริ่มใหม่ */ return new Response('ok'); }
     this.read = true; let i = Math.max(0, Math.floor(+url.searchParams.get('from')) || 0); const enc = new TextEncoder();
     // DO อาจถูกปลุกใหม่หลังเริ่มงาน (ev ว่าง แต่ยังมีงานค้างใน storage) → ต้องรอ ไม่ใช่ปิดสตรีมทันที
     // ไม่งั้นผู้ใช้จะเห็น 200 แต่ไม่มี event เลย = หน้าจอเงียบไม่มีคำตอบ
-    if (this.done && !this.ev.length) { const J = await this.s.storage.get('job'); if (J) { this.done = false; this.run = J.run || ''; } }
+    if (this.done && !this.ev.length) { const J = await this.s.storage.get('job'); if (J) { this.done = false; this.run = J.run || ''; this.at = J.at || 0; if (await this.s.storage.get('on') && !await this.s.storage.getAlarm?.()) await this.s.storage.setAlarm(Date.now()); } } // ถูกปิดกลางคำตอบ: ปลุกให้ทำต่อ
     const want = url.searchParams.get('run'); // แอปบอกว่าค้างอยู่ที่รอบไหน: คนละรอบ (ตอบใหม่ หรือแก้ข้อความไปแล้ว) = เล่นจากต้น แอปเห็นรหัสในหัวคำตอบเปลี่ยนแล้วล้างของเดิม
     if ((want && want !== this.run) || i > this.ev.length) i = 0;
-    const head = { 'x-kyber-run': this.run, 'x-kyber-from': String(i), ...(this.done && !this.ev.length ? { 'x-kyber-idle': '1' } : {}) }; // idle = จบไปนานแล้วและจำไม่ได้: อ่านคำตอบจากแชตแทน
+    const head = { 'x-kyber-run': this.run, 'x-kyber-from': String(i), 'x-kyber-len': String(this.ev.length), 'x-kyber-age': String(this.at ? Math.max(0, Date.now() - this.at) : 0), ...(this.done && !this.ev.length ? { 'x-kyber-idle': '1' } : {}) }; // idle = จบไปนานแล้วและจำไม่ได้: อ่านคำตอบจากแชตแทน
     return new Response(new ReadableStream({ async pull(c) {
       const o = this.o;
       // ปิดสตรีมทันทีที่ส่ง done: งานหลังตอบ (ย่อแชตซึ่งเรียกโมเดลอีกรอบ, อีเมลแจ้งลิมิต) ทำต่อเบื้องหลังได้ แต่หน้าเว็บต้องรู้ว่าจบแล้ว
@@ -339,10 +345,23 @@ export class ChatRun {
     }, o: this }), { headers: { ...SSE.headers, ...head } });
   }
   push(o) { if (this.ended) return; this.ev.push(o); if (o.done) this.ended = true; this.wake.splice(0).forEach(r => r()); } // หลัง done ไม่ส่งอะไรเข้าสตรีมอีก
+  /** จบรอบนี้แล้ว: เลิกจำงาน (ข้อความใหม่ที่เพิ่งเข้ามาเป็นคนละรอบ ไม่แตะ) */
+  async drop(run) { if ((await this.s.storage.get('job'))?.run !== run) return; await this.s.storage.delete('job'); await this.s.storage.delete('on'); }
+  /** ตัวรันถูกปิดกลางคำตอบแล้วเปิดใหม่ · true = จบแล้ว ไม่ต้องตอบอีก */
+  async back(J, was) {
+    const over = async (events, failed) => { begin(this.env, J); events.forEach(o => this.push(o)); await this.drop(J.run); await unlimit(this.env, J.lock).catch(() => {}); this.done = true; this.wake.splice(0).forEach(r => r()); await this.tell(J, Date.now() - was.at, failed); return true; };
+    const saved = await this.env.DB.prepare("SELECT 1 FROM messages WHERE chat_id=? AND role='assistant' AND created_at>=? LIMIT 1").bind(J.cid, was.at).first();
+    if (saved) return over([], false); // บันทึกคำตอบไปแล้ว: หน้าเว็บอ่านจากแชต
+    if (this.st.gone) return over([{ done: true }], false);
+    if (was.acted || was.n > 1) return over([{ error: was.acted ? CUT_ACTED : CUT_TWICE }, { done: true }], true);
+    await this.drop(J.run); J.run = rand(8); J.at = Date.now(); await this.s.storage.put('job', J); return false; // รหัสรอบใหม่: หน้าที่ค้างดูอยู่ล้างของเดิมแล้วรับตั้งแต่ต้น
+  }
   async alarm() {
-    const J = await this.s.storage.get('job'); if (!J) return;
-    await this.s.storage.delete('job'); // alarm ที่ถูกลองซ้ำจะไม่ตอบซ้ำ
-    this.done = false; this.run = J.run || '';
+    const J = await this.s.storage.get('job'); if (!J || this.on && this.on === J.run) return; // this.on = รอบที่ตัวนี้กำลังทำอยู่
+    const keep = keeps(J), was = keep && await this.s.storage.get('on'), again = !!was && was.run === J.run;
+    if (!keep) await this.s.storage.delete('job'); // alarm ที่ถูกลองซ้ำจะไม่ตอบซ้ำ
+    this.done = false; this.run = J.run || ''; this.at = J.at || Date.now();
+    if (again) { if (await this.back(J, was)) return; this.run = J.run; this.at = J.at; this.push({ again: true }); }
     if (J.dex_user) { // OpenDex: ทำงานในคิวของผู้ใช้คนนี้ทีละงาน (ไม่มีสตรีม หน้าเว็บอ่านผลจากตาราง)
       // alarm หนึ่งครั้งอยู่ได้ไม่เกิน 15 นาที: ไม่เริ่มงานใหม่หลัง 7 นาที แล้วตั้ง alarm ใหม่ให้งานที่เหลือ (นิยายหลายตอน แปลเอกสารยาว)
       try {
@@ -355,11 +374,16 @@ export class ChatRun {
       try { await runAgent(this.env, J.agent_id, this.st); } catch (e) { console.log('agent run', e.message); }
       this.done = true; this.wake.splice(0).forEach(r => r()); return;
     }
-    if (J.by && Date.now() > J.by && !this.read) { console.log('run dropped: nobody waited'); this.done = true; return; } // wakeRun เลิกรอแล้ว คำตอบมาจากคำขอนั้นเอง
+    if (!again && J.by && Date.now() > J.by && !this.read) { console.log('run dropped: nobody waited'); if (keep) await this.drop(J.run); this.done = true; return; } // wakeRun เลิกรอแล้ว คำตอบมาจากคำขอนั้นเอง
+    const on = { run: J.run, n: again ? was.n + 1 : 1, at: Date.now(), acted: false }; if (keep) { this.on = J.run; await this.s.storage.put('on', on); }
     const t0 = Date.now(), st = this.st, mine = () => this.st === st; let failed = false, told = null; // mine: กดหยุดแล้วส่งข้อความใหม่ทันที รอบเก่าที่กำลังปิดตัวต้องไม่เขียนลงสตรีมของรอบใหม่
-    const send = async o => { if (!mine()) return; if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed); };
+    const send = async o => {
+      if (!mine()) return; if (o.error) failed = true; const last = o.done && !this.ended; this.push(o); if (last) told = this.tell(J, Date.now() - t0, failed);
+      if (keep && (last || !on.acted && heavy(o))) await (last ? this.drop(J.run) : this.s.storage.put('on', Object.assign(on, { acted: true }))).catch(() => {});
+    };
     try { await runChat(this.env, J, send, st); }
     catch (e) { console.log('run', e.message); await unlimit(this.env, J.lock).catch(() => {}); await send({ error: 'โมเดลตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง' }); await send({ done: true }); }
+    if (keep) { await this.drop(J.run); if (this.on === J.run) this.on = null; }
     if (mine()) { this.done = true; this.wake.splice(0).forEach(r => r()); }
     await Promise.all([told, needsAfter(J, st) && afterRun(this.env, J, st)]); // DO ต้องอยู่จนแจ้งเสร็จ และส่งผลงานเบื้องหลังต่อแล้ว
   }

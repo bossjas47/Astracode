@@ -150,7 +150,7 @@ export async function fileTool(env, u, cid, name, a) {
     const L = (await env.DB.prepare('SELECT id,name,kind,ver,updated_at FROM user_files WHERE user_id=? ORDER BY updated_at DESC LIMIT 40').bind(u.id).all()).results;
     return { result: L.length ? L.map(f => `file_id=${f.id} · ${f.name} · ${f.kind} · v${f.ver}`).join('\n') : 'The account has no saved files yet.', ok: true, label: 'ดูไฟล์ในบัญชี' };
   }
-  const f = await getFile(env, u, a.file_id); if (!f) return fail('no file with that file_id in this account (use list_account_files)', 'ไฟล์');
+  const f = await getFile(env, u, a.file_id); if (!f) return { ...fail('no file with that file_id in this account (use list_account_files)', 'ไฟล์'), none: true }; // none: เลขนี้อาจเป็นหน้าเว็บของแชตนี้ (pageAsFile)
   const data = JSON.parse(f.data);
   if (name === 'read_account_file') return { result: `file_id=${f.id} "${f.name}" v${f.ver}\n` + (f.kind === 'sheet' ? sheetText(data, a.sheet) : String(data.md || '').slice(0, 150000)), ok: true, label: 'อ่าน ' + f.name };
   if (name === 'edit_account_file') {

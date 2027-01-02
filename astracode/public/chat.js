@@ -894,7 +894,7 @@ async function connHealth() {
   const names = r.broken.map(x => x.name).join(', ');
   toast(`Connector ใช้ไม่ได้: ${names} · กดเพื่อเชื่อมต่อใหม่`, 'bad', { onClick: () => openConnectors('connectors', 'mine') });
 }
-async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); Work.start(); } }
+async function loadSide() { [chat.chats, chat.folders, chat.cw] = await Promise.all([api('/chats').then(l => { chat.top = Math.max(chat.top || 0, ...l.map(c => +c.id)); return l; }).catch(() => []), api('/folders').catch(() => []), cloudOk() ? api('/cowork').catch(() => []) : []]); try { if (chat.chats?.length) localStorage.setItem('sent1', '1'); if (chat.chats?.length > 1) localStorage.setItem('tip1', '1'); } catch { /* */ } /* ผู้ใช้เดิม/เครื่องใหม่: ไม่ต้องเห็นหน้าเริ่มต้นของคนใหม่ */ drawSide(); head(); crailDraw(); if (!loadSide.once) { loadSide.once = 1; setTimeout(connHealth, 1500); Work.start(); } }
 // หัวแชต: ชื่อ + context ที่ใช้
 function head() {
   const ctl = $('#ctl'); if (!ctl) return;
@@ -1695,18 +1695,18 @@ function showErr(msg, retry) {
   const ba = $('#retryauto'); if (ba) ba.onclick = () => { sel.value = 'auto'; sel.onchange({ target: sel }); $('#e').textContent = ''; fn(); };
 }
 // ตัวจับเวลาขณะ AI ทำงาน (แชต): บอกว่ากำลังทำอะไร + กี่วินาทีแล้ว ใต้ข้อความ · ช่วงที่ไม่มีตัวอักษรใหม่บอกว่ากำลังคิด/ใช้เครื่องมือ
-const CHWORK = { since: 0, len: -1, at: 0 };
+const CHWORK = { since: 0, len: -1, at: 0, net: false }; // net = สายขาด กำลังต่อกลับ
 function chatWorkTick() {
   const box = $('#msgs'); if (!box) return;
   let el = $('#chwork'); if (!el) { el = document.createElement('div'); el.id = 'chwork'; el.className = 'cwork'; el.hidden = true; el.setAttribute('aria-live', 'off'); box.after(el); }
-  if (!chat.busy) { if (!el.hidden) el.hidden = true; CHWORK.since = 0; return; }
+  if (!chat.busy) { if (!el.hidden) el.hidden = true; CHWORK.since = 0; CHWORK.net = false; return; }
   const now = Date.now(); if (!CHWORK.since) { CHWORK.since = now; CHWORK.at = now; }
   const last = chat.msgs.at(-1), len = last ? String(last.content || '').length + String(last.thinking || '').length : 0;
   if (len !== CHWORK.len) { CHWORK.len = len; CHWORK.at = now; }
   const sec = Math.floor((now - CHWORK.since) / 1000), quiet = now - CHWORK.at > 2500;
-  const W = last && wkOn(last), step = W ? wkNow(last) : '', what = step || (W && !last.content ? L4('กำลังอ่านคำถาม', 'Reading your question') : last?.mcps?.length && quiet && !W ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด');
+  const W = last && wkOn(last), step = W ? wkNow(last) : '', what = CHWORK.net ? L4('กำลังต่อกลับ งานยังทำอยู่ที่เซิร์ฟเวอร์', 'Reconnecting. Your work goes on at our server') : step || (W && !last.content ? L4('กำลังอ่านคำถาม', 'Reading your question') : last?.mcps?.length && quiet && !W ? `ใช้เครื่องมือ: ${last.mcps.at(-1).tool || ''}` : quiet && last?.content ? 'AI กำลังทำงานต่อ' : last?.content ? 'AI กำลังเขียน' : 'AI กำลังคิด');
   workLine(el, String(what).slice(0, 80) + '…', sec, $('#effort')?.value || 'low', what === 'AI กำลังคิด' || last?.work?.at?.(-1)?.k === 'think' && step ? 'think' : 'work');
-  el.classList.toggle('lit', UI1 && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
+  el.classList.toggle('lit', UI1 && !CHWORK.net && (W ? wkSeen(box) : !!last?.thinking && !last.content)); // V1: คำตอบมีบรรทัด "กำลังคิด" ของตัวเองแล้ว ไม่บอกซ้ำ
 }
 setInterval(chatWorkTick, 500);
 function setBusy(b) { const ch = chat.busy !== b; chat.busy = b; if (ch && chat.id) Work.touch('c' + chat.id, b); if (UI1) V1.work(b); window.WP?.soon(); goIcon(); qDraw(); const t = $('#t'); if (t && !isImgMode() && !chat.mk) t.placeholder = b ? 'สั่งงานเพิ่ม หรือพิมพ์แทรก… (Enter = เข้าคิว)' : 'พิมพ์คำถาม · พิมพ์ / เพื่อใช้ Skill'; if (ch && chat.chats) drawSide(); }
@@ -1743,26 +1743,18 @@ document.addEventListener('click', e => {
 });
 
 // อ่าน SSE จาก /api/chat แล้วเรียก onData ทีละ event
-async function stream(body, signal, onData) {
+async function stream(body, signal, onData, on = {}) {
   if (subSel() && !body.stop) body = { ...body, sub_id: subSel() }; // หลายแพลน: ใบที่ผู้ใช้เลือก
-  const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(body) });
-  if (!r.ok) {
+  return liveRead(body, signal, { ...on, data: onData, bad: async r => {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && 'pct4h' in d) { if (d.next_plan) me.next_plan = d.next_plan; setUsage(d); }
     if (r.status === 429 && 'pct4h' in d && d.wallet >= 1 && !me.wallet_overflow) walletOffer(d.wallet); // เติมเครดิตแล้วแต่ยังไม่เปิด "ใช้ต่อเมื่อลิมิตเต็ม": ถามเปิดในแตะเดียว (เดิมต้องไปหาในหน้าบัญชีเอง)
     throw Object.assign(new Error(r.status === 429 && 'pct4h' in d ? (d.wallet > 0 ? 'ลิมิตเต็มแล้ว · เปิด "ใช้เครดิตเมื่อลิมิตเต็ม" ในหน้าบัญชีเพื่อใช้ต่อ' : 'ลิมิตเต็มแล้ว') : d.error || 'ผิดพลาด'), { status: r.status, busy: !!d.busy, live: !!d.live });
-  }
-  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
-  for (;;) {
-    const { done, value } = await rd.read(); if (done) break;
-    buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-    let i; while ((i = buf.indexOf('\n\n')) >= 0) {
-      const line = buf.slice(0, i); buf = buf.slice(i + 2);
-      if (line.startsWith('data: ')) onData(JSON.parse(line.slice(6)));
-    }
-  }
+  } });
 }
-const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : d.slow ? `โมเดลที่เลือกคิดนานเกินเวลา คำตอบนี้เขียนจากที่คิดไว้โดย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.sources) m.sources = d.sources; };
+/** ข้อความของแชตจากเซิร์ฟเวอร์ → รูปแบบที่หน้าเว็บใช้ */
+const rowsIn = list => { for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; } return list; };
+const noteOf = (m, d) => { const add = t => { if (!(m.note || '').includes(t)) m.note = m.note ? m.note + ' · ' + t : t; }; if (d.wallet) add('โมเดลนอกแพลน: หักจากเครดิตตามราคาขาย'); if (d.overflow) add('ลิมิตเต็ม ใช้เครดิต'); if (d.fallback) add(d.declined ? `ตัวกรองของโมเดลไม่รับคำขอนี้ จึงตอบด้วย ${d.fallback}` : d.slow ? `โมเดลที่เลือกคิดนานเกินเวลา คำตอบนี้เขียนจากที่คิดไว้โดย ${d.fallback}` : `โมเดลหลักขัดข้อง จึงตอบด้วย ${d.fallback}`); if (d.again) add(L4('ระบบเพิ่งอัปเดต จึงเริ่มคำตอบนี้ใหม่ให้', 'Kyber was just updated, so this answer started again')); if (d.sources) m.sources = d.sources; };
 async function editMsg(idx) {
   if (chat.busy) return;
   const m = chat.msgs[idx]; if (!m?.id) return;
@@ -1773,30 +1765,23 @@ async function editMsg(idx) {
   m.content = next.trim() + kdLocks(next);
   send({ edit_id: m.id, edit_text: m.content });
 }
-// โหมดสร้างภาพ: ถ้าการเชื่อมต่อหลุดตอนปิดจอ กลับมาที่หน้าแล้วทำต่อให้ (ภาพเสร็จแล้ว = ดึงจากแชต, ยังไม่เสร็จ = ต่อสตรีม)
-async function imgWake() {
-  const w = chat.imgWake; if (!w || chat.busy) return; chat.imgWake = null;
-  if (w === 'send') return send();
-  const list = await api('/chats/' + chat.id).catch(() => null);
-  if (list && list.length > chat.msgs.length) { chat.msgs = list; renderAll(); loadSide(); return; }
-  if (chat.msgs.at(-1)?.role === 'user') send({ resume: true });
-}
+// โหมดสร้างภาพ: เน็ตหลุดตอนปรับข้อความก่อนส่ง กลับมาที่หน้าแล้วส่งต่อให้ (หลังส่งแล้ว liveRead ต่อสายให้เอง)
+function imgWake() { if (!chat.imgWake || chat.busy) return; chat.imgWake = null; send(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { imgWake(); textWake(); } });
 addEventListener('online', () => textWake());
-// กลับมาที่หน้า / เน็ตกลับมา: คำถามล่าสุดยังไม่มีคำตอบ (สตรีมหลุดตอนพับจอหรือเน็ตหลุด) → ดึงคำตอบที่เซิร์ฟเวอร์ทำต่อไว้ ถ้ายังไม่มีก็ต่อสตรีม · ลองครั้งเดียวต่อคำถาม
+// กลับมาที่หน้า / เน็ตกลับมา: คำถามล่าสุดยังไม่มีคำตอบและไม่มีใครรออยู่ (ต่อไม่สำเร็จจนเลิก) → ดึงคำตอบที่เซิร์ฟเวอร์ทำต่อไว้ ถ้ายังไม่มีก็ต่อสตรีม · คำถามเดียวกันไม่ถี่กว่า 15 วินาที
 async function textWake() {
-  if (document.body.dataset.page !== 'chat' || document.visibilityState !== 'visible' || !navigator.onLine || !chat.id || chat.busy || chat.agentBusy || chat.imgWake || chat.msgs.at(-1)?.role !== 'user') return;
-  const k = chat.id + ':' + chat.msgs.length; if (chat.wokeFor === k) return; chat.wokeFor = k;
+  if (document.body.dataset.page !== 'chat' || document.visibilityState !== 'visible' || !navigator.onLine || !chat.id || chat.busy || chat.agentBusy || chat.imgWake || chat.msgs.at(-1)?.role !== 'user' && !chat.msgs.at(-1)?.lost) return;
+  const k = chat.id + ':' + chat.msgs.length + ':' + Math.floor(Date.now() / 15e3); if (chat.wokeFor === k) return; chat.wokeFor = k; if (chat.msgs.at(-1).lost) return liveJoin();
   const list = await api('/chats/' + chat.id).catch(() => null);
   if (chat.busy || chat.wokeFor !== k) return;
-  if (list && list.length > chat.msgs.length) { for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; } chat.msgs = list; $('#e').textContent = ''; renderAll(); loadSide(); return; }
+  if (list && list.length > chat.msgs.length) { chat.msgs = rowsIn(list); $('#e').textContent = ''; renderAll(); loadSide(); return; }
   if (chat.msgs.at(-1)?.role === 'user') send({ resume: true });
 }
-/** อีกเครื่องกำลังคุยแชตเดียวกันอยู่: ดึงข้อความล่าสุดมาแสดง ดูคำตอบที่กำลังพิมพ์ แล้วส่งข้อความในคิวเมื่อจบ */
+/** อีกเครื่องกำลังคุยแชตเดียวกันอยู่ หรือหน้านี้เคยต่อกลับไม่ได้: ดึงข้อความล่าสุดมาแสดง ดูคำตอบที่กำลังพิมพ์ แล้วส่งข้อความในคิวเมื่อจบ */
 async function liveJoin() {
   const id = chat.id, list = await api('/chats/' + id).catch(() => null); if (!list || chat.id !== id || chat.busy) return;
-  for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; }
-  chat.msgs = list; renderAll(); if (list.at(-1)?.role === 'user') send({ resume: true }); else qNext(id);
+  chat.msgs = rowsIn(list); $('#e').textContent = ''; renderAll(); if (list.at(-1)?.role === 'user') send({ resume: true }); else qNext(id);
 }
 // ร่างข้อความในช่องพิมพ์ ต่อแชต (sessionStorage: อยู่ถึงปิดแท็บ ไม่ค้างในเครื่องถาวร) · ลบเมื่อส่งสำเร็จ
 const draft = {
@@ -1864,17 +1849,17 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     appendMsg(chat.msgs.at(-1));
   }
   if (!own?.auto && !resume) window.KD?.art.begin(imgs);
-  const ai = { role: 'assistant', content: '', model: m.name, streaming: true };
+  let ai = { role: 'assistant', content: '', model: m.name, streaming: true };
   chat.msgs.push(ai);
   if (quiet) renderAll(); else appendMsg(ai);
   setBusy(true); chat.ctrl = new AbortController(); if (chat.voice) { voiceReset(); vstate('think'); } const run = chat.run = {}; // run.detached = ผู้ใช้สลับไปแชตอื่น: คำตอบนี้ทำต่อเบื้องหลัง ไม่ต้องแตะหน้าจอ
-  const t0 = Date.now();
-  chat.runEnded = false; let acted = false, started = false, streamErr = null, aborted = false, raf = 0;
+  const t0 = Date.now(), top0 = chat.top;
+  chat.runEnded = false; let acted = false, started = false, streamErr = null, aborted = false, raf = 0, old = false, res = null; // old = กำลังรับส่วนที่ AI ทำไปแล้วก่อนเปิดหน้านี้ แสดงทันทีไม่ค่อย ๆ พิมพ์
   // พิมพ์ตัวอักษรแบบไหลลื่น: ข้อความมาเป็นก้อน ๆ แต่แสดงทีละนิดทุกเฟรม (ค้างมากก็เร่งให้ทัน) · ผู้ใช้ที่ลดการเคลื่อนไหวเห็นทันที
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let shown = 0;
   const tick = () => {
     raf = 0; const full = ai.content || '';
-    if (calm || hasSegs(ai) && !wkOf(ai) || chat.msgs.at(-1) !== ai) { shown = full.length; return updateLast(); }
+    if (calm || old || hasSegs(ai) && !wkOf(ai) || chat.msgs.at(-1) !== ai) { shown = full.length; return updateLast(); }
     shown = Math.min(full.length, shown + Math.max(3, Math.ceil((full.length - shown) / 6)));
     const box = $('#msgs'), stick = nearBottom(box);
     paintStreaming(box.lastElementChild, shown < full.length ? { ...ai, content: full.slice(0, shown) } : ai);
@@ -1882,25 +1867,33 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
     if (shown < full.length) raf = requestAnimationFrame(tick);
   };
   try {
-    await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, advisor: advBody(advFirst), check: chkBody(), bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
-      effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, d => {
-      started = true;
+    res = await stream({ task: isTask() || undefined, img_size: IMG_SIZES[imgSize()][0], chat_id: chat.id, folder_id: !chat.id && chat.spaceId ? chat.spaceId : undefined, model_id: m.id, lane: laneOf(m) || undefined, text, images: imgs, files, audio: audio.length ? audio.map(a => ({ name: a.name, data: a.data })) : undefined, regenerate, resume, edit_id, search: localStorage.getItem('web') === '1' && !!site.search, tutor: localStorage.getItem('tutor') === '1' || undefined, smart: localStorage.getItem('smart') === '1' && isTask() && /\bopus\b(?!.*\beco\b)/i.test(m.name) || undefined, advisor: advBody(advFirst), check: chkBody(), bon: localStorage.getItem('bon') === '1' && !!me?.plan?.paid || undefined, skill_ids: chat.skills, mcp_ids: chat.mcps, mcp_off: mcpOff(), local: pcOn() ? { os: navigator.userAgentData?.platform || navigator.platform, folder: chat.pc.name, mcp: chat.pcTools || [], screen: !!chat.screen } : undefined,
+      effort: m.effort !== 'none' ? $('#effort').value || null : null }, chat.ctrl.signal, (d, was) => {
+      started = true; old = !!was;
       if (d.chat_id && !chat.id) { setChatId(d.chat_id); lateUrl('chat', '/chat?id=' + d.chat_id, true); }
       if (d.model) ai.model = d.model;
       if (d.advisor || d.step?.k === 'adv' || d.done) (d.done ? advDone : advEvent)(d); if (d.checker || d.step?.k === 'chk') chkEvent(d);
       noteOf(ai, d); if (d.fallback) ai.model = d.fallback; if (d.smart) { ai.model = d.smart.executor; ai.note = (ai.note ? ai.note + ' · ' : '') + `Smart: ${d.smart.planner} วางแผน · ${d.smart.executor} ลงมือ`; } if (d.bon) ai.note = (ai.note ? ai.note + ' · ' : '') + '🔥 รวมคำตอบจาก ' + d.bon.join(', ');
       if (d.todo) { ai.todos = d.todo; const el = $('#msgs')?.lastElementChild?.querySelector('.task-todo'); if (el) el.outerHTML = taskTodoHTML(ai); else { const b = $('#msgs')?.lastElementChild?.querySelector('.b'); b?.insertAdjacentHTML('beforebegin', taskTodoHTML(ai)); } window.WP?.soon(); }
       if (d.cut && chat.voice) { voiceReset(); chat.vpos = Math.max(0, ai.content.length - d.cut); } // หยุดอ่านออกเสียงส่วนที่วนซ้ำ
-      if (d.t || d.th || d.cut || d.step) { if (!d.step) ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); window.WP?.soon(); if (d.t && chat.voice) voiceFeed(ai.content, false); }
+      if (d.t || d.th || d.cut || d.step) { if (!d.step && !was) ai.tf ||= Date.now(); onStreamEvent(ai, d); if (d.t?.includes("]]")) ufLive(ai.content); if (!raf) raf = requestAnimationFrame(tick); window.WP?.soon(); if (d.t && chat.voice) voiceFeed(ai.content, false); }
       if (d.forgot) (ai.forgot ||= []).push(d.forgot); // เรื่องที่ AI เพิ่งลืม: มีให้กดเอากลับเฉพาะหน้าที่เปิดอยู่
       if (d.mcp && !['ไฟล์', 'เว็บ', 'zip'].includes(d.mcp.server)) acted = true; // เรียกแอปภายนอกไปแล้ว: ห้ามถามใหม่เอง (อาจส่งซ้ำ) ให้ผู้ใช้กดลองใหม่เอง
       if (d.error) streamErr = d.error; if (d.done || d.error) chat.runEnded = true; // รอบนี้จบที่เซิร์ฟเวอร์แล้ว: ลองใหม่ต้องเริ่มรอบใหม่ (resume จะได้ผลเดิมที่พังซ้ำ)
-      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
+      if (d.tok) { ai.tin = d.tok.in; ai.tout = d.tok.out; ai.tcr = d.tok.cr || 0; if (ai.tf && d.tok.out && !resume && !ai.back) { const sec = (Date.now() - ai.tf) / 1000; if (sec >= 0.5) ai.tps = d.tok.out / sec; } sbDraw(); }
       if (d.ctx) { chat.ctx = { ...d.ctx, id: chat.id }; sbDraw(); }
       if (d.squeeze) { const id = chat.id, q = { chat_id: id, model_id: +curModel()?.id || '' }; sumWait(q, () => chat.msgs, () => chat.id === id, () => { chat.ctx = null; sumLine($('#msgs'), chat.msgs); head(); sbDraw(); }); } // กำลังย่อแชต: สตรีมปิดก่อนย่อเสร็จ
       if (d.trimmed) toast('context เต็ม: ตัดข้อความเก่าบางส่วนออกจากที่ส่งให้ AI ลองย่อแชตหรือเปิดแชตใหม่', 'bad');
       if (d.done) { const prev = (d.sub_id && me.subs?.find(x => x.id === d.sub_id)) || me.usage; ai.pct = Math.max(0, d.pctWeek - prev.pctWeek); setUsage(d); if (d.mid) ai.mid = d.mid; }
+    }, {
+      open: ({ age }) => { if (age && (resume || started)) CHWORK.since = Date.now() - age; if (started) ai.back = true; },
+      wait: on => { if (chat.run === run) CHWORK.net = on; },
+      anew: () => { aiAnew(ai); shown = 0; streamErr = null; if (chat.voice) voiceReset(); updateLast(); }
     });
+    if (res.idle && res.list && chat.run === run) { // คำตอบจบไปแล้วตอนปิดจอ: เอาฉบับที่บันทึกไว้มาแสดง แล้วทำขั้นต่อไปเหมือนรับสดจนจบ
+      chat.msgs = rowsIn(res.list); ai = chat.msgs.at(-1); chat.runEnded = true; api('/me').then(d => { me = d; setUsage(d.usage); }).catch(() => {});
+      if (!started) { setBusy(false); renderAll(); loadSide(); return void setTimeout(() => qNext(chat.id), 400); } // เพิ่งเปิดหน้า: แค่แสดงคำตอบ
+    } else if (res.idle) { chat.runEnded = true; if (started) streamErr = L4('คำตอบนี้หยุดกลางทาง กดลองใหม่เพื่อให้ AI ตอบอีกครั้ง', 'This answer stopped half way. Try again to get a new one.'); }
     cancelAnimationFrame(raf); raf = 0; // จบแล้ว: หยุดพิมพ์ทีละนิด ให้ขั้นถัดไปแสดงข้อความเต็ม
   } catch (x) {
     cancelAnimationFrame(raf); raf = 0;
@@ -1913,17 +1906,13 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
         if (chat.busy) return;
         const list = await api('/chats/' + chat.id).catch(() => null);
         if (!list || chat.busy || list.length <= chat.msgs.length) return;
-        for (const r of list) if (typeof r.sources === 'string') try { r.sources = JSON.parse(r.sources); } catch { r.sources = null; }
-        chat.msgs = list; $('#e').textContent = ''; renderAll(); loadSide();
+        chat.msgs = rowsIn(list); $('#e').textContent = ''; renderAll(); loadSide();
       }, 6000);
     }
     else if (x.status === 429 && /กำลังตอบข้อความก่อนหน้า/.test(x.message) && !chat.lockRetry) { // คำตอบเดิมค้าง (เช่น โมเดลเงียบ): หยุดคำตอบเดิมแล้วส่งใหม่ให้เอง 1 ครั้ง
       chat.lockRetry = true; chat.msgs.pop(); if (chat.msgs.at(-1)?.role === 'user' && !regenerate && !resume) chat.msgs.pop(); setBusy(false); renderAll(); showErr('กำลังหยุดคำตอบเดิมที่ค้างอยู่ แล้วส่งใหม่ให้…');
       await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stop: true, chat_id: chat.id || null }) }).catch(() => {});
       await new Promise(r => setTimeout(r, 1200)); if (!own) { $('#t').value ||= text; if (!quiet) { chat.images = imgs; chat.files = files; chat.audio = audio; } } try { return await send({ regenerate, edit_id, edit_text, model: forced, own }); } finally { chat.lockRetry = false; }
-    }
-    else if (started && x instanceof TypeError && m.provider === 'image' && chat.id) { // ปิดจอระหว่างสร้างภาพ: เซิร์ฟเวอร์สร้างต่อเบื้องหลัง กลับมาแล้วดึงภาพมาให้
-      chat.msgs.pop(); chat.imgWake = 'resume'; setBusy(false); renderAll(); if (document.visibilityState === 'visible') imgWake(); return;
     }
     else if (x.busy) { // AI กำลังตอบต่อจากผลงานเบื้องหลังอยู่: ข้อความนี้เข้าคิว แล้วส่งให้เองเมื่อคำตอบนั้นจบ (มีไฟล์เสียง = คืนไว้ในช่องพิมพ์ คิวเก็บไฟล์เสียงไม่ได้)
       const att = audio.length, k = cqKey(); chat.msgs.splice(quiet ? -1 : -2);
@@ -1934,9 +1923,13 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
       const at = chat.id; chat.msgs.splice(-2, 2); setBusy(false); renderAll(); showErr('ตอบพร้อมกันเต็มแล้ว กำลังรอคิว แล้วจะทำต่อให้เอง'); await new Promise(r => setTimeout(r, 5000)); if (chat.id !== at || chat.busy) return;
       const keep = [t.value, chat.files, chat.images]; t.value = text; chat.files = files; chat.images = imgs; chat.pyAuto = true; const p = send({ model: forced, slot: slot + 1 }); [t.value, chat.files, chat.images] = keep; drawThumbs(); return p;
     }
+    else if (!started && !quiet && x instanceof TypeError && !x.told && (res = await sentAnyway({ id: chat.id, text, msgs: chat.msgs, seen: top0 }, chat.ctrl?.signal)) && chat.run === run && !run.detached) { // ส่งถึงแล้วแต่ปิดจอก่อนได้คำตอบแรก: อยู่ต่อในแชตนั้น
+      if (!chat.id) { setChatId(res.id); lateUrl('chat', '/chat?id=' + res.id, true); } chat.msgs = rowsIn(res.list); setBusy(false); renderAll(); loadSide(); return chat.msgs.at(-1)?.role === 'user' ? send({ resume: true }) : void 0;
+    }
+    else if (chat.run !== run || run.detached) return; // สลับแชตไประหว่างที่ถามเซิร์ฟเวอร์
     else if (!started && !quiet) { // เซิร์ฟเวอร์ยังไม่บันทึก: คืนข้อความให้แก้แล้วส่งใหม่
-      chat.msgs.splice(-2, 2); if (!own) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } setBusy(false); renderAll(); showErr(x.message); return;
-    } else streamErr = x.message;
+      chat.msgs.splice(-2, 2); if (!own) { t.value = text; chat.images = imgs; chat.files = files; chat.audio = audio; drawThumbs(); } setBusy(false); renderAll(); showErr(netMsg(x)); return;
+    } else { streamErr = netMsg(x); if (x.lost) ai.lost = true; } // lost = ต่อกลับไม่ได้จนเลิก: ที่เห็นอยู่เป็นแค่ครึ่งแรก งานจริงอยู่ที่เซิร์ฟเวอร์ (liveJoin)
   }
   cancelAnimationFrame(raf);
   ai.streaming = false;
@@ -1945,15 +1938,15 @@ async function send({ regenerate = false, resume = false, edit_id = null, edit_t
   setBusy(false); renderAll();
   if (resume === 'bg' && empty && !streamErr && !aborted) return void bgWatch(); // คำตอบจากผลงานเบื้องหลังยังไม่เริ่มหรือจบไปแล้ว: tasks.js ถามใหม่เอง
   if (!streamErr && !aborted && !empty) { const g = parseImg(ai.content); if (g.prompt && g.prompt.length >= 12 && /\s/.test(g.prompt)) genImage(g.prompt, true, g.size); } // บล็อกรูปสั้นแค่คำเดียว (เช่น "test") = ขยะจากโมเดล ไม่สร้างรูป (เคยได้รูปผู้หญิงโผล่กลางงานเขียนโค้ด) // AI สั่งสร้างรูปเอง
-  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && !acted && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
+  const firstAsk = chat.msgs.filter(x => x.role === 'user').length === 1, alt = streamErr && empty && !acted && !ai.lost && firstAsk && chat.id && autoRetry < 1 && chat.msgs.at(-1)?.role === 'user' ? altModel(ai.model, m) : null;
   if (alt) { autoRetry++; showErr(`${m.id === 'auto' ? 'โมเดลที่เลือกให้' : m.name} ตอบไม่ได้ตอนนี้ กำลังให้ ${alt.name} ตอบแทนอัตโนมัติ…`); return send({ ...redo(), model: alt }); } // คำถามแรกของแชต: ไม่ทิ้งให้เจอ error
   if (chat.voice && !aborted) { if (streamErr || empty) voiceListen(); else voiceFeed(ai.content, true); } // โหมดเสียง: พูดส่วนที่เหลือแล้วกลับไปฟัง
-  if (streamErr) showErr(streamErr, true);
+  if (streamErr) showErr(streamErr, ai.lost ? liveJoin : true);
   else if (aborted) showErr('หยุดแล้ว · ถ้าเซิร์ฟเวอร์ตอบจบแล้ว ระบบจะดึงคำตอบมาแสดงให้เอง');
   else if (empty) {
     // เดิม: ลบคำตอบทิ้งแล้วเงียบสนิท ไม่มีอะไรขึ้นเลย → ตอนนี้ลองต่อให้อัตโนมัติ 1 ครั้ง แล้วค่อยแจ้ง
     if (started && !acted && chat.id && !resume && autoRetry < 1) { autoRetry++; showErr('โมเดลยังไม่ได้ส่งคำตอบ กำลังลองใหม่ให้อัตโนมัติ…'); return send(redo()); }
-    showErr('ไม่ได้คำตอบจากโมเดล ลองอีกครั้ง', true);
+    showErr(resume && res?.idle ? 'ข้อความนี้ยังไม่ได้คำตอบ กดลองใหม่เพื่อให้ AI ตอบ' : 'ไม่ได้คำตอบจากโมเดล ลองอีกครั้ง', true);
   }
   loadSide();
   if (!streamErr && !aborted && !empty && pcOn() && (pcCalls(ai.content).length || fileBlocks(ai.content).length)) return pcAct(ai);

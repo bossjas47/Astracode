@@ -137,8 +137,9 @@ test('Code: messages the app sends for the user ask for an English reply only wh
 test('Code mode: every path that ends a send puts the send button back (no stuck stop button)', () => {
   const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../public/code.js'), 'utf8');
   const fn = code.slice(code.indexOf('async function codeSend'), code.indexOf('// ---------- AI ดูผลลัพธ์เอง'));
-  const resumeReturn = fn.slice(fn.indexOf('if (resume && (reload'), fn.indexOf('IDE.busy = false; $(\'#cgo\').innerHTML = ic(\'up\'); $(\'#cgo\').classList.remove(\'stop\'); drawAI();\n  // โหมดอัตโนมัติ'));
-  assert.ok(/IDE\.busy = false/.test(resumeReturn) && /classList\.remove\('stop'\)/.test(resumeReturn), 'the resume early-return must reset busy and the button');
+  const resumeReturn = fn.slice(fn.indexOf('if ((reload || resume'), fn.indexOf('IDE.busy = false; $(\'#cgo\').innerHTML = ic(\'up\'); $(\'#cgo\').classList.remove(\'stop\'); drawAI();\n  // โหมดอัตโนมัติ'));
+  assert.ok(fn.includes('if ((reload || resume') && /IDE\.busy = false/.test(resumeReturn) && /classList\.remove\('stop'\)/.test(resumeReturn), 'the resume early-return must reset busy and the button');
+  const sent = fn.slice(fn.indexOf('if (sent) {'), fn.indexOf('if ((reload || resume')); assert.ok(/IDE\.busy = false/.test(sent) && /classList\.remove\('stop'\)/.test(sent), 'a message that arrived although the line broke must do the same');
 });
 
 test('fenceBare wraps unfenced code runs for display and leaves prose and fenced replies alone', () => {

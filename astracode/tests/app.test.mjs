@@ -336,11 +336,46 @@ test('resume: continues at the event the app already has, starts over for anothe
     const head = await readSome(r1, 12), cid = head.find(e => e.chat_id)?.chat_id; assert.ok(cid, JSON.stringify(head));
     setTimeout(open, 40); const r2 = await post({ resume: true, chat_id: cid, from: head.length, run }); assert.deepEqual([r2.headers.get('x-kyber-run'), r2.headers.get('x-kyber-from')], [run, String(head.length)]);
     const tail = await readSSE(r2); assert.equal(text([...head, ...tail]).trim(), full, 'nothing repeats, nothing is lost'); assert.ok(!text(head).includes('ท่อนที่ 20'), 'the first connection really ended half way'); assert.ok(tail.at(-1).done);
-    const web = await readSSE(await post({ resume: true, chat_id: cid })); assert.deepEqual(web, [...head, ...tail], 'the web still replays from the start');
+    const web = await readSSE(await post({ resume: true, chat_id: cid })); assert.deepEqual(web, [...head, ...tail], 'without from and run: from the start');
     const other = await post({ resume: true, chat_id: cid, from: 3, run: 'feedfeedfeedfeed' }); assert.equal(other.headers.get('x-kyber-from'), '0'); assert.equal((await readSSE(other)).length, head.length + tail.length, 'another answer: from the start');
-    assert.equal((await post({ resume: true, chat_id: cid, from: 9999, run })).headers.get('x-kyber-from'), '0'); assert.equal((await post({ resume: true, chat_id: cid, from: -5, run })).headers.get('x-kyber-from'), '0');
+    assert.equal((await post({ resume: true, chat_id: cid, from: 9999, run })).headers.get('x-kyber-from'), '0'); assert.equal(other.headers.get('x-kyber-len'), String(head.length + tail.length)); assert.match(other.headers.get('x-kyber-age'), /^\d+$/); assert.equal((await post({ resume: true, chat_id: cid, from: -5, run })).headers.get('x-kyber-from'), '0');
     await DO.idle(); DO.evict(); assert.deepEqual(await (await post({ resume: true, chat_id: cid, from: 2, run })).json(), { ok: true, idle: true }, 'forgotten: read the answer from the chat');
     assert.equal((await t.json('/api/app/chats/' + cid, as(token))).data.items.at(-1).content.trim(), full); assert.deepEqual(await readSSE(await post({ resume: true, chat_id: cid })), [], 'the web gets the same empty stream as before');
+  } finally { f.close(); }
+});
+
+/** ตัวรันที่ถูก Cloudflare ปิดกลางคำตอบได้: kill() = หน่วยความจำและงานที่ทำค้างหายไปทันที ที่เก็บยังอยู่ แล้ว alarm เดิมถูกเรียกซ้ำในตัวใหม่ */
+function fragile(t) {
+  const store = new Map(), jobs = []; let n = 0, o;
+  const box = () => { const me = ++n, dead = () => me !== n, hang = () => new Promise(() => {}), db = t.env.DB, stuck = f => (...a) => dead() ? hang() : f(...a);
+    const wrap = q => ({ bind: (...a) => wrap(q.bind(...a)), run: stuck(() => q.run()), all: stuck(() => q.all()), first: stuck((...a) => q.first(...a)), raw: q }), env = { ...t.env, DB: { prepare: s => wrap(db.prepare(s)), batch: stuck(l => db.batch(l.map(q => q.raw || q))) } };
+    return new t.worker.ChatRun({ storage: { get: stuck(async k => structuredClone(store.get(k))), put: stuck(async (k, v) => { store.set(k, structuredClone(v)); }), delete: stuck(async k => store.delete(k)), getAlarm: async () => null, setAlarm: stuck(async () => { const it = o; jobs.push(new Promise(r => setTimeout(r, 1)).then(() => it === o && it.alarm())); }) } }, env); };
+  o = box(); t.env.CHATRUN = { idFromName: x => x, get: () => ({ fetch: (url, init) => o.fetch(new Request(url, init)) }) };
+  return { store, kill: () => { o = box(); const it = o; setTimeout(() => it === o && it.alarm(), 5); }, get now() { return o; } };
+}
+const until = async (f, ms = 4000) => { const end = Date.now() + ms; while (!await f()) { if (Date.now() > end) throw new Error('waited too long'); await new Promise(r => setTimeout(r, 10)); } };
+
+test('a release in the middle of an answer: the answer starts again by itself and is saved once; not when an outside app was already used, and not for ever', async () => {
+  let open, hits = 0; const gate = () => new Promise(r => { open = r; }), long = Array.from({ length: 30 }, (_, i) => `ท่อนที่ ${i} ของคำตอบ `), say = (s, x) => s.write('data: ' + JSON.stringify({ choices: [{ delta: { content: x } }] }) + '\n\n');
+  let hold = 1; const f = await fakeModel(async (q, s, b) => { if (!b.stream || !JSON.stringify(b.messages.at(-1)).includes('งานทดสอบ')) { s.writeHead(200, { 'content-type': 'application/json' }); return s.end(JSON.stringify({ choices: [{ message: { content: 'x' } }] })); } hits++; s.writeHead(200, { 'content-type': 'text/event-stream' }); say(s, `ครั้งที่ ${hits} `); long.forEach(x => say(s, x)); if (hits <= hold) await gate(); s.end('data: ' + JSON.stringify({ choices: [{ delta: { content: ' จบ' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }) + '\n\ndata: [DONE]\n\n'); });
+  const t = await makeEnv({ K: 'k', NOTICE_MS: '1' }), DO = fragile(t);
+  try {
+    const m = addModel(t.DB, { name: 'M', base_url: f.url }), p = addPlan(t.DB, { models: [m.id], limit_4h: 1000, limit_week: 1000 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + DAY, u.id);
+    const post = body => t.call('/api/chat', { method: 'POST', cookie: u.cookie, body }), text = ev => ev.map(e => e.t || '').join(''), rows = cid => t.DB.raw.prepare('SELECT role,content FROM messages WHERE chat_id=? ORDER BY id').all(cid), ask = async (say, cid) => { const r = await post({ model_id: m.id, text: say, ...(cid ? { chat_id: cid } : {}) }), head = await readSome(r, 4); return { run: r.headers.get('x-kyber-run'), head, cid: cid || head.find(e => e.chat_id).chat_id }; };
+    // ปิดกลางคำตอบหนึ่งครั้ง: หน้าเว็บต่อสายมา ได้รหัสรอบใหม่ เล่นจากต้น มีหมายเหตุ และบันทึกคำตอบเดียว
+    const a = await ask('งานทดสอบ 1'); assert.ok(DO.store.has('job') && DO.store.get('on').n === 1); DO.kill(); await until(() => hits === 2);
+    const back = await post({ resume: true, chat_id: a.cid, from: a.head.length, run: a.run }); assert.notEqual(back.headers.get('x-kyber-run'), a.run); assert.equal(back.headers.get('x-kyber-from'), '0'); assert.ok(+back.headers.get('x-kyber-age') < 20e3 && back.headers.get('x-kyber-len') !== null);
+    const ev = await readSSE(back); assert.ok(ev[0].again, 'the page is told why it starts again'); assert.ok(ev.at(-1).done); assert.match(text(ev), /^ครั้งที่ 2/); assert.deepEqual(rows(a.cid).map(x => x.role), ['user', 'assistant']); assert.match(rows(a.cid)[1].content, /^ครั้งที่ 2/); await until(() => !DO.store.has('job') && !DO.store.has('on'));
+    // ปิดซ้ำสองครั้ง: เลิกลอง บอกเหตุผล และส่งข้อความใหม่ได้ทันที
+    hits = 0; hold = 9; const b = await ask('งานทดสอบ 2', a.cid); DO.kill(); await until(() => hits === 2); DO.kill(); const twice = await readSSE(await post({ resume: true, chat_id: a.cid, from: 0, run: '-' })); assert.match(twice.find(e => e.error).error, /ระบบเพิ่งอัปเดต/); assert.ok(twice.at(-1).done); assert.equal(hits, 2); await until(() => !DO.store.has('job')); assert.equal(rows(b.cid).at(-1).role, 'user');
+    assert.equal(t.DB.raw.prepare("SELECT COUNT(*) n FROM rate WHERE key LIKE 'chatlock:%'").get().n, 0, 'the lock is free');
+    // สั่งแอปข้างนอกไปแล้ว: ไม่ทำซ้ำ
+    hits = 0; const c = await ask('งานทดสอบ 3', a.cid); DO.store.set('on', { ...DO.store.get('on'), acted: true }); DO.kill(); const acted = await readSSE(await post({ resume: true, chat_id: c.cid, from: 0, run: '-' })); assert.match(acted.find(e => e.error).error, /มีบางขั้นทำไปแล้ว/); assert.equal(hits, 1);
+    // คำตอบบันทึกไปแล้วก่อนถูกปิด: ไม่ตอบซ้ำ หน้าเว็บอ่านจากแชต
+    hits = 0; const d = await ask('งานทดสอบ 4', a.cid); t.DB.raw.prepare("INSERT INTO messages (chat_id,role,content,created_at) VALUES (?,'assistant','บันทึกแล้ว',?)").run(d.cid, Date.now() + 5); DO.kill(); await until(() => !DO.store.has('job')); await until(() => DO.now.done); assert.equal(hits, 1); assert.deepEqual(await (await post({ resume: true, chat_id: d.cid, from: 3, run: d.run })).json(), { ok: true, idle: true }); assert.equal(rows(d.cid).at(-1).content, 'บันทึกแล้ว');
+    // กดหยุดแล้วถูกปิดพอดี: ไม่เริ่มใหม่
+    hits = 0; const e = await ask('งานทดสอบ 5', a.cid); await post({ stop: true, chat_id: e.cid }); assert.ok(!DO.store.has('job') && !DO.store.has('on')); DO.kill(); await new Promise(r => setTimeout(r, 60)); assert.equal(hits, 1, 'a stopped answer stays stopped');
+    open?.();
   } finally { f.close(); }
 });
 

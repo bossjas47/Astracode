@@ -2189,4 +2189,7 @@ window.I18N_WHOLE = {
   "เครดิตไม่พอ (งานนี้ ฿#)": "Not enough credit (this one costs ฿#)",
   "เริ่มงานไม่สำเร็จ (คืนลิมิตแล้ว): #": "Could not start (limit given back): #",
   "เริ่มงานไม่สำเร็จ (คืนเงินแล้ว): #": "Could not start (money given back): #",
+  "งานนี้หยุดกลางทางเพราะระบบเพิ่งอัปเดต และมีบางขั้นทำไปแล้ว จึงยังไม่ทำซ้ำให้ ตรวจผลก่อนแล้วค่อยกดลองใหม่": "This stopped half way because Kyber was just updated. Some steps were already done, so nothing was repeated. Check the result, then try again.",
+  "งานนี้หยุดกลางทางเพราะระบบเพิ่งอัปเดต กดลองใหม่เพื่อให้ AI ตอบอีกครั้ง": "This stopped half way because Kyber was just updated. Try again to get a new answer.",
+  "ข้อความนี้ยังไม่ได้คำตอบ กดลองใหม่เพื่อให้ AI ตอบ": "This message has no answer yet. Try again to get one.",
 };

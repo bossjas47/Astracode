@@ -199,6 +199,16 @@ test('a web page made with create_file opens in the chat as an Artifact; a page 
   html = page(''); const f = await setup(0, plan); assert.match(await ask(f.t, f.m, f.u, 'ทำหน้าเว็บร้านซักผ้า'), /\[\[dl:/); assert.equal(f.t.DB.raw.prepare('SELECT COUNT(*) n FROM artifacts').get().n, 0);
 });
 
+test('the file tools used on a web page of this chat change that page; a wrong number names the page; a page of another chat or person is never touched', async () => {
+  const html = '<!doctype html><html lang="th"><head><title>ร้านซักผ้า</title></head><body><h1>เปิดทุกวัน</h1></body></html>', said = [];
+  const steps = [['create_file', { filename: 'laundry.html', content: html }], ['edit_account_file', { file_id: 1, ops: [{ op: 'replace', find: 'เปิดทุกวัน', with: 'ปิดวันจันทร์' }] }], ['read_account_file', { file_id: 1 }], ['edit_account_file', { file_id: 55, ops: [{ op: 'append', text: 'x' }] }], ['edit_account_file', { file_id: 1, ops: [{ op: 'append', text: 'x' }] }]];
+  const { t, m, u } = await setup(299, (fm, res, body) => { const done = body.messages.filter(x => x.role === 'tool'); if (done.length) said[done.length - 1] = done.at(-1).content; const n = steps[done.length]; n ? toolSSE(res, ...n) : fm.sse(res, 'เสร็จแล้ว'); });
+  const ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'ทำหน้าเว็บร้านซักผ้า', model_id: m.id } })); assert.ok(ev.at(-1).done);
+  assert.match(said[1], /Artifact 1 saved as version 2/); assert.match(said[2], /ปิดวันจันทร์/); assert.match(said[3], /no file with that file_id[^]*artifact id=1[^]*do not write the page again/); assert.match(said[4], /1 is a web page, not a saved file/);
+  const v = t.DB.raw.prepare('SELECT ver, html FROM artifact_versions ORDER BY ver').all(); assert.equal(v.length, 2); assert.match(v[1].html, /<h1>ปิดวันจันทร์<\/h1>/); assert.match(ev.map(e => e.t || '').join(''), /\[\[art:1\|2\|/);
+  const { pageAsFile } = await import('../src/artifacts.js'), cid = t.DB.raw.prepare('SELECT chat_id FROM artifacts').get().chat_id, ask = (who, c) => pageAsFile(t.env, { id: who }, c, 'read_account_file', { file_id: 1 }, {}); assert.ok((await ask(u.id, cid)).ok); assert.equal(await ask(u.id, cid + 1), null); assert.equal(await ask(999, cid), null);
+});
+
 test('a page or program the word list did not recognise: the answer starts again with the rules of that work, once, and the customer sees only the second one', async () => {
   const PAGE = '<!doctype html><html lang="th"><head><title>แฟลชการ์ด</title></head><body><h1>แฟลชการ์ด</h1></body></html>', sysOf = h => h.body.messages.filter(x => x.role === 'system').map(x => typeof x.content === 'string' ? x.content : x.content.map(p => p.text).join('')).join('\n'), seen = ev => { let s = ''; for (const e of ev) { if (e.cut) s = s.slice(0, -e.cut); if (e.t) s += e.t; } return s.replace(/\u2063/g, ''); };
   let how = 'tool'; const { t, m, u, fm } = await setup(299, (fm, res, body) => {

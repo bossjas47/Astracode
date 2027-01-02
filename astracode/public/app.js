@@ -403,6 +403,81 @@ function onStreamEvent(m, d) {
   if (d.cut) m.content = m.content.slice(0, -d.cut); // โมเดลพิมพ์คำเดิมวน: เซิร์ฟเวอร์ตัดท้ายคำตอบออกแล้วให้ตอบใหม่
   if (d.t) { if (m.t0 && !m.thinkSec) m.thinkSec = Math.max(1, Math.round((Date.now() - m.t0) / 1000)); m.content += d.t; if (m.thinking || m.work) m.thinking = (m.thinking || '') + '\u0001'.repeat(d.t.split(SEG_MARK).length - 1); } // รอบคิดใหม่: เซิร์ฟเวอร์คั่นใน thinking ที่บันทึก แต่สตรีมส่งมาแค่ตัวคั่นในข้อความ
 }
+// ---------- อ่านคำตอบที่เซิร์ฟเวอร์กำลังทำ (แชตและหน้า Code) ----------
+// ปิดจอ สลับแอป หรือเน็ตหลุด = สายขาด แต่งานที่เซิร์ฟเวอร์ทำต่อ: รอจนหน้าจอกับเน็ตกลับมา แล้วรับต่อจากเหตุการณ์ที่ค้างไว้ ของที่แสดงอยู่ไม่หาย ไม่เล่นใหม่ ไม่ขึ้น error
+// gap = เงียบเกินนี้ทั้งที่เปิดหน้าอยู่ถือว่าสายตาย (เซิร์ฟเวอร์ส่งสัญญาณทุก 15 วินาที) · away, look = กลับมาที่หน้าแล้วเงียบมานานเท่าไร และรออีกเท่าไรก่อนต่อใหม่ · tries = ต่อไม่ได้ติดกันกี่ครั้งจึงบอกผู้ใช้
+const LIVE_T = { gap: 45e3, away: 16e3, look: 2500, head: 25e3, tries: 40 };
+/** รอ ms หรือจนหน้าจอ/เน็ตกลับมา หรือผู้ใช้กดหยุด */
+const liveWake = (ms, signal) => new Promise(ok => {
+  const end = () => { clearTimeout(t); document.removeEventListener('visibilitychange', seen); removeEventListener('online', seen); removeEventListener('pageshow', seen); signal?.removeEventListener('abort', end); ok(); }, seen = () => { if (!document.hidden) end(); }, t = setTimeout(end, ms);
+  document.addEventListener('visibilitychange', seen); addEventListener('online', seen); addEventListener('pageshow', seen); signal?.addEventListener('abort', end); if (signal?.aborted) end();
+});
+const netMsg = x => x instanceof TypeError && !x.told ? L4('ส่งไม่ถึงเซิร์ฟเวอร์ เช็กอินเทอร์เน็ตแล้วลองใหม่', 'Could not reach the server. Check your internet and try again.') : x.message;
+/**
+ * body = คำขอ (resume = ดูคำตอบที่ทำอยู่) · on.data(เหตุการณ์, ของเก่าไหม) · on.open({ age }) ต่อสายได้ · on.wait(true|false) สายขาดกำลังต่อ · on.anew() คำตอบเริ่มใหม่ ให้ล้างของเดิม · on.bad(r) เซิร์ฟเวอร์ไม่รับ ให้โยน error
+ * คืน { ended } = จบครบ · { idle, list } = จบไปแล้วตอนไม่อยู่ คำตอบอยู่ใน list (null = ยังไม่มีคำตอบ)
+ */
+async function liveRead(body, signal, on) {
+  let b = body.resume ? { ...body, run: '-' } : body, cid = body.chat_id || null, n = 0, top = -1, run = null, live = false, fails = 0, asked = 0, bad = false, news = 0; // bad: เซิร์ฟเวอร์บอกแล้วว่ารอบนี้ไม่สำเร็จ = จบ ไม่ขอต่อ · news: ได้รอบใหม่กี่ครั้งแล้ว
+  for (;;) {
+    const ac = new AbortController(), cut = () => ac.abort(); let last = Date.now(), head = false, over = false, late = 0; signal?.addEventListener('abort', cut);
+    const back = () => { if (document.hidden || Date.now() - last < LIVE_T.away) return; const at = last; clearTimeout(late); late = setTimeout(() => { if (!over && last === at) ac.abort(); }, LIVE_T.look); };
+    const iv = setInterval(() => { if (!document.hidden && (head ? Date.now() - last > LIVE_T.gap : b !== body && Date.now() - last > LIVE_T.head)) ac.abort(); }, 3000); // คำขอแรกที่แนบรูปใหญ่ส่งนานได้ จึงไม่จับเวลา
+    document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('pageshow', back);
+    try {
+      if (signal?.aborted) ac.abort();
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ac.signal, body: JSON.stringify(b) }); last = Date.now();
+      if (!r.ok) { if (b.resume && (r.status >= 500 || r.status === 429 || r.status === 408)) throw new TypeError('HTTP ' + r.status); try { await on.bad(r); } catch (x) { x.told = true; throw x; } return { ended: true }; }
+      if (b.resume && /json/.test(r.headers.get('content-type') || '')) { // ตัวรันจำรอบนี้ไม่ได้แล้ว: คำตอบอยู่ในแชต
+        r.body?.cancel().catch(() => {}); if (body.resume === 'bg') return { idle: true, list: null };
+        const list = await api('/chats/' + cid); if (signal?.aborted) ac.abort(); ac.signal.throwIfAborted?.();
+        if (Array.isArray(list) && list.at(-1)?.role === 'assistant') return { idle: true, list };
+        if (!live || ++asked > 4) return { idle: true, list: null }; throw new TypeError('not saved yet');
+      }
+      const id = r.headers.get('x-kyber-run'), from = +r.headers.get('x-kyber-from') || 0, len = +r.headers.get('x-kyber-len') || 0;
+      if (n && (from !== n || id !== run)) { if (++news > 5) { r.body?.cancel().catch(() => {}); return { ended: false }; } n = 0; top = -1; on.anew?.(); } // คนละรอบ: ล้างของเดิมแล้วรับตั้งแต่ต้น
+      run = id; head = live = true; on.wait?.(false); on.open?.({ age: +r.headers.get('x-kyber-age') || 0 });
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', end = false;
+      while (!end) {
+        const { done, value } = await rd.read(); last = Date.now(); end = done;
+        buf += (done ? dec.decode() + '\n\n' : dec.decode(value, { stream: true })).replace(/\r\n/g, '\n'); // ปิดสายโดยเหตุการณ์สุดท้ายไม่มีบรรทัดว่างปิดท้าย: ยังอ่านได้
+        let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 2); if (!line.startsWith('data: ')) continue;
+          let d; try { d = JSON.parse(line.slice(6)); } catch { continue; } // มาไม่ครบ: ขอใหม่ตอนต่อสาย
+          n++; fails = asked = 0; if (d.chat_id) cid = d.chat_id; if (d.error) bad = true;
+          try { on.data(d, n <= len); } catch (x) { x.told = true; throw x; }
+          if (d.done) { over = true; rd.cancel().catch(() => {}); return { ended: true }; }
+        }
+      }
+      if (bad) return { ended: true }; if (!cid || n <= Math.max(0, top)) return { ended: false }; top = n; // ปิดสายโดยไม่มีเหตุการณ์จบ: ขอต่ออีกครั้ง ไม่มีอะไรเพิ่ม = จบแล้ว
+    } catch (x) {
+      if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
+      if (x.told || x.status && x.status < 500) throw x; if (bad) return { ended: true };
+      if (!cid || b === body && !live && !body.resume) throw x instanceof TypeError ? x : new TypeError(x.message); // ยังไม่ได้คำตอบแรก: ผู้เรียกถามเซิร์ฟเวอร์ว่ารับข้อความไปหรือยัง
+      const off = document.hidden || !navigator.onLine; on.wait?.(true);
+      if (!off && ++fails > LIVE_T.tries) throw Object.assign(new Error(L4('ต่อกลับไม่ได้ตอนนี้ งานยังทำอยู่ที่เซิร์ฟเวอร์ กดลองใหม่เมื่อเน็ตพร้อม', 'Could not reconnect. The work goes on at our server. Try again when you are back online.')), { lost: true });
+      await liveWake(off ? 15e3 : asked ? 2000 * asked : Math.min(15e3, 250 * 2 ** Math.min(8, fails)), signal);
+    } finally { over = true; clearInterval(iv); clearTimeout(late); signal?.removeEventListener('abort', cut); document.removeEventListener('visibilitychange', back); removeEventListener('online', back); removeEventListener('pageshow', back); }
+    b = { resume: true, chat_id: cid, from: n, run: run || '-' };
+  }
+}
+/** กดส่งแล้วปิดจอทันที: สายขาดก่อนได้คำตอบแรก แต่เซิร์ฟเวอร์อาจรับข้อความไปแล้ว · คืน { id, list } ของแชตที่มีข้อความนี้ หรือ null · seen = เลขแชตล่าสุดที่หน้านี้รู้จัก (แชตใหม่) */
+async function sentAnyway({ id, pid, text, msgs, seen }, signal) {
+  if (!document.hidden && !navigator.onLine) return null;
+  while (document.hidden && !signal?.aborted) await liveWake(60e3, signal);
+  const old = Math.max(0, ...msgs.map(m => Math.max(+m.id || 0, +m.mid || 0))), start = String(text || '').trim().slice(0, 200); if (!start || !id && seen == null) return null;
+  for (let i = 0; i < 4 && !signal?.aborted; i++) {
+    if (i) await liveWake(700 * i, signal);
+    try {
+      const at = id || Math.max(0, ...(await api('/chats' + (pid ? '?project=' + pid : ''))).map(c => +c.id)); if (!id && !(at > seen)) continue;
+      const list = await api('/chats/' + at), q = list.filter(m => m.role === 'user').at(-1);
+      if (q && +q.id > old && String(q.content).trim().startsWith(start)) return { id: at, list };
+    } catch { /* เน็ตยังไม่กลับ: ถามใหม่ */ }
+  }
+  return null;
+}
+/** คำตอบเริ่มใหม่จากต้น: ล้างของที่แสดงอยู่ */
+function aiAnew(m) { for (const k of Object.keys(m)) if (!['role', 'model', 'streaming', 'perm'].includes(k)) delete m[k]; m.content = ''; }
 // คัดลอก: มี html = วางใน Word/Docs ได้หน้าตาเดิม ส่วนแอปแชตได้ข้อความล้วน · clipboard API ใช้ไม่ได้ (เบราว์เซอร์เก่า/ในแอป) ใช้ textarea แทน
 async function copy(text, btn, html) {
   let ok = false;

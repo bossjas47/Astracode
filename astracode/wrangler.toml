@@ -51,6 +51,11 @@ binding = "IMAGES"
 name = "CHATRUN"
 class_name = "ChatRun"
 
+# ปล่อยรุ่นใหม่ระหว่างที่ AI กำลังตอบ: รอให้ตัวที่ทำงานอยู่จบก่อนได้ถึง 15 นาที (คำตอบหนึ่งรอบไม่เกิน 14 นาที) แล้วค่อยเปลี่ยนรุ่น · ถ้ายังถูกปิดกลางทาง jobs.js ทำต่อให้เอง
+[durable_objects.code_update_strategy]
+mode = "deferred"
+max_delay = 900
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatRun"]
