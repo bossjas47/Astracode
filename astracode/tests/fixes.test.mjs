@@ -92,6 +92,26 @@ test('chat: a model that ends its turn with thinking only gets one nudge and the
   fm.close();
 });
 
+test('chat and Code: a round after tools that ends with thinking only, or with nothing, does not end the job: the model goes on, and says so when it stays silent', async () => {
+  const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], got = []; // 2 ม.ค. 2570: สั่งสร้างหน้าเว็บ ได้แค่ประโยคเปิดเรื่อง ไม่มีไฟล์
+  const fm = await fakeModel(async (req, res, body) => {
+    if (!body.tools) { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ชื่อ' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n'); return; }
+    got.push(body); const how = plan.shift() || 'say', w = (delta, finish_reason = null, usage) => res.write('data: ' + JSON.stringify({ choices: [{ delta, finish_reason }], ...(usage && { usage }) }) + '\n\n'), call = (name, a) => w({ tool_calls: [{ index: 0, id: 'c' + got.length, function: { name, arguments: JSON.stringify(a) } }] }); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (how === 'look') { w({ content: 'ผมจะดูไฟล์ก่อน' }); call('glob', { pattern: '**/*' }); }
+    if (how === 'think') w({ reasoning_content: 'I will write index.html and load' });
+    if (how === 'write') { w({ content: 'เขียนหน้าเว็บ' }); call('write_file', { path: 'index.html', content: '<!doctype html><title>x</title><p>hi</p>' }); }
+    if (how === 'say') w({ content: 'เสร็จแล้ว' });
+    w({}, ['look', 'write'].includes(how) ? 'tool_calls' : 'stop', { prompt_tokens: 10, completion_tokens: 5 }); res.end('data: [DONE]\n\n');
+  });
+  const t = await makeEnv({ K: 'k' }); await t.json('/api/version'); const m = addModel(t.DB, { name: 'Opus', api_model: 'big-x', base_url: fm.url }), p = addPlan(t.DB, { models: [m.id], limit_4h: 1e6, limit_week: 1e6, price: 100 }), u = await t.user(); t.DB.raw.prepare('UPDATE users SET plan_id=?, plan_expires=? WHERE id=?').run(p.id, Date.now() + 864e5, u.id);
+  t.DB.raw.prepare("UPDATE models SET tools='on' WHERE id=?").run(m.id); const run = async list => { plan = list; got = []; const pid = t.DB.raw.prepare('INSERT INTO projects (user_id,name,created_at,updated_at) VALUES (?,?,?,?) RETURNING id').get(u.id, 'P', 1, 1).id, ev = await readSSE(await t.call('/api/chat', { method: 'POST', cookie: u.cookie, body: { text: 'สร้างหน้าเว็บให้หน่อย', model_id: m.id, project_id: pid } })); for (const x of t.ctx.pending) await x; return { text: ev.filter(e => e.t).map(e => e.t).join('').replace(/\u2063/g, ''), files: ev.filter(e => e.step?.k === 'write' && e.step.st === 'ok').map(e => e.step.q), err: ev.find(e => e.error)?.error }; };
+  for (const quiet of ['think', 'nothing']) { const r = await run(['look', quiet, 'write', 'say']); assert.equal(r.err, undefined); assert.deepEqual(r.files, ['index.html'], quiet); assert.match(JSON.stringify(got[2].messages.at(-1)), /without calling a tool/); }
+  const two = await run(['look', 'think', 'think', 'write', 'say']); assert.deepEqual(two.files, ['index.html'], 'twice in a row');
+  const mute = await run(['look', 'think', 'think', 'think']); assert.equal(got.length, 4, 'two more tries, not more'); assert.match(mute.text, /AI หยุดก่อนเขียนคำตอบ/);
+  const fine = await run(['look', 'say']); assert.equal(got.length, 2, 'an answer after the tools ends the job as before'); assert.doesNotMatch(fine.text, /หยุดก่อน/);
+  assert.match(t.DB.raw.prepare("SELECT detail FROM events WHERE kind='halfstop' ORDER BY id").get().detail, /^code round 2 · 1 · \d+ · stop$/); fm.close();
+});
+
 test('chat: a model that thinks until the length or the time is used up writes its answer from its own notes, at a low level, and the user never sees "ran out of room"', async () => {
   const { makeEnv, addModel, addPlan, fakeModel, readSSE } = await import('./helpers.mjs'); let plan = [], got = [];
   const fm = await fakeModel(async (req, res, body) => {
