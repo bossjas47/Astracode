@@ -65,9 +65,10 @@ export async function videoTool(env, u, cid, a, { images = [], said = [], kind =
 async function studioTool(S, env, u, cid, a, { images, said, kind, turn, label }) {
   const ask = { model: a.model, kind, prompt: a.prompt, seconds: a.duration, res: a.resolution, aspect: a.aspect }, q = await S.quoteMedia(env, u, ask);
   if (q.kind !== kind) throw new Error(`${q.name} makes ${q.kind === 'image' ? 'pictures: use generate_image' : 'clips: use generate_video'}`);
-  const what = `${q.name}, ${q.seconds ? q.seconds + ' s, ' : ''}${q.res}, ${q.aspect}`, cost = q.plan ? `${q.pct}% of the user's monthly video and picture limit` : `฿${q.price} from the user's credit`;
+  const what = `${q.name}, ${q.seconds ? q.seconds + ' s, ' : ''}${q.res}, ${q.aspect}`, cost = q.gift ? `one of the ${q.clips.left} free clips the user's team has` : q.plan ? `${q.pct}% of the user's monthly video and picture limit` : `฿${q.price} from the user's credit`;
+  if (q.clips && !q.gift && kind === 'video' && !turn.free) { turn.free = true; return { result: `Not started: this one costs ${cost} (${what}), but the user's team still has ${q.clips.left} free clips. They cover ${q.clips.name} (model "${q.clips.model}"), ${q.clips.res}, up to ${q.clips.secs} s. If the user did not ask for another model, size or length, call again with those settings. If they did, call again with the same arguments.`, ok: true, label: 'ดูคลิปแถมของทีมก่อน' }; }
   if (S.bigJob(q) && (!a.confirmed || turn.asked || turn.outside || !S.saidPrice(turn.told, q))) { turn.asked = true; return { result: `Not started: this one costs ${cost} (${what}). Tell the user the price in one sentence and ask whether to go on. Do not call it again in this answer. After they say yes, call it again with the same arguments and confirmed: true.`, ok: true, label: 'บอกราคาก่อนสร้าง' }; }
-  const r = await S.makeMedia(env, u, { ...ask, price: q.plan ? undefined : q.price, images: [...(a.use_attached_images ? images : []), ...(await S.ownPictures(env, u.id, a.pictures))], chat_id: cid, said, door: 'chat' });
+  const r = await S.makeMedia(env, u, { ...ask, price: q.plan || q.gift ? undefined : q.price, ...(q.gift ? { pay: 'gift' } : {}), images: [...(a.use_attached_images ? images : []), ...(await S.ownPictures(env, u.id, a.pictures))], chat_id: cid, said, door: 'chat' });
   return { result: `${kind === 'image' ? 'Picture' : 'Clip'} #${r.id} is being made (${what}); ${cost} was used (given back if it fails). It appears under your answer by itself${r.mins ? `, usually after about ${r.mins} minutes` : kind === 'image' ? ', usually within 2 minutes' : ', usually in 1-5 minutes'}. Do not paste a link and do not describe it as finished. To use it later as a reference, pass "${r.id}" in pictures.`, emit: vidMarker(r.id), ok: true, label };
 }
 export async function videoConf(env) {
@@ -82,7 +83,7 @@ const upErr = async r => { const d = await r.json().catch(() => ({})); return `$
 export async function refundVideo(env, v, why) {
   const now = Date.now();
   const done = await env.DB.prepare("UPDATE videos SET status='failed', error=?, updated_at=? WHERE id=? AND status IN ('queued','processing') RETURNING charged, cost, src, round, user_id, spec").bind(String(why).slice(0, 300), now, v.id).first();
-  if (done?.src === 'plan') return (await import('./studio.js')).refundLimit(env, done);
+  if (['plan', 'gift'].includes(done?.src)) return (await import('./studio.js')).refundLimit(env, done);
   if (!done?.charged) return;
   const b = await env.DB.prepare('UPDATE users SET balance=balance+? WHERE id=? RETURNING balance').bind(done.charged, v.user_id).first();
   await env.DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) VALUES (?,?,?,?,?,?)').bind(v.user_id, done.charged, b?.balance ?? 0, 'refund', ({ image: 'คืนเงินรูปที่สร้างไม่สำเร็จ #', model: 'คืนเงินโมเดล 3 มิติที่สร้างไม่สำเร็จ #' }[v.kind] || 'คืนเงินวิดีโอที่สร้างไม่สำเร็จ #') + v.id, now).run();

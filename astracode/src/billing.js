@@ -405,6 +405,7 @@ export async function applyPayment(env, p) {
       if (spent || (days <= 7 && base === now)) await env.DB.prepare('UPDATE users SET usage_reset_at=?, sess_start=NULL, week_start=NULL WHERE id=?').bind(now, u.id).run();
     }
     renewed = spent > 0;
+    if (pl?.seats > 1) await import('./teamclips.js').then(C => C.giveClips(env, p, pl)).catch(e => notify(env, `⚠️ แถมคลิปให้ทีมของรายการ #${p.id} ไม่สำเร็จ (${String(e.message).slice(0, 120)}) แพลนเปิดแล้วตามปกติ`).catch(() => {})); // ทีมที่ซื้อ Business ครั้งแรก
     await grantClaudeCredit(env, u, pl, p).catch(e => console.log('claude credit', e.message)); // แถมเครดิต Claude Eco ทุกครั้งที่ซื้อ/ต่อ (ลูกค้าใหม่ Pro X2 ขึ้นไป)
   }
   await useCoupon(env, p.coupon, u.id);

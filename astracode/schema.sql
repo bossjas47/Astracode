@@ -407,6 +407,9 @@ CREATE TABLE IF NOT EXISTS media_plans (id INTEGER PRIMARY KEY AUTOINCREMENT, na
 CREATE TABLE IF NOT EXISTS media_subs (user_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, cap REAL NOT NULL, extra REAL NOT NULL DEFAULT 0, used REAL NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, seats INTEGER NOT NULL DEFAULT 1, code TEXT, reminded_at INTEGER);
 CREATE TABLE IF NOT EXISTS media_mates (user_id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, joined_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS media_mates_owner ON media_mates(owner_id);
+-- คลิปที่แถมให้ทีมที่ซื้อแพลน Business ครั้งแรก (src/teamclips.js): แถวละหัวหน้าทีม ครั้งเดียวต่อบัญชี นับเป็นจำนวนคลิป
+CREATE TABLE IF NOT EXISTS team_clips (user_id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL, payment_id INTEGER NOT NULL, total INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS team_clips_team ON team_clips(team_id);
 -- ตัวอย่างผลงานที่แอดมินเพิ่มไว้โชว์บน /studio และหน้าแรก (src/mediashow.js) · ไฟล์อยู่ใน R2 show/<token>/
 CREATE TABLE IF NOT EXISTS media_shows (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, secs REAL, poster INTEGER NOT NULL DEFAULT 1, light INTEGER NOT NULL DEFAULT 0, title TEXT, title_en TEXT, model TEXT, prompt TEXT, home INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 

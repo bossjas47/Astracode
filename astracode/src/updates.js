@@ -18,7 +18,7 @@ export const UPDATES = [
     hi: [
       { i: 'users', th: 'เลือกได้ 3, 5, 7, 10, 15 และ 20 คน', en: 'Sizes of 3, 5, 7, 10, 15 and 20' },
       { i: 'plus', th: 'เพิ่มคนกลางเดือน จ่ายตามวันที่เหลือ', en: 'Add people, pay for the days left' },
-      { i: 'percent', th: '20 ทีมแรก ลด 15% ในเดือนแรก', en: 'First 20 teams: 15% off month one' },
+      { i: 'percent', th: '20 ทีมแรก ลด 15% และแถมคลิป AI', en: 'First 20 teams: 15% off, free clips' },
     ],
     go: [
       { t: { th: 'ใช้งานเป็นทีม', en: 'Work as a team' }, l: [
@@ -30,9 +30,9 @@ export const UPDATES = [
       { th: 'Business มีขนาด 3, 5, 7, 10, 15 และ 20 คน ราคาคนละ ฿349 ต่อเดือน ส่วนขนาด 15 คนราคา ฿4,990 ต่อเดือน ลิมิตเฉลี่ยต่อคนใกล้เคียงแพลน Plus และทุกคนใช้ก้อนเดียวกัน', en: 'Business comes in sizes of 3, 5, 7, 10, 15 and 20 at THB 349 per person a month, and THB 4,990 a month for 15. The average limit per person is close to Plus, shared by the whole team.' },
       { th: 'Business Pro สำหรับทีมที่ใช้งานหนักกว่า ราคาคนละ ฿749 ต่อเดือน ลิมิตเฉลี่ยต่อคนเท่าแพลน Pro มีขนาด 3, 5, 7, 10 และ 20 คน ทั้งสองแพลนไม่มีรอบ 4 ชั่วโมงหรือรอบสัปดาห์', en: 'Business Pro is for heavier work: THB 749 per person a month, with the average limit of Pro, in sizes of 3, 5, 7, 10 and 20. Neither plan has a 4-hour or weekly window.' },
       { th: '20 ทีมแรกที่ซื้อ Business หรือ Business Pro แบบรายเดือน ลด 15% ในเดือนแรก เดือนถัดไปเป็นราคาปกติ ส่วนลดขึ้นให้เองที่หน้าจ่ายเงินจนกว่าจะครบ 20 ทีม', en: 'The first 20 teams to buy Business or Business Pro by the month get 15% off the first month, then the normal price. The payment page applies it by itself until 20 teams have used it.' },
-      { th: 'ทีมโตขึ้นกลางเดือน หัวหน้าทีมเปลี่ยนเป็นขนาดที่ใหญ่ขึ้นได้ที่หน้าบัญชี จ่ายจากเครดิตเฉพาะวันที่เหลือ วันหมดอายุเท่าเดิม', en: 'When the team grows, the team owner can move to a larger size on the account page. It is paid from credit for the days left only, and the end date stays the same.' },
+      { th: '20 ทีมแรกได้สร้างวิดีโอ AI ฟรีด้วย Business คนละ 3 คลิป Business Pro คนละ 6 คลิป ทั้งทีมใช้ร่วมกันภายใน 30 วัน คลิปละไม่เกิน 5 วินาที 720p ให้ครั้งเดียวตอนซื้อครั้งแรก', en: 'The first 20 teams also get free AI video clips, once: 3 per person on Business, 6 on Business Pro. The team shares them for 30 days. Up to 5 seconds each, 720p.' },
       { th: 'หัวหน้าทีมเห็นว่าแต่ละคนใช้ลิมิตไปกี่เปอร์เซ็นต์ และได้รับแจ้งเตือนเมื่อมีคนใช้เกินส่วนเฉลี่ย ถ้าลิมิตของทีมหมดก่อนครบรอบ ซื้อเพิ่มจากเครดิตแล้วใช้ต่อได้ทันที', en: 'The team owner sees what share of the limit each person used and is told when somebody goes over an even share. If it runs out early, more can be bought from credit.' },
-      { th: 'ทีมที่ใช้ Team 3 หรือ Team 5 อยู่ ใช้ต่อได้ตามเดิม และหัวหน้าทีมต่ออายุได้ในราคาเดิม', en: 'Teams on Team 3 or Team 5 keep their plan as it is, and the team owner can renew it at the same price.' },
+      { th: 'ทีมโตขึ้นกลางเดือน หัวหน้าทีมเปลี่ยนเป็นขนาดที่ใหญ่ขึ้นได้ จ่ายจากเครดิตเฉพาะวันที่เหลือ ทีมที่ใช้ Team 3 หรือ Team 5 อยู่ ใช้ต่อและต่ออายุในราคาเดิมได้', en: 'When the team grows mid-month, the owner can move to a larger size and pays from credit for the days left only. Teams on Team 3 or Team 5 keep their plan and can renew it at the same price.' },
     ] },
   { v: '1.6.2', at: Date.parse('2027-01-04T00:05:00+07:00'),
     t: { th: 'Codex ใช้ชื่อโมเดลสั้น เช่น gpt-6.2-sol กับ Kyber ได้ครบ ทั้งแก้ไฟล์และรันคำสั่ง', en: 'Codex now works fully with short model names such as gpt-6.2-sol on Kyber: it edits files and runs commands' },

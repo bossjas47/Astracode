@@ -2172,4 +2172,12 @@ window.I18N_WHOLE = {
   "ทีมของคุณมี # คน แพลนนี้ใช้ได้ # คน เลือกขนาดที่พอ หรือนำคนออกจากทีมก่อน":"Your team has # people and this plan covers #. Pick a size that fits, or remove people from the team first.",
   "บัญชีนี้ถูกพักการสร้างรูปและคลิป เพราะขอเนื้อหา 18+ หลายครั้ง ถ้าคิดว่าตรวจผิด แจ้งทีมงานที่หน้าติดต่อเรา": "Making pictures and clips is paused for this account because of repeated 18+ requests. If you think this is a mistake, tell our team on the Contact page.",
   "บัญชีนี้ถูกพักการสร้างรูปและคลิปถึง # น. เพราะขอเนื้อหา 18+ หลายครั้ง ถ้าคิดว่าตรวจผิด แจ้งทีมงานที่หน้าติดต่อเรา": "Making pictures and clips is paused for this account until # (Thai time) because of repeated 18+ requests. If you think this is a mistake, tell our team on the Contact page.",
+  "คลิปแถมของทีมหมดแล้ว งานนี้ยังไม่ถูกส่งและยังไม่ตัดเงิน": "Your team has no free clips left. This one was not sent and nothing was charged.",
+  "เริ่มงานไม่สำเร็จ (คืนคลิปแถมแล้ว): #": "Could not start (free clip given back): #",
+  "ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้": "Not enough left in your video limit for this one",
+  "ทำพร้อมกันได้ # งาน รอให้งานที่ค้างเสร็จก่อน": "You can run # at a time. Wait for the current ones to finish.",
+  "ราคาเปลี่ยนเป็น ฿# แล้ว กดสร้างอีกครั้งเพื่อยืนยัน": "The price is now ฿#. Press Make again to confirm.",
+  "เครดิตไม่พอ (งานนี้ ฿#)": "Not enough credit (this one costs ฿#)",
+  "เริ่มงานไม่สำเร็จ (คืนลิมิตแล้ว): #": "Could not start (limit given back): #",
+  "เริ่มงานไม่สำเร็จ (คืนเงินแล้ว): #": "Could not start (money given back): #",
 };

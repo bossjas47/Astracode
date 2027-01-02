@@ -14,6 +14,7 @@ import { sendPush } from './push.js';
 import { ensureVideos, fileKey, refundVideo, vidMarker } from './video.js';
 import { providers } from './provider.js';
 import { showList } from './mediashow.js';
+import { clipAdmin, clipFits, clipSwitch, clipsView, ensureClips, giveBackClip, takeClip, teamClips } from './teamclips.js';
 import { b64 } from './projects.js';
 
 const bad = (message, status = 400, more) => Object.assign(new Error(message), { status, more });
@@ -159,7 +160,7 @@ async function teamApi(req, env, u, what) {
   return r.meta.changes ? json({ ok: true }) : err('ทีมนี้ที่นั่งเต็มแล้ว ให้หัวหน้าทีมเพิ่มที่นั่งก่อน', 409);
 }
 /** ลบบัญชี: แพลนของตัวเองและความเป็นสมาชิกทั้งสองทาง */
-export async function dropStudio(env, uid) { await ensureStudio(env); await env.DB.batch(['DELETE FROM media_subs WHERE user_id=?', 'DELETE FROM media_mates WHERE ? IN (user_id, owner_id)'].map(q => env.DB.prepare(q).bind(uid))); }
+export async function dropStudio(env, uid) { await Promise.all([ensureStudio(env), ensureClips(env)]); await env.DB.batch(['DELETE FROM media_subs WHERE user_id=?', 'DELETE FROM media_mates WHERE ? IN (user_id, owner_id)', 'DELETE FROM team_clips WHERE user_id=?'].map(q => env.DB.prepare(q).bind(uid))); }
 
 /** แอดมินคืนเงินของสลิปแพลนวิดีโอ: ตัดวันของแพลนที่ได้จากสลิปนี้ออก
  *  เงินของสลิปเข้าเครดิตแล้วถูกใช้ซื้อแพลนไปแล้ว ยอดเครดิตจึงไม่ต้องหัก · ถ้าวันนั้นเปิดแพลนไม่ได้ เงินยังอยู่ในเครดิต ต้องหักออกเมื่อโอนคืน */
@@ -184,16 +185,17 @@ function choose(c, a) {
   return { m, res: m.res[a.res] ? a.res : m.base, aspect: m.ar.includes(a.aspect) ? a.aspect : m.ar[0], seconds: m.kind === 'image' ? null : Math.min(m.max, Math.max(m.min, Math.round(+a.seconds || m.def))) };
 }
 function bill(c, sub, { m, res, seconds }, pay) {
-  const cost = costOf(m, res, seconds), price = creditPrice(m.res[res] * c.markup, unitsOf(m, seconds)), plan = !!sub && pay !== 'credit';
+  const cost = costOf(m, res, seconds), price = creditPrice(m.res[res] * c.markup, unitsOf(m, seconds)), plan = !!sub && pay !== 'credit' && pay !== 'gift';
   return { cost, price, plan, pct: plan ? r2(cost / sub.limit * 100) : null };
 }
 /** ราคาของงานก่อนสั่ง (ให้ AI ในแชตบอกผู้ใช้ก่อนงานแพง) */
 export async function quoteMedia(env, u, a) {
   await ensureStudio(env); const c = await studioConf(env); if (!canUse(c, u)) throw bad('ยังไม่เปิดให้ใช้', 503); if (!c.ready) throw bad('ระบบสร้างวิดีโอและรูปยังไม่พร้อม', 503);
-  const q = choose(c, a), sub = await mediaSub(env, u.id), b = bill(c, sub, q, a.pay); return { name: q.m.name, kind: q.m.kind, res: q.res, aspect: q.aspect, seconds: q.seconds, mins: q.m.mins, plan: b.plan, pct: b.pct, price: b.price };
+  const q = choose(c, a), [sub, clips] = await Promise.all([mediaSub(env, u.id), teamClips(env, u.id)]), gift = a.pay !== 'credit' && a.pay !== 'plan' && clipFits(clips, q), b = bill(c, sub, q, gift ? 'gift' : a.pay);
+  return { name: q.m.name, kind: q.m.kind, res: q.res, aspect: q.aspect, seconds: q.seconds, mins: q.m.mins, plan: b.plan, pct: b.pct, price: gift ? 0 : b.price, gift, clips: clips?.left > 0 ? clipsView(clips) : null }; // clips = คลิปแถมของทีมที่ยังเหลือ แม้งานนี้ใช้ไม่ได้
 }
 
-/** @param {{ model?: string, kind?: string, prompt: string, seconds?: number, res?: string, aspect?: string, images?: string[], audios?: string[], pay?: 'plan'|'credit', price?: number, chat_id?: number, said?: string[], door?: string }} a */
+/** @param {{ model?: string, kind?: string, prompt: string, seconds?: number, res?: string, aspect?: string, images?: string[], audios?: string[], pay?: 'plan'|'credit'|'gift', price?: number, chat_id?: number, said?: string[], door?: string }} a */
 export async function makeMedia(env, u, a) {
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const c = await studioConf(env), DB = env.DB;
   if (!canUse(c, u)) throw bad('ยังไม่เปิดให้ใช้', 503); if (!c.ready) throw bad('ระบบสร้างวิดีโอและรูปยังไม่พร้อม', 503);
@@ -204,8 +206,11 @@ export async function makeMedia(env, u, a) {
   if (images.length > m.refs) throw bad(m.refs ? `${m.name} ใส่รูปตัวอย่างได้ไม่เกิน ${m.refs} รูป` : `${m.name} ใส่รูปตัวอย่างไม่ได้`);
   if (await limited(env, 'studio:' + u.id, 120, 3600e3)) throw bad('สั่งงานถี่เกินไป รอสักครู่แล้วลองใหม่', 429);
 
-  const sub = await mediaSub(env, u.id), { cost, price, plan, pct } = bill(c, sub, { m, res, seconds }, a.pay);
-  if (!plan && a.price != null && !same(+a.price, price)) throw bad(`ราคาเปลี่ยนเป็น ฿${price} แล้ว กดสร้างอีกครั้งเพื่อยืนยัน`, 409, { price });
+  // คลิปแถมของทีมใช้ก่อนเมื่องานตรงเงื่อนไข · หน้าเว็บบอกว่าใช้คลิปแถมแต่คนในทีมเพิ่งใช้ไปหมด = ไม่ไปตัดเครดิตแทนเอง
+  const [sub, clips] = await Promise.all([mediaSub(env, u.id), a.pay === 'credit' || a.pay === 'plan' ? null : teamClips(env, u.id)]), gift = clipFits(clips, { m, res, seconds }), noGift = () => bad('คลิปแถมของทีมหมดแล้ว งานนี้ยังไม่ถูกส่งและยังไม่ตัดเงิน', 402, { limit: true });
+  if (a.pay === 'gift' && !gift) throw noGift();
+  const { cost, price, plan, pct } = bill(c, sub, { m, res, seconds }, gift ? 'gift' : a.pay);
+  if (!plan && !gift && a.price != null && !same(+a.price, price)) throw bad(`ราคาเปลี่ยนเป็น ฿${price} แล้ว กดสร้างอีกครั้งเพื่อยืนยัน`, 409, { price });
   if (plan && sub.left < cost) throw bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true });
   // งานที่กำลังทำยังไม่ถูกหักที่ผู้ให้บริการ (เขาคิดเงินตอนเสร็จ) จึงต้องหักออกเอง
   if (c.left != null && c.left - KEEP - ((await DB.prepare(`SELECT SUM(cost) n FROM videos WHERE src IS NOT NULL AND ${RUNNING}`).first())?.n || 0) < cost) throw bad('ตอนนี้ยังรับงานขนาดนี้ไม่ได้ ยังไม่หักลิมิตหรือเครดิต ลองงานที่สั้นลง หรือลองใหม่ภายหลัง', 503);
@@ -214,11 +219,12 @@ export async function makeMedia(env, u, a) {
   // จองคิวก่อนตัดเงิน: นับงานที่ค้างกับเพิ่มแถวในคำสั่งเดียว กดรัวพร้อมกันก็ไม่เกินจำนวนของแพลน
   const v = await DB.prepare(`INSERT INTO videos (user_id,prompt,aspect,status,charged,cost,created_at,updated_at,chat_id,duration,model,kind,res,src,round,spec)
     SELECT ?1,?2,?3,'new',0,?4,?5,?5,?6,?7,?8,?9,?10,?11,?12,?13 WHERE (SELECT COUNT(*) FROM videos WHERE user_id=?1 AND ${RUNNING})<?14 RETURNING *`)
-    .bind(u.id, prompt, aspect, cost, now, a.chat_id || null, seconds, m.id, m.kind, res, plan ? 'plan' : 'credit', plan ? sub.starts_at : null, JSON.stringify({ n: m.name, k: m.key || undefined, o: plan && sub.user_id !== u.id ? sub.user_id : undefined, refs: images.length, w: m.mins || undefined, pct: pct ?? undefined }), jobs).first();
+    .bind(u.id, prompt, aspect, cost, now, a.chat_id || null, seconds, m.id, m.kind, res, gift ? 'gift' : plan ? 'plan' : 'credit', plan ? sub.starts_at : null, JSON.stringify({ n: m.name, k: m.key || undefined, o: gift ? clips.user_id : plan && sub.user_id !== u.id ? sub.user_id : undefined, refs: images.length, w: m.mins || undefined, pct: pct ?? undefined }), jobs).first();
   if (!v) throw bad(`ทำพร้อมกันได้ ${jobs} งาน รอให้งานที่ค้างเสร็จก่อน`, 429, { busy: true });
   // ตัดเงินกับเปลี่ยนสถานะในทรานแซกชันเดียว: งานที่ยังไม่ได้ตัดเงินไม่มีวันถูกส่งออกไป
   let paid;
-  if (plan) [paid] = await DB.batch([
+  if (gift) [paid] = await DB.batch([takeClip(env, clips, now), DB.prepare("UPDATE videos SET status='queued' WHERE id=? AND status='new' AND changes()=1").bind(v.id)]);
+  else if (plan) [paid] = await DB.batch([
     DB.prepare('UPDATE media_subs SET used=ROUND(used+?1,4) WHERE user_id=?2 AND starts_at=?3 AND used+?1<=cap+extra+0.0001 RETURNING used').bind(cost, sub.user_id, sub.starts_at),
     DB.prepare("UPDATE videos SET status='queued' WHERE id=? AND status='new' AND changes()=1").bind(v.id)]);
   else [paid] = await DB.batch([
@@ -227,14 +233,14 @@ export async function makeMedia(env, u, a) {
     DB.prepare('INSERT INTO wallet_tx (user_id,amount,balance_after,kind,ref,created_at) SELECT ?1,?2,balance,?3,?4,?5 FROM users WHERE id=?1 AND changes()=1').bind(u.id, -price, m.kind, (m.kind === 'image' ? 'สร้างรูป #' : 'สร้างวิดีโอ #') + v.id, now)]);
   if (!paid.results.length) {
     await DB.prepare("DELETE FROM videos WHERE id=? AND status='new'").bind(v.id).run();
-    throw plan ? bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true }) : bad(`เครดิตไม่พอ (งานนี้ ฿${price})`, 402, { price });
+    throw gift ? noGift() : plan ? bad('ลิมิตแพลนวิดีโอเหลือไม่พอสำหรับงานนี้', 402, { limit: true }) : bad(`เครดิตไม่พอ (งานนี้ ฿${price})`, 402, { price });
   }
-  Object.assign(v, { status: 'queued', charged: plan ? 0 : price });
+  Object.assign(v, { status: 'queued', charged: plan || gift ? 0 : price });
   const body = bodyOf(m, { prompt, aspect, seconds, res, images: [...pass.refs], audios: [...pass.sounds] });
   await send(env, c, v, m, body, pass);
   const after = (await DB.prepare('SELECT status,error FROM videos WHERE id=?').bind(v.id).first()) || {};
-  if (after.status === 'failed') throw bad(`เริ่มงานไม่สำเร็จ (${plan ? 'คืนลิมิตแล้ว' : 'คืนเงินแล้ว'}): ${after.error || ''}`, 502);
-  return { id: v.id, kind: m.kind, name: m.name, seconds, res, aspect, mins: m.mins, plan, price: plan ? 0 : price, pct, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan ? undefined : paid.results[0].balance };
+  if (after.status === 'failed') throw bad(`เริ่มงานไม่สำเร็จ (${gift ? 'คืนคลิปแถมแล้ว' : plan ? 'คืนลิมิตแล้ว' : 'คืนเงินแล้ว'}): ${after.error || ''}`, 502);
+  return { id: v.id, kind: m.kind, name: m.name, seconds, res, aspect, mins: m.mins, plan, price: plan || gift ? 0 : price, pct, clips_left: gift ? paid.results[0].left_n : undefined, left_pct: plan ? Math.max(0, r2((sub.limit - paid.results[0].used) / sub.limit * 100)) : null, balance: plan || gift ? undefined : paid.results[0].balance };
 }
 /** คำสั่งที่ส่งผู้ให้บริการ · ชื่อช่องของรูปอ้างอิงต่างกันตามรุ่น จึงตั้งได้ใน send · send.res = ช่องที่ต้องเพิ่มเมื่อเลือกความละเอียดนั้น (บางรุ่นใช้ชื่อรุ่นเดียวทุกความละเอียด) */
 export function bodyOf(m, { prompt, aspect, seconds, res, images = [], audios = [] }) {
@@ -269,8 +275,9 @@ export async function resumeMedia(env, v) {
   else if (old > (q ? 0 : 3 * 60e3)) { await refundVideo(env, v, 'คิวเต็มนานเกินไป'); await env.SLIPS?.delete(reqKey(v)).catch(() => {}); } // ไม่มีคำสั่งเก็บไว้ = Worker ดับระหว่างส่ง
   return (await DB.prepare('SELECT * FROM videos WHERE id=?').bind(v.id).first()) || v;
 }
-/** คืนลิมิตของงานที่ล้มเหลว · รอบเปลี่ยนไปแล้ว = ใส่เป็นส่วนเพิ่มของรอบปัจจุบัน · งานของสมาชิกทีมคืนเข้าใบของหัวหน้า (spec.o) */
+/** คืนคลิปแถมหรือลิมิตของงานที่ล้มเหลว · รอบเปลี่ยนไปแล้ว = ใส่เป็นส่วนเพิ่มของรอบปัจจุบัน · งานของสมาชิกทีมคืนเข้าใบของหัวหน้า (spec.o) */
 export async function refundLimit(env, v) {
+  if (v.src === 'gift') return giveBackClip(env, v);
   let owner = v.user_id; try { owner = JSON.parse(v.spec || '{}').o || owner; } catch { /* แถวเก่าไม่มี spec */ }
   await env.DB.prepare('UPDATE media_subs SET used=CASE WHEN starts_at=?1 THEN MAX(0,ROUND(used-?2,4)) ELSE used END, extra=CASE WHEN starts_at>?1 THEN ROUND(extra+?2,4) ELSE extra END WHERE user_id=?3').bind(v.round, v.cost, owner).run();
 }
@@ -365,8 +372,8 @@ export async function studioApi(req, env, u, path, M) {
   const c = await studioConf(env); if (!canUse(c, u)) return err('ยังไม่เปิดให้ใช้', 404);
   await Promise.all([ensureVideos(env), ensureStudio(env)]); const DB = env.DB;
   if (path === '/api/studio' && M === 'GET') {
-    const sub = await mediaSub(env, u.id), [team, shows, plans, run] = await Promise.all([teamView(env, u, sub), showList(env), DB.prepare(`SELECT * FROM media_plans WHERE active=1${c.on ? '' : ' OR 1=1'} ORDER BY sort,id`).all().then(r => r.results), DB.prepare(`SELECT COUNT(*) n FROM videos WHERE user_id=? AND ${RUNNING}`).bind(u.id).first().then(r => r.n)]);
-    return json({ on: c.on, ready: c.ready, paused: c.paused, balance: r2(u.balance || 0), plan: subView(sub, u.id), team, jobs: sub ? sub.jobs : c.jobs, running: run, shows, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
+    const sub = await mediaSub(env, u.id), [clips, team, shows, plans, run] = await Promise.all([teamClips(env, u.id), teamView(env, u, sub), showList(env), DB.prepare(`SELECT * FROM media_plans WHERE active=1${c.on ? '' : ' OR 1=1'} ORDER BY sort,id`).all().then(r => r.results), DB.prepare(`SELECT COUNT(*) n FROM videos WHERE user_id=? AND ${RUNNING}`).bind(u.id).first().then(r => r.n)]);
+    return json({ on: c.on, ready: c.ready, paused: c.paused, balance: r2(u.balance || 0), plan: subView(sub, u.id), clips: clipsView(clips), team, jobs: sub ? sub.jobs : c.jobs, running: run, shows, models: c.models.map(m => modelView(m, c, sub)), plans: plans.map(p => planView(p, c.models)) });
   }
   if (path === '/api/studio' && M === 'POST') {
     const b = await req.json().catch(() => ({}));
@@ -387,11 +394,11 @@ const SET = { studio_on: v => (v ? '1' : '0'), studio_markup: v => (+v >= 1 && +
 export async function mediaAdmin(req, env, M, me, audit) {
   await Promise.all([ensureStudio(env), ensureVideos(env)]); const DB = env.DB;
   if (M === 'GET') {
-    const [c, raw, plans, subs, d30] = await Promise.all([studioConf(env), getSetting(env, 'studio_models'), DB.prepare('SELECT * FROM media_plans ORDER BY sort,id').all().then(r => r.results),
+    const [clips, c, raw, plans, subs, d30] = await Promise.all([clipAdmin(env), studioConf(env), getSetting(env, 'studio_models'), DB.prepare('SELECT * FROM media_plans ORDER BY sort,id').all().then(r => r.results),
       DB.prepare('SELECT s.user_id,u.email,s.plan_id,p.name plan,s.cap+s.extra cap,s.used,s.starts_at,s.expires_at,s.seats,1+(SELECT COUNT(*) FROM media_mates m WHERE m.owner_id=s.user_id) people FROM media_subs s JOIN users u ON u.id=s.user_id LEFT JOIN media_plans p ON p.id=s.plan_id WHERE s.expires_at>? ORDER BY s.used DESC LIMIT 300').bind(Date.now() - 7 * 864e5).all().then(r => r.results),
       DB.prepare("SELECT status, COUNT(*) n FROM videos WHERE src IS NOT NULL AND created_at>? GROUP BY status").bind(Date.now() - 30 * 864e5).all().then(r => r.results)]);
     const all = parseModels(raw);
-    return json({ on: c.on, ready: c.ready, markup: c.markup, jobs: c.jobs, rpm: c.rpm, key: c.keyName, key_set: !!env[c.keyName], raw: me.role === 'admin' ? raw || '' : null,
+    return json({ on: c.on, ready: c.ready, clips, markup: c.markup, jobs: c.jobs, rpm: c.rpm, key: c.keyName, key_set: !!env[c.keyName], raw: me.role === 'admin' ? raw || '' : null,
       models: all.map(m => ({ id: m.id, name: m.name, kind: m.kind, unit: m.unit, base: m.base, on: m.on, state: c.models.find(x => x.id === m.id)?.state || 'ok', res: Object.entries(m.res).map(([k, cost]) => ({ k, cost, sell: creditPrice(cost * c.markup, 1) })) })),
       plans: plans.map(p => ({ ...p, sold: subs.filter(x => x.plan_id === p.id && x.expires_at > Date.now()).length, gives: planView(p, c.models) })), holders: subs, jobs30: Object.fromEntries(d30.map(r => [r.status, r.n])) });
   }
@@ -405,6 +412,7 @@ export async function mediaAdmin(req, env, M, me, audit) {
       const good = parseModels(JSON.stringify(list)); if (good.length !== list.length) return err(`มี ${list.length - good.length} โมเดลที่ขาด id ชื่อ ต้นทุน หรือชื่อรุ่น`);
       if (new Set(good.map(m => m.id)).size !== good.length) return err('มี id ซ้ำกัน'); w.push(['studio_models', JSON.stringify(list)]);
     }
+    if ('clips_on' in b) { if (b.clips_on && !(await clipAdmin(env)).ready) return err('ยังแถมคลิปไม่ได้: โมเดลที่ตั้งไว้ใน team_clips ไม่มีหรือปิดอยู่'); w.push(['team_clips', await clipSwitch(env, b.clips_on)]); }
     if (b.studio_on) { const c = await studioConf(env); if (!c.ready) return err('ยังเปิดไม่ได้: ต้องมีโมเดล key และที่เก็บไฟล์ให้ครบก่อน'); }
     if (!w.length) return err('ไม่มีอะไรให้บันทึก'); await audit('update studio', w.map(([k]) => k));
     await DB.batch(w.map(([k, v]) => DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind(k, v))); return json({ ok: true });
