@@ -382,9 +382,10 @@ export async function admin(req, env, path, url, me) {
     if (M === 'DELETE') { await ctxAudit('delete coupon', { code }); await DB.prepare('DELETE FROM coupons WHERE code=?').bind(code).run(); return json({ ok: true }); }
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return err('โค้ดใช้ A-Z 0-9 - _ ยาว 3-30 ตัว');
     if (!['percent', 'fixed', 'credit'].includes(b.kind) || !(+b.value > 0) || (b.kind === 'percent' && +b.value > 100)) return err('ชนิดหรือมูลค่าคูปองไม่ถูกต้อง');
-    await ctxAudit('save coupon', { code, kind: b.kind, value: b.value });
-    await DB.prepare('INSERT INTO coupons (code,kind,value,max_uses,expires,note,active,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET kind=excluded.kind, value=excluded.value, max_uses=excluded.max_uses, expires=excluded.expires, note=excluded.note, active=excluded.active')
-      .bind(code, b.kind, +b.value, +b.max_uses || 0, b.expires ? +b.expires : null, String(b.note || '').slice(0, 200), b.active === 0 ? 0 : 1, Date.now()).run();
+    const scope = b.scope === 'team' ? 'team' : null; if (scope && b.kind !== 'percent') return err('ส่วนลดเดือนแรกของแพลน Business ต้องเป็นชนิดลด %');
+    await ctxAudit('save coupon', { code, kind: b.kind, value: b.value, scope });
+    await DB.prepare('INSERT INTO coupons (code,kind,value,max_uses,expires,note,active,created_at,scope) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET scope=excluded.scope, kind=excluded.kind, value=excluded.value, max_uses=excluded.max_uses, expires=excluded.expires, note=excluded.note, active=excluded.active')
+      .bind(code, b.kind, +b.value, +b.max_uses || 0, b.expires ? +b.expires : null, String(b.note || '').slice(0, 200), b.active === 0 ? 0 : 1, Date.now(), scope).run();
     return json({ ok: true });
   }
   if (path === '/api/admin/apistats') { // API นักพัฒนา: ยอดขายเทียบต้นทุนรายผู้ใช้, ต่อโมเดล, key ที่ใช้มากสุด, error ล่าสุด (api_log เก็บ 30 วัน)

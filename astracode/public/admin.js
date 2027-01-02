@@ -832,18 +832,19 @@ const ADMIN = {
   },
   async coupons(box, reload) {
     const cs = await api('/admin/coupons');
-    const KIND = { percent: 'ลด %', fixed: 'ลดบาท', credit: 'เครดิต' };
+    const KIND = { percent: 'ลด %', fixed: 'ลดบาท', credit: 'เครดิต' }, SCOPE = { '': 'ทุกแพลน', team: 'เดือนแรกของแพลน Business' };
     const form = (c = { kind: 'percent', active: 1 }) => `<form class="ed-f cpf"><div class="form2">
       <div><label>โค้ด</label><input name="code" value="${esc(c.code || '')}" ${c.code ? 'readonly' : ''} required pattern="[A-Za-z0-9_-]{3,30}" autocapitalize="characters"></div>
       <div><label>ชนิด</label><select name="kind">${Object.entries(KIND).map(([k, l]) => `<option value="${k}" ${c.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label>มูลค่า (% หรือ บาท)</label><input name="value" type="number" step="any" min="0" value="${c.value ?? ''}" required></div>
+      <div><label>ใช้กับ</label><select name="scope">${Object.entries(SCOPE).map(([k, l]) => `<option value="${k}" ${(c.scope || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label>ใช้ได้กี่ครั้งรวม (0 = ไม่จำกัด)</label><input name="max_uses" type="number" min="0" value="${c.max_uses ?? 0}"></div>
       <div><label>หมดอายุ (เว้นว่าง = ไม่หมด)</label><input name="expires" type="date" value="${c.expires ? new Date(c.expires).toISOString().slice(0, 10) : ''}"></div>
       <div><label>โน้ต</label><input name="note" value="${esc(c.note || '')}"></div>
       <div><label>เปิดใช้</label><label class="sw"><input type="checkbox" name="active" ${c.active ? 'checked' : ''}><span></span></label></div></div>
       <div class="row" style="margin-top:16px"><button class="btn blue sm">Save</button>${c.code ? `<button type="button" class="btn red sm" data-del="${esc(c.code)}">Delete</button>` : ''}</div></form>`;
-    box.innerHTML = `<p class="muted hint">ลด % / ลดบาท ใช้ตอนซื้อแพลน · เครดิต ผู้ใช้กรอกที่หน้าบัญชี · คนหนึ่งใช้โค้ดเดิมได้ครั้งเดียว</p>
-      <div class="ed-list">${cs.map(c => `<details class="ed"><summary><b>${esc(c.code)}</b><span class="muted">${KIND[c.kind]} ${c.kind === 'percent' ? c.value + '%' : '฿' + baht(c.value)} · ใช้แล้ว ${c.used}${c.max_uses ? '/' + c.max_uses : ''}${c.expires ? ' · หมด ' + dayLabel(c.expires) : ''}${c.note ? ' · ' + esc(c.note) : ''}</span>${c.active ? '' : '<span class="pill">ปิดอยู่</span>'}</summary>${form(c)}</details>`).join('')}
+    box.innerHTML = `<p class="muted hint">ลด % / ลดบาท ใช้ตอนซื้อแพลน · เครดิต ผู้ใช้กรอกที่หน้าบัญชี · คนหนึ่งใช้โค้ดเดิมได้ครั้งเดียว · โค้ดที่ตั้งเป็น "เดือนแรกของแพลน Business" ขึ้นราคาลดที่หน้าแพลนและใส่ให้เองตอนจ่ายเงิน จนครบจำนวนครั้งที่ตั้งไว้</p>
+      <div class="ed-list">${cs.map(c => `<details class="ed"><summary><b>${esc(c.code)}</b><span class="muted">${KIND[c.kind]} ${c.kind === 'percent' ? c.value + '%' : '฿' + baht(c.value)} · ใช้แล้ว ${c.used}${c.max_uses ? '/' + c.max_uses : ''}${c.scope === 'team' ? ' · ' + SCOPE.team : ''}${c.expires ? ' · หมด ' + dayLabel(c.expires) : ''}${c.note ? ' · ' + esc(c.note) : ''}</span>${c.active ? '' : '<span class="pill">ปิดอยู่</span>'}</summary>${form(c)}</details>`).join('')}
       <details class="ed add"><summary><b>+ สร้างคูปอง</b></summary>${form()}</details></div>`;
     box.querySelectorAll('.cpf').forEach(f => f.onsubmit = async e => {
       e.preventDefault(); const b = Object.fromEntries(new FormData(f));

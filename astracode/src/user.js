@@ -300,7 +300,7 @@ export async function userRoutes(req, env, ctx, url, path, M, u) {
   if ((path === '/api/coupon/check' || path === '/api/coupon/redeem') && M === 'POST' && await limited(env, 'coupon:' + u.id, 20, 3600e3)) return err('ลองโค้ดคูปองบ่อยเกินไป ลองใหม่ในอีก 1 ชั่วโมง', 429); // กันเดาโค้ด
   if (path === '/api/coupon/check' && M === 'POST') {
     const b = await req.json(); await priceTick(env); const plan = await DB.prepare('SELECT * FROM plans WHERE id=?').bind(b.plan_id).first();
-    const c = await couponFor(env, u, b.code, 'plan'); if (!c) return err('ใส่โค้ดคูปอง');
+    const c = await couponFor(env, u, b.code, 'plan', { plan, period: b.period }); if (!c) return err('ใส่โค้ดคูปอง');
     if (plan && b.period !== 'year') plan.price = priceShown(plan, b.shown, true).price;
     const base = plan ? (b.period === 'year' && plan.price_year ? plan.price_year : plan.price) : 0, amount = plan?.per_seat ? base * Math.max(plan.seats || 3, Math.min(100, Math.floor(+b.seats || 0))) : base;
     const d = discountOf(c, amount, plan?.price); return json({ code: c.code, kind: c.kind, value: c.kind === 'percent' ? tieredPct(c, plan?.price) : c.value, discount: d, total: Math.max(0, amount - d) });

@@ -4,6 +4,7 @@ import { preload } from './prefetch.js';
 import { withTimes } from './lanex.js';
 import { trialOffer, nextPlan } from './trial.js';
 import { priceDue, priceSoon, priceTick } from './planprice.js';
+import { firstTeam, offerView, teamOffer } from './teamoffer.js';
 import { capsOf, CAP_FROM, BKK, compactSet, subsStatus, mirrorPrimary, freeCap, freeIds, DAY, allowedModels, flat, limitBoost, walletModels, creditList, emailAuth, ensureCols, err, getUser, ip, json, limMult, limited, msgCost, offerOf, planOf, rand, reqUnits, startSession, usageStatus, viaProxy, WALLET_MIN } from './core.js';
 import { outUpdates, unseenUpdates } from './updates.js';
 import { callModel, chat, cleanPrefs, compact, ensureFb, isLong, logUsage, longExtra } from './ai.js';
@@ -75,7 +76,7 @@ const capsView = p => { const c = capsOf(p); return c.h4 || c.d7 ? { h4: c.h4 ||
 async function plansBody(env, also = 0) { // also = แพลนที่ปิดขายแล้วแต่หัวหน้าทีมคนนี้ยังต่ออายุได้ (/api/team/plans)
   const plans = (await env.DB.prepare('SELECT id,name,price,price_year,days,once,description,limit_week,limit_4h,use_4h,cap4_pct,cap7_pct,count_req,seats,shared_pool,api_limit,free_models,per_seat,compare,agent,cowork,price_next,price_next_at,contact FROM plans WHERE active=1 OR id=? ORDER BY sort').bind(also).all()).results;
   if (plans.some(p => priceDue(p)) && await priceTick(env)) return plansBody(env, also); // ราคาโปรหมดเวลาแล้ว ยังไม่ถึงรอบ cron
-  const [featured, lists] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id)))]);
+  const [featured, lists, offer] = await Promise.all([getSetting(env, 'featured_plan'), Promise.all(plans.map(p => allowedModels(env, p.id))), teamOffer(env)]);
   const free = plans.find(p => !(p.price > 0) && !p.count_req)?.limit_week || 0;
   const base = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).sort((a, b) => a.limit_week - b.limit_week).map(p => ({ of: p.name, n: +p.limit_week }))[0]; // แพลนรายเดือนที่เล็กที่สุด
   const solo = plans.filter(p => p.price > 0 && !p.count_req && !(p.seats > 1) && !p.once && !(p.days > 0 && p.days < 28)).map(p => ({ of: p.name, n: +p.limit_week }));
@@ -89,6 +90,7 @@ async function plansBody(env, also = 0) { // also = แพลนที่ปิ�
     const brand = new Set(p.models.map(m => m.name.split(' ')[0])); p.only = p.price > 0 && !p.req && brand.size === 1 && plans.length > 1 && lists.some(l => l.some(m => !brand.has(m.name.split(' ')[0]))) ? [...brand][0] : undefined; // แพลนที่ลิมิตใช้ได้กับโมเดลค่ายเดียว: หน้าแพลนแยกแท็บและบอกตรง ๆ ก่อนจ่าย
     p.featured = p.id === +featured;
     p.next = priceSoon(p); p.contact = !!p.contact || undefined; delete p.price_next; delete p.price_next_at; // next = ราคาหลังโปร: หน้าแพลนขีดค่าและบอกวันก่อนจ่าย
+    p.offer = p.id === also ? undefined : offerView(p, offer); // ส่วนลดเดือนแรกของแพลน Business
     p.agent = !!p.agent; p.cloud = !!p.cowork; delete p.cowork; // หน้าแพลนโชว์เป็นแถวคุณสมบัติพร้อมไอคอน
     p.caps = capsView(p); // รอบย่อยเป็น % ของยอดทั้งเดือน บอกก่อนจ่ายเงิน
     delete p.limit_week; delete p.limit_4h; delete p.use_4h; delete p.cap4_pct; delete p.cap7_pct; delete p.count_req;
@@ -425,6 +427,7 @@ export async function route(req, env, ctx, url, path, M) {
       if (path === '/api/rules' || path.startsWith('/api/rules/')) { const r = await (await import('./workrules.js')).rulesApi(req, env, u, path, M); if (r) return r; }
       if (path === '/api/team/plans' && M === 'GET') { // หัวหน้าทีม: แพลนที่ใช้อยู่ + ขนาดที่เพิ่มได้ · own = ข้อมูลเต็มของแพลนเดิมที่ปิดขายแล้ว ให้หน้าจ่ายเงินต่ออายุได้
         const o = await (await import('./teams.js')).teamPlans(env, u);
+        o.first = await firstTeam(env, u.id); // false = เคยซื้อแพลน Business แล้ว ส่วนลดเดือนแรกใช้ไม่ได้
         if (o.plan?.old && o.plan.renew) o.own = (await plansBody(env, o.plan.id)).find(p => p.id === o.plan.id);
         return json(o);
       }
