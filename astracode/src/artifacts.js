@@ -37,6 +37,17 @@ export async function fileToPage(env, u, cid, html, o) {
   return r?.ok ? { ...r, result: 'This is a web page, so it opens in the chat instead of being a file to download; the user can download it as a file from there. ' + r.result } : null;
 }
 
+/** AI ใช้เครื่องมือของไฟล์กับหน้าเว็บในแชตนี้ (create_file ที่เป็นหน้าเว็บถูกเก็บเป็น Artifact): ทำกับหน้านั้นให้เลย · เดิมตอบว่าไม่มีไฟล์ AI จึงเขียนใหม่ทั้งหน้า · null = แชตนี้ไม่มีหน้าเว็บ */
+export async function pageAsFile(env, u, cid, name, a, o) {
+  const L = cid ? (await env.DB.prepare('SELECT id,title FROM artifacts WHERE user_id=? AND chat_id=? ORDER BY updated_at DESC LIMIT 5').bind(u.id, cid).all()).results : []; if (!L.length) return null;
+  const p = L.find(x => x.id === +a.file_id) || (+a.file_id ? null : L[0]), ops = Array.isArray(a.ops) ? a.ops : [], use = id => `change it with the artifact tool: id=${id} and edits=[{old_string, new_string}]; do not write the page again`;
+  if (!p) return { result: `Error: no file with that file_id in this account. This chat has ${L.length > 1 ? 'web pages' : 'a web page'}: ${L.map(x => `artifact id=${x.id} "${x.title}"`).join(', ')}. To change one, ${use('its id')}`, ok: false, label: 'Artifact' };
+  if (name === 'read_account_file') return artRead(env, u, p.id, {});
+  if (ops.length === 1 && ops[0]?.op === 'rewrite') return artifactTool(env, u, cid, { id: p.id, title: p.title, html: ops[0].text }, o);
+  const edits = ops.map(x => x?.op === 'replace' ? { old_string: x.find, new_string: x.with, replace_all: x.all } : x?.op === 'insert_after' ? { old_string: x.find, new_string: `${x.find}\n${x.text ?? ''}` } : null);
+  return edits.length && edits.every(Boolean) ? artifactTool(env, u, cid, { id: p.id, edits }, o) : { result: `Error: ${p.id} is a web page, not a saved file; ${use(p.id)}`, ok: false, label: 'Artifact ' + p.title };
+}
+
 // บางโมเดลบอกว่า "แก้หน้าให้ไม่ได้ ส่ง HTML มา" ทั้งที่ยังไม่ได้ลองเปิดหน้าที่ทำไว้ในแชตนี้: บอกไว้ข้างชื่อหน้า และถ้ายังตอบแบบนั้น ระบบให้ลงมือแก้จริง (ai.js)
 export const artHint = t => String(t).replace(/\[artifact id=(\d+) (v\d+): ([^\]\n]*)\]/g, '[artifact id=$1 $2: $3 | saved page, open it and change it with the artifact tool]');
 const SKIPS = [/\b(?:I|I[’']m|I[’']ve)\s+(?:still\s+)?(?:couldn[’']?t|could not|can[’']?t|cannot|haven[’']?t|have not|wasn[’']?t able to|was not able to|unable to|not able to|don[’']?t have (?:access|a way))\b[^.\n]{0,50}\b(?:updat|chang|edit|open|sav|appl|access|modif|appl)\w*[^.\n]{0,60}\b(?:page|site|artifact|edits?|it|version|FAQ|headings?)\b/i,

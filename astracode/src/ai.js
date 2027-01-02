@@ -10,7 +10,7 @@ import { readThread, shutSite, threadNote, threadOf, threadShut } from './thread
 import { decodeBody } from './searchbot.js';
 import { factsOf, isApp, isMd, mdOf, pageFacts, seenText } from './webtext.js';
 import { claudeCreditLeft, isClaudeEco, modelCreditLeft, overPrice, payModelCredit, useClaudeCredit } from './credits.js';
-import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageIn } from './artifacts.js';
+import { artHint, artNudge, artPaid, artSkipped, artSpec, artifactTool, fileToPage, pageAsFile, pageIn } from './artifacts.js';
 import { ATT_BYTES, ATT_IMGS, FILE_OLD, FILES_MAX, ATT_TOOLS, ATT_TOOL_NAMES, ZIP_SYS, attTool, excerptFiles, loadFiles, olderFiles, olderNote, olderSQL, shortenFiles, zipIdsIn } from './attach.js';
 import { NO_EMOJI, codeWarning, emojiIn, htmlWarning, wantsEmoji } from './edits.js';
 import { allCode, askMend, nameBlocks, programOf, putBack, selfTest, withBefore, useFix } from './selftest.js';
@@ -2499,7 +2499,7 @@ export async function chatTool(env, u, cid, name, a, st) {
     if (/\.html?$/i.test(fname) && st.pages) { const r = await fileToPage(env, u, cid, content, { look: true, emoji: st.emoji }); if (r) return r; }
     return { result: `File ready: ${fname}. The user can download it from the button under your answer.`, emit: dlMarker(fname, content), ok: true, label: 'สร้างไฟล์ ' + fname };
   }
-  if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') return fileTool(env, u, cid, name, a);
+  if (name === 'list_account_files' || name === 'read_account_file' || name === 'edit_account_file') { const r = await fileTool(env, u, cid, name, a); return r.none && artPaid(st.plan) && await pageAsFile(env, u, cid, name, a, { look: true, emoji: st.emoji }) || r; }
   if (name === 'artifact') return artPaid(st.plan) ? artifactTool(env, u, cid, a, { look: true, emoji: st.emoji }) : fail('artifacts need the Lite plan or higher', 'Artifact');
   if (name === 'run_python') {
     const code = String(a.code || ''); if (!code.trim()) return fail('code is empty', 'รัน Python');
