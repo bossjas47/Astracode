@@ -37,6 +37,11 @@ export async function fileToPage(env, u, cid, html, o) {
   return r?.ok ? { ...r, result: 'This is a web page, so it opens in the chat instead of being a file to download; the user can download it as a file from there. ' + r.result } : null;
 }
 
+/** บอก AI ว่าหน้าที่ทำไว้ในแชตนี้แก้ยังไง ('' = แชตนี้ไม่มีหน้าเว็บ) */
+export async function pageHow(env, u, cid) {
+  const p = cid && await env.DB.prepare('SELECT id,title FROM artifacts WHERE user_id=? AND chat_id=? ORDER BY updated_at DESC LIMIT 1').bind(u.id, cid).first();
+  return p ? ` The page made in this chat is saved as artifact id=${p.id} "${p.title}". To see its code call artifact with id=${p.id} and read=true; to change it call artifact with id=${p.id} and edits=[{old_string, new_string}]. Do not write the whole page again for a change.` : '';
+}
 /** AI ใช้เครื่องมือของไฟล์กับหน้าเว็บในแชตนี้ (create_file ที่เป็นหน้าเว็บถูกเก็บเป็น Artifact): ทำกับหน้านั้นให้เลย · เดิมตอบว่าไม่มีไฟล์ AI จึงเขียนใหม่ทั้งหน้า · null = แชตนี้ไม่มีหน้าเว็บ */
 export async function pageAsFile(env, u, cid, name, a, o) {
   const L = cid ? (await env.DB.prepare('SELECT id,title FROM artifacts WHERE user_id=? AND chat_id=? ORDER BY updated_at DESC LIMIT 5').bind(u.id, cid).all()).results : []; if (!L.length) return null;

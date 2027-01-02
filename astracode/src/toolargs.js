@@ -19,3 +19,16 @@ function mend(s) {
   }
   return out;
 }
+
+// บางช่องของผู้ให้บริการส่งชื่อเครื่องมือมาผิดตัว: โมเดลสั่งรันคำสั่งหรือค้นเว็บในชื่อที่มันเคยใช้ที่อื่น แต่มาถึงเราเป็นชื่อเครื่องมืออื่นของแชต (พบ 2 ม.ค. 2570: artifact ได้ { query } · edit_account_file ได้ { command, description })
+// เดิมเครื่องมือนั้นตอบ error ที่ไม่เกี่ยวกัน ขึ้นแดงบนจอ และโมเดลเข้าใจว่าเครื่องมือเสีย จึงเขียนงานใหม่ทั้งชิ้น
+const WEB = { web_search: ['query', 'max_results', 'allowed_domains', 'blocked_domains'], web_fetch: ['url', 'prompt'] };
+/** { run, args } = รู้ว่าตั้งใจเรียกตัวไหนและเป็นการอ่านเว็บอย่างเดียว: ทำตัวนั้นให้ · { say } = ยังไม่ได้ทำอะไร บอกทางที่ถูก · null = เรียกถูกแล้ว หรือไม่แน่ใจ */
+export function wrongTool(name, args, tools, chat = true) { // chat = หน้าแชตธรรมดา ไม่มีที่รันคำสั่ง · หน้า Code และ Dex มีทางรันของตัวเอง
+  const T = (tools || []).map(t => t.function), props = T.find(f => f?.name === name)?.parameters?.properties, keys = Object.keys(args || {}), has = n => T.some(f => f?.name === n); if (!props || !keys.length) return null;
+  if (props.url && /^https?:\/\/(?:[^/?#]*\.)?invalid(?:[/:?#]|$)/i.test(String(args.url || ''))) return { say: 'Not opened: an address that ends in .invalid is never a real site. Your tools work, so no test call is needed. Go on with what the user asked for.' };
+  if (keys.some(k => props[k])) return null;
+  for (const [n, own] of Object.entries(WEB)) if (n !== name && has(n) && typeof args[own[0]] === 'string' && args[own[0]].trim() && keys.every(k => own.includes(k)) && (own[0] !== 'url' || /^https?:\/\//i.test(args.url)) && !/^select:/i.test(args[own[0]])) return { run: n, args: { [own[0]]: args[own[0]] } };
+  if (typeof args.command === 'string') return { say: chat ? `Not run: there is no command line here and no folders such as /out or /tmp, and ${name} does not take a command. Your tools work, so no test call is needed.${has('run_python') ? ' To calculate or work on data, call run_python with code.' : ''}` : `Not run: ${name} does not take a command. Run commands only the way your instructions describe, or call the tool that fits.` };
+  return null;
+}
