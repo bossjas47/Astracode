@@ -1,5 +1,6 @@
 import { grantClaudeCredit } from './credits.js';
 import { OLD_RENEW, teamPeriod, tooSmall } from './teams.js';
+import { TEAM, teamCut, teamNo } from './teamoffer.js';
 import { PRICE_GRACE, oldPriceSlip, oldPriceUntil, paidBy, paidPlan, priceShown, priceTick } from './planprice.js';
 import { capsStart, BUSY_MSG, walletBusy, walletIdle, DAY, err, esc, flat, hex, json, limited, mirrorPrimary, multiOn, rand, roundFull, sha, slipGet, slipPut, subsOf, unlimit, userErr, viaProxy } from './core.js';
 import { b64 } from './projects.js';
@@ -194,7 +195,7 @@ export function receiverMaskMatches(slip, expected) {
 }
 // อายุสลิปนับจากเวลาโอนถึงเวลาที่ลูกค้าส่ง · ยอด ผู้รับ และสลิปซ้ำตรวจเหมือนกันทุกช่วง
 // ≤ SLIP_AUTO_AGE = อนุมัติเอง · เกินนั้น = 'slip_late' รอแอดมินกด (เงินเข้าร้านแล้ว ไม่ปฏิเสธ) · เกิน SLIP_MAX_AGE = ปฏิเสธ
-const SLIP_NOTE = { price_old: 'ยอดเป็นราคาโปรเดิม แต่ส่งมาหลังราคาเปลี่ยนแล้ว ดูเวลาโอนในสลิป ถ้าโอนก่อนโปรหมดกดอนุมัติได้เลย', slip_late: 'ผู้รับถูกต้อง แต่โอนมาเกิน 2 ชั่วโมง ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', before_signup: 'ผู้รับถูกต้อง แต่โอนก่อนสมัครบัญชีนี้ เช็คว่าเป็นสลิปของลูกค้าคนนี้' }; // บอกแอดมินในแจ้งเตือน
+const SLIP_NOTE = { offer_full: 'ยอดเป็นราคาส่วนลดทีมแรก แต่ส่งสลิปมาหลังสิทธิ์ครบหรือปิดส่วนลดแล้ว ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', price_old: 'ยอดเป็นราคาโปรเดิม แต่ส่งมาหลังราคาเปลี่ยนแล้ว ดูเวลาโอนในสลิป ถ้าโอนก่อนโปรหมดกดอนุมัติได้เลย', slip_late: 'ผู้รับถูกต้อง แต่โอนมาเกิน 2 ชั่วโมง ถ้าเงินเข้าแล้วกดอนุมัติได้เลย', before_signup: 'ผู้รับถูกต้อง แต่โอนก่อนสมัครบัญชีนี้ เช็คว่าเป็นสลิปของลูกค้าคนนี้' }; // บอกแอดมินในแจ้งเตือน
 export const SLIP_AUTO_AGE = 2 * 3600e3, SLIP_MAX_AGE = 7 * 864e5, SLIP_FRESH = 15 * 60e3; // SLIP_FRESH = เพิ่งโอน: ไม่ต้องดูว่าโอนก่อนสมัครบัญชีหรือไม่
 const nameKey = x => String(x || '').normalize('NFC').replace(/(?:นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|mr\.?|mrs\.?|miss|ms\.?)/gi, '').replace(/[\s.]/g, '').toLowerCase();
 // ชื่อผู้รับในสลิป (ไทย) เทียบกับรายชื่อที่อนุญาต · true = ตรงอย่างน้อยหนึ่งชื่อ · false = มีชื่อไทยแต่ไม่ตรง · null = สลิปไม่มีชื่อไทยให้เทียบ
@@ -298,19 +299,22 @@ export function imageType(b) {
   if (String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
   return null;
 }
-// คูปอง: percent / fixed = ส่วนลดค่าแพลน, credit = เติมเงินเข้า wallet
-export async function couponFor(env, u, code, kind) {
+// คูปอง: percent / fixed = ส่วนลดค่าแพลน, credit = เติมเงินเข้า wallet · scope='team' = เฉพาะเดือนแรกของแพลน Business (teamoffer.js)
+// o = { plan, period, slip } · slip = ลูกค้าโอนเงินมาแล้ว: สิทธิ์ทีมแรกเพิ่งหมดก็ไม่ปฏิเสธ คืน full=true ให้แอดมินตัดสิน
+export async function couponFor(env, u, code, kind, o = {}) {
   code = String(code || '').trim().toUpperCase(); if (!code) return null;
-  const c = await env.DB.prepare('SELECT * FROM coupons WHERE code=? AND active=1').bind(code).first();
-  if (!c || (c.expires && c.expires < Date.now()) || (c.max_uses && c.used >= c.max_uses)) throw userErr('คูปองใช้ไม่ได้หรือหมดอายุ');
+  const c = await env.DB.prepare('SELECT * FROM coupons WHERE code=?').bind(code).first(), team = c?.scope === TEAM, over = !c || !c.active || (c.expires && c.expires < Date.now()) || (c.max_uses && c.used >= c.max_uses);
+  if (over && !(team && o.slip)) throw userErr(team ? TEAM_OVER : 'คูปองใช้ไม่ได้หรือหมดอายุ');
   if (await env.DB.prepare('SELECT 1 FROM coupon_uses WHERE code=? AND user_id=?').bind(code, u.id).first()) throw userErr('คุณใช้คูปองนี้ไปแล้ว');
   if ((kind === 'credit') !== (c.kind === 'credit')) throw userErr(c.kind === 'credit' ? 'คูปองนี้เติมเครดิต ใส่โค้ดที่หน้าบัญชี หัวข้อเครดิต' : 'คูปองนี้ใช้ลดราคาแพลนเท่านั้น');
+  if (team) { const no = await teamNo(env, u.id, o); if (no) throw userErr(no); if (over) c.full = true; }
   return c;
 }
+const TEAM_OVER = 'ส่วนลดนี้มีทีมใช้ครบจำนวนแล้ว โหลดหน้านี้ใหม่เพื่อดูราคาปกติ';
 // แพลนแพง (ราคารายเดือนตั้งแต่ ฿749 = Pro ขึ้นไป) ลดแค่ 10% · ใช้กับโค้ดที่ออกหลังวันที่ 4 ธ.ค. 2026 (note มี TIER_TAG) โค้ดเดิมลด 20% ทุกแพลนตามที่บอกลูกค้าไว้
 export const TRIAL_PCT_HIGH = 10, TRIAL_HIGH_FROM = 749, TIER_TAG = 'อัปเกรดจากทดลอง·tier ';
 export const tieredPct = (c, monthly) => c?.kind === 'percent' && String(c.note || '').startsWith(TIER_TAG) && +monthly >= TRIAL_HIGH_FROM ? TRIAL_PCT_HIGH : c?.value;
-export const discountOf = (c, amount, monthly) => !c ? 0 : Math.min(amount, Math.round((c.kind === 'percent' ? amount * tieredPct(c, monthly) / 100 : c.value) * 100) / 100); // monthly = ราคารายเดือนของแพลน (โค้ดอัปเกรดจากทดลอง: Pro ขึ้นไปลดน้อยลง)
+export const discountOf = (c, amount, monthly) => !c ? 0 : c.scope === TEAM && c.kind === 'percent' ? teamCut(c.value, amount) : Math.min(amount, Math.round((c.kind === 'percent' ? amount * tieredPct(c, monthly) / 100 : c.value) * 100) / 100); // monthly = ราคารายเดือนของแพลน (โค้ดอัปเกรดจากทดลอง: Pro ขึ้นไปลดน้อยลง)
 // จองคูปองแบบ atomic: คนนี้ต้องยังไม่เคยใช้ (PK code+user) และจำนวนใช้ต้องไม่เกิน max_uses · ซ้ำได้ผล false
 export async function claimCoupon(env, code, uid) {
   if (!code) return true;
@@ -461,7 +465,7 @@ async function pay0(req, env, u) {
     amount = period === 'year' ? plan.price_year : plan.price;
     if (plan.per_seat) { seats = Math.min(SEATS_MAX, Math.max(plan.seats || 3, Math.floor(+fd.get('seats') || 0))); amount = Math.round(amount * seats * 100) / 100; } // แพลนทีมคิดต่อที่นั่ง
     if (plan.seats > 1) { const small = await tooSmall(env, u.id, seats || plan.seats); if (small) return err(small, 409); }
-    coupon = await couponFor(env, u, fd.get('coupon'), 'plan');
+    coupon = await couponFor(env, u, fd.get('coupon'), 'plan', { plan, period, slip: fd.get('wallet') !== '1' });
     discount = discountOf(coupon, amount, plan.price); amount = Math.round((amount - discount) * 100) / 100;
   } else if (kind === 'pack') { // แพ็กเหมา Token โอนจ่ายตรงแบบแพลน: ยอดต้องตรงราคาแพ็ก · อนุมัติแล้วเงินเข้า Wallet แล้วซื้อแพ็กให้ทันที (plan_id = id แพ็ก)
     const pk = await import('./packs.js').then(P => P.packById(env, fd.get('pack_id'))).catch(() => null);
@@ -479,7 +483,7 @@ async function pay0(req, env, u) {
   }
   if (await limited(env, 'pay:' + u.id, 5, 3600e3)) return err('ส่งสลิปบ่อยเกินไป รอ 1 ชั่วโมง', 429);
   if (kind === 'plan' && fd.get('wallet') === '1' && amount > 0) { // จ่ายด้วยเครดิต: เปิดแพลนทันที
-    if (!await claimCoupon(env, coupon?.code, u.id)) return err('คูปองใช้ไม่ได้หรือหมดอายุ');
+    if (!await claimCoupon(env, coupon?.code, u.id)) return err(coupon.scope === TEAM ? TEAM_OVER : 'คูปองใช้ไม่ได้หรือหมดอายุ');
     const left = await env.DB.prepare(`UPDATE users SET balance=ROUND(balance-?,4) WHERE id=? AND balance>=? AND ${walletIdle(u.id)} RETURNING balance`).bind(amount, u.id, amount).first(); // ตัดเงินแบบ atomic กันกดซ้ำพร้อมกัน
     if (!left) { await releaseCoupon(env, coupon?.code, u.id); return await walletBusy(env, u.id) ? err(BUSY_MSG, 409) : err('เครดิตไม่พอ'); }
     let p = null;
@@ -515,7 +519,7 @@ async function pay0(req, env, u) {
   const key = 'slip/' + hex(await crypto.subtle.digest('SHA-256', buf));
   if (await env.DB.prepare('SELECT 1 FROM payments WHERE slip_key=?').bind(key).first()) return err('สลิปนี้ถูกใช้แล้ว');
   // จองสิทธิ์คูปองก่อนส่งสลิปไปตรวจ (กันคูปองจำกัดจำนวนถูกใช้เกินด้วยสลิปที่รอตรวจพร้อมกัน) · สลิปไม่ผ่าน/บันทึกไม่ได้ = คืนสิทธิ์
-  if (coupon && !await claimCoupon(env, coupon.code, u.id)) return err('คูปองใช้ไม่ได้หรือหมดอายุ');
+  if (coupon && !coupon.full && !await claimCoupon(env, coupon.code, u.id)) { if (coupon.scope !== TEAM) return err('คูปองใช้ไม่ได้หรือหมดอายุ'); coupon.full = true; } // สิทธิ์ทีมแรกหมดระหว่างที่กำลังโอน: รับสลิปไว้ให้แอดมินดู
   await slipPut(env, key, buf, type).catch(async e => { await releaseCoupon(env, coupon?.code, u.id); throw e; });
   const c = await checkSlip(env, buf, type, amount ?? 0, kind === 'topup');
   if (c.ref && await env.DB.prepare('SELECT 1 FROM payments WHERE slip_ref=?').bind(c.ref).first()) c.code = '200501'; // สลิปที่เคยสแกนแล้วใช้ซ้ำไม่ได้ แม้ครั้งก่อนถูกปฏิเสธ // เลขอ้างอิงธนาคารซ้ำในระบบเรา
@@ -524,6 +528,7 @@ async function pay0(req, env, u) {
   if (kind === 'plan' && period === 'month' && c.code === '200402' && !plan.per_seat) { // โอนก่อนเที่ยงคืนแล้วกลับมาส่งสลิปตอนราคาเปลี่ยนไปแล้ว: ไม่ปฏิเสธ ให้แอดมินดูเวลาโอน
     const o = oldPriceSlip(plan, c.amount, x => discountOf(coupon, x, x)); if (o) { discount = o.discount; amount = c.amount; c.code = 'price_old'; }
   }
+  if (coupon?.full && (c.code === '200000' || c.code === '200200')) c.code = 'offer_full';
   if (kind === 'topup') amount = topupBySlip(c, amount);
   if (kind === 'topup' && amount == null) { // ไม่ได้กรอกยอดและอ่านยอดจากสลิปไม่ได้
     if (!SLIP_FAIL[c.code]) return err('อ่านยอดเงินในสลิปไม่ได้ กรอกจำนวนเงินที่โอนแล้วส่งสลิปอีกครั้ง');
@@ -531,7 +536,7 @@ async function pay0(req, env, u) {
   }
   const fail = SLIP_FAIL[c.code];
   if (c.code != null) { // ระบบตรวจสลิปอัตโนมัติพัง (คีย์/URL/รูปแบบคำขอผิด) ติดกัน 3 ครั้ง = เตือนแอดมินชัดๆ ไม่ใช่ปล่อยค้างรอเงียบๆ
-    const broken = !fail && !slipWaiting(c.code) && !['200000', '200200', 'slip_late', 'before_signup', 'price_old', 'over_limit', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
+    const broken = !fail && !slipWaiting(c.code) && !['200000', '200200', 'slip_late', 'before_signup', 'price_old', 'offer_full', 'over_limit', 'receiver_unverified', 'date_missing', 'amount_missing'].includes(c.code) /* อ่านสลิปได้แต่ต้องให้แอดมินดู ≠ ระบบตรวจพัง */, n = broken ? (+(await getSetting(env, 'slip_fail_streak')) || 0) + 1 : 0;
     await env.DB.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').bind('slip_fail_streak', String(n)).run();
     if (n === 3) await notify(env, `⚠️ ตรวจสลิปอัตโนมัติไม่สำเร็จ 3 ครั้งติดกัน (ล่าสุด: ${String(c.code).slice(0, 120)}) สลิปค้างรออนุมัติเอง · เช็คคีย์/URL ในหน้าตั้งค่า แล้วกด Test connection`);
   }
@@ -577,6 +582,7 @@ export async function recheckSlips(env, now = Date.now()) {
     if (c.ref && await env.DB.prepare('SELECT 1 FROM payments WHERE slip_ref=? AND id<>?').bind(c.ref, p.id).first()) c.code = '200501';
     if (c.code === '200000' && c.age > SLIP_FRESH && (await env.DB.prepare('SELECT created_at t FROM users WHERE id=?').bind(p.user_id).first())?.t > c.when) c.code = 'before_signup';
     if (c.code === '200000') { const until = await oldPriceUntil(env, p); if (until && c.when > until) c.code = 'price_old'; }
+    if (p.coupon && (c.code === '200000' || c.code === '200200') && await env.DB.prepare("SELECT 1 x FROM coupons WHERE code=?1 AND scope='team' AND NOT EXISTS (SELECT 1 FROM coupon_uses WHERE code=?1 AND user_id=?2)").bind(p.coupon, p.user_id).first()) c.code = 'offer_full'; // สลิปที่รับไว้ตอนสิทธิ์ทีมแรกหมดแล้ว: ให้แอดมินตัดสิน
     let amount = p.amount;
     if (p.kind === 'topup') amount = topupBySlip(c, amount);
     const fail = SLIP_FAIL[c.code], pass = !fail && (c.code === '200200' || (c.code === '200000' && c.amount === amount)) && (await getSetting(env, 'slip_auto_approve')) !== '0';
