@@ -583,7 +583,8 @@ export async function v1core(req, env, ctx, path, lg = {}) {
       const callAt = (i, name, args) => { const c = calls.get(i) || { function: { name: '', arguments: '' } }; c.function.name += name || ''; c.function.arguments += args || ''; calls.set(i, c); };
       // กันโมเดลวนลูป (เคสจริง: 6.2 Sol Uncen พ่นซ้ำ 15 นาที ~850K token กินลิมิตแพลน 17 หน่วย): ตัดเมื่อข้อความวนซ้ำ / ยาวเกิน / นานเกิน แล้วจบด้วย finish_reason=length
       let tail = '', runaway = null; const t0s = Date.now(), outCap = maxTokens ? maxTokens * 8 + 4000 : (+env.API_OUT_CAP || 600000), timeCap = +env.API_TIME_CAP_MS || 600e3;
-      const guard = s => { if (!s) return; tail = (tail + s).slice(-12000); if (outChars > outCap) runaway = 'length'; else if (Date.now() - t0s > timeCap) runaway = 'time'; else if (tail.length >= 6000 && loopy(tail)) runaway = 'loop'; };
+      let wroteAt = 0, wrote = 0; // เวลาที่เขียนจริง: ช่วงที่โมเดลคิดเงียบ ๆ ไม่นับ (Opus คิด 7 นาทีแล้วส่งความคิดมาก้อนเดียว เดิมถูกตัดทิ้งตอนกำลังจะเริ่มตอบ 2 ม.ค. 2570)
+      const guard = s => { if (!s) return; const now = Date.now(); if (wroteAt) wrote += Math.min(now - wroteAt, timeCap / 20); wroteAt = now; tail = (tail + s).slice(-12000); if (outChars > outCap) runaway = 'length'; else if (wrote > timeCap) runaway = 'time'; else if (tail.length >= 6000 && loopy(tail)) runaway = 'loop'; };
       try {
         for (let attempt = 0; attempt <= hops; attempt++) { if (attempt) lg.retries = (lg.retries || 0) + 1;
           const wd = watch(activeModel, upstream.signal), at = Date.now(); lg.call ||= at;

@@ -1754,6 +1754,7 @@ export async function runChat(env, J, send, st) {
   const artUsed = () => msgs.some(x => x.tool_calls?.some(c => c.function.name === 'artifact'));
   const srcSets = []; let artAsked = false, force; // artAsked = บอกให้ลงมือแก้หน้าที่ทำไว้แล้ว (artifacts.js: artSkipped) · force = รอบถัดไปต้องเรียกเครื่องมือนี้ (วัดแล้ว: บอกเฉย ๆ บางครั้งยังไม่ทำ) เฉพาะ GPT ที่ต้นทางรับแน่
   let blankNudged = false; // ให้ตอบต่อเพราะรอบที่แล้วมีแต่ความคิด (ครั้งเดียวต่อคำตอบ)
+  let ranAt = -2, halfN = 0, halfEnd = false; // รอบล่าสุดที่ใช้เครื่องมือ · จำนวนครั้งที่ให้ทำต่อเพราะรอบถัดจากนั้นไม่มีทั้งข้อความและเครื่องมือ · ครบแล้วยังเงียบ
   let regrown = false; // เริ่มรอบใหม่พร้อมกติกาของงานแล้ว (ครั้งเดียวต่อคำตอบ)
   let writeUp = 0, pen = null, thought0 = ''; const level = e => writeUp && e ? (writeUp > 1 && pen && work() !== 'visual' ? 'medium' : 'low') : e; // คิดนานจนไม่ได้เขียนคำตอบ: ตั้งแต่นั้นเขียนจากที่คิดไว้ ใช้ความคิดระดับต่ำ · pen = รุ่นที่เขียนไวกว่า รับช่วงเมื่อรุ่นเดิมสั่งให้เขียนแล้วยังคิดต่อ (บางรุ่นปรับระดับความคิดไม่ได้) · หน้าเว็บใช้ระดับต่ำ: วัด 4 คู่จากบันทึกจริง เร็วขึ้น 19% คะแนนหน้าใกล้กัน และระดับกลางเคยคิดจนเต็มความยาวแล้วไม่ได้หน้า
   if ((like || likeDex && model.vision) && msgs.at(-1)?.role === 'user') await ruler();
@@ -1929,7 +1930,7 @@ export async function runChat(env, J, send, st) {
     if (toolCalls.length && /^[\s.…]*[.…][\s.…]*$/.test(part) && out.endsWith(part)) { out = out.slice(0, -part.length); await send({ cut: part.length }); part = ''; } // บางโมเดลพิมพ์แค่ "..." คั่นก่อนเรียกเครื่องมือ
     if (dexRun && toolCalls.length && isAside(part) && out.endsWith(part) && !toolCalls.some(t => /^(?:save_memory|generate_image)$/.test(t.function.name))) asides.push([out.length - part.length, part]);
     if (toolCalls.length && !st.gone && round <= roundCap) { // รอบสุดท้าย (= roundCap): ไม่รันเครื่องมือ ตอบกลับว่าครบรอบ ให้โมเดลสรุปเป็นข้อความ
-      holdPics();
+      holdPics(); ranAt = round;
       msgs = [...msgs, { role: 'assistant', content: part || null, tool_calls: toolCalls, ...(partTh ? { reasoning_content: partTh.slice(0, 60000) } : {}), ...(sigs.length === 1 && partTh.length <= 60000 ? { reasoning_content: partTh, reasoning_signature: sigs[0], reasoning_by: model.api_model } : {}) }]; // DeepSeek โหมดคิด: ส่งความคิดรอบนี้กลับไปในรอบถัดไป (ไม่งั้น upstream 400 / ต้องปิดคิด) · Claude: ต้องมีลายเซ็นด้วย ไม่งั้นความคิดถูกตัดทิ้ง แล้วโมเดลเล็กมักจบด้วยคำตอบว่างหลังเครื่องมือ
       let onlyWrites = true, allOk = true, wrote = false; const doing = [], seen = []; // seen = ภาพหน้าเว็บจาก see_page ของรอบนี้
       for (let tc of toolCalls) {
@@ -2125,6 +2126,16 @@ export async function runChat(env, J, send, st) {
       holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: BLANK_NUDGE }];
       await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนคำตอบ' }); continue;
     }
+    // ใช้เครื่องมือแล้วรอบถัดมาจบเงียบ ๆ (มีแต่ความคิด หรือไม่มีอะไรเลย): งานยังไม่เสร็จ ให้ทำต่อ · เดิมประโยคเปิดเรื่องในรอบแรกทำให้นับว่าตอบแล้ว งานสร้างหน้าเว็บจึงจบโดยไม่มีไฟล์ (2 ม.ค. 2570)
+    if (!reqs.length && !st.gone && !failed && !studio?.draft && ranAt === round - 1 && !part.replace(/\u2063/g, '').trim() && out.replace(/\u2063/g, '').trim() && !artMute()) {
+      await event(env, 'halfstop', model.id, `${studio || dexRun ? 'dex' : pid ? 'code' : 'chat'} round ${round + 1} · ${halfN + 1} · ${partTh.length} · ${roundStop || 'cut'}`).catch(() => {});
+      if (halfN < 2 && !late()) {
+        halfN++; slips++; ranAt = round; // คืนรอบที่เสียไป
+        holdPics(); msgs = [...msgs, { role: 'assistant', content: '(thinking only, no reply was written)' }, { role: 'user', content: BLANK_NUDGE }];
+        await send({ round: round + 2, of: maxRounds + 3, doing: 'เขียนต่อจากที่ค้าง' }); continue;
+      }
+      halfEnd = true;
+    }
     if (!reqs.length && helpers.some(h => !h.told) && !st.gone && !timeCut) { // ผู้ช่วยยังไม่ส่งผล: รอแล้วให้เขียนคำตอบใหม่ทั้งฉบับ (ที่เขียนมาก่อนได้ผลไม่ใช่คำตอบสุดท้าย)
       await waitHelpers(); if (st.gone || timeCut) break;
       if (part && out.endsWith(part)) { out = out.slice(0, -part.length); await send({ cut: part.length }); }
@@ -2154,7 +2165,7 @@ export async function runChat(env, J, send, st) {
       continue;
     }
     await send({ round: round + 2, of: maxRounds + 1, doing: doingOf(reqs) }); const S = await Promise.all(['READ', 'GREP', 'LIST'].filter(op => reqs.some(r => r.op === op)).map(op => begin({ READ: 'read', GREP: 'find', LIST: 'list' }[op], reqs.filter(r => r.op === op).map(r => r.arg).filter(Boolean).join(', ')))); // บอกหน้าเว็บว่าเข้ารอบถัดไป (อ่านไฟล์แล้วคิดต่อ)
-    const result = await runTools(env, pid, reqs); for (const s of S) await steps.end(s, true, { r: result });
+    const result = await runTools(env, pid, reqs); ranAt = round; for (const s of S) await steps.end(s, true, { r: result });
     await send({ t: '\n\n' }); out += '\n\n'; lastKind = 't';
     holdPics(); msgs = [...msgs, { role: 'assistant', content: part }, { role: 'user', content: result }];
     await env.DB.prepare('UPDATE rate SET reset=? WHERE key=?').bind(Date.now() + LOCK_MS, lock).run(); // ยืดล็อกระหว่างทำหลายรอบ
@@ -2186,7 +2197,7 @@ export async function runChat(env, J, send, st) {
   }
   clearTimeout(clock); if (timeCut && pid) roundsOut = true; if (timeCut && !pid && !studio) { const t = (out.replace(/\u2063/g, '').trim() ? '\n\n' : '') + (askTh ? TIME_UP : TIME_UP_EN); out += t; await send({ t }); }
   if (timeCut) await event(env, 'timeup', model.id, `${studio ? 'dex' : pid ? 'code' : 'chat'} round ${round_}`).catch(() => {});
-  if (!st.gone && !out.replace(/\u2063/g, '').trim() && (think || round_ > 1 && !failed && !studio && !dexRun && !J.bg)) { const t = J.bg || studio || askTh ? NO_ANSWER : 'The AI stopped before writing an answer. Type "continue" to go on, or change the model.'; out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง
+  const mute = !out.replace(/\u2063/g, '').trim(); if (!st.gone && (mute ? think || round_ > 1 && !failed && !studio && !dexRun && !J.bg : halfEnd && !failed && !studio && !dexRun && !J.bg)) { const t = (mute ? '' : '\n\n') + (J.bg || studio || askTh ? NO_ANSWER : 'The AI stopped before writing an answer. Type "continue" to go on, or change the model.'); out += t; await send({ t }); } // ไม่ปล่อยคำตอบว่าง และไม่จบเงียบหลังใช้เครื่องมือ
   if (!usage && !early.in && !rhRedirect && (st.gone || out || think)) { // rhRedirect = ข้อความแนะนำโมเดล Uncen ที่ระบบตอบเอง ไม่คิดเงิน // กดหยุดหรือ upstream ไม่ส่ง usage จริง → ประมาณจากจำนวนตัวอักษร ÷ 2
     const chars = hist.reduce((a, x) => a + String(x.content || '').length, system.length);
     usage = { fresh: Math.ceil(chars / 2), read: 0, write: 0, out: Math.ceil((out.length + think.length) / 2), flag: st.gone ? 'gone' : 'est' };
